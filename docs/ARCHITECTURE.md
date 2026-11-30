@@ -67,6 +67,7 @@ time can only use names from its own file or an earlier one.
 {
   title, view: 'map'|'grid'|'gantt'|'rel', relOpen, sample, msCollapsed, extCollapsed,
   itemIds: 'outline'|'key',                  // Plan settings > Item IDs; default 'outline'
+  ticketUrl: '',                             // Plan settings > Ticket link address; '' = keys stay plain text
   cal: { asof: 'YYYY-MM-DD' | '' },          // status date; blank = today
   tl:  { open, zoom: 'days'|'weeks'|'months'|'quarters', only },
   releases: [{ id, name, target, status: 'planned'|'active'|'released', notes, due }],
@@ -80,6 +81,7 @@ time can only use names from its own file or an earlier one.
     rel,                // release id; '' = inherit from feature; '-' = none
     target, due, startBy, startedOn, doneOn,   // ISO dates or ''
     team, ref,          // external items: team name, their ticket
+    url,                // link override for the item's ticket: a full http(s) URL, or ''
     color               // features: '#rrggbb'
   }]
 }
@@ -105,6 +107,13 @@ that cleans and defaults all of this, and it must accept every older shape.
     CSV) uses `C.lbl`. Keys are shown in full; the name next to them truncates
     instead. `idk(id)` adds the `idk` class to a row's code span when it shows
     a key, which caps only very long keys (12em) so the name keeps some room.
+  - Ticket links (`core.js`): `tkUrl(it)` is the item's `url` override, else
+    `ticketUrl` plus the URI-encoded key (`key`, or `ref` for externals; an
+    external `ref` that is itself a URL is used as is). `okUrl()` lets only
+    `http(s)` through, so anything else stays plain text. `tkHtml()` wraps a
+    key in `<a class="tkl" target="_blank">` on the map row labels and the
+    Grid's Ticket column; the editor shows an "Open" link (`tkSay()`). Task
+    bars don't link, so dragging a bar never opens a ticket.
 - **Links**: `C.links(task)` is the task's own deps plus its feature's deps.
   A feature-level link makes every task in it wait.
 - **Steps** (`C.step`): positions are measured in step boundaries. A task
@@ -193,6 +202,10 @@ Releases get `od`/`rk` from their tasks and externals.
     only among siblings with the same `parent`. The drop calls `placeItem`,
     which only moves the item in `S.items` and sets `parent`; the editor's
     *Move up*/*Move down* (`move`) and task *Feature* field use it too.
+  - Objective and feature rows end in a "+" (`.lra`, `data-addto`) that
+    adds a feature or task under that row through `addItem()`. With a mouse
+    it shows on hover or focus, over the owner and release pill
+    (`@media(hover:hover)`); on touch screens it is always shown in the row.
 - **Grid** (`renderGrid`):
   - Columns come from `GCOLS`; which cells each type can edit comes from
     `GEDIT`.
@@ -225,9 +238,15 @@ Releases get `od`/`rk` from their tasks and externals.
 ### Toolbar
 
 - One row directly above the active view (not sticky): view tabs, Filter,
-  **Add ▾** (objective, milestone, external, release), Undo, Expand all,
+  **Add ▾** (objective, feature, task, milestone, external, release), Undo, Expand all,
   Collapse features, Critical path, Link tags, then map zoom (`−`, level,
   `+`), Legend and Full screen pinned to the right end (`position: sticky`).
+- *Add ▾ > Feature/Task* go under the selection, else the last objective or
+  feature on the map (`addHome()` in `board.js`). The menu shows where they
+  will go, or keeps them `aria-disabled` with a hint when there's nowhere yet
+  (`addState()` in `wiring.js`). `addItem()` expands every ancestor, and if
+  the status filter hides the new task's status it says so in a toast (the
+  filter keeps the selected item visible).
 - It never wraps. When it doesn't fit it scrolls sideways, so its menus are
   `position: fixed` and placed by `placeMenu()` to avoid being clipped.
 - The "Showing X of Y tasks" filter summary sits on its own line under the

@@ -201,6 +201,35 @@ try {
     ok(bar('1.1.2') && row('1.1.2').querySelector('.ky')?.textContent === 'UDM-1031', 'Outline numbers brings the numbers back');
     $('#dr [data-act=close]').click(); for (let i = 0; i < 4; i++) $('#undo').click(); await sleep(50)}
 
+  // Ticket link address: keys become links that open in a new tab; clearing it makes them plain text again
+  {const row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c), ky = () => row('1.1.2').querySelector('.ky');
+    const tkt = () => $$('#gridv td[data-k=key]').find(t => t.parentNode.querySelector('.gcd')?.textContent === '1.1.2');
+    const setAddr = async v => {$('#set [data-set=plan]').click(); await sleep(30); const a = $('#c-tku'); a.focus(); a.value = v; a.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50); $('#dr [data-act=close]').click(); await sleep(30)};
+    const noNav = e => {if (e.target.closest?.('a[href]')) e.preventDefault()}; w.addEventListener('click', noNav, true);
+    row('1.1.2').click(); await sleep(30);
+    const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
+    ok(ky()?.tagName === 'SPAN' && !$('#f-tkl a') && $('#f-tkl [data-cal]'), 'with no ticket link address a key stays plain text');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    await setAddr('https://jira.example/browse/');
+    ok(ky()?.tagName === 'A' && ky().href === 'https://jira.example/browse/UDM-1031' && ky().target === '_blank', 'setting the address makes the key a link on the map that opens in a new tab');
+    ky().click(); await sleep(30);
+    ok(!$('#dr').classList.contains('open'), 'clicking a ticket link on the map does not open the editor');
+    $('[data-view=grid]').click(); await sleep(50);
+    ok(tkt().querySelector('a')?.href === 'https://jira.example/browse/UDM-1031' && $$('#gridv td[data-k=key] a').some(a => a.href === 'https://jira.example/browse/PLAT-412'), 'grid Ticket column links keys, external references included');
+    $('[data-view=map]').click(); await sleep(50);
+    row('1.1.2').click(); await sleep(30);
+    ok($('#f-tkl a')?.href === 'https://jira.example/browse/UDM-1031', 'the editor links the key');
+    const u = $('#f-url'); u.focus(); u.value = 'https://other.example/t/1'; u.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
+    ok($('#f-tkl a')?.href === 'https://other.example/t/1' && ky().href === 'https://other.example/t/1', 'a link override replaces the address for that item');
+    u.value = 'javascript:alert(1)'; u.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
+    ok(!$('#f-tkl a') && $('#f-tkl').textContent.includes('Only http') && ky().href === 'https://jira.example/browse/UDM-1031', 'a non-http override is refused and the address is used');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    await setAddr('ftp://jira.example/');
+    ok(ky()?.tagName === 'SPAN', 'a non-http address makes no links');
+    await setAddr('');
+    ok(ky()?.tagName === 'SPAN' && !$('#grid .lr a'), 'clearing the address turns keys back into plain text');
+    w.removeEventListener('click', noNav, true); for (let i = 0; i < 5; i++) $('#undo').click(); await sleep(50)}
+
   // releases: own tab, a page per release, and links in the left rail
   $('[data-view=rel]').click(); await sleep(50);
   ok(!$('#relv').hidden && $$('#relv .rr').length === 3, 'Releases tab lists the releases');
@@ -216,9 +245,9 @@ try {
   const key = k => d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
   $('#add-btn').focus(); key('ArrowDown'); await sleep(20);
   ok(!$('#add').hidden && d.activeElement === $('#add [data-add=obj]'), 'ArrowDown opens the Add menu on its first item');
-  key('ArrowDown'); key('ArrowDown');
+  key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('ArrowDown');
   ok(d.activeElement === $('#add [data-add=ext]'), 'arrow keys move through the Add menu');
-  key('ArrowUp'); key('ArrowUp'); key('ArrowUp');
+  key('Home'); key('ArrowUp');
   ok(d.activeElement === $('#add [data-add=rel]'), 'arrow keys wrap around');
   key('Escape'); await sleep(20);
   ok($('#add').hidden && d.activeElement === $('#add-btn'), 'Esc closes the Add menu and returns focus');
@@ -233,6 +262,29 @@ try {
   $('#undo').click(); await sleep(50);
   ok($('#relv .relp') === null && $$('#relv .rr').length === 3, 'undoing it returns to the release list');
   $('[data-view=map]').click(); await sleep(50);
+  // "+" on objective and feature rows; Add > Task and Feature go under the selection
+  {const lc = r => r.querySelector('.cd').textContent, feat = $$('#grid .lr.feat')[1], fc = lc(feat), bars0 = $$('#grid .b').length;
+    const plus = feat.querySelector('.lra');
+    ok(plus && plus.getAttribute('aria-label') === `Add task to ${fc} ${feat.querySelector('.nm').textContent}` && !$('#grid .lr.task .lra'), 'feature rows have a labelled "+", task rows do not');
+    plus.click(); await sleep(50);
+    const rows = $$('#grid .lr'), nr = $('#grid .lr.on'), next = rows[rows.indexOf(nr) + 1];
+    ok($$('#grid .b').length === bars0 + 1 && nr?.classList.contains('task') && lc(nr).startsWith(fc + '.') && !(next?.classList.contains('task') && lc(next).startsWith(fc + '.')) && d.activeElement === $('#f-name') && $('#f-name').value === 'New task', '"+" on a feature adds a task at its end and opens it with the name focused');
+    $('#undo').click(); await sleep(50);
+    ok($$('#grid .b').length === bars0 && !$('#grid .lr.on') && !$('#dr').classList.contains('open'), 'one undo removes the new task');
+    const feats0 = $$('#grid .lr.feat').length;
+    $('#grid .lr.obj .lra').click(); await sleep(50);
+    ok($$('#grid .lr.feat').length === feats0 + 1 && $('#grid .lr.feat.on') && $('#f-name').value === 'New feature', '"+" on an objective adds a feature');
+    $('#undo').click(); await sleep(50);
+    $$('#grid .b').find(b => lc(b) === '2.2.1').click(); await sleep(50);
+    $('#add-btn').click(); await sleep(20);
+    ok($('#add [data-add=task] .msub').textContent.startsWith('In 2.2 ') && $('#add [data-add=feat] .msub').textContent.startsWith('In 2 '), 'Add > Task and Feature name where they will go');
+    $('#add [data-add=task]').click(); await sleep(50);
+    ok(lc($('#grid .lr.on')).startsWith('2.2.') && $('#f-parent').selectedOptions[0].textContent.startsWith('2.2 '), 'Add > Task adds to the selected task\'s feature');
+    $('#undo').click(); await sleep(50);
+    $('#flt-btn').click(); await sleep(20); $('#flt [data-fs=ready]').click(); await sleep(50);
+    $('#grid .lr.feat .lra').click(); await sleep(50);
+    ok($('#grid .lr.task.on') && !$('#toast').hidden && $('#toast').textContent.includes('filter'), 'a task the filter would hide still shows, with a note');
+    $('#undo').click(); await sleep(50); $('#fltsum [data-fp=all]').click(); await sleep(50)}
 
   // milestones and externals shown under an objective or feature
   {const codes = sel => $$(sel).map(r => r.querySelector('.cd, .gcd')?.textContent), at = (l, c) => l.indexOf(c);
