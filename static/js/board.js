@@ -142,7 +142,11 @@ function renderBoard(){
  const bx=g=>bc[Math.max(0,Math.min(N+1,g))]*CW;
  const flags={};C.rel.forEach(x=>{if(x.land)(flags[x.land]??=[]).push(x.r.name||'Release')});
  const HH=Math.round((50+(Object.keys(flags).length?17:0))*zf);
- const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel);
+ const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),SC=selChain();
+ // With an item selected: its chain items are marked upstream (fup, it waits on them) or downstream (fdn, they wait on it),
+ // on the map by tooltip and in the Work breakdown by a pill that shortens to Up or Down when the column is under 300px.
+ const cdir=id=>!SC||SC.base.has(id)?'':SC.up.has(id)?'fup':SC.down.has(id)?'fdn':'',dirTip=id=>cdir(id)?`. ${cdir(id)==='fup'?'Upstream':'Downstream'} of ${esc(C.lbl[sel])}`:'';
+ const dirPill=id=>{const c=cdir(id);return c?`<i class="fdir ${c}" title="${c==='fup'?`Upstream: ${esc(C.lbl[sel])} waits on this`:`Downstream: this waits on ${esc(C.lbl[sel])}`}">${c==='fup'?'Up':'Down'}${LW0<300?'':'stream'}</i>`:''};
  const ri={};rows.forEach((r,i)=>ri[r.id]=i);const kinds=rows.map(r=>r.type),occ=[];
  const free=(r,x,w)=>{const o=occ[r];return !o||x+w/2+3<o[0]||x-w/2-3>o[1]};
  const anc=id=>{if(id in ri)return ri[id];const n=map[id];if(!n)return -1;if(n.type==='ms'&&!n.parent)return ri.__ms??-1;if(n.type==='ext'&&!n.parent)return ri.__ext??-1;let p=map[n.parent];while(p&&!(p.id in ri))p=map[p.parent];return p?ri[p.id]:-1};
@@ -152,9 +156,9 @@ function renderBoard(){
  let L='',B='',BG='',E='',G='',T='';
  // Edge points per task, milestone and external, for the link handles (lkShow) and drop targets (lkHit).
  const pt={},ptM=(id,i)=>{const x=bx(C.step[id]);pt[id]={l:x-16*zf,r:x+16*zf,y:cy(i),h:20*zf,row:i}};
- const msMark=(m,i)=>{ptM(m.id,i);const g=C.step[m.id],ef=C.eff[m.id],cls=[ef,lateHeld(m.id)?'lchain':'',held(m.id)?'chain':'',C.df[m.id]?.od?'late':C.df[m.id]?.rk?'risk':'',critOn&&C.crit.has(m.id)?'crit':'',sel===m.id?'on':'',F&&!F.has(m.id)?'dim':''].join(' ');return `<div class="mk ${cls}" data-id="${m.id}" title="${esc(C.lbl[m.id])} ${esc(m.name)}: ${LBL[ef]}, gate after step ${g}${m.gate?' (pinned)':''}. Drag to move" style="left:${bx(g)-7.5*zf}px;top:${cy(i)-7.5*zf}px"></div>`};
- const dueTag=(n,i,x)=>{const f=C.df[n.id]||{},dl=n.type==='ext'&&n.status==='delivered'?(n.doneOn?'Delivered '+fd(dn(n.doneOn)):''):n.due?(n.type==='ext'?'Expected ':'Due ')+fd(dn(n.due)):'';return dl?`<span class="xd${f.od?' late':''}" style="left:${x}px;top:${cy(i)-9*zf}px">${dl}</span>`:''};
- const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':''].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${x.id}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${x.id}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-9*zf}px;top:${cy(i)-9*zf}px"></div>`};
+ const msMark=(m,i)=>{ptM(m.id,i);const g=C.step[m.id],ef=C.eff[m.id],cls=[ef,lateHeld(m.id)?'lchain':'',held(m.id)?'chain':'',C.df[m.id]?.od?'late':C.df[m.id]?.rk?'risk':'',critOn&&C.crit.has(m.id)?'crit':'',sel===m.id?'on':'',cdir(m.id),F&&!F.has(m.id)?'dim':''].join(' ');return `<div class="mk ${cls}" data-id="${m.id}" title="${esc(C.lbl[m.id])} ${esc(m.name)}: ${LBL[ef]}, gate after step ${g}${m.gate?' (pinned)':''}${dirTip(m.id)}. Drag to move" style="left:${bx(g)-7.5*zf}px;top:${cy(i)-7.5*zf}px"></div>`};
+ const dueTag=(n,i,x)=>{const f=C.df[n.id]||{},dl=n.type==='ext'&&n.status==='delivered'?(n.doneOn?'Delivered '+fd(dn(n.doneOn)):''):n.due?(n.type==='ext'?'Expected ':'Due ')+fd(dn(n.due)):'';return dl?`<span class="xd${f.od?' late':''}${F&&!F.has(n.id)?' dim':''}" style="left:${x}px;top:${cy(i)-9*zf}px">${dl}</span>`:''};
+ const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${x.id}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${x.id}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-9*zf}px;top:${cy(i)-9*zf}px"></div>`};
  rows.forEach((it,i)=>{
   const y=i*RH;
   // Section headers count and, when collapsed, mark only the items in their section (not those shown under an objective or feature).
@@ -173,11 +177,11 @@ function renderBoard(){
   const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${it.id}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${it.collapsed?'▸':'▾'}</button>`;
   // "+" at the end of objective and feature rows adds a feature or task under it (styled in app.css: hover/focus on mouse, always on touch).
   const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${it.id}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
-  L+=`<div class="lr ${it.type}${on}${dim}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">⋮⋮</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
+  L+=`<div class="lr ${it.type}${on}${dim}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">⋮⋮</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${dirPill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
   if(it.type==='task'){
    const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bx(s-1)+P,bx(s)-P];pt[it.id]={l:bx(s-1)+P,r:bx(s)-P,y:cy(i),h,row:i};const ext=rx&&F&&F.has(it.id)&&!rx.ids.has(it.id)?'ext':'';
-   const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',ext,on,dim].join(' ');
-   B+=`<div class="b ${cls}" data-id="${it.id}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bx(s-1)+P}px;top:${y+7*zf}px;width:${CW-2*P}px;height:${h}px;line-height:${h-3}px"><span class="cd">${cd}</span>${esc(it.name)}</div>`;
+   const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',ext,cdir(it.id),on,dim].join(' ');
+   B+=`<div class="b ${cls}" data-id="${it.id}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}${dirTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bx(s-1)+P}px;top:${y+7*zf}px;width:${CW-2*P}px;height:${h}px;line-height:${h-3}px"><span class="cd">${cd}</span>${esc(it.name)}</div>`;
   }else if(it.type==='ext'){
    B+=xMark(it,i,true)+dueTag(it,i,bx(C.step[it.id])+16*zf);occ[i]=[0,bx(C.step[it.id])+150*zf];
   }else if(it.type==='ms'){
@@ -196,27 +200,38 @@ function renderBoard(){
   }
  });
   const port=(id,side,row,tgt)=>{const n=map[id],y=cy(row);if(n.type==='ms'||n.type==='ext')return {x:bx(C.step[id]),y,v:true};if(n.type==='feat'){const ss=tasksUnder(n).map(t=>C.step[t.id]),a=Math.min(...ss),z=Math.max(...ss);return side==='S'?{x:bx(a-1)+P/2,y,d:tgt?1:-1}:{x:bx(z)-P/2,y,d:tgt?-1:1}}const s=C.step[id];return side==='S'?{x:bx(s-1)+P,y,d:tgt?1:-1}:{x:bx(s)-P,y,d:tgt?-1:1}};
- const seen=new Set(),cnt={};
+ const seen={},cnt={},ls=[];
  const inF=id=>!F||F.has(id)||(map[id]?.type==='feat'&&tasksUnder(map[id]).some(t=>F.has(t.id)));
+ // With an item selected, each link gets a chain rank: 2 a direct link of the selection, 1 further along its chain
+ // (into something it waits on, or out of something that waits on it), 0 off the chain, which is hidden.
+ // A link drawn on a feature counts as drawn on each of its tasks.
+ const hasT=(s,id)=>s.has(id)||(map[id]?.type==='feat'&&tasksUnder(map[id]).some(t=>s.has(t.id)));
+ const rank=(l,n)=>hasT(SC.base,n.id)||SC.base.has(l.id)?2:hasT(SC.up,n.id)||(SC.down.has(l.id)&&hasT(SC.down,n.id))?1:0;
  for(const n of [...C.mss,...C.exts,...C.order,...C.feats])for(const l of C.own(n)){
   if(n.type==='feat'&&!tasksUnder(n).length)continue;
   if(FV&&(!FV.has(l.id)||!FV.has(n.id)))continue;
   const ra=anc(l.id),rb=anc(n.id);if(ra<0||rb<0||ra===rb)continue;
-  const k=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type;if(seen.has(k))continue;seen.add(k);
+  // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins.
+  const k=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type,r=SC?rank(l,n):0;if(k in seen){const o=seen[k];if(r>o.r)Object.assign(o,{l,n,r});continue}
   const a=port(l.id,l.type[0],ra,false),b=port(n.id,l.type[1],rb,true),pk=Math.round(b.x)+':'+(b.d||0),m=cnt[pk]=(cnt[pk]||0)+1;
   const [pa,pts]=poly(route(a,b,((m-1)%5)*2,RH,D));
+  ls.push(seen[k]={l,n,r,pa,pts});
+ }
+ // Chain links draw after the rest, direct ones last, so they sit on top. Critical path underlays (U) go under every link.
+ let U='';
+ for(const {l,n,r,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
   const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od;
-  const dim=F&&!(inF(l.id)&&inF(n.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}`;
+  const dim=SC?(r?'':' hid'):F&&!(inF(l.id)&&inF(n.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}${r>0?' cl':''}${r>1?' cl1':''}`;
   const tip=`${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag?`, lag ${lagTxt(l)}`:''}, ${linkState(l)}${ov?`, ${C.lbl[l.id]} is overdue`:''}`;
-  if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))E=`<path class="e u${dim}" d="${pa}"/>`+E;
-  E+=`<path class="e ${cls}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type})"><title>${esc(tip)}</title></path>`;
+  if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))U+=`<path class="e u${dim}" d="${pa}"/>`;
+  E+=`<path class="e ${cls}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type}${r>0?'c':''})"><title>${esc(tip)}</title></path>`;
   if(tagsOn){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf,[x0,y]=tagAt(pts,w,RH,kinds,free),x=Math.max(w/2+3-X0,x0);T+=`<span class="tp lk ${cls}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`}
  }
  const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span>${flags[k]?`<em title="Last task of ${esc(flags[k].join(', '))} lands here">${esc(flags[k].join(', '))}</em>`:''}</div>`}).join('');
  geo={LW,LW0,X0,CW,H,N,HH,vs,RH,pt};
- grid.style.width=LW+X0+NC*CW+([...C.mss,...C.exts].some(n=>C.step[n.id]>=vs[vs.length-1])?120:28)*zf+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);
+ grid.style.width=LW+X0+NC*CW+([...C.mss,...C.exts].some(n=>C.step[n.id]>=vs[vs.length-1])?120:28)*zf+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC);
  const otl=grid.querySelector('.tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:null;
- grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${E}</svg>${B}${T}</div>`;
+ grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg>${B}${T}</div>`;
  {const te=grid.querySelector('.tl'),ch=grid.querySelector('.chart');if(te&&ch&&te.offsetHeight)ch.style.top=(HH+te.offsetHeight)+'px'}
  const ntl=grid.querySelector('.tlb');if(ntl){if(tsl!==null&&!tlReset){ntl.scrollLeft=tsl;ntl.scrollTop=tst}else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);tlReset=false}
 }

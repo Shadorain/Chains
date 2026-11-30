@@ -41,7 +41,9 @@ const tkKey=it=>String((it.type==='ext'?it.ref:it.key)??'').trim();
 const tkUrl=it=>{if(it.type==='ms')return '';const o=okUrl(it.url),k=tkKey(it);if(o||!k)return o;const a=okUrl(S.ticketUrl);return (it.type==='ext'&&okUrl(k))||(a?a+encodeURIComponent(k):'')};
 // Ticket text as HTML: a link opening in a new tab when the item has one, else plain text. Pass txt already escaped.
 const tkHtml=(it,txt,cls='')=>{const u=tkUrl(it);return u?`<a class="tkl${cls?' '+cls:''}" href="${esc(u)}" target="_blank" rel="noopener noreferrer" title="Open ${esc(tkKey(it))} in a new tab">${txt}</a>`:cls?`<span class="${cls}">${txt}</span>`:txt};
-const DEFS=`<defs>${['FS','SS','FF','SF','bk','ok','ovd'].map(c=>`<marker id="m${c}" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ah ${c}" d="M0,0L8,4L0,8z"/></marker>`).join('')}</defs>`;
+// Arrowheads: m<type> for normal links; m<type>c for the selected item's chain links, which are drawn
+// thicker, so their head is larger and set forward of the line's end (under the item it points at) to keep the tip sharp.
+const DEFS=`<defs>${['FS','SS','FF','SF','bk','ok','ovd'].map(c=>`<marker id="m${c}" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ah ${c}" d="M0,0L8,4L0,8z"/></marker><marker id="m${c}c" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path class="ah ${c}" d="M0,0L8,4L0,8z"/></marker>`).join('')}</defs>`;
 
 function sample(){
  const items=[],ids={},R0=nid(),R1=nid(),R2=nid(),T0=dn(todayIso()),rd=n=>iso(T0+n);
@@ -235,9 +237,17 @@ function rowsVisible(){
  for(const o of kids.root||[]){if(o.type!=='obj'||!ok(o))continue;r.push(o);if(o.collapsed)continue;for(const f of kids[o.id]||[]){if(f.type!=='feat'||!ok(f))continue;r.push(f);if(f.collapsed)continue;for(const t of kids[f.id]||[])if(t.type==='task'&&ok(t))r.push(t);pl(f)}pl(o)}
  return r;
 }
+// The selected item's dependency chain: base (the item, or every task under a feature or objective),
+// up (everything it waits on, however far back) and down (everything that waits on it). null with
+// nothing selected, or a selected feature or objective with no tasks.
+function selChain(){
+ const it=sel&&map[sel];if(!it)return null;
+ const base=it.type==='ms'||it.type==='ext'?[it.id]:tasksUnder(it).map(t=>t.id);if(!base.length)return null;
+ return {base:new Set(base),up:upOf(base),down:downOf(base)};
+}
 function focusSet(){
  if(selRel){const x=C.rel.find(x=>x.r.id===selRel);if(x&&x.ids.size)return new Set([...x.ids,...upOf([...x.ids])])}
- if(sel&&map[sel]){const it=map[sel],base=it.type==='ms'||it.type==='ext'?[it.id]:tasksUnder(it).map(t=>t.id);if(!base.length)return null;return new Set([...base,...upOf(base),...downOf(base)])}
+ if(sel&&map[sel]){const c=selChain();return c&&new Set([...c.base,...c.up,...c.down])}
  if(focus==='warn')return new Set(Object.keys(C.warn).flatMap(id=>[id,...C.warn[id].map(l=>l.id)]));
  if(focus==='bklink')return new Set(C.order.filter(t=>C.links(t).some(l=>l.st==='blocked')).flatMap(t=>[t.id,...C.links(t).filter(l=>l.st==='blocked').map(l=>l.id)]));
  if(focus==='ext'){const xs=C.exts.filter(x=>!C.done(x.id)).map(x=>x.id);return new Set([...xs,...downOf(xs)])}

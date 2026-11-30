@@ -101,6 +101,10 @@ html.lbdrag,html.lbdrag *{cursor:col-resize!important;user-select:none}
 .ah{fill:var(--c)}.ah.bk{fill:var(--red)}.ah.ok{fill:var(--ok)}
 .g{stroke:var(--mute);stroke-width:1.5;stroke-dasharray:2 5}.g.reached{stroke:var(--ink);stroke-dasharray:none;opacity:.45}.g.chain{stroke:var(--red)}
 .e.dim,.g.dim{opacity:.1}
+/* An item selected: only its chain's links show (hid hides the rest), thicker than normal, its direct links (cl1) thickest. */
+.e.hid,.lk.hid{display:none}
+.e.cl{stroke-width:3.2}.e.cl.bk{stroke-width:3.6}.e.cl1{stroke-width:4.4}.e.cl1.bk{stroke-width:4.8}.e.cl.sat{stroke-dasharray:6 5}
+.lk.cl{border-width:2px}
 .b,.sp{position:absolute;z-index:2;border-radius:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-size:calc(13px*var(--z,1));padding:0 calc(8px*var(--z,1))}
 .b{border:1.5px solid var(--ink);background:var(--bg);--fc:0 0 transparent;--ls:0 0 transparent;--od:0 0 transparent;--cr:0 0 transparent;box-shadow:var(--fc),var(--ls),var(--od),var(--cr)}
 .b .cd{font-weight:800;margin-right:calc(5px*var(--z,1));font-variant-numeric:tabular-nums}
@@ -128,6 +132,12 @@ html.lbdrag,html.lbdrag *{cursor:col-resize!important;user-select:none}
 .lk{position:absolute;z-index:4;transform:translate(-50%,-50%);cursor:pointer;box-shadow:0 0 0 2px var(--bg);font-size:calc(13px*var(--z,1));line-height:calc(16px*var(--z,1));padding:0 calc(4px*var(--z,1))}
 .lk.sat{color:var(--ok);border-style:dashed}.lk:hover{transform:translate(-50%,-50%) scale(1.12)}
 .dim{opacity:.22}.lk.dim{opacity:.1}
+.grid.sfo .chart :is(.b,.sp,.mk,.xk,.xb,.xd).dim{opacity:.12}
+/* Row pill on the selected item's chain: Upstream (it waits on this) outlined, Downstream (this waits on it) filled.
+   It takes the place of the owner and release pills on those rows until the selection is cleared. */
+.fdir{flex:none;font-size:calc(12px*var(--z,1));font-weight:700;font-style:normal;line-height:calc(17px*var(--z,1));padding:0 calc(6px*var(--z,1));border:1px solid var(--ink);border-radius:9px;background:var(--bg);color:var(--ink)}
+.fdir.fdn{background:var(--ink);color:var(--bg)}
+.lr:has(.fdir) :is(.ow,.rp){display:none}
 :root{--plan:color-mix(in srgb,var(--ink) 11%,var(--bg));--planb:color-mix(in srgb,var(--ink) 36%,var(--bg))}
 .tl,.lgd{--z:1}
 .tlsp{flex:1}

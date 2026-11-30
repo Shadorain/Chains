@@ -53,7 +53,7 @@ time can only use names from its own file or an earlier one.
 
 | File (banner) | What's there |
 |---|---|
-| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `mut`/`undo`, `compute()`, `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, `focusSet()` |
+| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `mut`/`undo`, `compute()`, `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, `selChain()`, `focusSet()` |
 | `js/board.js` | link routing (`poly`, `route`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, drawer (`renderDrawer`, `depBlock`, `depCard`, `moveRow`, `gateRow`), `render`, `soft`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`), board drag (`dragMove`/`dragEnd`), drawing links on the map (`lkShow`, `lkHit`, `lkMove`/`lkEnd`), timeline drag (`tdMove`/`tdEnd`), map/drawer/toolbar handlers; `// ===== views`: `renderView`, `renderGantt`; `// ----- releases`: `openRel`, release list and release page (`relListHtml`, `relPageHtml`, `renderRelv`), the sidebar release list (`renderRailRels`), `relSay` (overdue/at-risk text shared with the drawer) |
 | `js/store.js` (`// ===== storage`) | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush` autosave, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, `boot` |
 | `js/grid.js` (`// ----- grid`) | `GCOLS`, `GEDIT`, `cellHtml`, `gridRows`, `renderGrid`, keyboard moves, `gridEdit`, `setCell`, `parseDeps` |
@@ -161,6 +161,16 @@ Releases get `od`/`rk` from their tasks and externals.
   - The left label column, the step header and the collapsible timeline sit
     over an absolutely positioned chart.
   - Links are SVG paths with tags.
+  - Focus: `focusSet()` is the set of ids a selection, release or tally
+    button highlights; items and links outside it get `dim`. With an item
+    selected (`sel`), `selChain()` splits that set into `base` (the item,
+    or every task under a feature or objective), `up` and `down`, both
+    transitive. Links then get a chain rank instead of `dim`: `cl1` for a
+    link into or out of `base`, `cl` for one into `up` or out of `down`, and
+    `hid` (not drawn) for the rest, even when both ends are in the chain.
+    Ranked links draw last, so the chain sits on top; routing is unchanged.
+    `#grid` gets `sfo`, which fades items outside the chain further, and
+    chain rows get an Upstream/Downstream pill (`.fdir`).
   - Geometry lives in `geo` (`LW`, `CW`, `N`, `vs`). `bx(g)` turns a step
     boundary into an x position. When the filter closes up empty steps, `vs`
     is the list of visible steps.

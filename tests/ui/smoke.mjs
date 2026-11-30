@@ -62,6 +62,16 @@ try {
   ok($('#dr').classList.contains('open'), 'clicking a bar opens the editor');
   $('#dr [data-act=close]').click(); await sleep(30);
 
+  // selecting an item shows only its dependency chain
+  {const lk = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t));
+    $$('#grid .b').find(b => b.querySelector('.cd').textContent === '2.1.3').click(); await sleep(50);
+    ok($$('#grid path.e.hid').length > 0 && $$('#grid path.e.hid.cl').length === 0 && $$('#grid .lk.hid').length > 0, 'selecting a task hides links off its chain, with their tags');
+    ok(lk('2.1.1 → 2.1.3').classList.contains('cl1') && lk('3.2.2 → M6').classList.contains('cl') && !lk('3.2.2 → M6').classList.contains('cl1'), 'its direct links are boldest; a link five steps down its chain is bold');
+    ok(lk('1.1.2 → 1.1.3').classList.contains('hid') && lk('3.1.3 → 3.2.2').classList.contains('hid') && $('#grid svg.edges').lastElementChild.classList.contains('cl1'), 'links next to the chain but not on it are hidden; direct links draw on top');
+    ok($$('#grid .lr .fdir.fup').length > 0 && $$('#grid .lr .fdir.fdn').length > 0 && $('#grid').classList.contains('sfo'), 'chain rows are marked upstream or downstream');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
+    ok(!$('#grid .hid, #grid .cl, #grid .fdir') && !$('#grid').classList.contains('sfo'), 'Esc brings the full map back')}
+
   // map zoom and full screen
   const h0 = parseFloat($('#grid .b').style.height);
   $('#zm-in').click(); await sleep(60);
