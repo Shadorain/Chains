@@ -10,17 +10,29 @@ function poly(p){
   d+=`L${x1-(x1-x0)/l1*r},${y1-(y1-y0)/l1*r}Q${x1},${y1} ${x1+(x2-x1)/l2*r},${y1+(y2-y1)/l2*r}`}
  const L=pts[pts.length-1];return [d+`L${L[0]},${L[1]}`,pts];
 }
-function route(a,b,off,RH,D){
- const st=9,dir=b.y>a.y?1:-1;
- if(a.v&&b.v){const sy=a.y+dir*D,ty=b.y-dir*D;if(Math.abs(a.x-b.x)<1)return [[a.x,sy],[b.x,ty]];const yc=b.y-dir*RH/2;return [[a.x,sy],[a.x,yc],[b.x,yc],[b.x,ty]]}
- if(a.v){const sy=a.y+dir*D;if((b.x-a.x)*b.d>=st)return [[a.x,sy],[a.x,b.y],[b.x,b.y]];const yc=b.y-dir*RH/2,bx=b.x-b.d*(st+off);return [[a.x,sy],[a.x,yc],[bx,yc],[bx,b.y],[b.x,b.y]]}
- if(b.v){const ty=b.y-dir*D;if((b.x-a.x)*a.d>=st)return [[a.x,a.y],[b.x,a.y],[b.x,ty]];const ax=a.x+a.d*(st+off),yc=b.y-dir*RH/2;return [[a.x,a.y],[ax,a.y],[ax,yc],[b.x,yc],[b.x,ty]]}
+// Corner points of a link's line from port a to port b (p), with what each segment is (ks) and how far
+// it may be nudged by hand (#36). Pieces: s and e, the stubs leaving and entering a bar (they stay within
+// the bar's height, a.sl/b.sl); x, the channel between them; a and b, a detour's channels beside the item
+// it leaves or enters (out to M from it); y, the detour itself (between the two items' rows); '' is fixed.
+// lim[k] is [automatic place, lowest, highest]. nz holds the nudges in drawn pixels; a nudged piece moves
+// off its automatic place and stops at its limits. With no nudges the route is the automatic one.
+function route(a,b,off,RH,D,nz={},M=0){
+ const st=9,dir=b.y>a.y?1:-1,lim={};
+ const nv=(k,v,lo,hi)=>{const L=lim[k]=[v,Math.min(lo,v),Math.max(hi,v)];return nz[k]?Math.max(L[1],Math.min(L[2],v+nz[k])):v};
+ const out=(p,ks)=>({p,ks,lim});
+ const ycv=()=>{const e1=a.y+dir*((a.v?D:a.hh)+3),e2=b.y-dir*((b.v?D:b.hh)+3);return nv('y',b.y-dir*RH/2,Math.min(e1,e2),Math.max(e1,e2))};
+ const ch=(k,e,d,o)=>nv(k,e+d*(st+o),Math.min(e+d*st,e+d*(st+M)),Math.max(e+d*st,e+d*(st+M)));
+ if(a.v&&b.v){const sy=a.y+dir*D,ty=b.y-dir*D;if(Math.abs(a.x-b.x)<1)return out([[a.x,sy],[b.x,ty]],['']);const yc=ycv();return out([[a.x,sy],[a.x,yc],[b.x,yc],[b.x,ty]],['','y',''])}
+ const ay=a.v?a.y:nv('s',a.y,a.y-a.sl,a.y+a.sl),by=b.v?b.y:nv('e',b.y,b.y-b.sl,b.y+b.sl);
+ if(a.v){const sy=a.y+dir*D;if((b.x-a.x)*b.d>=st)return out([[a.x,sy],[a.x,by],[b.x,by]],['','e']);const yc=ycv(),bx=ch('b',b.x,-b.d,off);return out([[a.x,sy],[a.x,yc],[bx,yc],[bx,by],[b.x,by]],['','y','b','e'])}
+ if(b.v){const ty=b.y-dir*D;if((b.x-a.x)*a.d>=st)return out([[a.x,ay],[b.x,ay],[b.x,ty]],['s','']);const ax=ch('a',a.x,a.d,off),yc=ycv();return out([[a.x,ay],[ax,ay],[ax,yc],[b.x,yc],[b.x,ty]],['s','a','y',''])}
  let lo=-1e9,hi=1e9;
  if(a.d>0)lo=Math.max(lo,a.x+st);else hi=Math.min(hi,a.x-st);
  if(b.d>0)hi=Math.min(hi,b.x-st);else lo=Math.max(lo,b.x+st);
- if(lo<=hi){const x=Math.max(lo,Math.min(hi,b.d>0?hi-off:lo+off));return [[a.x,a.y],[x,a.y],[x,b.y],[b.x,b.y]]}
- const ax=a.x+a.d*st,bx=b.x-b.d*(st+off),yc=b.y-dir*RH/2;
- return [[a.x,a.y],[ax,a.y],[ax,yc],[bx,yc],[bx,b.y],[b.x,b.y]];
+ // A channel open on one side (both ends leave and enter on the same side) may move out to M from the nearer end.
+ if(lo<=hi){const x=nv('x',Math.max(lo,Math.min(hi,b.d>0?hi-off:lo+off)),lo>-1e9?lo:hi-M,hi<1e9?hi:lo+M);return out([[a.x,ay],[x,ay],[x,by],[b.x,by]],['s','x','e'])}
+ const ax=ch('a',a.x,a.d,0),bx=ch('b',b.x,-b.d,off),yc=ycv();
+ return out([[a.x,ay],[ax,ay],[ax,yc],[bx,yc],[bx,by],[b.x,by]],['s','a','y','b','e']);
 }
 function tagAt(pts,w,RH,kinds,free){
  let best=pts[0],bs=-1;
@@ -199,8 +211,9 @@ function renderBoard(){
    }else B+=`<div class="sp feat${on}${dim}" data-id="${it.id}" title="${cd} spans steps ${a} to ${z}" style="${fcol(it)?`background:color-mix(in srgb,${fcol(it)} 30%,var(--bg));box-shadow:inset 6px 0 0 ${fcol(it)};`:''}left:${l}px;top:${y+10*zf}px;width:${w}px;height:${h}px;line-height:${h}px">${d} of ${ts.length} done</div>`;
   }
  });
-  const port=(id,side,row,tgt)=>{const n=map[id],y=cy(row);if(n.type==='ms'||n.type==='ext')return {x:bx(C.step[id]),y,v:true};if(n.type==='feat'){const ss=tasksUnder(n).map(t=>C.step[t.id]),a=Math.min(...ss),z=Math.max(...ss);return side==='S'?{x:bx(a-1)+P/2,y,d:tgt?1:-1}:{x:bx(z)-P/2,y,d:tgt?-1:1}}const s=C.step[id];return side==='S'?{x:bx(s-1)+P,y,d:tgt?1:-1}:{x:bx(s)-P,y,d:tgt?-1:1}};
- const seen={},cnt={},ls=[];
+ // hh: half the height of the bar on a port's row; sl: how far a stub on it may be nudged up or down, staying on the bar.
+ const port=(id,side,row,tgt)=>{const n=map[id],y=cy(row);if(n.type==='ms'||n.type==='ext')return {x:bx(C.step[id]),y,v:true};const hh=Math.round(RH-(rows[row].type==='task'?14:20)*zf)/2,o={y,hh,sl:Math.max(0,hh-4*zf)};if(n.type==='feat'){const ss=tasksUnder(n).map(t=>C.step[t.id]),a=Math.min(...ss),z=Math.max(...ss);return side==='S'?{...o,x:bx(a-1)+P/2,d:tgt?1:-1}:{...o,x:bx(z)-P/2,d:tgt?-1:1}}const s=C.step[id];return side==='S'?{...o,x:bx(s-1)+P,d:tgt?1:-1}:{...o,x:bx(s)-P,d:tgt?-1:1}};
+ const seen={},cnt={},mOf={},ls=[];
  const inF=id=>!F||F.has(id)||(map[id]?.type==='feat'&&tasksUnder(map[id]).some(t=>F.has(t.id)));
  // With an item selected, each link gets a chain rank: 2 a direct link of the selection, 1 further along its chain
  // (into something it waits on, or out of something that waits on it), 0 off the chain, which is hidden.
@@ -213,26 +226,35 @@ function renderBoard(){
   const ra=anc(l.id),rb=anc(n.id);if(ra<0||rb<0||ra===rb)continue;
   // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins,
   // then one whose ends are both on screen. A link to an item hidden in a collapsed row draws to that row, untagged.
-  const vis=l.id in ri&&n.id in ri,k=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type,r=SC?rank(l,n):0;if(k in seen){const o=seen[k];if(r>o.r||(r===o.r&&vis&&!o.vis))Object.assign(o,{l,n,r,vis});continue}
-  const a=port(l.id,l.type[0],ra,false),b=port(n.id,l.type[1],rb,true),pk=Math.round(b.x)+':'+(b.d||0),m=cnt[pk]=(cnt[pk]||0)+1;
-  const [pa,pts]=poly(route(a,b,((m-1)%5)*2,RH,D));
-  ls.push(seen[k]={l,n,r,vis,pa,pts});
+  // A link nudged differently draws on its own, nudged off the same automatic route (the same stagger m).
+  const vis=l.id in ri&&n.id in ri,k0=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type,k=k0+'|'+nzSig(l.nudge),r=SC?rank(l,n):0;if(k in seen){const o=seen[k];if(r>o.r||(r===o.r&&vis&&!o.vis))Object.assign(o,{l,n,r,vis});continue}
+  const a=port(l.id,l.type[0],ra,false),b=port(n.id,l.type[1],rb,true),pk=Math.round(b.x)+':'+(b.d||0),m=mOf[k0]??=(cnt[pk]=(cnt[pk]||0)+1),off=((m-1)%5)*2;
+  // draw(nudge) routes the line with nudges given at 100% zoom; nudging redraws with it as the pointer moves.
+  const draw=nz=>{const z={};for(const q in nz||{})z[q]=nz[q]*zf;const R=route(a,b,off,RH,D,z,RH);return [R,...poly(R.p)]};
+  const [R,pa,pts]=draw(l.nudge);
+  ls.push(seen[k]={l,n,r,vis,draw,R,pa,pts});
  }
  // Chain links draw after the rest, direct ones last, so they sit on top. Critical path underlays (U) go under every link.
- let U='';
- for(const {l,n,r,vis,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
+ // Each line that shows gets hit bands (NH) over the pieces that can be nudged, in a layer above the lines and below the bars.
+ let U='',NH='';const lines=[];
+ for(const {l,n,r,vis,draw,R,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
   const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od;
   const dim=SC?(r?'':' hid'):F&&!(inF(l.id)&&inF(n.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}${r>0?' cl':''}${r>1?' cl1':''}`;
-  const tip=`${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag?`, lag ${lagTxt(l)}`:''}, ${linkState(l)}${ov?`, ${C.lbl[l.id]} is overdue`:''}`;
-  if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))U+=`<path class="e u${dim}" d="${pa}"/>`;
-  E+=`<path class="e ${cls}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type}${r>0?'c':''})"><title>${esc(tip)}</title></path>`;
-  if(tagsOn&&vis){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf,[x0,y]=tagAt(pts,w,RH,kinds,free),x=Math.max(w/2+3-X0,x0);T+=`<span class="tp lk ${cls}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`}
+  const tip=`${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag?`, lag ${lagTxt(l)}`:''}, ${linkState(l)}${ov?`, ${C.lbl[l.id]} is overdue`:''}`,li=lines.length;
+  if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))U+=`<path class="e u${dim}" data-li="${li}" d="${pa}"/>`;
+  E+=`<path class="e ${cls}" data-li="${li}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type}${r>0?'c':''})"><title>${esc(tip)}</title></path>`;
+  let tg=null;
+  if(tagsOn&&vis){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf;tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free);return [Math.max(w/2+3-X0,x0),y]};const [x,y]=tg(pts);T+=`<span class="tp lk ${cls}" data-li="${li}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`}
+  lines.push({l,n,draw,R,tg,i:li});
+  if(SC&&!r)continue;
+  NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];
+   return `<line class="lnh ${v?'v':'h'}" data-li="${li}" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>${esc(tip)}. Drag ${v?'left or right':'up or down'} to nudge this line${adj?'; double-click to put it back':''}</title></line>`}).join('');
  }
  const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span>${flags[k]?`<em title="Last task of ${esc(flags[k].join(', '))} lands here">${esc(flags[k].join(', '))}</em>`:''}</div>`}).join('');
- geo={LW,LW0,X0,CW,H,N,HH,vs,RH,pt};
+ geo={LW,LW0,X0,CW,H,N,HH,vs,RH,pt,lines};
  grid.style.width=LW+X0+NC*CW+([...C.mss,...C.exts].some(n=>C.step[n.id]>=vs[vs.length-1])?120:28)*zf+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC);
  const otl=grid.querySelector('.tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:null;
- grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg>${B}${T}</div>`;
+ grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
  {const te=grid.querySelector('.tl'),ch=grid.querySelector('.chart');if(te&&ch&&te.offsetHeight)ch.style.top=(HH+te.offsetHeight)+'px'}
  const ntl=grid.querySelector('.tlb');if(ntl){if(tsl!==null&&!tlReset){ntl.scrollLeft=tsl;ntl.scrollTop=tst}else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);tlReset=false}
 }
@@ -288,7 +310,7 @@ function depCard(n,l){
  return `<div class="dep ${l.type}${bk?' bk':''}" id="dep-${l.id}"><div class="dtop">${icon(l.id)}<button class="lnk" data-go="${l.id}">${nameOf(l.id)}</button><i class="tp ${l.type}${bk?' bk':''}">${esc(l.type+lagTxt(l))}</i><span class="dst ${s.toLowerCase()}">${s}</span><button class="rm" data-rmdep="${l.id}" aria-label="Remove link to ${esc(C.lbl[l.id])}">×</button></div>
  <div class="drow"><label>Type<select id="lt-${l.id}" data-lk="${l.id}" data-lf="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${l.type===k?' selected':''}>${k}: ${v}</option>`).join('')}</select></label><label>Lag<input id="lg-${l.id}" data-lk="${l.id}" data-lf="lag" type="number" min="-9" max="9" step="1" inputmode="numeric" value="${l.lag}"></label><label>Link status<select id="ls-${l.id}" data-lk="${l.id}" data-lf="st"><option value="auto"${bk?'':' selected'}>Automatic</option><option value="blocked"${bk?' selected':''}>Blocked</option></select></label></div>
  <p class="dsay">${sayLink(n,l)}</p>
- <label class="dnote" style="display:block;font-size:13px;font-weight:600">Note<input id="ln-${l.id}" data-lk="${l.id}" data-lf="note" value="${esc(l.note)}" placeholder="${bk?'What is blocking this handoff?':'Handoff details, ticket link'}"></label></div>`;
+ <label class="dnote" style="display:block;font-size:13px;font-weight:600">Note<input id="ln-${l.id}" data-lk="${l.id}" data-lf="note" value="${esc(l.note)}" placeholder="${bk?'What is blocking this handoff?':'Handoff details, ticket link'}"></label>${l.nudge?`<p class="none" style="margin:6px 0 0">Line position: adjusted · <button class="lnk" data-unnudge="${l.id}" style="display:inline;padding:0;font-size:inherit;text-decoration:underline" aria-label="Reset the line position of the link to ${esc(C.lbl[l.id])}">Reset</button></p>`:''}</div>`;
 }
 function pickList(it){
  const base=it.type==='feat'?tasksUnder(it).map(t=>t.id):[it.id],bs=new Set(base),down=downOf(base),ql=q.trim().toLowerCase();
@@ -635,10 +657,54 @@ window.addEventListener('pointermove',lkMove,{passive:false});
 window.addEventListener('pointerup',()=>lkEnd(false));
 window.addEventListener('pointercancel',()=>lkEnd(true));
 grid.addEventListener('pointerover',e=>{
- if(ld||drag||td||e.target.closest('.lkh'))return;
+ if(ld||drag||td||lnd?.on||e.target.closest('.lkh'))return;
  const it=e.target.closest('.chart .b,.chart .mk,.chart .xk');if(it)lkShow(it.dataset.id);else lkHide();
 });
 grid.addEventListener('pointerleave',()=>{if(!ld)lkHide()});
+// Nudging lines (#36). Each piece of a drawn line that can move has a hit band (.lnh, from renderBoard): press
+// one and drag across it to slide that piece left/right or up/down, in 4px steps at 100% zoom, stopping at its
+// limits (route()). The line, its tag and underlay redraw as it moves. Release saves the offset in the link's
+// nudge with one mut(), keeping only pieces its current route has. A second press on the same piece within
+// 500ms puts it back (counted here, as the press's default is prevented). Esc cancels.
+let lnd=null,lnTap=null;
+// Keeps only the nudges the line's route still has (lim), so ones that no longer apply drop out. Call inside mut().
+function lnSet(l,nz,lim){const o={};for(const k in nz)if(k in lim&&nz[k])o[k]=nz[k];if(Object.keys(o).length)l.nudge=o;else delete l.nudge}
+function lnDraw(g,nz){
+ const [R,pa,pts]=g.draw(nz),t=g.tg&&g.tg(pts);
+ for(const el of grid.querySelectorAll(`.chart [data-li="${g.i}"]`)){
+  const tn=el.tagName.toLowerCase();
+  if(tn==='path')el.setAttribute('d',pa);
+  else if(tn==='line'){const j=R.ks.indexOf(el.dataset.k);if(j<0)continue;const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1];el.setAttribute('x1',x1);el.setAttribute('y1',y1);el.setAttribute('x2',x2);el.setAttribute('y2',y2)}
+  else if(t){el.style.left=t[0]+'px';el.style.top=t[1]+'px'}
+ }
+}
+views.addEventListener('pointerdown',e=>{
+ if(e.button!==0||view!=='map'||!e.target.isConnected)return;
+ const h=e.target.closest('.lnh'),g=h&&geo.lines?.[+h.dataset.li];if(!g)return;
+ e.preventDefault();lkHide();
+ const k=h.dataset.k,id=g.n.id+'>'+g.l.id+':'+k,t=lnTap;
+ if(t&&t.id===id&&e.timeStamp-t.ts<500&&Math.abs(e.clientX-t.x)+Math.abs(e.clientY-t.y)<6){lnTap=null;if(g.l.nudge?.[k])mut(()=>lnSet(g.l,{...g.l.nudge,[k]:0},g.R.lim));return}
+ lnTap={id,ts:e.timeStamp,x:e.clientX,y:e.clientY};
+ lnd={g,k,el:h,v:'xab'.includes(k),x0:e.clientX,y0:e.clientY,pid:e.pointerId,on:false,n0:g.l.nudge||{},nz:null};
+});
+function lnMove(e){
+ const m=lnd;if(!m||e.pointerId!==m.pid)return;
+ const d=m.v?e.clientX-m.x0:e.clientY-m.y0;
+ if(!m.on){if(Math.abs(d)<6)return;m.on=true;lnTap=null;try{m.el.setPointerCapture(m.pid)}catch(_){}m.el.classList.add('on');grid.classList.add(m.v?'lnx':'lny')}
+ e.preventDefault();
+ const [v0,lo,hi]=m.g.R.lim[m.k],z=mapZ,p=Math.max(lo,Math.min(hi,v0+Math.round(((m.n0[m.k]||0)+d/z)/4)*4*z));
+ m.nz={...m.n0,[m.k]:Math.round((p-v0)/z)};lnDraw(m.g,m.nz);
+}
+function lnEnd(cancel){
+ const m=lnd;if(!m)return;lnd=null;if(!m.on)return;
+ grid.classList.remove('lnx','lny');noClick=true;setTimeout(()=>{noClick=false},0);
+ const l=m.g.l;
+ if(cancel||!m.nz||nzSig(m.nz)===nzSig(m.n0)||!map[m.g.n.id]?.deps.includes(l)){render();return}
+ mut(()=>lnSet(l,m.nz,m.g.R.lim));
+}
+window.addEventListener('pointermove',lnMove,{passive:false});
+window.addEventListener('pointerup',()=>lnEnd(false));
+window.addEventListener('pointercancel',()=>lnEnd(true));
 views.addEventListener('pointerdown',e=>{
  if(e.button!==0||!tlGeo)return;
  const h=e.target.closest('[data-tdrag]');
@@ -688,7 +754,7 @@ window.addEventListener('pointercancel',()=>dragEnd(true));
 let pan=null,spaceOn=false;
 views.addEventListener('pointerdown',e=>{
  if(e.button!==0||e.pointerType==='touch'||view!=='map'||!grid.contains(e.target)||e.target.closest('button,input,select,textarea,a,label,summary'))return;
- if(!spaceOn&&e.target.closest('[data-id],.lk,.lkh,[data-tdrag],[data-tog],.hdr,.labels,.tl'))return;
+ if(!spaceOn&&e.target.closest('[data-id],.lk,.lkh,.lnh,[data-tdrag],[data-tog],.hdr,.labels,.tl'))return;
  pan={x0:e.clientX,y0:e.clientY,sl:board.scrollLeft,st:board.scrollTop,pid:e.pointerId,on:false};
  // Space-pan starts over bars too, so keep the bar drag, link and date handlers from seeing this press.
  if(spaceOn){e.stopPropagation();e.preventDefault()}
@@ -719,6 +785,8 @@ window.addEventListener('blur',()=>spacePan(false));
 views.addEventListener('click',e=>{
  if(!e.target.isConnected||e.target.closest('#gridv,#relv'))return;
  if(noClick){noClick=false;return}
+ // A press on a line only nudges it; a plain click on one leaves the editor as it is.
+ if(e.target.closest('.lnh'))return;
  // Ticket links open in a new tab on their own; the row under them stays as it is.
  if(e.target.closest('a[href]'))return;
  const tb=e.target.closest('[data-tl]');if(tb){const a=tb.dataset.tl;if(a==='toggle'){S.tl.open=!S.tl.open;tlReset=true}else if(a==='only')S.tl.only=!S.tl.only;else{S.tl.zoom=a.slice(2);tlReset=true}render();return}
@@ -788,6 +856,7 @@ dr.addEventListener('click',e=>{
  if(b.dataset.col!==undefined&&map[sel]){const c=b.dataset.col;mut(()=>{map[sel].color=c});return}
  if(b.dataset.go){go(b.dataset.go);return}
  if(b.dataset.rmdep){const d=b.dataset.rmdep;mut(()=>{map[sel].deps=map[sel].deps.filter(x=>x.id!==d)});return}
+ if(b.dataset.unnudge){const l=map[sel]?.deps.find(x=>x.id===b.dataset.unnudge);if(l)mut(()=>{delete l.nudge});return}
  const a=b.dataset.act;
  if(a==='close'){sel=null;selRel=null;calOpen=false;render()}
  else if(a==='mvl'||a==='mvr'||a==='unpin')(C.isP(sel)?moveGate:moveTo)(sel,a==='unpin'?C.minOf(sel):C.step[sel]+(a==='mvl'?-1:1));
@@ -814,7 +883,7 @@ const zClamp=v=>Number.isFinite(v)?Math.min(ZMAX,Math.max(ZMIN,v)):1;
 // Zoom to z keeping the map point under (cx,cy) where it is; default is the middle of the map.
 // Requests are batched to one redraw per frame.
 function zoomTo(z,cx,cy){
- if(view!=='map'||drag||td||ld||lb||pan?.on)return;
+ if(view!=='map'||drag||td||ld||lb||pan?.on||lnd?.on)return;
  const r=board.getBoundingClientRect();
  zPend={z:zClamp(z),cx:cx??r.left+r.width/2,cy:cy??r.top+r.height/2};
  if(!zRaf)zRaf=requestAnimationFrame(zoomApply);
@@ -911,6 +980,7 @@ $('#ovcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#ovx')
 $('#ovgo').onclick=async()=>{let s=null;try{s=norm(JSON.parse($('#ovx').value))}catch(err){}if(!s){$('#ovmsg').textContent='That does not look like a plan file from this planner.';return}$('#ov').hidden=true;delete s.sample;await newPlan(s,s.title)};
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&ld){lkEnd(true);return}
+ if(e.key==='Escape'&&lnd){lnEnd(true);return}
  if(e.key==='Escape'&&drag){dragEnd(true);return}
  if(e.key==='Escape'&&rowMv?.on){rowMvEnd(true,true);return}
  if(e.key==='Escape'&&td){tdEnd(true);return}

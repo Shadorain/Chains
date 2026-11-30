@@ -67,6 +67,7 @@ $('#more').addEventListener('click',async e=>{
  else if(m==='csv')download(fileSafe(S.title)+'.csv',csv(),'text/csv');
  else if(m==='backup'){try{const all=await Store.exportAll();download('planner-backup-'+todayIso()+'.json',JSON.stringify(all))}catch(err){toast(err.message)}}
  else if(m==='sample')await newPlan(sample(),'Sample plan');
+ else if(m==='unnudge'){const ls=S.items.flatMap(i=>i.deps.filter(l=>l.nudge));if(!ls.length){toast('No lines have been moved by hand.');return}mut(()=>ls.forEach(l=>delete l.nudge));toast(`${ls.length===1?'1 line is':ls.length+' lines are'} back on automatic routing. Undo brings ${ls.length===1?'it':'them'} back.`)}
 });
 $('#set').addEventListener('click',e=>{const b=e.target.closest('[data-set]');if(!b)return;closeMenu();if(b.dataset.set==='plan'){openCal(null);$('#c-ids')?.focus()}else sysPanel(true)});
 $('#plans').addEventListener('click',async e=>{

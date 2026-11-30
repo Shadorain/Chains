@@ -100,7 +100,8 @@ function parseDeps(it,text){
   if(bad.has(ref.id)){errs.push(s+' (would loop)');continue}
   if(out.some(l=>l.id===ref.id))continue;
   const old=it.deps.find(l=>l.id===ref.id),lag=m[3]?(m[2]==='+'?1:-1)*+m[3]:0;
-  out.push(link(ref.id,(m[1]||old?.type||'FS').toUpperCase(),clampLag(lag),m[4]?'blocked':'auto',old?.note||''));
+  // A link already there keeps its note and where its line was nudged on the map.
+  const l=link(ref.id,(m[1]||old?.type||'FS').toUpperCase(),clampLag(lag),m[4]?'blocked':'auto',old?.note||'');if(old?.nudge)l.nudge=old.nudge;out.push(l);
  }
  return {out,errs};
 }
