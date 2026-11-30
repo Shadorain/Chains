@@ -31,6 +31,12 @@ const uStart=(n,u)=>{const d=dObj(n),y=d.getUTCFullYear(),m=d.getUTCMonth(),U=(Y
 const uNext=(n,u)=>{const d=dObj(n),y=d.getUTCFullYear(),m=d.getUTCMonth(),U=(Y,M)=>Math.round(Date.UTC(Y,M,1)/864e5);return u==='day'?n+1:u==='week'?n+7:u==='month'?U(y,m+1):u==='quarter'?U(y,m+3):U(y+1,0)};
 const uLabel=(n,u,top)=>{const d=dObj(n),m=d.getUTCMonth(),y=d.getUTCFullYear();return u==='day'?String(d.getUTCDate()):u==='week'?MON[m]+' '+d.getUTCDate():u==='month'?(top?'':MON[m]):u==='quarter'?'Q'+(Math.floor(m/3)+1):String(y)};
 const link=(id,type='FS',lag=0,st='auto',note='')=>({id,type,lag,st,note});
+// A link's optional nudge: where its line on the map was moved by hand, per piece of the line
+// (see route() in board.js), in pixels at 100% zoom off the automatic route. Absent when not moved.
+const NZK=['x','a','b','y','s','e'];
+const normNudge=v=>{if(!v||typeof v!=='object')return null;const o={};for(const k of NZK){const n=Math.round(+v[k]);if(Number.isFinite(n)&&n)o[k]=Math.max(-999,Math.min(999,n))}return Object.keys(o).length?o:null};
+// The same nudges give the same text; '' when there are none.
+const nzSig=n=>{const s=NZK.map(k=>n?.[k]||0).join();return /[^0,]/.test(s)?s:''};
 const mk=(id,type,parent,name,o={})=>({id,type,parent,name,owner:o.owner||'',status:o.status||'todo',deps:o.deps||[],blocker:o.blocker||'',earliest:o.earliest||null,gate:o.gate||null,collapsed:false,notes:o.notes||'',rel:o.rel||'',target:o.target||'',due:o.due||'',startBy:o.startBy||'',startedOn:o.startedOn||'',doneOn:o.doneOn||'',team:o.team||'',ref:o.ref||'',color:o.color||'',key:o.key||'',url:o.url||''});
 // Ticket links. Only http(s) addresses count, so a typo or a script: address never becomes a link.
 const okUrl=v=>{v=String(v??'').trim();return /^https?:\/\/[^\s"'<>]+$/i.test(v)?v:''};
@@ -100,7 +106,7 @@ function sample(){
   releases:[{id:R0,name:'R0 Foundations',target:'Sprint 1',status:'released',notes:'Shipped.',due:rd(-8)},{id:R1,name:'R1 Ingest MVP',target:'End of sprint 3',status:'active',notes:'',due:rd(30)},{id:R2,name:'R2 Query API',target:'End of PI',status:'planned',notes:'',due:rd(76)}],items};
 }
 function blank(){const o=nid(),f=nid(),t=nid();return {title:'Untitled plan',msCollapsed:false,cal:defCal(),tl:{open:false,zoom:'weeks',only:true},releases:[],items:[mk(o,'obj',null,'Objective 1'),mk(f,'feat',o,'Feature 1'),mk(t,'task',f,'First task')]}}
-function normLinks(ds){const seen=new Set();return (Array.isArray(ds)?ds:[]).map(l=>typeof l==='string'?{id:l}:l).filter(l=>l&&l.id&&!seen.has(String(l.id))&&seen.add(String(l.id))).map(l=>link(String(l.id),TYPES[l.type]?l.type:'FS',clampLag(l.lag||0),l.st==='blocked'?'blocked':'auto',String(l.note??'')))}
+function normLinks(ds){const seen=new Set();return (Array.isArray(ds)?ds:[]).map(l=>typeof l==='string'?{id:l}:l).filter(l=>l&&l.id&&!seen.has(String(l.id))&&seen.add(String(l.id))).map(l=>{const o=link(String(l.id),TYPES[l.type]?l.type:'FS',clampLag(l.lag||0),l.st==='blocked'?'blocked':'auto',String(l.note??'')),nz=normNudge(l.nudge);if(nz)o.nudge=nz;return o})}
 function norm(s){
  if(!s||!Array.isArray(s.items))return null;
  const items=s.items.filter(i=>i&&i.id&&['obj','feat','task','ms','ext'].includes(i.type)).map(i=>({id:String(i.id),type:i.type,parent:i.parent?String(i.parent):null,name:String(i.name??''),owner:String(i.owner??''),status:(i.type==='ext'?XSV:['todo','doing','done','blocked']).includes(i.status)?i.status:i.type==='ext'?'pending':'todo',deps:normLinks(i.deps),blocker:String(i.blocker??''),earliest:+i.earliest>0?Math.floor(+i.earliest):null,gate:(i.type==='ms'||i.type==='ext')&&+i.gate>0?Math.floor(+i.gate):null,collapsed:!!i.collapsed,notes:String(i.notes??''),rel:String(i.rel??''),target:String(i.target??''),due:okd(i.due),startBy:okd(i.startBy),startedOn:okd(i.startedOn),doneOn:okd(i.doneOn),team:String(i.team??''),ref:String(i.ref??''),color:/^#[0-9a-fA-F]{6}$/.test(String(i.color??''))?String(i.color):'',key:String(i.key??''),url:String(i.url??'')}));

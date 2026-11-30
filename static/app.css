@@ -215,6 +215,11 @@ html.lbdrag,html.lbdrag *{cursor:col-resize!important;user-select:none}
 .grid{cursor:grab}.grid .hdr,.grid .labels,.grid .tl{cursor:auto}
 .board.spacepan .grid,.board.spacepan .grid *{cursor:grab}.board.spacepan .lkh{display:none}
 .board.panning,.board.panning *{cursor:grabbing;-webkit-user-select:none;user-select:none}
+/* Nudging a line by hand: an invisible 8px band over each piece that can move (.v slides sideways, .h up and down), tinted on hover and while dragged. */
+.lnh{stroke:transparent;stroke-width:8;pointer-events:stroke;cursor:ew-resize;touch-action:none}.lnh.h{cursor:ns-resize}
+.lnh:hover,.lnh.on{stroke:color-mix(in srgb,var(--accent) 35%,transparent)}
+.grid.lnx,.grid.lnx *{cursor:ew-resize}.grid.lny,.grid.lny *{cursor:ns-resize}
+.grid:is(.dragging,.linking,.rowdrag) .lnh,.board.spacepan .lnh,.lgd .lnh{pointer-events:none}
 /* Reordering Work breakdown rows: a grip shows on hover; the dragged row and what's under it follow the pointer, and a line marks where they land. */
 .grip{position:absolute;top:0;bottom:0;width:calc(12px*var(--z,1));display:grid;place-items:center;color:var(--mute);font-size:calc(12px*var(--z,1));letter-spacing:calc(-3px*var(--z,1));cursor:grab;opacity:0;touch-action:none}
 .lr:hover>.grip,.lr:focus-visible>.grip,.lr.rmv>.grip{opacity:1}

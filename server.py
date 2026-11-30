@@ -143,7 +143,11 @@ def diff(old, new):
             if did not in od:
                 out.append((iid, kind, it.get("name", ""), "Link added", "", dep_txt(d)))
             elif json.dumps(od[did], sort_keys=True) != json.dumps(d, sort_keys=True):
-                out.append((iid, kind, it.get("name", ""), "Link changed", dep_txt(od[did]) + _note(od[did]), dep_txt(d) + _note(d)))
+                # Only the line's hand nudge on the map changed (planner issue #36): say so, not "Link changed".
+                if _no_nudge(od[did]) == _no_nudge(d):
+                    out.append((iid, kind, it.get("name", ""), "Line position", dep_txt(d) + _pos(od[did]), dep_txt(d) + _pos(d)))
+                else:
+                    out.append((iid, kind, it.get("name", ""), "Link changed", dep_txt(od[did]) + _note(od[did]), dep_txt(d) + _note(d)))
         for did, d in od.items():
             if did not in nd:
                 out.append((iid, kind, it.get("name", ""), "Link removed", dep_txt(d), ""))
@@ -168,6 +172,14 @@ def diff(old, new):
 
 def _note(d):
     return " (%s)" % d["note"] if d.get("note") else ""
+
+
+def _no_nudge(d):
+    return {k: v for k, v in d.items() if k != "nudge"}
+
+
+def _pos(d):
+    return ", adjusted" if d.get("nudge") else ", automatic"
 
 
 # ------------------------------------------------------------------- storage

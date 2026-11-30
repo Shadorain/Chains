@@ -161,6 +161,47 @@ try {
     fire(b, 'pointerdown', 300, 200); fire(b, 'pointermove', 200, 200); fire(bd, 'pointerup', 200, 200); await sleep(30);
     d.body.dispatchEvent(new w.KeyboardEvent('keyup', {code: 'Space', key: ' ', bubbles: true}));
     ok(bd.scrollLeft === 240 && barOf('2.1.4').style.left === l0 && !$('#grid .ghost'), 'holding Space and dragging a bar pans instead of moving it')}
+  // nudge lines: drag a piece of a line across; it stops at its limits, is saved with the plan, and
+  // a double-click, the editor's Reset and More > Reset all line positions put it back
+  {const pathOf = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':'));
+    const lblOf = h => $(`#grid path.e[data-li="${h.dataset.li}"] title`).textContent.split(':')[0];
+    const hitOf = (t, k) => $(`#grid .lnh[data-li="${pathOf(t).dataset.li}"][data-k=${k}]`), at = (t, k, a) => +hitOf(t, k).getAttribute(a);
+    const toTask = h => {const t = lblOf(h).split(' → ')[1]; return $(`#grid path.e[data-li="${h.dataset.li}"]`).classList.contains('FS') && barOf(t) ? t : null};
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+    const drag = (el, dx, dy) => {fire(el, 'pointerdown', 100, 100); fire(el, 'pointermove', 100 + dx, 100 + dy); fire(el, 'pointerup', 100 + dx, 100 + dy); click(el)};
+    const dbl = el => {for (let i = 0; i < 2; i++) {fire(el, 'pointerdown', 100, 100); fire(el, 'pointerup', 100, 100); click(el)}};
+    const open = () => $('#dr').classList.contains('open'), bd = $('#board'), sl = bd.scrollLeft;
+    const hx = $$('#grid .lnhs .lnh[data-k=x]').find(toTask), L = lblOf(hx), T = toTask(hx), d0 = pathOf(L).getAttribute('d'), x0 = at(L, 'x', 'x1');
+    drag(hx, -8, 0); await sleep(30);
+    const x1 = at(L, 'x', 'x1'), d1 = pathOf(L).getAttribute('d');
+    ok(x1 < x0 && d1 !== d0 && bd.scrollLeft === sl && !open() && !$('#grid .ghost'), 'dragging a line\'s channel moves it left, without panning, moving a bar or opening the editor');
+    drag(hitOf(L, 'x'), 400, 0); await sleep(30);
+    ok(at(L, 'x', 'x1') <= parseFloat(barOf(T).style.left) - 9, 'a channel stops before the bar it enters');
+    $('#undo').click(); await sleep(30);
+    ok(at(L, 'x', 'x1') === x1 && pathOf(L).getAttribute('d') === d1, 'one undo reverts one drag');
+    const b = barOf(T), top = parseFloat(b.style.top), hgt = parseFloat(b.style.height);
+    drag(hitOf(L, 'e'), 0, 100); await sleep(30);
+    ok(at(L, 'e', 'y1') > top + hgt / 2 && at(L, 'e', 'y1') < top + hgt, 'the end of a line moves down but stays on its bar');
+    const d2 = pathOf(L).getAttribute('d'), id = w.localStorage.getItem('planner.last'); await sleep(1300);
+    const nz = (await (await fetch(base + 'api/plans/' + id)).json()).data.items.flatMap(i => i.deps).filter(l => l.nudge);
+    ok(nz.length === 1 && nz[0].nudge.x < 0 && nz[0].nudge.e > 0 && $('#save').textContent.startsWith('Saved'), 'the nudges are saved with the plan when the drag ends');
+    $$('#plans [data-plan]').find(p => p.dataset.plan !== id).click(); await sleep(300);
+    $(`#plans [data-plan="${id}"]`).click(); await sleep(300);
+    ok(pathOf(L)?.getAttribute('d') === d2, 'nudged lines come back where they were after switching plans and back');
+    dbl(hitOf(L, 'x')); await sleep(30);
+    ok(at(L, 'x', 'x1') === x0 && pathOf(L).getAttribute('d') !== d0, 'double-clicking a moved piece puts only that piece back');
+    click(barOf(T)); await sleep(30);
+    ok($$('#grid .lnh').length > 0 && $$('#grid .lnh').every(h => !$(`#grid path.e[data-li="${h.dataset.li}"]`).classList.contains('hid')), 'with an item selected, only lines on its chain can be grabbed');
+    ok($('#dr [data-unnudge]')?.parentNode.textContent.startsWith('Line position: adjusted'), 'the link in the editor says its line position is adjusted');
+    $('#dr [data-unnudge]').click(); await sleep(30);
+    ok(pathOf(L).getAttribute('d') === d0 && !$('#dr [data-unnudge]'), 'Reset in the editor puts the line back on automatic routing');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    drag(hitOf(L, 'x'), -8, 0); await sleep(30);
+    $('#more-btn').click(); $('[data-m=unnudge]').click(); await sleep(30);
+    ok(pathOf(L).getAttribute('d') === d0 && $('#toast').textContent.includes('automatic routing'), 'More > Reset all line positions puts every line back');
+    $('#undo').click(); await sleep(30);
+    ok(pathOf(L).getAttribute('d') !== d0, 'undo brings the reset lines back');
+    $('#more-btn').click(); $('[data-m=unnudge]').click(); await sleep(30)}
   // reorder rows: drag a Work breakdown row up or down (no layout in jsdom: row i spans y = i*42 to (i+1)*42)
   {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c), yOf = c => rows().indexOf(row(c)) * 42;
     const name = c => row(c).querySelector('.nm').textContent, n1 = name('1.1.1'), n2 = name('1.1.2'), open = () => $('#dr').classList.contains('open');

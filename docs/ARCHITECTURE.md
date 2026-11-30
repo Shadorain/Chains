@@ -54,7 +54,7 @@ time can only use names from its own file or an earlier one.
 | File (banner) | What's there |
 |---|---|
 | `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `mut`/`undo`, `compute()`, `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, `selChain()`, `focusSet()` |
-| `js/board.js` | link routing (`poly`, `route`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, drawer (`renderDrawer`, `depBlock`, `depCard`, `moveRow`, `gateRow`), `render`, `soft`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`), board drag (`dragMove`/`dragEnd`), drawing links on the map (`lkShow`, `lkHit`, `lkMove`/`lkEnd`), timeline drag (`tdMove`/`tdEnd`), map/drawer/toolbar handlers; `// ===== views`: `renderView`, `renderGantt`; `// ----- releases`: `openRel`, release list and release page (`relListHtml`, `relPageHtml`, `renderRelv`), the sidebar release list (`renderRailRels`), `relSay` (overdue/at-risk text shared with the drawer) |
+| `js/board.js` | link routing (`poly`, `route`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, drawer (`renderDrawer`, `depBlock`, `depCard`, `moveRow`, `gateRow`), `render`, `soft`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`), board drag (`dragMove`/`dragEnd`), drawing links on the map (`lkShow`, `lkHit`, `lkMove`/`lkEnd`), nudging lines (`lnDraw`, `lnSet`, `lnMove`/`lnEnd`), timeline drag (`tdMove`/`tdEnd`), map/drawer/toolbar handlers; `// ===== views`: `renderView`, `renderGantt`; `// ----- releases`: `openRel`, release list and release page (`relListHtml`, `relPageHtml`, `renderRelv`), the sidebar release list (`renderRailRels`), `relSay` (overdue/at-risk text shared with the drawer) |
 | `js/store.js` (`// ===== storage`) | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush` autosave, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, `boot` |
 | `js/grid.js` (`// ----- grid`) | `GCOLS`, `GEDIT`, `cellHtml`, `gridRows`, `renderGrid`, keyboard moves, `gridEdit`, `setCell`, `parseDeps` |
 | `js/history.js` (`// ===== history`) | change log and versions panel (`loadHist`, `renderHist`) |
@@ -74,7 +74,8 @@ time can only use names from its own file or an earlier one.
   items: [{
     id, type: 'obj'|'feat'|'task'|'ms'|'ext', parent,   // ms/ext: null (top section) or an obj/feat id ("Show under", display only)
     name, key, owner, status, notes, collapsed,
-    deps: [{ id, type: 'FS'|'SS'|'FF'|'SF', lag, st: 'auto'|'blocked', note }],
+    deps: [{ id, type: 'FS'|'SS'|'FF'|'SF', lag, st: 'auto'|'blocked', note,
+             nudge }],   // nudge (optional): hand offsets of the map line, {x,a,b,y,s,e} in px at 100% zoom
     blocker,            // free text; non-empty makes a task Blocked
     earliest,           // task pinned to a step (null = auto)
     gate,               // milestone/external pinned to a gate (null = auto)
@@ -184,6 +185,20 @@ Releases get `od`/`rk` from their tasks and externals.
     is FS, start → start SS, end → end FF, start → end SF. Duplicates and
     loops (`downOf`) are refused. `renderBoard` records each item's edge
     points in `geo.pt` for the handles and the drop hit test (`lkHit`).
+  - Lines can be nudged by hand (decision 20). `route()` returns each
+    line's corner points (`p`), what each segment is (`ks`: `s`/`e` the
+    stubs leaving and entering a bar, `x` the channel, `a`/`b` a detour's
+    channels beside the item it leaves or enters, `y` the detour, `''`
+    fixed) and each piece's `[auto, lo, hi]` limits (`lim`). A link's
+    `nudge` shifts those pieces off the automatic route (times `mapZ`),
+    clamped to the limits; without one the route is exactly the automatic
+    one. `renderBoard` draws an invisible hit band (`.lnh`, in the
+    `svg.lnhs` layer above the lines and below the bars) per movable piece
+    of each line that shows, and keeps each line's `draw(nudge)` in
+    `geo.lines` so dragging (`lnMove`/`lnEnd`) redraws the line, its tag
+    and underlay live and saves once with `mut()`. Lines that would draw on
+    the same path draw once; a nudged one draws on its own, from the same
+    automatic route.
   - Zoom (`mapZ`, 0.5 to 2) is a redraw, not a CSS transform:
     `renderBoard` multiplies its geometry (`LW`, `CW`, row height, offsets)
     by `mapZ` and sets `--z` on `#grid`; map text and marker sizes in

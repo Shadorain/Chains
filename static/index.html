@@ -35,7 +35,8 @@
     <button data-m="dup" role="menuitem">Duplicate plan</button><button data-m="arch" role="menuitem">Archive plan</button><hr>
     <button data-m="csvimp" role="menuitem">Import CSV or Excel</button><button data-m="impjson" role="menuitem">Import plan file (JSON)</button><hr>
     <button data-m="json" role="menuitem">Download plan (JSON)</button><button data-m="csv" role="menuitem">Download CSV</button><button data-m="backup" role="menuitem">Download backup of every plan</button><hr>
-    <button data-m="sample" role="menuitem">New sample plan</button>
+    <button data-m="sample" role="menuitem">New sample plan</button><hr>
+    <button data-m="unnudge" role="menuitem">Reset all line positions</button>
    </div></div>
  </header>
  <div class="content">
@@ -88,6 +89,7 @@
     <li><span class="lgw"><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS bk" d="M1 6H27"/><path class="ah bk" d="M26 2L34 6L26 10z"/></svg><i class="tp lk FS bk">FS blocked</i></span><span><b>Blocked</b> Set to Blocked, or comes from blocked work</span></li>
     <li><span class="lgw"><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS ovd" d="M1 6H27"/><path class="ah ovd" d="M26 2L34 6L26 10z"/></svg><i class="tp lk FS ovd">FS</i></span><span><b>From overdue work</b> The item it comes from is overdue</span></li>
     <li><span class="lgw"><i class="tp lk FS">FS+1</i></span><span><b>Lag</b> +1 waits one more step, −1 one fewer</span></li>
+    <li><span class="lgw"><svg class="lgl" width="34" height="20" aria-hidden="true"><path class="e FS" d="M1 4H15V16H26"/><path class="ah FS" d="M26 12L34 16L26 20z"/><line class="lnh v on" x1="15" y1="4" x2="15" y2="16"/></svg></span><span><b>Nudge a line</b> Drag a line to nudge it; double-click to reset</span></li>
    </ul></section>
    <section><h3>Milestones and externals</h3><ul>
     <li><span class="lgw"><i class="mk" data-v="map"></i><svg class="lgl" width="10" height="20" aria-hidden="true" data-v="map"><line class="g" x1="5" y1="0" x2="5" y2="20"/></svg><i class="dia"></i></span><span><b>Milestone</b> A gate after its last input; what links from it waits until it's reached</span></li>

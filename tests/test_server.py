@@ -129,6 +129,21 @@ class ServerTest(unittest.TestCase):
         self.assertTrue(ch, "expected a change row for t1")
         self.assertEqual(ch[0]["user"], "Tester")
 
+    def test_line_nudge_is_kept_and_logged_as_line_position(self):
+        def with_link(nudge=None):
+            d = plan()
+            d["items"].append({"id": "t2", "type": "task", "parent": "f1", "name": "Next", "deps": [
+                dict({"id": "t1", "type": "FS", "lag": 0, "st": "auto", "note": ""}, **({"nudge": nudge} if nudge else {}))]})
+            return d
+        code, p = self.call("POST", "/api/plans", {"name": "Nudge", "data": with_link()})
+        self.assertEqual(code, 201)
+        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": with_link({"x": 8}), "base_rev": p["rev"]})
+        self.assertEqual(code, 200)
+        code, got = self.call("GET", "/api/plans/" + p["id"])
+        self.assertEqual(got["data"]["items"][3]["deps"][0]["nudge"], {"x": 8})
+        code, ch = self.call("GET", "/api/plans/%s/changes?item=t2" % p["id"])
+        self.assertEqual([(c["field"], c["old"], c["new"]) for c in ch], [("Line position", "Task FS, automatic", "Task FS, adjusted")])
+
     def test_conflict_on_stale_rev(self):
         p = self.new_plan()
         self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="A"), "base_rev": p["rev"]})
