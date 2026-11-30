@@ -93,7 +93,7 @@ in this order at the end of `index.html`:
 
 | File | What's there |
 |---|---|
-| `core.js` | constants, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`, `compute`, `relStats`, `calc`, `recalc`, status filter, `rowsVisible`, `focusSet` |
+| `core.js` | constants, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`, `compute`, `relStats`, `calc`, `recalc`, status filter, `rowsVisible`, `selChain`, `focusSet` |
 | `board.js` | link routing, map (`renderBoard`), timeline, drawer editor, `render`/`soft`, actions, drag, toolbar handlers, and the views switch (`renderView`, `renderGantt`) |
 | `store.js` | `LS`, `Store`, autosave, conflict dialog, plan list, `boot` |
 | `grid.js` | Grid view |
