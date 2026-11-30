@@ -211,21 +211,22 @@ function renderBoard(){
   if(n.type==='feat'&&!tasksUnder(n).length)continue;
   if(FV&&(!FV.has(l.id)||!FV.has(n.id)))continue;
   const ra=anc(l.id),rb=anc(n.id);if(ra<0||rb<0||ra===rb)continue;
-  // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins.
-  const k=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type,r=SC?rank(l,n):0;if(k in seen){const o=seen[k];if(r>o.r)Object.assign(o,{l,n,r});continue}
+  // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins,
+  // then one whose ends are both on screen. A link to an item hidden in a collapsed row draws to that row, untagged.
+  const vis=l.id in ri&&n.id in ri,k=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type,r=SC?rank(l,n):0;if(k in seen){const o=seen[k];if(r>o.r||(r===o.r&&vis&&!o.vis))Object.assign(o,{l,n,r,vis});continue}
   const a=port(l.id,l.type[0],ra,false),b=port(n.id,l.type[1],rb,true),pk=Math.round(b.x)+':'+(b.d||0),m=cnt[pk]=(cnt[pk]||0)+1;
   const [pa,pts]=poly(route(a,b,((m-1)%5)*2,RH,D));
-  ls.push(seen[k]={l,n,r,pa,pts});
+  ls.push(seen[k]={l,n,r,vis,pa,pts});
  }
  // Chain links draw after the rest, direct ones last, so they sit on top. Critical path underlays (U) go under every link.
  let U='';
- for(const {l,n,r,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
+ for(const {l,n,r,vis,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
   const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od;
   const dim=SC?(r?'':' hid'):F&&!(inF(l.id)&&inF(n.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}${r>0?' cl':''}${r>1?' cl1':''}`;
   const tip=`${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag?`, lag ${lagTxt(l)}`:''}, ${linkState(l)}${ov?`, ${C.lbl[l.id]} is overdue`:''}`;
   if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))U+=`<path class="e u${dim}" d="${pa}"/>`;
   E+=`<path class="e ${cls}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type}${r>0?'c':''})"><title>${esc(tip)}</title></path>`;
-  if(tagsOn){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf,[x0,y]=tagAt(pts,w,RH,kinds,free),x=Math.max(w/2+3-X0,x0);T+=`<span class="tp lk ${cls}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`}
+  if(tagsOn&&vis){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf,[x0,y]=tagAt(pts,w,RH,kinds,free),x=Math.max(w/2+3-X0,x0);T+=`<span class="tp lk ${cls}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`}
  }
  const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span>${flags[k]?`<em title="Last task of ${esc(flags[k].join(', '))} lands here">${esc(flags[k].join(', '))}</em>`:''}</div>`}).join('');
  geo={LW,LW0,X0,CW,H,N,HH,vs,RH,pt};
