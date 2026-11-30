@@ -224,26 +224,27 @@ function renderBoard(){
   if(n.type==='feat'&&!tasksUnder(n).length)continue;
   if(FV&&(!FV.has(l.id)||!FV.has(n.id)))continue;
   const ra=anc(l.id),rb=anc(n.id);if(ra<0||rb<0||ra===rb)continue;
-  // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins.
+  // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins,
+  // then one whose ends are both on screen. A link to an item hidden in a collapsed row draws to that row, untagged.
   // A link nudged differently draws on its own, nudged off the same automatic route (the same stagger m).
-  const k0=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type,k=k0+'|'+nzSig(l.nudge),r=SC?rank(l,n):0;if(k in seen){const o=seen[k];if(r>o.r)Object.assign(o,{l,n,r});continue}
+  const vis=l.id in ri&&n.id in ri,k0=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type,k=k0+'|'+nzSig(l.nudge),r=SC?rank(l,n):0;if(k in seen){const o=seen[k];if(r>o.r||(r===o.r&&vis&&!o.vis))Object.assign(o,{l,n,r,vis});continue}
   const a=port(l.id,l.type[0],ra,false),b=port(n.id,l.type[1],rb,true),pk=Math.round(b.x)+':'+(b.d||0),m=mOf[k0]??=(cnt[pk]=(cnt[pk]||0)+1),off=((m-1)%5)*2;
   // draw(nudge) routes the line with nudges given at 100% zoom; nudging redraws with it as the pointer moves.
   const draw=nz=>{const z={};for(const q in nz||{})z[q]=nz[q]*zf;const R=route(a,b,off,RH,D,z,RH);return [R,...poly(R.p)]};
   const [R,pa,pts]=draw(l.nudge);
-  ls.push(seen[k]={l,n,r,draw,R,pa,pts});
+  ls.push(seen[k]={l,n,r,vis,draw,R,pa,pts});
  }
  // Chain links draw after the rest, direct ones last, so they sit on top. Critical path underlays (U) go under every link.
  // Each line that shows gets hit bands (NH) over the pieces that can be nudged, in a layer above the lines and below the bars.
  let U='',NH='';const lines=[];
- for(const {l,n,r,draw,R,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
+ for(const {l,n,r,vis,draw,R,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
   const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od;
   const dim=SC?(r?'':' hid'):F&&!(inF(l.id)&&inF(n.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}${r>0?' cl':''}${r>1?' cl1':''}`;
   const tip=`${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag?`, lag ${lagTxt(l)}`:''}, ${linkState(l)}${ov?`, ${C.lbl[l.id]} is overdue`:''}`,li=lines.length;
   if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))U+=`<path class="e u${dim}" data-li="${li}" d="${pa}"/>`;
   E+=`<path class="e ${cls}" data-li="${li}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type}${r>0?'c':''})"><title>${esc(tip)}</title></path>`;
   let tg=null;
-  if(tagsOn){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf;tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free);return [Math.max(w/2+3-X0,x0),y]};const [x,y]=tg(pts);T+=`<span class="tp lk ${cls}" data-li="${li}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`}
+  if(tagsOn&&vis){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf;tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free);return [Math.max(w/2+3-X0,x0),y]};const [x,y]=tg(pts);T+=`<span class="tp lk ${cls}" data-li="${li}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`}
   lines.push({l,n,draw,R,tg,i:li});
   if(SC&&!r)continue;
   NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];

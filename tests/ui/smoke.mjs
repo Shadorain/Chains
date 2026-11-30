@@ -72,6 +72,15 @@ try {
     d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
     ok(!$('#grid .hid, #grid .cl, #grid .fdir') && !$('#grid').classList.contains('sfo'), 'Esc brings the full map back')}
 
+  // collapsing rows drops the tags of links into hidden tasks; the lines still draw to the collapsed row
+  {const tags = () => $$('#grid .tp.lk'), shown = () => new Set($$('#grid .labels [data-id]').map(e => e.dataset.id)), n0 = tags().length, l0 = $$('#grid path.e').length;
+    $('#col').click(); await sleep(50);
+    const s = shown();
+    ok(tags().length > 0 && tags().length < n0 && tags().every(t => s.has(t.dataset.from) && s.has(t.dataset.lk)), 'collapsed features keep only the tags of links whose ends are both on screen');
+    ok($$('#grid path.e').length > 0 && $$('#grid path.e').length < l0, 'links into collapsed features still draw to the collapsed row');
+    $('#exp').click(); await sleep(50);
+    ok(tags().length === n0, 'expanding brings every tag back')}
+
   // map zoom and full screen
   const h0 = parseFloat($('#grid .b').style.height);
   $('#zm-in').click(); await sleep(60);

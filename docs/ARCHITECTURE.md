@@ -161,7 +161,9 @@ Releases get `od`/`rk` from their tasks and externals.
 - **Map** (`renderBoard`):
   - The left label column, the step header and the collapsible timeline sit
     over an absolutely positioned chart.
-  - Links are SVG paths with tags.
+  - Links are SVG paths with tags. A link whose end is hidden inside a
+    collapsed row (or collapsed top section) draws to that row without a tag;
+    tags only show when both ends have their own row on screen.
   - Focus: `focusSet()` is the set of ids a selection, release or tally
     button highlights; items and links outside it get `dim`. With an item
     selected (`sel`), `selChain()` splits that set into `base` (the item,
