@@ -66,6 +66,18 @@ try {
   $('#fltsum [data-fp=all]').click(); await sleep(50);
   ok($$('#grid .b').length === bars, 'Clear shows every task again');
 
+  // plan summary (#47): progress bar and text, a chip only for each non-zero problem; a click highlights and presses, again clears
+  {const pressed = () => $$('#tal [aria-pressed=true]').map(b => b.className).sort().join(), chip = k => $(`#tal .ach[data-focus=${k}]`);
+    ok(/^\d+ of 22 tasks done · \d+%$/.test($('#tal .ptx').textContent) && $$('#tal .pbs').length >= 4 && $$('#tal .pbs').every(b => /^[1-9]\d* /.test(b.getAttribute('aria-label'))), 'the summary shows task progress and a bar split by status, labelled with counts');
+    ok(chip('blocked') && chip('late') && $$('#tal .ach b').every(b => +b.textContent > 0) && !$('#tal .aok'), 'only problems with a count show as chips');
+    chip('blocked').click(); await sleep(30);
+    ok(pressed() === 'ach a-red,pbs blocked' && $$('#grid .b.dim').length > 0 && $$('#grid .b:not(.dim)').length > 0, 'clicking a chip highlights its tasks and presses the chip and its bar part');
+    chip('blocked').click(); await sleep(30);
+    ok(pressed() === '' && !$('#grid .b.dim'), 'clicking it again clears the highlight');
+    $('#asof-btn').click(); await sleep(30);
+    ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent) && $('#dr').classList.contains('open') && $('#c-asof'), 'As of in the header opens the status date in Plan settings');
+    $('#dr [data-act=close]').click(); await sleep(30)}
+
   // editor
   $('#grid .b').click(); await sleep(50);
   ok($('#dr').classList.contains('open'), 'clicking a bar opens the editor');

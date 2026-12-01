@@ -3,7 +3,7 @@
    PICTURE the step grid itself: bars placed by typed dependencies, colour-coded elbow links with FS/SS/FF/SF tags, milestone gates, blocked links in red; a release ledger above it
    COLOUR white ground, black ink, concrete planes; link types ink, blue, amber, magenta; safety yellow for ready and the critical path; signal red only for blocked
    TYPE Hanken Grotesk throughout
-   LAYOUT title and tallies across the top, then the toolbar band directly above the active view (map, grid, Gantt or releases); the legend opens over the view from the toolbar; plan and release navigation in the left rail; editor drawer slides over from the right, full screen on a phone */
+   LAYOUT title across the top with a one-line plan summary under it (progress, then only what needs attention), then the toolbar band directly above the active view (map, grid, Gantt or releases); the legend opens over the view from the toolbar; plan and release navigation in the left rail; editor drawer slides over from the right, full screen on a phone */
 :root{color-scheme:light dark;--bg:light-dark(#fff,#1a1a19);--ink:light-dark(#151514,#ecece8);--mute:light-dark(#5f5f59,#a8a8a0);--line:light-dark(#e6e6e2,#30302d);--pane:light-dark(#f2f2ef,#232321);--conc:light-dark(#d8d8d4,#3c3c38);--yel:#ffe600;--red:light-dark(#d0241b,#ff6a5c);--redbg:light-dark(#fde9e7,#3d211e);--FS:var(--ink);--SS:light-dark(#1f5fd6,#86adff);--FF:light-dark(#6b45c9,#b8a2ff);--ok:light-dark(#17853b,#5fd08a);--late:light-dark(#e05a00,#ff9a3d);--SF:light-dark(#a6287a,#f08bc9);--onyel:#151514;--onfill:light-dark(#fff,#151514);--shade:light-dark(rgb(0 0 0/.5),#000)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 /* --onyel: ink on safety yellow, which is the same in both themes. --onfill: text on solid accent, red or orange fills, which are pale in dark mode so they take dark text.
@@ -19,11 +19,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 .sub{margin:4px 0 0;color:var(--mute);font-size:14px;max-width:66ch}
 .tal{display:flex;flex-wrap:wrap;gap:4px 6px}
 .t{display:flex;flex-direction:column;align-items:flex-start;padding:4px 10px;border:1px solid transparent;border-radius:3px;background:none;text-align:left;min-height:44px}
-button.t{cursor:pointer}button.t:hover{border-color:var(--conc)}
-.t[aria-pressed=true]{border-color:var(--ink);background:var(--pane)}
 .t b{font-size:26px;line-height:1.1;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap}
 .t span{font-size:13px;color:var(--mute);white-space:nowrap}
-.f-blocked b,.f-warn b{color:var(--red)}
+.f-blocked b{color:var(--red)}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px max(3vw,16px);background:var(--pane);border-block:1px solid var(--line)}
 .btn{min-height:44px;padding:0 14px;border:1px solid var(--ink);background:var(--bg);border-radius:3px;cursor:pointer;font-size:14px;font-weight:600;white-space:nowrap}
 .btn:hover{background:var(--conc)}.btn:disabled{opacity:.4;cursor:default;background:var(--bg)}
@@ -417,7 +415,7 @@ button,input,select,textarea{font-family:inherit}
 .zmg{display:flex;align-items:center;gap:2px}.toolbar .zmg .tbtn{min-width:32px;padding:0 6px;font-variant-numeric:tabular-nums}.toolbar #zm-0{min-width:54px}.toolbar #zm-out,.toolbar #zm-in{font-size:17px;line-height:1}
 /* full screen: hide the app chrome so the toolbar and the view fill the screen. The legend still opens over it. */
 .app.fullmap{grid-template-columns:minmax(0,1fr)}
-.app.fullmap :is(.rail,.appbar,.tal,.note){display:none}
+.app.fullmap :is(.rail,.appbar,.smry,.note){display:none}
 .app.fullmap .content{flex:1;padding-bottom:12px}
 .app.fullmap #views{flex:1;display:flex;flex-direction:column}
 .app.fullmap .board{flex:1}
@@ -480,7 +478,36 @@ button,input,select,textarea{font-family:inherit}
 .tal{gap:6px}
 .t{border:1px solid var(--hair);background:var(--bg);border-radius:7px;padding:4px 12px;min-height:46px}
 .t b{font-size:20px}
-button.t:hover{border-color:var(--accent)}.t[aria-pressed=true]{border-color:var(--accent);background:var(--accentbg)}
+/* plan summary (#47): one line. Progress on the left: a segmented bar in the map's status colours, every part a
+   button that highlights its tasks. Needs attention on the right: a chip per non-zero problem, or one quiet all-clear.
+   The progress part takes the room the chips leave (a size container); the muted milestones and externals text
+   hides when it doesn't fit, before the chips are pushed to a second line. */
+.smry{display:flex;flex-wrap:wrap;align-items:center;gap:6px 16px;min-height:34px}
+.tpg{display:flex;align-items:center;gap:4px 12px;flex:1 1 0;min-width:min(100%,360px);container-type:inline-size}
+.pb{display:flex;align-items:stretch;gap:2px;width:clamp(100px,11vw,160px);height:22px;flex:none}
+.pbs{position:relative;flex:1 1 0;min-width:8px;padding:0;border:0;border-radius:3px;background:none;cursor:pointer;--c:var(--mute)}
+.pbs::before{content:'';position:absolute;inset:7px 0;border-radius:2px;background:var(--c);transition:inset .1s}
+.pbs:hover::before{inset:4px 0}.pbs[aria-pressed=true]::before{inset:3px 0;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent)}
+.pb:has([aria-pressed=true]) .pbs:not([aria-pressed=true])::before{opacity:.35}
+.pbs.done{--c:var(--ok)}.pbs.doing{--c:color-mix(in srgb,var(--ink) 55%,var(--bg))}.pbs.ready{--c:var(--yel)}.pbs.blocked{--c:var(--red)}
+.pbs.ready::before{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--onyel) 30%,transparent)}
+.pbs.waiting::before{background:repeating-linear-gradient(135deg,var(--mute) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--mute)}
+.pbs.ready[aria-pressed=true]::before,.pbs.waiting[aria-pressed=true]::before{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent)}
+.ptx{font-size:14px;white-space:nowrap}.ptx b{font-variant-numeric:tabular-nums}
+.pmeta{font-size:13px;color:var(--mute);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis;padding:4px;margin:-4px}
+@container (width < 640px){.pmeta{display:none}}
+.pmx{border:0;border-radius:4px;background:none;padding:2px 4px;margin:-2px -4px;color:inherit;font-size:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.pmx:hover{color:var(--accent);text-decoration-style:solid}.pmx[aria-pressed=true]{background:var(--accentbg);color:var(--accent);text-decoration:none}
+.att{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-left:auto}
+.ach,.amore{display:inline-flex;align-items:center;gap:6px;min-height:30px;padding:0 11px;border:1px solid color-mix(in srgb,var(--k) 45%,transparent);border-radius:15px;background:color-mix(in srgb,var(--k) 9%,var(--bg));color:var(--k);font-size:13px;font-weight:600;white-space:nowrap;cursor:pointer;--k:var(--red)}
+.ach::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:currentColor}
+.ach b{font-variant-numeric:tabular-nums}
+.ach:hover,.amore:hover{border-color:var(--k)}.ach[aria-pressed=true]{background:var(--k);border-color:var(--k);color:var(--onfill)}
+.ach.a-late{--k:var(--late)}.ach.a-risk{--k:var(--late);border-style:dashed}
+.amore{display:none;--k:var(--ink)}
+.aok{font-size:13px;font-weight:600;color:var(--ok)}
+.appbar .asof{min-height:30px;padding:0 8px;font-size:13px;font-weight:500;color:var(--mute)}.appbar .asof:hover{color:var(--ink)}
+.smry .asof{display:none;font-size:13px;color:var(--mute)}
 .btn{min-height:36px;border:1px solid var(--hair);border-radius:5px;font-size:14px;background:var(--bg);color:var(--ink)}
 .btn:hover{background:var(--chrome)}.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--onfill)}
 .t{flex-direction:row;align-items:baseline;gap:6px;min-height:36px;padding:5px 11px}.t b{font-size:17px}.t span{font-size:13px}
@@ -558,6 +585,8 @@ button.t:hover{border-color:var(--accent)}.t[aria-pressed=true]{border-color:var
  .app.railopen .rail{transform:none}.app.railopen .scrim{display:block;position:fixed;inset:0;background:rgba(0,0,0,.35);z-index:44}
  .ic{display:inline-grid}.appbar{padding:8px 12px}.content{padding:10px 12px 24px}
  #ver-btn{display:none}
+ .att{margin-left:0}
 }
-@media(max-width:600px){.appbar .ttl{font-size:17px}.save{display:none}.imt{grid-template-columns:minmax(0,1fr)}.imex{display:none}}
-@media(prefers-reduced-motion:reduce){.rail{transition:none}}
+@media(max-width:600px){.appbar .ttl{font-size:17px}.save{display:none}.imt{grid-template-columns:minmax(0,1fr)}.imex{display:none}
+ .pmeta,.appbar .asof{display:none}.smry .asof{display:inline}.tpg{flex-wrap:wrap;min-width:0}.pb{flex:1 1 90px;width:auto;max-width:200px}.amore{display:inline-flex}.smry:not(.open) .att.has{display:none}.smry.open .att{flex-basis:100%}}
+@media(prefers-reduced-motion:reduce){.rail{transition:none}.pbs::before{transition:none}}

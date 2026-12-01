@@ -146,3 +146,12 @@ time, and an edited export updates only what changed.
   of its step, so a widened step leaves free room where lines spread out and
   can be nudged. *Task box shows* > *Ticket key only* shows just the key (or
   the ID) on map task bars.
+- **A progress bar and only the problems that need attention** (Dec 2026,
+  #47). The row of tally boxes above the views is now one line: a bar split
+  by task status with "N of M tasks done · %", the milestones and externals
+  counts in muted text when there's room, and a chip for each problem that
+  isn't zero (blocked, late, at risk, link conflicts, blocked links,
+  externals not delivered when any are overdue or at risk), or "Nothing
+  blocked or late". Bar parts and chips highlight their items on the map.
+  The status date moved to an *As of* button in the header. On phones the
+  chips fold behind a "N need attention" button.

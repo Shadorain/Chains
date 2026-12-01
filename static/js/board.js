@@ -125,13 +125,36 @@ function tagAt(pts,w,RH,kinds,free,hit){
  return best;
 }
 
+// The plan summary above the views (#47): progress on the left, then only the problems that need attention.
+// Each segment, chip and the externals count sets `focus` by data-focus, which focusSet() turns into the highlight.
+let smryOpen=false;
 function renderStats(){
  const c={};C.order.forEach(t=>{c[C.eff[t.id]]=(c[C.eff[t.id]]||0)+1});
  const down=C.order.filter(t=>held(t.id)&&C.eff[t.id]!=='blocked').length,mr=C.mss.filter(m=>C.done(m.id)).length;
  const all=[...C.mss,...C.exts,...C.order,...C.feats].flatMap(n=>C.own(n)),bl=all.filter(l=>l.st==='blocked').length,nw=Object.keys(C.warn).length;
  const dfl=[...C.mss,...C.exts,...C.order].map(n=>C.df[n.id]||{}),nl=dfl.filter(f=>f.ls||f.od).length,no=dfl.filter(f=>f.od).length,nr=dfl.filter(f=>f.rk).length;
- const btn=(k,n,l)=>`<button class="t f-${k}" data-focus="${k}" aria-pressed="${focus===k}"><b>${n}</b><span>${l}</span></button>`;
- $('#tal').innerHTML=`<div class="t"><b>${C.order.length}</b><span>Tasks</span></div>`+[['done','Done'],['doing','In progress'],['ready','Ready now'],['waiting','Waiting']].map(([k,l])=>btn(k,c[k]||0,l)).join('')+btn('blocked',c.blocked||0,'Blocked'+(down?`, ${down} held up`:''))+btn('bklink',`${bl}/${all.length}`,'Links blocked')+(nw?btn('warn',nw,'Link conflicts'):'')+btn('late',nl,'Late'+(no?`, ${no} overdue`:'')+((h=>h?`, ${h} held up`:'')([...C.mss,...C.exts,...C.order].filter(n=>lateHeld(n.id)&&!C.df[n.id]?.od&&!C.df[n.id]?.ls).length)))+btn('risk',nr,'At risk')+`${C.exts.length?`<button class="t" data-focus="ext" aria-pressed="${focus==='ext'}"><b>${C.exts.filter(x=>C.done(x.id)).length}/${C.exts.length}</b><span>External delivered</span></button>`:''}<div class="t"><b>${mr}/${C.mss.length}</b><span>Milestones reached</span></div><div class="t"><b>${C.order.length?C.N:0}</b><span>Steps deep</span></div><button class="t" data-cal="0" title="Change the status date"><b>${fd(C.T)}</b><span>${S.cal.asof?'Status date (set)':'Status date'}</span></button>`;
+ const lh=[...C.mss,...C.exts,...C.order].filter(n=>lateHeld(n.id)&&!C.df[n.id]?.od&&!C.df[n.id]?.ls).length;
+ const xd=C.exts.filter(x=>C.done(x.id)).length,xo=C.exts.filter(x=>!C.done(x.id)),xbad=xo.some(x=>C.df[x.id]?.od||C.df[x.id]?.rk);
+ const n=C.order.length,nd=c.done||0,pct=n?Math.min(nd<n?99:100,Math.round(nd/n*100)):0,pr=k=>`data-focus="${k}" aria-pressed="${focus===k}"`;
+ const segs=[['done','done'],['doing','in progress'],['ready','ready now'],['waiting','waiting'],['blocked','blocked']].filter(([k])=>c[k]);
+ const bar=n?`<div class="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">${segs.map(([k,l])=>`<button class="pbs ${k}" style="flex-grow:${c[k]}" ${pr(k)} title="${c[k]} ${l}" aria-label="${c[k]} ${l}"></button>`).join('')}</div>`:'';
+ const meta=[C.mss.length?`${mr} of ${C.mss.length} milestones`:'',C.exts.length?`<button class="pmx" ${pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">${xd} of ${C.exts.length} externals delivered</button>`:''].filter(Boolean).join(' · ');
+ const chip=(k,cls,html,tip)=>`<button class="ach ${cls}" ${pr(k)} title="${tip}. Click to highlight them"><span>${html}</span></button>`,s=(v,one,many)=>v===1?one:many;
+ const chips=[
+  c.blocked||down?chip('blocked','a-red',`<b>${c.blocked||0}</b> blocked${down?` · ${down} held up`:''}`,'Blocked tasks and the tasks held up behind them'):'',
+  nl||lh?chip('late','a-late',`<b>${nl}</b> late${no?` · ${no} overdue`:''}${lh?` · ${lh} held up`:''}`,'Late or overdue items and the ones held up by overdue work'):'',
+  nr?chip('risk','a-risk',`<b>${nr}</b> at risk`,'Items at risk of missing their date'):'',
+  nw?chip('warn','a-red',`<b>${nw}</b> ${s(nw,'link conflict','link conflicts')}`,'Tasks whose status breaks a link: started or finished before what they wait on'):'',
+  bl?chip('bklink','a-red',`<b>${bl}</b> blocked ${s(bl,'link','links')}`,`${bl} of ${all.length} links are marked blocked`):'',
+  xbad?chip('ext','a-late',`<b>${xo.length}</b> ${s(xo.length,'external','externals')} not delivered`,'External items not yet delivered, some overdue or at risk, and the work that waits on them'):''
+ ].filter(Boolean);
+ // The status date sits in the header next to Last saved; phones hide that, so the summary carries its own copy there.
+ const asTx=`As of ${fd(C.T)}${S.cal.asof?' (set)':''}`,asTip=(S.cal.asof?'Status date, set in Plan settings':'Status date: today')+'. Late, overdue and at-risk are worked out as of this date. Click to change it';
+ const tal=$('#tal');tal.classList.toggle('open',smryOpen);
+ tal.innerHTML=`<div class="tpg">${bar}<span class="ptx">${n?`<b>${nd} of ${n}</b> ${s(n,'task','tasks')} done · ${pct}%`:'No tasks yet'}</span>${meta?`<span class="pmeta">${meta}</span>`:''}<button class="pmx asof" data-cal="0" title="${asTip}">${asTx}</button></div>`+
+  (chips.length?`<button class="amore" aria-expanded="${smryOpen}" aria-controls="att">${chips.length} need attention <span aria-hidden="true">▾</span></button>`:'')+
+  `<div class="att${chips.length?' has':''}" id="att" role="group" aria-label="Needs attention">${chips.join('')||'<span class="aok">✓ Nothing blocked or late</span>'}</div>`;
+ const ab=$('#asof-btn');ab.textContent=asTx;ab.title=asTip;
  $('#undo').disabled=!hist.length;
  $('#note').hidden=!S.sample;
  $('#crit').setAttribute('aria-pressed',critOn);$('#tags').setAttribute('aria-pressed',tagsOn);
@@ -1014,7 +1037,15 @@ $('#relv').addEventListener('click',e=>{
  if(a==='rel-map'){view='map';selRel=relPage;sel=null;tlReset=true;relShow(selRel);render();return}
  if(sel||selRel||calOpen)closeEditor();
 });
-$('#tal').addEventListener('click',e=>{if(e.target.closest('[data-cal]')){openCal(null);return}const b=e.target.closest('[data-focus]');if(!b)return;focus=focus===b.dataset.focus?null:b.dataset.focus;sel=null;selRel=null;render()});
+$('#tal').addEventListener('click',e=>{
+ if(e.target.closest('[data-cal]')){openCal(null);return}
+ const m=e.target.closest('.amore');if(m){smryOpen=!smryOpen;$('#tal').classList.toggle('open',smryOpen);m.setAttribute('aria-expanded',smryOpen);return}
+ const b=e.target.closest('[data-focus]');if(!b)return;const k=b.dataset.focus,cl=b.classList[0],had=document.activeElement===b;
+ focus=focus===k?null:k;sel=null;selRel=null;render();
+ // render() rebuilds the summary; keep keyboard focus on the same control
+ if(had)$('#tal').querySelector(`.${cl}[data-focus="${k}"]`)?.focus();
+});
+$('#asof-btn').addEventListener('click',()=>openCal(null));
 dr.addEventListener('focusin',e=>{const d=e.target.dataset;if(d.f||d.rf||d.lk)pend=JSON.stringify(S)});
 dr.addEventListener('input',e=>{
  const t=e.target;if(t.tagName==='SELECT')return;

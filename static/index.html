@@ -23,6 +23,7 @@
   <button class="ic" id="rail-tg" aria-label="Show plans">☰</button>
   <input id="ttl" class="ttl" aria-label="Plan name" value="">
   <span id="save" class="save" role="status"></span>
+  <button class="tbtn asof" id="asof-btn" data-cal="0">As of</button>
   <span class="grow"></span>
   <button class="tbtn" id="hist-btn">History</button>
   <button class="tbtn" id="ver-btn" title="Save a named version you can come back to">Save version</button>
@@ -41,7 +42,7 @@
    </div></div>
  </header>
  <div class="content">
- <div id="tal" class="tal" aria-label="Tallies; click one to highlight those items"></div>
+ <div id="tal" class="smry" role="region" aria-label="Plan summary"></div>
  <p class="note" id="note" hidden>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p>
  <div class="toolbar" role="toolbar" aria-label="Plan tools">
   <div class="tabs" role="tablist" aria-label="View"><button role="tab" data-view="map" aria-selected="true">Dependency map</button><button role="tab" data-view="grid" aria-selected="false">Grid</button><button role="tab" data-view="gantt" aria-selected="false">Gantt</button><button role="tab" data-view="rel" aria-selected="false">Releases</button></div>
