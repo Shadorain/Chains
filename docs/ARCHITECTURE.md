@@ -174,7 +174,7 @@ Releases get `od`/`rk` from their tasks and externals.
     Ranked links draw last, so the chain sits on top; routing is unchanged.
     `#grid` gets `sfo`, which fades items outside the chain further, and
     chain rows get an Upstream/Downstream pill (`.fdir`).
-  - Geometry lives in `geo` (`LW`, `CW`, `N`, `vs`). `bx(g)` turns a step
+  - Geometry lives in `geo` (`LW`, `CW`, `CW0`, `N`, `vs`). `bx(g)` turns a step
     boundary into an x position. When the filter closes up empty steps, `vs`
     is the list of visible steps.
   - Dragging a bar sideways pins the task to a step (`moveTo`). Dragging a
@@ -213,8 +213,20 @@ Releases get `od`/`rk` from their tasks and externals.
     (`.lbw` in `.corner` and `.labels`), Left/Right on the focused edge, or
     a double-click to reset (`lbSet`). `lbWidth()` clamps it to 120px and
     60% of the visible width at the current zoom, and it feeds `LW` and the
-    step width `CW`. Under 240px `#grid` gets `lbn`, which hides owners and
-    release pills. `lbSet` keeps the first visible step in place.
+    step width `CW` when that is automatic. Under 240px `#grid` gets `lbn`,
+    which hides owners and release pills. `lbSet` keeps the first visible
+    step in place.
+  - Every step shares one width. `CW0` is it at 100% zoom and `CW` is
+    `CW0` times `mapZ`. With no chosen width (`stepW` `null`) the steps
+    share the room left after the labels column, at least 146px (126px
+    under 600px wide). A chosen width (`stepW`, 80 to 600px, `stClamp`)
+    replaces that; either way a ticket key's minimum (`keyW()` + 68px)
+    still applies. It is set by dragging the right edge of any step header
+    (`.stw`, in `.hdr`; `stD`/`stMove`/`stEnd`), Left/Right on the first
+    one, or a double-click to reset (`stSet`). A drag keeps the dragged
+    step's left edge in place, or the map's start when that would scroll
+    past it, so the edge stays under the pointer; `#grid` keeps its
+    starting `min-width` meanwhile so the scroll position is never clamped.
   - Panning (`pan`, `panMove`/`panEnd`) is view-only: a mouse press on
     empty map space (not `[data-id]`, link tags, handles, the header, labels
     or timeline) that moves 6px sets `board.scrollLeft`/`scrollTop` from the
@@ -305,7 +317,8 @@ Releases get `od`/`rk` from their tasks and externals.
   conflict dialog offers "load theirs" or "keep mine".
 - Per-viewer preferences use `LS` keys (`planner.user`, `planner.last`,
   `planner.flt.<planId>`, `planner.mapzoom` for the map zoom, `planner.lbw`
-  for the map's Work breakdown column width,
+  for the map's Work breakdown column width, `planner.stepw` for its step
+  width (empty is automatic),
   `planner.theme` (`system` | `light` | `dark`) for *System settings* > *Theme*, and
   `planner.plansrail` / `planner.relrail` for the sidebar's Plans and
   Releases sections being collapsed) and never go into plan data.
