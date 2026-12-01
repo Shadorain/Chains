@@ -77,6 +77,14 @@ html.lbdrag,html.lbdrag *{cursor:col-resize!important;user-select:none}
 .stw:focus{outline:none}
 .stw:hover::after,.stw:focus-visible::after,html.stdrag .stw::after{background:var(--accent)}
 html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
+/* The map's timeline sits in the sticky header between the step row and the Releases row (#52). Its bottom edge (.tlrz)
+   drags to resize it; the handle runs 6px into the row below and a few pixels up into the timeline. */
+.hdr>.tl{border-top:2px solid var(--ink)}.hdr>.tl:last-child{border-bottom:0}.tl+.hrl{border-top:0}
+.tlrz{position:absolute;left:0;right:0;bottom:-6px;height:10px;z-index:6;cursor:row-resize;touch-action:none}
+.tlrz::after{content:'';position:absolute;left:0;right:0;top:2px;height:4px}
+.tlrz:focus{outline:none}
+.tlrz:hover::after,.tlrz:focus-visible::after,html.tzdrag .tlrz::after{background:var(--accent)}
+html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .grid.lbn .lr .ow,.grid.lbn .lr .rp{display:none}.grid.lbn .lr{overflow:hidden}
 .lr{display:flex;align-items:center;gap:calc(6px*var(--z,1));padding-right:calc(10px*var(--z,1));border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;font-size:calc(14px*var(--z,1));background:var(--bg)}
 .lr.obj{background:var(--conc);font-weight:700}.lr.feat{background:var(--pane);font-weight:600}
@@ -218,8 +226,8 @@ html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
 .seg button:first-child{border-left:0}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
 .tgl{border:1px solid var(--ink);border-radius:3px}.tgl[aria-pressed=true]{background:var(--yel);color:var(--onyel)}
 .tlkey{display:inline-flex;gap:12px;align-items:center;font-size:13px;color:var(--mute);margin-left:auto}.tlkey span{display:inline-flex;align-items:center;gap:5px}
-/* The map's timeline scrolls sideways on its own and is as tall as its rows; the Gantt's slides with #ganttv (scroll.js). */
-.tlb{overflow-x:auto;overflow-y:hidden;position:relative;border-top:1px solid var(--ink)}
+/* The map's timeline scrolls on its own, both ways, within the height board.js gives it; the Gantt's slides with #ganttv (scroll.js). */
+.tlb{overflow:auto;position:relative;border-top:1px solid var(--ink)}
 .tli{position:relative}
 .tla{position:sticky;top:0;z-index:3;height:42px;background:var(--bg);border-bottom:1.5px solid var(--ink);display:flex}
 .tlc{position:sticky;left:0;z-index:4;flex:none;height:41px;background:var(--bg);border-right:2px solid var(--ink);padding:4px 12px;font-size:13px;font-weight:700;display:flex;align-items:end}
