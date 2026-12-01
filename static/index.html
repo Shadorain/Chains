@@ -3,10 +3,11 @@
 <script>/* Apply the saved theme before the first paint so the page never flashes the other one. Block-scoped so no global leaks into the page scripts. */try{const t=localStorage.getItem('planner.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Relyk Chains</title>
 <link rel="stylesheet" href="app.css">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%232f6fdb'/%3E%3Cg fill='%23fff'%3E%3Crect x='10' y='10' width='7' height='7' rx='1'/%3E%3Crect x='10' y='31' width='7' height='7' rx='1'/%3E%3Crect x='29' y='10' width='6' height='28' rx='1'/%3E%3C/g%3E%3Cpath d='M13.5 13.5L30 24L13.5 34.5' fill='none' stroke='%23fff' stroke-width='3.5'/%3E%3Cpath d='M32 18.5L37.5 24L32 29.5L26.5 24Z' fill='%23fff' stroke='%232f6fdb' stroke-width='2'/%3E%3C/svg%3E">
 </head><body>
 <div class="app" id="app">
 <aside class="rail" id="rail" aria-label="Plans and releases">
- <div class="brand"><span class="logo" aria-hidden="true"></span><b>Relyk Chains</b></div>
+ <div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#2f6fdb"/><g fill="#fff"><rect x="10" y="10" width="7" height="7" rx="1"/><rect x="10" y="31" width="7" height="7" rx="1"/><rect x="29" y="10" width="6" height="28" rx="1"/></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" fill="#fff" stroke="#2f6fdb" stroke-width="2"/></svg><b>Relyk Chains</b></div>
  <div class="rail-acts"><button class="rbtn pri" id="new-plan">New plan</button><button class="rbtn" id="imp-file">Import</button></div>
  <details class="rsec" id="rail-plans" data-ls="planner.plansrail" open><summary><span id="plans-h">Plans</span> <span id="plans-n"></span></summary>
   <input id="plan-q" class="rq" type="search" placeholder="Search plans" aria-label="Search plans" autocomplete="off">
