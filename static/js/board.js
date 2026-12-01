@@ -404,6 +404,9 @@ function renderDrawer(){
  if(act){const el=document.getElementById(act);if(el&&dr.contains(el))el.focus()}
 }
 function render(){if(sel||selRel)calOpen=false;if((sel||selRel||calOpen)&&histOpen){histOpen=false;renderHist()}if((sel||selRel||calOpen)&&sysOpen)sysPanel(false);S.view=view;recalc();renderStats();renderRailRels();renderView();renderDrawer();save()}
+// Closes the editor (an item, a release or Plan settings). A field still in focus is blurred first, so its
+// change handler commits it before the drawer is emptied.
+function closeEditor(){const a=document.activeElement;if(a&&a!==dr&&dr.contains(a))a.blur();sel=null;selRel=null;calOpen=false;render()}
 function soft(){clearTimeout(tm);tm=setTimeout(()=>{recalc();renderStats();renderRailRels();renderView();save()},180)}
 
 function moveRow(it){const s=C.step[it.id],mn=C.minOf(it.id),pin=it.earliest&&it.earliest>mn;
@@ -800,7 +803,7 @@ views.addEventListener('click',e=>{
  if(tg){const id=tg.dataset.tog;if(id==='__ms')S.msCollapsed=!S.msCollapsed;else if(id==='__ext')S.extCollapsed=!S.extCollapsed;else map[id].collapsed=!map[id].collapsed;render();return}
  const el=e.target.closest('[data-id]');
  if(el){sel=sel===el.dataset.id&&dr.classList.contains('open')?null:el.dataset.id;selRel=null;q='';render();return}
- if(sel||selRel||calOpen){sel=null;selRel=null;calOpen=false;render()}
+ if(sel||selRel||calOpen)closeEditor();
 });
 views.addEventListener('keydown',e=>{
  if(e.target.closest('#gridv'))return;
@@ -817,7 +820,7 @@ $('#relv').addEventListener('click',e=>{
  if(a==='rel-back'){openRel(null);return}
  if(a==='rel-edit'){selRel=relPage;sel=null;render();const n=$('#f-name');if(n)n.focus();return}
  if(a==='rel-map'){view='map';selRel=relPage;sel=null;tlReset=true;render();return}
- if(sel||selRel||calOpen){sel=null;selRel=null;calOpen=false;render()}
+ if(sel||selRel||calOpen)closeEditor();
 });
 $('#tal').addEventListener('click',e=>{if(e.target.closest('[data-cal]')){openCal(null);return}const b=e.target.closest('[data-focus]');if(!b)return;focus=focus===b.dataset.focus?null:b.dataset.focus;sel=null;selRel=null;render()});
 dr.addEventListener('focusin',e=>{const d=e.target.dataset;if(d.f||d.rf||d.lk)pend=JSON.stringify(S)});
@@ -861,7 +864,7 @@ dr.addEventListener('click',e=>{
  if(b.dataset.rmdep){const d=b.dataset.rmdep;mut(()=>{map[sel].deps=map[sel].deps.filter(x=>x.id!==d)});return}
  if(b.dataset.unnudge){const l=map[sel]?.deps.find(x=>x.id===b.dataset.unnudge);if(l)mut(()=>{delete l.nudge});return}
  const a=b.dataset.act;
- if(a==='close'){sel=null;selRel=null;calOpen=false;render()}
+ if(a==='close')closeEditor();
  else if(a==='mvl'||a==='mvr'||a==='unpin')(C.isP(sel)?moveGate:moveTo)(sel,a==='unpin'?C.minOf(sel):C.step[sel]+(a==='mvl'?-1:1));
  else if(a==='add-task')addItem('task',sel);
  else if(a==='add-feat')addItem('feat',sel);
@@ -1037,7 +1040,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&td){tdEnd(true);return}
  if(e.key==='Escape'&&lb){lbEnd(true);return}
  if(e.key==='Escape'&&stD){stEnd(true);return}
- if(e.key==='Escape'){for(const d of ['#impd','#vdl'])if(!$(d).hidden){$(d).hidden=true;return}if(!$('#lgd').hidden){lgdOpen(false);$('#lgd-btn').focus();return}if(!$('#more').hidden||!$('#set').hidden){closeMenu();return}if(!$('#add').hidden){addMenu(false);$('#add-btn').focus();return}if(!$('#flt').hidden){fltMenu(false);$('#flt-btn').focus();return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();return}if(sysOpen){sysPanel(false);$('#set-btn').focus();return}if(!$('#ov').hidden)$('#ov').hidden=true;else if(sel||selRel||calOpen){sel=null;selRel=null;calOpen=false;render()}else if(fsOn)fullScreen(false)}
+ if(e.key==='Escape'){for(const d of ['#impd','#vdl'])if(!$(d).hidden){$(d).hidden=true;return}if(!$('#lgd').hidden){lgdOpen(false);$('#lgd-btn').focus();return}if(!$('#more').hidden||!$('#set').hidden){closeMenu();return}if(!$('#add').hidden){addMenu(false);$('#add-btn').focus();return}if(!$('#flt').hidden){fltMenu(false);$('#flt-btn').focus();return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();return}if(sysOpen){sysPanel(false);$('#set-btn').focus();return}if(!$('#ov').hidden)$('#ov').hidden=true;else if(sel||selRel||calOpen)closeEditor();else if(fsOn)fullScreen(false)}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo()}
 });
 

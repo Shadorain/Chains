@@ -57,6 +57,23 @@ function lgdOpen(open){const p=$('#lgd'),b=$('#lgd-btn');p.hidden=!open;b.setAtt
 $('#lgd-btn').onclick=()=>lgdOpen($('#lgd').hidden);
 $('#lgd-x').onclick=()=>{lgdOpen(false);$('#lgd-btn').focus()};
 document.addEventListener('click',e=>{if(!$('#lgd').hidden&&e.target.isConnected&&!e.target.closest('#lgd,#lgd-btn'))lgdOpen(false)},true);
+// Clicking outside the editor, History or System settings closes it. The click is let through to do its own job,
+// and the panel closes once it has run, unless that click opened or switched a panel itself (an item, a link tag,
+// Plan settings, History). It stays open for a press or release inside a panel or a dialog, a line's nudge band
+// (a plain click on a line leaves the editor as it is), the end of a drag (noClick), a press that moved (a pan or
+// a text selection) and keyboard clicks, which have no press. Capture phase, so menu buttons that stop clicks count.
+let outPress=null;
+const inPanel=t=>!t.isConnected||!!t.closest('#dr,#hp,#sysp,.ov,.lnh');
+const panelSig=()=>[sel,selRel,calOpen,histOpen,sysOpen].join();
+document.addEventListener('pointerdown',e=>{outPress=e.button===0&&e.isPrimary!==false&&!inPanel(e.target)?{x:e.clientX,y:e.clientY}:null},true);
+addEventListener('pointerup',()=>setTimeout(()=>{outPress=null},0),true);
+addEventListener('pointercancel',()=>{outPress=null},true);
+document.addEventListener('click',e=>{
+ const p=outPress;outPress=null;
+ if(!p||noClick||!(sel||selRel||calOpen||histOpen||sysOpen)||inPanel(e.target)||Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)>6)return;
+ const k=panelSig();
+ setTimeout(()=>{if(panelSig()!==k)return;if(sel||selRel||calOpen)closeEditor();if(histOpen){histOpen=false;renderHist()}if(sysOpen)sysPanel(false)},0);
+},true);
 $('#more').addEventListener('click',async e=>{
  const b=e.target.closest('[data-m]');if(!b)return;closeMenu();const m=b.dataset.m;
  if(m==='dup'){await flush();try{const p=await Store.create(null,null,cur.id);plans.unshift(p);await openPlan(p.id);toast('Copied. You are now editing the copy.')}catch(err){toast(err.message)}}
@@ -102,7 +119,7 @@ setTheme(LS.get('planner.theme'));
 function sysPanel(open){
  sysOpen=open;const p=$('#sysp');p.classList.toggle('open',open);if(!open){p.innerHTML='';return}
  if(histOpen){histOpen=false;renderHist()}
- if(sel||selRel||calOpen){sel=null;selRel=null;calOpen=false;render()}
+ if(sel||selRel||calOpen)closeEditor();
  p.innerHTML=`<div class="dh"><span>System settings</span><button class="x" data-sp="close" aria-label="Close system settings">×</button></div>
  <p class="dsay" style="margin-top:0">These apply to you, in this browser, on every plan. They are not saved in the plan, so your teammates keep their own.</p>
  <h3 id="thm-l">Theme</h3>
@@ -115,7 +132,7 @@ $('#sysp').addEventListener('click',e=>{
  if(b.dataset.sp==='close'){sysPanel(false);$('#set-btn').focus()}
  else if(b.dataset.thm){setTheme(b.dataset.thm);LS.set('planner.theme',b.dataset.thm)}
 });
-$('#hist-btn').onclick=()=>{histOpen=!histOpen;if(histOpen&&sysOpen)sysPanel(false);if(histOpen&&(sel||selRel||calOpen)){sel=null;selRel=null;calOpen=false;render()}renderHist()};
+$('#hist-btn').onclick=()=>{histOpen=!histOpen;if(histOpen&&sysOpen)sysPanel(false);if(histOpen&&(sel||selRel||calOpen))closeEditor();renderHist()};
 $('#ver-btn').onclick=()=>{if(Store.mode!=='server'){toast('Named versions need the local server.');return}$('#vdn').value='';$('#vdl').hidden=false;$('#vdn').focus()};
 $('#vd-close').onclick=()=>{$('#vdl').hidden=true};
 $('#vd-save').onclick=async()=>{
