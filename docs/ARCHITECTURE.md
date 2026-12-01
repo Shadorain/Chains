@@ -54,7 +54,7 @@ time can only use names from its own file or an earlier one.
 | File (banner) | What's there |
 |---|---|
 | `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `mut`/`undo`, `compute()`, `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, `selChain()`, `focusSet()` |
-| `js/board.js` | link routing (`poly`, `route`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, drawer (`renderDrawer`, `depBlock`, `depCard`, `moveRow`, `gateRow`), `render`, `soft`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`), board drag (`dragMove`/`dragEnd`), drawing links on the map (`lkShow`, `lkHit`, `lkMove`/`lkEnd`), nudging lines (`lnDraw`, `lnSet`, `lnMove`/`lnEnd`), timeline drag (`tdMove`/`tdEnd`), map/drawer/toolbar handlers; `// ===== views`: `renderView`, `renderGantt`; `// ----- releases`: `openRel`, release list and release page (`relListHtml`, `relPageHtml`, `renderRelv`), the sidebar release list (`renderRailRels`), `relSay` (overdue/at-risk text shared with the drawer) |
+| `js/board.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, drawer (`renderDrawer`, `depBlock`, `depCard`, `moveRow`, `gateRow`), `render`, `soft`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`), board drag (`dragMove`/`dragEnd`), drawing links on the map (`lkShow`, `lkHit`, `lkMove`/`lkEnd`), nudging lines (`lnDraw`, `lnSet`, `lnMove`/`lnEnd`), timeline drag (`tdMove`/`tdEnd`), map/drawer/toolbar handlers; `// ===== views`: `renderView`, `renderGantt`; `// ----- releases`: `openRel`, release list and release page (`relListHtml`, `relPageHtml`, `renderRelv`), the sidebar release list (`renderRailRels`), `relSay` (overdue/at-risk text shared with the drawer) |
 | `js/store.js` (`// ===== storage`) | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush` autosave, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, `boot` |
 | `js/grid.js` (`// ----- grid`) | `GCOLS`, `GEDIT`, `cellHtml`, `gridRows`, `renderGrid`, keyboard moves, `gridEdit`, `setCell`, `parseDeps` |
 | `js/history.js` (`// ===== history`) | change log and versions panel (`loadHist`, `renderHist`) |
@@ -187,20 +187,40 @@ Releases get `od`/`rk` from their tasks and externals.
     is FS, start → start SS, end → end FF, start → end SF. Duplicates and
     loops (`downOf`) are refused. `renderBoard` records each item's edge
     points in `geo.pt` for the handles and the drop hit test (`lkHit`).
+  - Links are laid out in two passes (decision 21). First `renderBoard`
+    collects every link it draws, after de-duplication and the collapsed-row
+    handling, as one automatic route per path (`rts`), each with its two
+    ports (`port()`: `x` on the edge, `c` the row centre, `y` the end, `hh`
+    half the bar height, `sl` how far a stub may slide; milestones and
+    externals are `v` ports that attach `vd` above or below the marker).
+    Hidden chain links count too, so selecting an item doesn't move lines.
+    `fanOut()` groups ends by row and edge x (top or bottom for a marker),
+    sorts each group by the other end's row then x (for a marker, by the side
+    its line comes from) and spaces them along the edge, an arrowhead (9px)
+    apart or wider, squeezed evenly when the bar is too short; a lone end
+    stays on the centre. `laneOut()` then gives each movable piece (`x`, `a`,
+    `b`, `y`) a lane (`ln`, how far it moves off the default place):
+    longest pieces first, each takes the lane beside the fewest other lines,
+    then crossing the fewest (`xings()`), then nearest its default, within
+    the gap between steps or rows it runs in and `route()`'s limits; two
+    nearby pieces swap lanes when that makes fewer crossings. Then each line
+    is routed with `route(a, b, ln, ...)`. Tags (`tagAt()`) step aside from
+    other tags, arrowheads and line starts where their line allows.
   - Lines can be nudged by hand (decision 20). `route()` returns each
     line's corner points (`p`), what each segment is (`ks`: `s`/`e` the
     stubs leaving and entering a bar, `x` the channel, `a`/`b` a detour's
     channels beside the item it leaves or enters, `y` the detour, `''`
     fixed) and each piece's `[auto, lo, hi]` limits (`lim`). A link's
-    `nudge` shifts those pieces off the automatic route (times `mapZ`),
-    clamped to the limits; without one the route is exactly the automatic
-    one. `renderBoard` draws an invisible hit band (`.lnh`, in the
-    `svg.lnhs` layer above the lines and below the bars) per movable piece
-    of each line that shows, and keeps each line's `draw(nudge)` in
-    `geo.lines` so dragging (`lnMove`/`lnEnd`) redraws the line, its tag
-    and underlay live and saves once with `mut()`. Lines that would draw on
-    the same path draw once; a nudged one draws on its own, from the same
-    automatic route.
+    `nudge` shifts those pieces off their automatic place (end and lane
+    included, times `mapZ`), clamped to the limits; an end's limits are the
+    bar's (`c ± sl`), not its neighbours' ends. Without a nudge the route is
+    exactly the automatic one. `renderBoard` draws an invisible hit band
+    (`.lnh`, in the `svg.lnhs` layer above the lines and below the bars) per
+    movable piece of each line that shows, and keeps each line's
+    `draw(nudge)` in `geo.lines` so dragging (`lnMove`/`lnEnd`) redraws the
+    line, its tag and underlay live and saves once with `mut()`. Lines that
+    would draw on the same path draw once; a nudged one draws on its own,
+    from the same automatic route.
   - Zoom (`mapZ`, 0.5 to 2) is a redraw, not a CSS transform:
     `renderBoard` multiplies its geometry (`LW`, `CW`, row height, offsets)
     by `mapZ` and sets `--z` on `#grid`; map text and marker sizes in

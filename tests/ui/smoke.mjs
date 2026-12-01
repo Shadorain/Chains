@@ -43,6 +43,14 @@ try {
   ok(bars > 10, `map shows task bars (${bars})`);
   ok($$('#grid path.e').length > 10, 'map draws dependency links');
   ok($$('#grid .ch').length >= 5, 'map shows step columns');
+  // lines on the same bar edge fan out (#40): each gets its own end, the one from higher up on top; a lone line keeps the middle
+  {const end = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':')).getAttribute('d').match(/-?[\d.]+/g).map(Number).slice(-2);
+    const bar = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c), mid = c => parseFloat(bar(c).style.top) + parseFloat(bar(c).style.height) / 2;
+    const m = end('M1 → 1.1.2'), k = end('1.1.1 → 1.1.2');
+    ok(m[0] === k[0] && m[0] === parseFloat(bar('1.1.2').style.left) && k[1] - m[1] >= 9 && m[1] < mid('1.1.2'), 'two lines into the start of 1.1.2 end an arrowhead apart, the one from higher up on top');
+    ok(end('1.1.1 → 1.3.1')[1] === mid('1.3.1'), 'a lone line into a bar edge still ends at its middle');
+    const xs = $$('#grid path.e').filter(p => / → M2:/.test(p.querySelector('title')?.textContent)).map(p => p.getAttribute('d').match(/-?[\d.]+/g).map(Number).at(-2)).sort((a, b) => a - b);
+    ok(xs.length > 1 && Math.min(...xs.slice(1).map((x, i) => Math.abs(x - xs[i]))) >= 9, 'lines into one milestone end an arrowhead apart')}
   {const ob = $('#grid .sp.obj'); ob.querySelector('span').click(); await sleep(30);
     ok(ob.textContent === '1 of 3 features done' && $('#dr').classList.contains('open') && $('#f-name').value === 'Stand up data ingest' && $('#grid .sp.obj.on'), 'objective bracket shows its features-done count and clicking it opens the objective');
     $('#dr [data-act=close]').click(); await sleep(30)}
