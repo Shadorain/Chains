@@ -126,18 +126,41 @@ try {
     await dragTo(0);
     ok(lw() === 120 && $('#grid').classList.contains('lbn'), 'the column stops at 120px and hides owners and release pills when narrow');
     await dblPress()}
-  // Step width: drag any step header's edge, arrow keys, double-click to reset
-  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5}));
-    const edge = () => $$('#grid .stw')[1], cw = () => parseFloat($('#grid .ch').style.width), step = (b, c) => (parseFloat(b.style.left) - 14) / c;
-    const c0 = cw(), s0 = $$('#grid .b').map(b => step(b, c0));
-    at(edge(), 'pointerdown', 500); at(edge(), 'pointermove', 540); await sleep(40); at(w, 'pointerup', 540); await sleep(20);
-    const bs = $$('#grid .b');
-    ok(cw() === c0 + 40 && $$('#grid .ch').every(c => c.style.width === (c0 + 40) + 'px') && w.localStorage.getItem('planner.stepw') === String(c0 + 40), 'dragging a step edge widens every step and remembers the width');
-    ok(bs.every((b, i) => step(b, c0 + 40) === s0[i] && parseFloat(b.style.width) === c0 + 40 - 28) && s0.some(s => s > 0) && !$('#grid .ghost') && !$('#grid').classList.contains('dragging'), 'bars stay in their steps at the new width; the press starts no other drag');
-    const k = $('#grid .stw[tabindex]'); k.focus(); k.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(20);
-    ok(cw() === c0 + 30 && d.activeElement === $('#grid .stw[tabindex]') && $('#grid .stw[tabindex]').getAttribute('aria-valuenow') === String(c0 + 30), 'Left arrow on the focused step edge narrows the steps and keeps focus');
-    for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0)} await sleep(20);
-    ok(cw() === c0 && !w.localStorage.getItem('planner.stepw'), 'double-clicking a step edge resets the automatic width')}
+  // Step widths (#53): drag one step's edge to resize only that step (saved with the plan, one undo), Shift+drag for
+  // every step without its own width, arrow keys, double-click to reset, Plan settings > Reset step widths
+  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x, sh) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5, shiftKey: !!sh}));
+    const edge = i => $$('#grid .stw')[i], ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width));
+    const dragEdge = async (i, dx, sh) => {at(edge(i), 'pointerdown', 500, sh); at(edge(i), 'pointermove', 500 + dx, sh); await sleep(40); at(w, 'pointerup', 500 + dx, sh); await sleep(20)};
+    const dbl = async (i, sh) => {for (let k = 0; k < 2; k++) {at(edge(i), 'pointerdown', 0, sh); at(w, 'pointerup', 0, sh)} await sleep(20)};
+    const c0 = ws()[0], n = ws().length, box = b => [parseFloat(b.style.left), parseFloat(b.style.width)], b0 = $$('#grid .b').map(b => [b.dataset.id, ...box(b)]);
+    await dragEdge(1, 60);
+    ok(ws()[1] === c0 + 60 && ws().every((x, i) => i === 1 || x === c0) && $$('#grid .chart .colln').length === n + 1 && parseFloat($$('#grid .chart .colln')[2].style.left) === 2 * c0 + 60, 'dragging one step edge widens only that step, and the column lines follow');
+    ok(b0.some(([, l]) => l > 2 * c0) && b0.every(([id, l, bw]) => {const [l2, w2] = box($(`#grid .b[data-id="${id}"]`)), c = Math.floor(l / c0); return c < 1 ? l2 === l && w2 === bw : c === 1 ? l2 === l && w2 === bw + 60 : l2 === l + 60 && w2 === bw}), 'its bars stretch with it and later steps\' bars shift over');
+    ok(!$('#grid .ghost') && !$('#grid').classList.contains('dragging') && !w.localStorage.getItem('planner.stepw') && edge(1).getAttribute('aria-valuenow') === String(c0 + 60), 'the press starts no other drag, and the width is not a browser preference');
+    $('#undo').click(); await sleep(30);
+    ok(ws()[1] === c0, 'one undo puts the step back');
+    await dragEdge(1, 60);
+    const id = w.localStorage.getItem('planner.last'); await sleep(1300);
+    const sw = (await (await fetch(base + 'api/plans/' + id)).json()).data.stepW;
+    ok(sw && sw['2'] === c0 + 60 && Object.keys(sw).length === 1, 'the step\'s width is saved with the plan, by step number');
+    $$('#plans [data-plan]').find(p => p.dataset.plan !== id).click(); await sleep(300);
+    $(`#plans [data-plan="${id}"]`).click(); await sleep(300);
+    ok(ws()[1] === c0 + 60 && ws()[0] === c0, 'it comes back after switching plans and back');
+    await dragEdge(0, 20, true);
+    ok(ws()[0] === c0 + 20 && ws()[1] === c0 + 60 && ws()[2] === c0 + 20 && w.localStorage.getItem('planner.stepw') === String(c0 + 20), 'Shift+drag resizes every step without its own width and remembers it in this browser');
+    edge(2).focus(); edge(2).dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(20);
+    ok(ws()[2] === c0 + 10 && ws()[3] === c0 + 20 && d.activeElement === edge(2) && edge(2).getAttribute('aria-valuenow') === String(c0 + 10), 'Left arrow on a focused step edge narrows just that step and keeps focus');
+    await dbl(2);
+    ok(ws()[2] === c0 + 20 && ws()[1] === c0 + 60, 'double-clicking a step edge resets that step to the default width');
+    await dbl(0, true);
+    ok(ws()[0] === c0 && ws()[1] === c0 + 60 && !w.localStorage.getItem('planner.stepw'), 'Shift+double-click resets the default width');
+    await dragEdge(3, -1000); await dragEdge(4, 2000);
+    ok(ws()[3] === 60 && ws()[4] === c0 + 2000, 'a step stops at 60px and has no maximum');
+    $('#set [data-set=plan]').click(); await sleep(30);
+    ok($('#dr').textContent.includes('3 steps have their own width'), 'Plan settings counts the steps with their own width');
+    $('#dr [data-act=st-reset]').click(); await sleep(30);
+    ok(ws().every(x => x === c0) && $('#dr [data-act=st-reset]').disabled, 'Plan settings > Reset step widths puts every step back to the default');
+    $('#dr [data-act=close]').click(); await sleep(30)}
   // Timeline: in the header between the step row and the Releases row; drag its bottom edge, arrow keys, double-click to reset
   {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, y) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: 300, clientY: y}));
     ok([...$('#grid .hdr').children].map(c => c.className).join() === 'hst,tl,hrl', 'the map header shows the step row, then the timeline, then the Releases row');
@@ -354,6 +377,37 @@ try {
     await setAddr('');
     ok(ky()?.tagName === 'SPAN' && !$('#grid .lr a'), 'clearing the address turns keys back into plain text');
     w.removeEventListener('click', noNav, true); for (let i = 0; i < 5; i++) $('#undo').click(); await sleep(50)}
+
+  // Task box width and label (#53): fixed-width bars sit at the start of their step and keep their width when it widens;
+  // the lines spread into the free room after them and can be nudged across it; bars can show just the ticket key
+  {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), box = b => [parseFloat(b.style.left), parseFloat(b.style.width)];
+    const ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width)), c0 = ws()[0];
+    const setPlan = async (sel, v) => {if (!$(sel)) {$('#set [data-set=plan]').click(); await sleep(30)} const s = $(sel); s.focus(); s.value = v; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
+    await setPlan('#c-tw', 'fixed');
+    ok($('#c-twpx')?.value === '140' && $$('#grid .b').every(b => box(b)[1] === 140), 'Task box width: Fixed makes every task bar 140px wide');
+    await setPlan('#c-twpx', '100');
+    ok($$('#grid .b').every(b => box(b)[1] === 100 && (box(b)[0] - 14) % c0 === 0), 'a fixed width can be changed, and each bar sits at the start of its step');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    const pathOf = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':'));
+    const hx = t => $(`#grid .lnh[data-li="${pathOf(t).dataset.li}"][data-k=x]`), xOf = t => +hx(t).getAttribute('x1');
+    const [l1] = box(bar('1.1.1')), [l2] = box(bar('1.1.2')), ci = Math.round((l2 - 14) / c0), gate = () => box(bar('1.1.2'))[0] - 14;
+    ok(ci > 0 && l2 > l1 && xOf('1.1.1 → 1.1.2') > gate() - 14, '1.1.1 → 1.1.2 turns in the gap before 1.1.2\'s step');
+    const at = (el, type, x, y) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y ?? 5}));
+    {const e = $$('#grid .stw')[ci - 1]; at(e, 'pointerdown', 500); at(e, 'pointermove', 800); await sleep(40); at(w, 'pointerup', 800); await sleep(30)}
+    ok(ws()[ci - 1] === c0 + 300 && $$('#grid .b').every(b => box(b)[1] === 100) && box(bar('1.1.1'))[0] === l1, 'widening a step leaves fixed bars their width and place');
+    const free = $$('#grid .lnhs .lnh[data-k=x]').map(h => +h.getAttribute('x1')).filter(x => x > l1 + 100 && x < gate() - 14);
+    ok(free.length > 0, `automatic routing uses the free room after the bars, not only the gap at the step border (${free.length} lines)`);
+    const L = '1.1.1 → 1.1.2', x0 = xOf(L), h = hx(L);
+    at(h, 'pointerdown', 100, 100); at(h, 'pointermove', -300, 100); at(h, 'pointerup', -300, 100); h.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); await sleep(30);
+    ok(xOf(L) < x0 - 150 && xOf(L) < gate() - 40 && xOf(L) >= l1 + 100 + 9, 'a line can be nudged into the free room, stopping just after the bar it leaves');
+    const row = $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === '1.1.2'), nm = row.querySelector('.nm').textContent;
+    row.click(); await sleep(30);
+    const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
+    $('#dr [data-act=close]').click(); await sleep(30);
+    await setPlan('#c-tl', 'key'); $('#dr [data-act=close]').click(); await sleep(30);
+    ok(bar('1.1.2')?.textContent === 'UDM-1031' && bar('1.1.2').title.includes(nm) && bar('1.1.1').textContent === '1.1.1', 'Task box shows: Ticket key only shows the key, or the ID when a task has none; the name stays in the tooltip');
+    for (let i = 0; i < 6; i++) $('#undo').click(); await sleep(50);
+    ok(box(bar('1.1.2'))[1] === c0 - 28 && bar('1.1.2').textContent === '1.1.2' + nm && ws().every(x => x === c0), 'undo brings back bars that fill their step and show ID and name')}
 
   // releases: own tab, a page per release, and links in the left rail
   $('[data-view=rel]').click(); await sleep(50);
