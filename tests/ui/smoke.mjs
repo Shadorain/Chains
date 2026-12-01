@@ -138,6 +138,19 @@ try {
     ok(cw() === c0 + 30 && d.activeElement === $('#grid .stw[tabindex]') && $('#grid .stw[tabindex]').getAttribute('aria-valuenow') === String(c0 + 30), 'Left arrow on the focused step edge narrows the steps and keeps focus');
     for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0)} await sleep(20);
     ok(cw() === c0 && !w.localStorage.getItem('planner.stepw'), 'double-clicking a step edge resets the automatic width')}
+  // Timeline: in the header between the step row and the Releases row; drag its bottom edge, arrow keys, double-click to reset
+  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, y) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: 300, clientY: y}));
+    ok([...$('#grid .hdr').children].map(c => c.className).join() === 'hst,tl,hrl', 'the map header shows the step row, then the timeline, then the Releases row');
+    $('#grid [data-tl=toggle]').click(); await sleep(30);
+    const edge = () => $('#grid .tlrz'), tb = () => $('#grid .tl .tlb'), h0 = +edge().getAttribute('aria-valuenow'), m0 = tb().style.maxHeight;
+    ok(edge().getAttribute('role') === 'separator' && edge().getAttribute('aria-orientation') === 'horizontal' && m0 && !tb().style.height, 'the open timeline has a resize edge and its automatic height');
+    at(edge(), 'pointerdown', 400); at(edge(), 'pointermove', 340); await sleep(40); at(w, 'pointerup', 340); await sleep(20);
+    ok(tb().style.height === (h0 - 60) + 'px' && w.localStorage.getItem('planner.tlh') === String(h0 - 60) && !$('#grid .ghost') && !$('#board').classList.contains('panning'), 'dragging the timeline edge up makes it shorter, remembers the height and starts no other drag');
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true})); await sleep(20);
+    ok(tb().style.height === (h0 - 50) + 'px' && d.activeElement === edge(), 'Down arrow on the focused edge makes the timeline taller and keeps focus');
+    for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0)} await sleep(20);
+    ok(tb().style.maxHeight === m0 && !tb().style.height && !w.localStorage.getItem('planner.tlh'), 'double-clicking the timeline edge resets the automatic height');
+    $('#grid [data-tl=toggle]').click(); await sleep(30)}
   // legend: opens from the toolbar (also in full screen), trims to the view, closes with Esc or a click outside
   const shown = s => {for (let e = $(s); e; e = e.parentElement) if (w.getComputedStyle(e).display === 'none') return false; return true};
   $('#fs-btn').click(); await sleep(20);

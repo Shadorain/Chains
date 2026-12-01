@@ -181,10 +181,10 @@ Releases get `od`/`rk` from their tasks and externals.
   box's `scrollLeft`/`scrollTop`. `reveal()` scrolls the page with
   `scrollIntoView` (`scroll-margin` in `app.css` keeps the item clear of the
   sticky header and the scrollbar) and the view with `hsReveal()`. The map's
-  own timeline keeps a native sideways scroller and is as tall as its rows.
+  own timeline is pinned in its header and scrolls inside itself, both ways.
 - **Map** (`renderBoard`):
-  - The left label column, the step header and the collapsible timeline sit
-    over an absolutely positioned chart.
+  - The left label column and the sticky header (step header, collapsible
+    timeline, Releases row) sit over an absolutely positioned chart.
   - Links are SVG paths with tags. A link whose end is hidden inside a
     collapsed row (or collapsed top section) draws to that row without a tag;
     tags only show when both ends have their own row on screen.
@@ -206,9 +206,23 @@ Releases get `od`/`rk` from their tasks and externals.
   - Geometry lives in `geo` (`LW`, `CW`, `CW0`, `N`, `vs`). `bx(g)` turns a step
     boundary into an x position. When the filter closes up empty steps, `vs`
     is the list of visible steps.
-  - The header (`.hdr`, sticky to the page, height `geo.HH`, also `--hh` on `#board` for `scroll-margin`) has two rows: the step
-    headers (`.hst`) and, when the plan has releases, the Releases row
-    (`.hrl`, decision 22). Each release with tasks (`C.rel`, `land` > 0) is
+  - The header (`.hdr`, sticky to the page) has up to three rows: the step
+    headers (`.hst`), the timeline (`.tl`, from `renderTimeline()`; #52) and,
+    when the plan has releases, the Releases row. Its height is measured
+    after drawing (the timeline's own header wraps when narrow) into
+    `geo.HH`, the chart's `top` and `--hh` on `#board` (for `scroll-margin`).
+    Open, the timeline's dated rows sit in `.tlb`, which scrolls both ways
+    on its own (scroll position kept across redraws). Its height is
+    automatic (as tall as its rows, a `max-height` of `TLAUTO`, 380px) or
+    the viewer's choice (`tlH`, a `height` of at least `TLMIN`, the date
+    row plus two rows). Either way it stays within `tlMax()`, which keeps
+    the whole timeline within 70% of the window under the toolbar; a window
+    height change that moves the limit redraws. It is set by dragging the
+    timeline's bottom edge (`.tlrz`, `role="separator"`;
+    `tz`/`tzMove`/`tzEnd`), Up/Down on the focused edge, or a double-click
+    to reset (`tlSet`). The timeline doesn't zoom, so the height is plain
+    pixels. The Releases row (`.hrl`, decision 22): each release with
+    tasks (`C.rel`, `land` > 0) is
     a down-pointing triangle (`.rmk`, state classes `planned`/`active`/
     `released`, `late` for `od`, `risk` for `rk`) on the gate after its
     landing step, or the later gate it's pinned to (`at`, `bx(at)`), so one
@@ -403,7 +417,8 @@ Releases get `od`/`rk` from their tasks and externals.
 - Per-viewer preferences use `LS` keys (`planner.user`, `planner.last`,
   `planner.flt.<planId>`, `planner.mapzoom` for the map zoom, `planner.lbw`
   for the map's Work breakdown column width, `planner.stepw` for its step
-  width (empty is automatic), `planner.drw` for the editor panel's width
+  width (empty is automatic), `planner.tlh` for its timeline's height in
+  pixels (empty is automatic), `planner.drw` for the editor panel's width
   (shared by Plan settings and Release) and `planner.hpw` for History and
   System settings (empty is the default 440px; set by dragging a panel's left
   edge, `.drh` in `index.html`, through `--drw`/`--hpw` on `<html>`),

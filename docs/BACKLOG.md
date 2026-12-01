@@ -131,3 +131,9 @@ time, and an edited export updates only what changed.
   scrolling stays inside the view (trackpad, Shift+wheel, panning, touch
   swipes, or a scrollbar kept at the bottom of the window), with the Work
   breakdown column pinned. The map's timeline shows all its rows.
+- **Timeline above the Releases row, resizable** (Dec 2026, #52). On the
+  map, the Timeline sits right under the step numbers and above the
+  Releases row, and both stay pinned at the top while scrolling. Drag the
+  open timeline's bottom edge to make it taller or shorter (or focus the
+  edge and press Up/Down); double-click resets it. The height is kept per
+  browser, never in the plan. The Gantt is unchanged.

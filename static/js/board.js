@@ -158,7 +158,7 @@ function renderTimeline(rows,W,LW,full){
  const rangeTxt=list.length?`${mY(lo0)} to ${mY(hi0)}`:'No dates yet';
  const open=full||tl.open;
  const head=`<div class="tlh">${full?'':`<button class="car" data-tl="toggle" aria-expanded="${tl.open}" aria-label="${tl.open?'Collapse':'Expand'} timeline">${tl.open?'▾':'▸'}</button>`}<b>${full?'Gantt':'Timeline'}</b><span class="none">${rangeTxt}</span>${open?`<span class="tlsp"></span><span class="seg" role="group" aria-label="Timeline scale">${Object.entries(ZO).map(([k,o])=>`<button data-tl="z-${k}" aria-pressed="${tl.zoom===k}">${o.label}</button>`).join('')}</span><button class="tgl" data-tl="only" aria-pressed="${tl.only}">Dated items only</button>`:''}</div>`;
- if(!open){tlGeo=null;return {html:`<div class="tl" style="width:${W}px">${head}</div>`,h:50,tx:0}}
+ if(!open){tlGeo=null;return {html:`<div class="tl" style="width:${W}px">${head}</div>`,h:full?50:52,tx:0}}
  const ppd=z.ppd,lo=uStart(lo0-2,z.bot);let hi=uNext(uStart(hi0+3,z.bot),z.bot);
  while((hi-lo)*ppd<W-LW-6)hi=uNext(hi,z.bot);
  const span=Math.round((hi-lo)*ppd),X=d=>(d-lo)*ppd,RH2=30,H2=Math.max(list.length,1)*RH2;
@@ -204,9 +204,13 @@ function renderTimeline(rows,W,LW,full){
   }
  });
  tlGeo={lo,ppd,RH2,ids:list.map(n=>n.id)};
- // As tall as its rows, in the map and the Gantt alike: the page does the vertical scrolling (#51).
- const body=list.length?`<div class="tlb"><div class="tli" style="width:${LW+span}px"><div class="tla"><div class="tlc" style="width:${LW}px">Calendar</div><div class="tlx" style="width:${span}px">${ax}</div></div>${lab}<div class="tlp" style="left:${LW}px;top:42px;width:${span}px;height:${H2}px">${gl}${bars}</div></div></div>`:`<p class="none" style="padding:12px 14px;margin:0">Add start-by, due, started or done dates to tasks, or due dates to milestones and external items, to see them here.</p>`;
- return {html:`<div class="tl" style="width:${W}px">${head}${body}</div>`,h:52+(list.length?42+H2+3:48),tx:LW+tx};
+ // The Gantt's is as tall as its rows: the page does the vertical scrolling (#51). The map's is pinned in the header, so
+ // it is as tall as its rows up to TLAUTO, or the viewer's chosen height (tlH), within tlMax(); taller content scrolls
+ // inside it. Its bottom edge (.tlrz) resizes it. bh estimates the box's height where there's no layout.
+ const tb=full?0:tlBody(),bh=full?42+H2+3:tlH===null?Math.min(43+H2,tb):tb;
+ const body=list.length?`<div class="tlb"${full?'':` style="${tlH===null?'max-':''}height:${tb}px"`}><div class="tli" style="width:${LW+span}px"><div class="tla"><div class="tlc" style="width:${LW}px">Calendar</div><div class="tlx" style="width:${span}px">${ax}</div></div>${lab}<div class="tlp" style="left:${LW}px;top:42px;width:${span}px;height:${H2}px">${gl}${bars}</div></div></div>`:`<p class="none" style="padding:12px 14px;margin:0">Add start-by, due, started or done dates to tasks, or due dates to milestones and external items, to see them here.</p>`;
+ const rz=full||!list.length?'':`<div class="tlrz" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Timeline height" aria-valuemin="${Math.min(TLMIN,bh)}" aria-valuemax="${tlMax()}" aria-valuenow="${bh}" title="Drag to resize the timeline. Double-click to reset it"></div>`;
+ return {html:`<div class="tl" style="width:${W}px">${head}${body}${rz}</div>`,h:(full?52:54)+(list.length?bh:48),tx:LW+tx,tb,bh};
 }
 // Width at 100% zoom of the widest ticket key shown on a task bar (0 when none is). renderBoard()
 // widens the step columns so a bar fits that key in full, plus its padding, borders and status
@@ -225,11 +229,11 @@ function renderBoard(){
  const CW0=Math.max(stepW===null?Math.max(W<600?126:146,Math.floor((W-LW0-18-28)/NC)):stClamp(stepW),KW?KW+68:0),CW=Math.round(CW0*zf);
  const bc=Array(N+2).fill(0);{const vset=new Set(vs);let k=0;for(let g=0;g<=N+1;g++){if(vset.has(g))k++;bc[g]=k}}
  const bx=g=>bc[Math.max(0,Math.min(N+1,g))]*CW;
- // Releases row (#45), pinned in the header under the step numbers. Each release with tasks sits on the gate after the step
+ // Releases row (#45), pinned in the header under the timeline. Each release with tasks sits on the gate after the step
  // its last task lands in, or the later gate it's pinned to (x.at; bx, so one in a hidden step sits at the gap marker);
  // releases on the same gate share a group.
  const RL=C.rel,rcol=!!S.relCollapsed,rgs=new Map();RL.forEach(x=>{if(x.at){const k=bx(x.at);if(!rgs.has(k))rgs.set(k,[]);rgs.get(k).push(x)}});
- const SH=Math.round(50*zf),RRH=RL.length?Math.round((rcol?30:8+16*Math.max(2,...[...rgs.values()].map(g=>g.length)))*zf):0,HH=SH+RRH;
+ const SH=Math.round(50*zf),RRH=RL.length?Math.round((rcol?30:8+16*Math.max(2,...[...rgs.values()].map(g=>g.length)))*zf):0;
  // With a release selected (rx), F is its tasks; rxU is the unfinished outside work they wait on, outlined (.b.ext) but faded.
  const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),rxU=new Set(rx?rx.up:[]),SC=selChain();
  // With an item selected: its chain items are marked upstream (fup, it waits on them) or downstream (fdn, they wait on it),
@@ -338,7 +342,7 @@ function renderBoard(){
   NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];
    return `<line class="lnh ${v?'v':'h'}" data-li="${li}" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>${esc(tip)}. Drag ${v?'left or right':'up or down'} to nudge this line${adj?'; double-click to put it back':''}</title></line>`}).join('');
  }
- // Step headers, then a resize handle on each one's right edge (stHtml), in .hst, the header's first row; the Releases row follows.
+ // Step headers, then a resize handle on each one's right edge (stHtml), in .hst, the header's first row; the timeline and the Releases row follow.
  const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span></div>`}).join('')+stHtml(LW+X0,CW,CW0,vs.length);
  // The map is wider than its steps when a marker or release label sits on the last gate, so the label has room.
  const last=vs[vs.length-1],gw=LW+X0+NC*CW+Math.max([...C.mss,...C.exts].some(n=>C.step[n.id]>=last)?120:28,RL.some(x=>x.at>=last)?160:28)*zf;
@@ -366,12 +370,14 @@ function renderBoard(){
   const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
   RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${NC*CW+1}px;background-size:${CW}px 100%"></div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
  }
- geo={LW,LW0,X0,CW,CW0,H,N,HH,vs,RH,pt,lines};
- grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC||!!(rx&&F));board.style.setProperty('--hh',HH+'px');
- const otl=grid.querySelector('.tlb'),tsl=otl?otl.scrollLeft:null;
- grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${RR}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
- {const te=grid.querySelector('.tl'),ch=grid.querySelector('.chart');if(te&&ch&&te.offsetHeight)ch.style.top=(HH+te.offsetHeight)+'px'}
- const ntl=grid.querySelector('.tlb');if(ntl){if(tsl!==null&&!tlReset)ntl.scrollLeft=tsl;else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);tlReset=false}
+ grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC||!!(rx&&F));
+ const otl=grid.querySelector('.tl .tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:0;
+ // The sticky header (.hdr): the step row, the timeline (#52), then the Releases row. Its height (HH) is measured once
+ // drawn, as the timeline's own header wraps in a narrow window; estimated where there's no layout.
+ grid.innerHTML=`<div class="hdr"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}${RR}</div><div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
+ const HH=grid.querySelector('.hdr').offsetHeight||SH+TL.h+RRH;grid.querySelector('.chart').style.top=HH+'px';board.style.setProperty('--hh',HH+'px');
+ geo={LW,LW0,X0,CW,CW0,H,N,HH,vs,RH,pt,lines,TB:TL.tb,TBH:TL.bh};
+ const ntl=grid.querySelector('.tl .tlb');if(ntl){if(tsl!==null&&!tlReset)ntl.scrollLeft=tsl;else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);ntl.scrollTop=tst;tlReset=false;if(ntl.offsetHeight)grid.querySelector('.tlrz').setAttribute('aria-valuenow',ntl.offsetHeight)}
  hsFit('map');
 }
 
@@ -1149,6 +1155,53 @@ grid.addEventListener('keydown',e=>{
  stSet(geo.CW0+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10),sl>0?(sl-geo.X0)/geo.CW:null,geo.LW);
  grid.querySelector('.stw[tabindex]')?.focus({preventScroll:true});
 });
+// The map timeline's height is a per-viewer preference too (localStorage 'planner.tlh', loaded in wiring.js): the
+// height of its dated rows' box (.tlb) in pixels, which the map zoom leaves alone like the rest of the timeline; null
+// is automatic, as tall as its rows up to TLAUTO. The timeline is pinned in the header, so the box stays between
+// TLMIN (its date row and two rows) and tlMax(), which keeps the whole timeline within 70% of the window under the
+// toolbar. Drag the open timeline's bottom edge (.tlrz) or focus it and press Up/Down; double-click resets it.
+const TLMIN=103,TLAUTO=380;
+let tlH=null,tz=null,tzRaf=0,tzTap=null;
+const tlMax=()=>Math.max(TLMIN,Math.floor((innerHeight-(parseFloat(document.documentElement.style.getPropertyValue('--stk'))||0))*.7)-50);
+const tlClamp=v=>Math.min(tlMax(),Math.max(TLMIN,Math.round(v)));
+// The box's height when chosen, or the automatic one's cap.
+const tlBody=()=>tlH===null?Math.min(TLAUTO,tlMax()):tlClamp(tlH);
+// The box's height as drawn, for drags and keys to start from.
+const tlNow=()=>grid.querySelector('.tl .tlb')?.offsetHeight||geo.TBH;
+function tlSet(h){
+ tlH=h===null?null:tlClamp(h);renderBoard();
+ LS.set('planner.tlh',tlH===null?'':String(tlH));
+}
+// As with the Work breakdown edge: handled on #grid and stopped there, and a second press within 500ms resets.
+grid.addEventListener('pointerdown',e=>{
+ if(!e.target.closest('.tlrz'))return;e.stopPropagation();
+ if(e.button!==0||drag||td||ld)return;e.preventDefault();
+ const t=tzTap,dbl=t&&e.timeStamp-t.ts<500&&Math.abs(e.clientY-t.y)<6;tzTap=dbl?null:{ts:e.timeStamp,y:e.clientY};
+ if(dbl)tlSet(null);
+ const h=tlNow();tz={y0:e.clientY,h0:h,h,prev:tlH,on:false};
+});
+function tzMove(e){
+ if(!tz)return;
+ if(!tz.on){if(Math.abs(e.clientY-tz.y0)<3)return;tz.on=true;document.documentElement.classList.add('tzdrag')}
+ e.preventDefault();tz.h=tz.h0+e.clientY-tz.y0;
+ if(!tzRaf)tzRaf=requestAnimationFrame(()=>{tzRaf=0;if(tz)tlSet(tz.h)});
+}
+function tzEnd(cancel){
+ if(!tz)return;const z=tz;tz=null;cancelAnimationFrame(tzRaf);tzRaf=0;
+ noClick=true;setTimeout(()=>{noClick=false},0);
+ if(!z.on)return;tzTap=null;document.documentElement.classList.remove('tzdrag');
+ tlSet(cancel?z.prev:z.h);
+}
+window.addEventListener('pointermove',tzMove,{passive:false});
+window.addEventListener('pointerup',()=>tzEnd(false));
+window.addEventListener('pointercancel',()=>tzEnd(true));
+grid.addEventListener('keydown',e=>{
+ if(!e.target.matches('.tlrz')||(e.key!=='ArrowUp'&&e.key!=='ArrowDown'))return;e.preventDefault();
+ tlSet(tlNow()+(e.key==='ArrowUp'?-1:1)*(e.shiftKey?50:10));
+ grid.querySelector('.tlrz')?.focus({preventScroll:true});
+});
+// The limit follows the window's height: redraw when it changes the box's height.
+addEventListener('resize',()=>{if(C&&view==='map'&&grid.querySelector('.tlrz')&&tlBody()!==geo.TB)renderBoard()});
 // Side panel width is a per-viewer preference too (localStorage 'planner.drw' for the editor, which Plan
 // settings and Release share, and 'planner.hpw' for History and System settings; loaded in wiring.js;
 // null is the default). Drag a panel's left edge (.drh, a sibling of the panel, so re-renders keep it) or
