@@ -403,7 +403,10 @@ Releases get `od`/`rk` from their tasks and externals.
 - Per-viewer preferences use `LS` keys (`planner.user`, `planner.last`,
   `planner.flt.<planId>`, `planner.mapzoom` for the map zoom, `planner.lbw`
   for the map's Work breakdown column width, `planner.stepw` for its step
-  width (empty is automatic),
+  width (empty is automatic), `planner.drw` for the editor panel's width
+  (shared by Plan settings and Release) and `planner.hpw` for History and
+  System settings (empty is the default 440px; set by dragging a panel's left
+  edge, `.drh` in `index.html`, through `--drw`/`--hpw` on `<html>`),
   `planner.theme` (`system` | `light` | `dark`) for *System settings* > *Theme*, and
   `planner.plansrail` / `planner.relrail` for the sidebar's Plans and
   Releases sections being collapsed) and never go into plan data.

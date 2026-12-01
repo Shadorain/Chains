@@ -59,12 +59,12 @@ $('#lgd-x').onclick=()=>{lgdOpen(false);$('#lgd-btn').focus()};
 document.addEventListener('click',e=>{if(!$('#lgd').hidden&&e.target.isConnected&&!e.target.closest('#lgd,#lgd-btn'))lgdOpen(false)},true);
 // Clicking outside the editor, History or System settings closes it. The click is let through to do its own job,
 // and the panel closes once it has run, unless that click opened or switched a panel itself (an item, a link tag,
-// Plan settings, History). It stays open for a press or release inside a panel or a dialog, a line's nudge band
-// (a plain click on a line leaves the editor as it is), a view's sideways scrollbar, the end of a drag (noClick),
-// a press that moved (a pan or a text selection) and keyboard clicks, which have no press. Capture phase, so menu
-// buttons that stop clicks count.
+// Plan settings, History). It stays open for a press or release inside a panel, on a panel's resize edge or in a
+// dialog, a line's nudge band (a plain click on a line leaves the editor as it is), a view's sideways scrollbar, the
+// end of a drag (noClick), a press that moved (a pan or a text selection) and keyboard clicks, which have no press.
+// Capture phase, so menu buttons that stop clicks count.
 let outPress=null;
-const inPanel=t=>!t.isConnected||!!t.closest('#dr,#hp,#sysp,.ov,.lnh,.hsb');
+const inPanel=t=>!t.isConnected||!!t.closest('#dr,#hp,#sysp,.drh,.ov,.lnh,.hsb');
 const panelSig=()=>[sel,selRel,calOpen,histOpen,sysOpen].join();
 document.addEventListener('pointerdown',e=>{outPress=e.button===0&&e.isPrimary!==false&&!inPanel(e.target)?{x:e.clientX,y:e.clientY}:null},true);
 addEventListener('pointerup',()=>setTimeout(()=>{outPress=null},0),true);
@@ -103,11 +103,12 @@ $('#rail-tg').onclick=()=>$('#app').classList.toggle('railopen');
 $('#scrim').onclick=()=>$('#app').classList.remove('railopen');
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;view=b.dataset.view;if(view==='rel')relPage=null;tlReset=true;gsel=null;render();if(view==='grid')$('#gridv').focus({preventScroll:true})});
 $('#rail-rel-l').addEventListener('click',e=>{const b=e.target.closest('[data-rp]');if(b)openRel(b.dataset.rp)});
-// Collapsed sidebar sections, the map zoom, the Work breakdown width and the step width are per-viewer preferences.
+// Collapsed sidebar sections, the map zoom, the Work breakdown width, the step width and the side panel widths are per-viewer preferences.
 for(const d of document.querySelectorAll('.rsec[data-ls]')){if(LS.get(d.dataset.ls)==='0')d.open=false;d.addEventListener('toggle',()=>LS.set(d.dataset.ls,d.open?'1':'0'))}
 mapZ=zClamp(parseFloat(LS.get('planner.mapzoom')));
 {const v=parseFloat(LS.get('planner.lbw'));lbW=Number.isFinite(v)?Math.max(LBMIN,v):null}
 {const v=parseFloat(LS.get('planner.stepw'));stepW=Number.isFinite(v)?stClamp(v):null}
+for(const k in pnW){const v=parseFloat(LS.get('planner.'+k));pnW[k]=Number.isFinite(v)?Math.max(DRMIN,Math.round(v)):null;drApply(k)}
 // System settings: per-viewer preferences that apply on every plan, kept in this browser and never
 // in the plan. Theme: System (no data-theme) follows the OS live through CSS color-scheme; the
 // inline script in index.html applies the saved choice before the first paint.

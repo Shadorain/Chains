@@ -291,8 +291,23 @@ html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
 .srow.on{background:var(--pane)}.srow>b{align-self:center;font-size:14px}
 .srow label{font-size:13px;font-weight:600}.srow input{display:block;width:100%;margin-top:4px;padding:8px;font-size:16px;border:1px solid var(--mute);border-radius:3px;background:var(--bg)}
 .srow .meta{grid-column:2/-1;font-size:13px;color:var(--mute)}
-.dr{position:fixed;top:0;right:0;bottom:0;z-index:20;width:min(440px,100%);background:var(--bg);border-left:2px solid var(--ink);overflow:auto;padding:14px 20px 40px;transform:translateX(105%);transition:transform .18s ease-out;box-shadow:-12px 0 30px color-mix(in srgb,var(--shade) 24%,transparent)}
+/* Side panels: the editor (#dr, also Plan settings and Release), History and System settings (.hp). Width is a
+   per-viewer preference set by dragging the panel's left edge (.drh, board.js): --drw / --hpw on <html>, kept
+   between the default 440px and 70% of the window, and never wider than the window. */
+.dr,.drh{--pw:min(100%,max(440px,min(var(--drw,440px),70vw)))}
+.hp,.hp+.drh{--pw:min(100%,max(440px,min(var(--hpw,440px),70vw)))}
+.dr{position:fixed;top:0;right:0;bottom:0;z-index:20;width:var(--pw);background:var(--bg);border-left:2px solid var(--ink);overflow:auto;padding:14px 20px 40px;transform:translateX(105%);transition:transform .18s ease-out;box-shadow:-12px 0 30px color-mix(in srgb,var(--shade) 24%,transparent);container-type:inline-size}
 .dr.open{transform:none}
+.drh{display:none;position:fixed;top:0;bottom:0;right:calc(var(--pw) - 6px);width:12px;z-index:22;cursor:col-resize;touch-action:none}
+.dr.open+.drh{display:block}.hp+.drh{z-index:23}
+.drh::after{content:'';position:absolute;top:0;bottom:0;left:4px;width:4px}
+.drh:focus{outline:none}
+.drh:hover::after,.drh:focus-visible::after,html.drdrag .drh::after{background:var(--accent)}
+html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
+/* Under 629px (440 / 70%) there's no room to widen a panel, so no edge. */
+@media(max-width:629px){.dr.open+.drh{display:none}}
+/* Fields that pair up when the panel is wide: .w2 puts its two children side by side, and two .two rows inside make one row of four. */
+@container (min-width:680px){.w2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:10px}.w2>.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .dh{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700;font-size:14px;color:var(--mute)}
 .x{width:44px;height:44px;border:0;background:none;font-size:26px;cursor:pointer;border-radius:3px}.x:hover{background:var(--pane)}
 .f{display:block;margin-top:12px;font-size:13px;font-weight:600}
