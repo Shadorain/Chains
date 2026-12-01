@@ -1,4 +1,4 @@
-// Planner: History panel (change log and versions). Server mode only.
+// Relyk Chains: History panel (change log and versions). Server mode only.
 // Classic script, no modules. Top-level names are shared globals across static/js/*.js;
 // load order is set in index.html.
 
@@ -34,7 +34,7 @@ $('#hp').addEventListener('click',async e=>{
  if(b.dataset.ht){histTab=b.dataset.ht;renderHist();return}
  if(b.dataset.go){go(b.dataset.go);return}
  if(b.dataset.hmore){loadHist(b.dataset.hmore);return}
- if(b.dataset.vdl){try{const v=await Store.api('GET',`api/plans/${encodeURIComponent(cur.id)}/versions/${b.dataset.vdl}`);download(`${fileSafe(S.title)}-version-${v.id}.json`,JSON.stringify(v.data,null,1))}catch(err){toast(err.message)}return}
+ if(b.dataset.vdl){try{const v=await Store.api('GET',`api/plans/${encodeURIComponent(cur.id)}/versions/${b.dataset.vdl}`);download(`relyk-chains-${fileSafe(S.title)}-version-${v.id}.json`,JSON.stringify(v.data,null,1))}catch(err){toast(err.message)}return}
  if(b.dataset.restore){arm(b,'Click again to restore',async()=>{
   await flush();
   try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/restore`,{version_id:+b.dataset.restore});

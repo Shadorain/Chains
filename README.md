@@ -1,9 +1,9 @@
-# Planner
+# Relyk Chains
 
-An offline dependency planner: objectives, features and tasks laid out by typed
-dependencies (FS, SS, FF, SF), with milestones, external team dependencies,
-releases, dates, a Grid view and a Gantt view. Plans, every saved version and a
-change log live in one SQLite file on disk.
+Relyk Chains is an offline dependency planner: objectives, features and tasks
+laid out by typed dependencies (FS, SS, FF, SF), with milestones, external team
+dependencies, releases, dates, a Grid view and a Gantt view. Plans, every saved
+version and a change log live in one SQLite file on disk.
 
 Nothing is downloaded at install or run time. The server uses only the Python 3
 standard library (3.8 or newer), and the page uses system fonts and no outside
@@ -35,14 +35,15 @@ kept only in that browser and there is no version history.
 docker compose up -d --build     # http://localhost:8080
 ```
 
-Data lives in the `planner-data` volume. On an air-gapped network:
+Data lives in the `planner-data` volume (the name is from before the rename, so
+existing data carries over). On an air-gapped network:
 
-1. On a connected machine: `docker build -t planner:1.0.0 .` then `docker save planner:1.0.0 -o planner.tar`.
-2. Carry `planner.tar` across and run `docker load -i planner.tar`.
-3. `docker run -d -p 127.0.0.1:8080:8080 -v planner-data:/data --name planner planner:1.0.0`
+1. On a connected machine: `docker build -t relyk-chains:1.0.0 .` then `docker save relyk-chains:1.0.0 -o relyk-chains.tar`.
+2. Carry `relyk-chains.tar` across and run `docker load -i relyk-chains.tar`.
+3. `docker run -d -p 127.0.0.1:8080:8080 -v planner-data:/data --name relyk-chains relyk-chains:1.0.0`
 
 If your registry already has an approved Python image, build against it instead:
-`docker build --build-arg BASE_IMAGE=<your-python-image> -t planner:1.0.0 .`
+`docker build --build-arg BASE_IMAGE=<your-python-image> -t relyk-chains:1.0.0 .`
 
 ## What it keeps
 
@@ -62,8 +63,11 @@ If your registry already has an approved Python image, build against it instead:
   dependencies and notes. Epics become features; stories and tasks go under
   their epic. Dependencies can be ticket keys (Jira "Inward issue link (Blocks)")
   or row numbers (Smartsheet "Predecessors").
-- It also takes a plan `.json` or a full backup `.json` from this app.
-- *More* > *Download backup of every plan* saves everything to one JSON file.
+- It also takes a plan `.json` or a full backup `.json` from this app, including
+  ones saved before it was renamed from Planner.
+- *More* > *Download backup of every plan* saves everything to one JSON file,
+  `relyk-chains-backup-YYYY-MM-DD.json`. Plan exports (*Download plan (JSON)*,
+  *Download CSV*, a version from History) are named `relyk-chains-<plan name>…`.
 - *Settings* > *Plan settings* > *Item IDs* switches features and tasks from outline
   numbers (`1.2.3`) to their ticket keys (`UDM-123`) everywhere, CSV export
   included. Items without a key keep their number.
@@ -78,7 +82,7 @@ If your registry already has an approved Python image, build against it instead:
 ## Backups
 
 Copy `planner.db` while the server is stopped, or use the backup download while
-it runs. In Docker: `docker cp planner:/data/planner.db ./planner-backup.db`.
+it runs. In Docker: `docker cp relyk-chains:/data/planner.db ./relyk-chains-backup.db`.
 
 ## Moving to a team server later
 
@@ -87,8 +91,8 @@ if someone else saved first, you choose to load their copy or keep yours (both
 stay in history). To share it:
 
 1. Run with `--host 0.0.0.0` (or change the compose port to `"8080:8080"`).
-2. Put it behind your usual reverse proxy for TLS and sign-in. Planner has no
-   login of its own yet; it trusts the name each person enters.
+2. Put it behind your usual reverse proxy for TLS and sign-in. Relyk Chains has
+   no login of its own yet; it trusts the name each person enters.
 
 ## Development
 

@@ -1,4 +1,4 @@
-// Planner: CSV and .xlsx import.
+// Relyk Chains: CSV and .xlsx import.
 // Classic script, no modules. Top-level names are shared globals across static/js/*.js;
 // load order is set in index.html.
 
@@ -107,7 +107,7 @@ function impShow(rows,name){
  IMP.head=rows[0].map(h=>String(h).trim());IMP.rows=rows.slice(1);IMP.name=name;
  const g=guessMap(IMP.head),opts=sel2=>`<option value="-1">Not in file</option>`+IMP.head.map((h,i)=>`<option value="${i}"${i===sel2?' selected':''}>${esc(h||'Column '+(i+1))}</option>`).join('');
  const ex=f=>{const i=g[f];if(i<0)return '';const v=IMP.rows.map(r=>r[i]).find(v=>String(v??'').trim());return esc(String(v??'').slice(0,60))};
- $('#impmap').innerHTML=`<p class="none" style="margin:10px 0 6px">${IMP.rows.length} rows in ${esc(name)}. Check that each planner field reads from the right column.</p>
+ $('#impmap').innerHTML=`<p class="none" style="margin:10px 0 6px">${IMP.rows.length} rows in ${esc(name)}. Check that each plan field reads from the right column.</p>
  <div class="imt">${IFIELDS.map(([f,l,req])=>`<label for="im-${f}">${l}${req?' *':''}</label><select id="im-${f}" data-imf="${f}">${opts(g[f])}</select><span class="none imex" id="ix-${f}">${ex(f)}</span>`).join('')}</div>
  <div class="two" style="margin-top:12px"><label class="f">Objective for rows that do not name one<input id="im-objname" value="${esc(name.replace(/\.[^.]+$/,''))}"></label><label class="f">Import into<select id="im-dest"><option value="new">A new plan</option>${cur?`<option value="cur">This plan (${esc(S.title)})</option>`:''}</select></label></div>
  <p id="impsum" class="dsay"></p>`;
@@ -117,7 +117,7 @@ async function impFile(f){
  $('#impmsg').textContent='Reading '+f.name+'…';
  try{if(/\.json$/i.test(f.name)){const j=JSON.parse(await f.text());$('#impd').hidden=true;
    if(Array.isArray(j.plans)){let n=0;for(const p of j.plans){const d=norm(p.data||p);if(d){delete d.sample;await Store.create(p.name||d.title,d);n++}}plans=await Store.list(false);renderPlans();toast(`Restored ${n} ${n===1?'plan':'plans'} from the backup.`);return}
-   const d=norm(j);if(!d)throw new Error('it is not a plan file from this planner');delete d.sample;await newPlan(d,d.title);toast('Plan file imported as a new plan.');return}
+   const d=norm(j);if(!d)throw new Error('it is not a plan file from Relyk Chains');delete d.sample;await newPlan(d,d.title);toast('Plan file imported as a new plan.');return}
   let rows;if(/\.xlsx$/i.test(f.name))rows=await readXlsx(await f.arrayBuffer());else rows=parseCSV(await f.text());$('#impmsg').textContent='';impShow(rows,f.name)}
  catch(e){$('#impmsg').textContent='Could not read that file: '+e.message}
 }

@@ -1,4 +1,4 @@
-// Planner: constants, date helpers, model (mk, sample, blank, norm), mut/undo,
+// Relyk Chains: constants, date helpers, model (mk, sample, blank, norm), mut/undo,
 // compute(), relStats(), calc(), recalc(), status filter, rowsVisible(), focusSet().
 // Classic script, no modules. Top-level names are shared globals across static/js/*.js;
 // load order is set in index.html.

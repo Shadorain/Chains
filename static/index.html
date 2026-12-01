@@ -1,12 +1,12 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <script>/* Apply the saved theme before the first paint so the page never flashes the other one. Block-scoped so no global leaks into the page scripts. */try{const t=localStorage.getItem('planner.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
-<title>Planner</title>
+<title>Relyk Chains</title>
 <link rel="stylesheet" href="app.css">
 </head><body>
 <div class="app" id="app">
 <aside class="rail" id="rail" aria-label="Plans and releases">
- <div class="brand"><span class="logo" aria-hidden="true"></span><b>Planner</b></div>
+ <div class="brand"><span class="logo" aria-hidden="true"></span><b>Relyk Chains</b></div>
  <div class="rail-acts"><button class="rbtn pri" id="new-plan">New plan</button><button class="rbtn" id="imp-file">Import</button></div>
  <details class="rsec" id="rail-plans" data-ls="planner.plansrail" open><summary><span id="plans-h">Plans</span> <span id="plans-n"></span></summary>
   <input id="plan-q" class="rq" type="search" placeholder="Search plans" aria-label="Search plans" autocomplete="off">
@@ -183,7 +183,7 @@
 <div class="drh" data-pw="hpw" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="sysp" aria-label="System settings width" title="Drag to resize the panel. Double-click to reset it"></div>
 <div id="impd" class="ov" hidden><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="impt">
  <h2 id="impt">Import from CSV or Excel</h2>
- <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from this planner also works. Choose a file, check which column feeds each field, then import.</p>
+ <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from Relyk Chains also works. Choose a file, check which column feeds each field, then import.</p>
  <div class="row"><input type="file" id="impf" accept=".csv,.tsv,.txt,.xlsx,.json"><span id="impmsg" class="none" role="status"></span></div>
  <details class="impp"><summary>Or paste CSV text</summary><textarea id="impx" spellcheck="false" aria-label="CSV text" style="height:140px"></textarea><div class="row"><button class="btn" id="impparse">Read pasted text</button></div></details>
  <div id="impmap"></div>

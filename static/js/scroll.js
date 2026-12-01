@@ -1,4 +1,4 @@
-// Planner: scrolling for the Map, Grid and Gantt views (#51). The page does all vertical scrolling; only
+// Relyk Chains: scrolling for the Map, Grid and Gantt views (#51). The page does all vertical scrolling; only
 // sideways scrolling is the view's own. Classic script, no modules; loads after core.js, before board.js.
 //
 // Each view's box (#board, #gridv, #ganttv) clips its content sideways with overflow:clip, which is not a

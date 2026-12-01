@@ -1,4 +1,4 @@
-// Planner: Grid view (spreadsheet editing).
+// Relyk Chains: Grid view (spreadsheet editing).
 // Classic script, no modules. Top-level names are shared globals across static/js/*.js;
 // load order is set in index.html.
 

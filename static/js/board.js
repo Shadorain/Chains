@@ -1,4 +1,4 @@
-// Planner: map (renderBoard), link routing, timeline, drawer editor, render()/soft(),
+// Relyk Chains: map (renderBoard), link routing, timeline, drawer editor, render()/soft(),
 // actions, drag, and the views switch (renderView, renderGantt).
 // Classic script, no modules. Top-level names are shared globals across static/js/*.js;
 // load order is set in index.html.

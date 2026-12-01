@@ -1,7 +1,7 @@
 // UI smoke test: starts server.py with a throwaway data folder, loads the page
 // in jsdom, creates the sample plan and clicks through the main features.
 //   cd tests/ui && npm install && npm test
-// Dev-only: jsdom is never needed to run Planner itself.
+// Dev-only: jsdom is never needed to run Relyk Chains itself.
 import {JSDOM} from 'jsdom';
 import {spawn} from 'node:child_process';
 import {mkdtempSync, rmSync} from 'node:fs';
@@ -515,6 +515,20 @@ try {
   $('#grid .b').click(); await sleep(30);
   ok(!$('#sysp').classList.contains('open') && $('#dr').classList.contains('open'), 'opening an item closes System settings');
   $('#dr [data-act=close]').click(); await sleep(30);
+
+  // the app is named Relyk Chains (#63): title, sidebar and download names; a backup saved under the old name still imports
+  ok(d.title === 'Relyk Chains' && $('.brand b').textContent === 'Relyk Chains', 'tab title and sidebar say Relyk Chains');
+  {const got = [], click = w.HTMLAnchorElement.prototype.click;
+    w.URL.createObjectURL = () => 'blob:smoke'; w.URL.revokeObjectURL = () => {};
+    w.HTMLAnchorElement.prototype.click = function () {if (this.download) got.push(this.download); else click.call(this)};
+    $('[data-m=backup]').click(); $('[data-m=json]').click(); $('[data-m=csv]').click(); await sleep(300);
+    w.HTMLAnchorElement.prototype.click = click;
+    ok(/^relyk-chains-backup-\d{4}-\d\d-\d\d\.json$/.test(got.find(n => n.includes('backup'))) && got.filter(n => /^relyk-chains-.+\.(json|csv)$/.test(n)).length === 3, 'backup and plan downloads are named relyk-chains-… (' + got.join(', ') + ')');
+    const live = async () => (await (await fetch(base + 'api/plans')).json()).length, n0 = await live(), all = await (await fetch(base + 'api/export')).text(), imp = $('#impf');
+    // jsdom's File has no text(), so give it one
+    Object.defineProperty(imp, 'files', {configurable: true, value: [Object.assign(new w.File([all], 'planner-backup-2026-01-01.json'), {text: async () => all})]});
+    imp.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(800);
+    const k = JSON.parse(all).plans.length; ok(k > 0 && await live() === n0 + k, `an old planner-backup-….json still imports (${k} plans restored)`)}
 
   ok(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) {

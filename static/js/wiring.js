@@ -1,4 +1,4 @@
-// Planner: menus, filter menu, dialogs, rail, tabs, keyboard. Runs boot(); load last.
+// Relyk Chains: menus, filter menu, dialogs, rail, tabs, keyboard. Runs boot(); load last.
 // Classic script, no modules. Top-level names are shared globals across static/js/*.js;
 // load order is set in index.html.
 
@@ -80,10 +80,10 @@ $('#more').addEventListener('click',async e=>{
  if(m==='dup'){await flush();try{const p=await Store.create(null,null,cur.id);plans.unshift(p);await openPlan(p.id);toast('Copied. You are now editing the copy.')}catch(err){toast(err.message)}}
  else if(m==='arch'){await flush();try{await Store.patch(cur.id,{archived:true});plans=plans.filter(p=>p.id!==cur.id);cur=null;if(plans.length)await openPlan(plans[0].id);else await newPlan(blank(),'Untitled plan');toast('Plan archived. Find it under Show archived in the sidebar.')}catch(err){toast(err.message)}}
  else if(m==='csvimp')openImport();
- else if(m==='impjson')ov('Import plan file','Paste a plan file downloaded from this planner (JSON). It opens as a new plan.','','imp');
- else if(m==='json')download(fileSafe(S.title)+'.json',exportText());
- else if(m==='csv')download(fileSafe(S.title)+'.csv',csv(),'text/csv');
- else if(m==='backup'){try{const all=await Store.exportAll();download('planner-backup-'+todayIso()+'.json',JSON.stringify(all))}catch(err){toast(err.message)}}
+ else if(m==='impjson')ov('Import plan file','Paste a plan file downloaded from Relyk Chains (JSON). It opens as a new plan.','','imp');
+ else if(m==='json')download('relyk-chains-'+fileSafe(S.title)+'.json',exportText());
+ else if(m==='csv')download('relyk-chains-'+fileSafe(S.title)+'.csv',csv(),'text/csv');
+ else if(m==='backup'){try{const all=await Store.exportAll();download('relyk-chains-backup-'+todayIso()+'.json',JSON.stringify(all))}catch(err){toast(err.message)}}
  else if(m==='sample')await newPlan(sample(),'Sample plan');
  else if(m==='unnudge'){const ls=S.items.flatMap(i=>i.deps.filter(l=>l.nudge));if(!ls.length){toast('No lines have been moved by hand.');return}mut(()=>ls.forEach(l=>delete l.nudge));toast(`${ls.length===1?'1 line is':ls.length+' lines are'} back on automatic routing. Undo brings ${ls.length===1?'it':'them'} back.`)}
 });

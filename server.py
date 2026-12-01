@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Planner: an offline dependency planner.
+"""Relyk Chains: an offline dependency planner.
 
 Runs with the Python 3 standard library only (3.8 or newer). No packages to
 install and no internet needed. Data lives in one SQLite file.
@@ -9,7 +9,9 @@ install and no internet needed. Data lives in one SQLite file.
     python3 server.py --host 0.0.0.0  # let other machines on the network in
 
 Environment variables PLANNER_HOST, PLANNER_PORT, PLANNER_DATA and
-PLANNER_COALESCE_SECONDS do the same (the Docker image uses them).
+PLANNER_COALESCE_SECONDS do the same (the Docker image uses them). They and
+the planner.db file name keep the app's old name on purpose, so existing
+installs and scripts carry on working.
 """
 import argparse
 import json
@@ -234,7 +236,7 @@ def save_plan(con, pid, data, user, note=None, force_version=False):
 # -------------------------------------------------------------------- server
 
 class Api(BaseHTTPRequestHandler):
-    server_version = "Planner/" + VERSION
+    server_version = "Relyk-Chains/" + VERSION
     protocol_version = "HTTP/1.1"
 
     def log_message(self, fmt, *args):
@@ -423,7 +425,7 @@ class Api(BaseHTTPRequestHandler):
 
 
 def main():
-    ap = argparse.ArgumentParser(description="Offline dependency planner")
+    ap = argparse.ArgumentParser(description="Relyk Chains: offline dependency planner")
     ap.add_argument("--host", default=os.environ.get("PLANNER_HOST", "127.0.0.1"),
                     help="Address to listen on. 127.0.0.1 keeps it to this machine; 0.0.0.0 opens it to the network.")
     ap.add_argument("--port", type=int, default=int(os.environ.get("PLANNER_PORT", "8080")))
@@ -441,7 +443,7 @@ def main():
     mimetypes.add_type("text/css", ".css")
     srv = ThreadingHTTPServer((a.host, a.port), Api)
     shown = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host
-    print("Planner %s running at http://%s:%d  (data: %s)" % (VERSION, shown, a.port, CFG["data"]), flush=True)
+    print("Relyk Chains %s running at http://%s:%d  (data: %s)" % (VERSION, shown, a.port, CFG["data"]), flush=True)
     print("Press Ctrl+C to stop.", flush=True)
     try:
         srv.serve_forever()
