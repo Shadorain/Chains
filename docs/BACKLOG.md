@@ -125,3 +125,9 @@ time, and an edited export updates only what changed.
   open item again closes it. Typing in progress is kept and can be undone.
   Clicks inside the panel or a dialog, the end of a drag or text selection,
   and keyboard focus moving out leave it open.
+- **The views scroll with the page** (Dec 2026, #51). Map, Grid and Gantt
+  no longer sit in their own scroll box: the page scrolls up and down, and
+  the app bar, toolbar and the view's header row stay at the top. Sideways
+  scrolling stays inside the view (trackpad, Shift+wheel, panning, touch
+  swipes, or a scrollbar kept at the bottom of the window), with the Work
+  breakdown column pinned. The map's timeline shows all its rows.

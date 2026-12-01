@@ -94,6 +94,7 @@ in this order at the end of `index.html`:
 | File | What's there |
 |---|---|
 | `core.js` | constants, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`, `compute`, `relStats`, `calc`, `recalc`, status filter, `rowsVisible`, `selChain`, `focusSet` |
+| `scroll.js` | sideways scrolling of the Map, Grid and Gantt (`hsGet`/`hsSet`, `hsFit`, `hsReveal`) and the sticky stack's heights; the page does the vertical scrolling |
 | `board.js` | link routing, map (`renderBoard`), timeline, drawer editor, `render`/`soft`, actions, drag, toolbar handlers, and the views switch (`renderView`, `renderGantt`) |
 | `store.js` | `LS`, `Store`, autosave, conflict dialog, plan list, `boot` |
 | `grid.js` | Grid view |

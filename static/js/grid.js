@@ -54,7 +54,7 @@ function gridRows(){
  res.push({add:'obj',lvl:0});return res;
 }
 function renderGrid(){
- const el=$('#gridv'),rows=gridRows(),sl=el.scrollLeft,st=el.scrollTop;let n=0;
+ const el=$('#gridv'),rows=gridRows();let n=0;
  const head=`<tr><th class="rn">#</th>${GCOLS.map((c,i)=>`<th class="${i===0?'nmc':''}" style="min-width:${c.w}px">${c.l}</th>`).join('')}</tr>`;
  const body=rows.map(r=>{
   if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${r.parent||''}" style="padding-left:${12+r.lvl*20}px">+ ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
@@ -68,8 +68,8 @@ function renderGrid(){
    return `<td class="${ed?'ed':'ro'}${on?' sel':''}" data-id="${it.id}" data-k="${c.k}">${cellHtml(it,c.k)}</td>`}).join('');
   return `<tr class="${it.type}"><td class="rn" data-open="${it.id}" title="Open in editor">${n}</td>${cells}</tr>`;
  }).join('');
- el.innerHTML=`<table class="gt"><thead>${head}</thead><tbody>${body}</tbody></table>`;
- el.scrollLeft=sl;el.scrollTop=st;
+ el.innerHTML=`<table class="gt"><thead>${head}</thead><tbody>${body}</tbody></table>`+HSB;
+ hsFit('grid');
 }
 function gridCells(){return [...$('#gridv').querySelectorAll('td[data-k]')].map(td=>({id:td.dataset.id,k:td.dataset.k}))}
 function gridMove(dr2,dc){
@@ -77,7 +77,7 @@ function gridMove(dr2,dc){
  if(!gsel){const td=rows[0]?.querySelector('td[data-k]');if(td)gsel={id:td.dataset.id,k:td.dataset.k};renderGrid();return}
  let ri=rows.findIndex(tr=>tr.querySelector(`td[data-id="${gsel.id}"]`));if(ri<0)ri=0;
  let ci=GCOLS.findIndex(c=>c.k===gsel.k);ri=Math.max(0,Math.min(rows.length-1,ri+dr2));ci=Math.max(0,Math.min(GCOLS.length-1,ci+dc));
- const td=rows[ri].querySelectorAll('td[data-k]')[ci];if(td){gsel={id:td.dataset.id,k:td.dataset.k};renderGrid();const n=$('#gridv').querySelector('td.sel');if(n)n.scrollIntoView({block:'nearest',inline:'nearest'})}
+ const td=rows[ri].querySelectorAll('td[data-k]')[ci];if(td){gsel={id:td.dataset.id,k:td.dataset.k};renderGrid();const n=$('#gridv').querySelector('td.sel');if(n){n.scrollIntoView({block:'nearest'});hsReveal('grid',n)}}
 }
 function applyStatus(it,v){const td2=todayIso();it.status=v;if(v==='done')it.blocker='';
  if(it.type==='ext'){if(v==='delivered'){if(!it.doneOn)it.doneOn=td2}else it.doneOn=''}

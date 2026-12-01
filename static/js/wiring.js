@@ -60,10 +60,11 @@ document.addEventListener('click',e=>{if(!$('#lgd').hidden&&e.target.isConnected
 // Clicking outside the editor, History or System settings closes it. The click is let through to do its own job,
 // and the panel closes once it has run, unless that click opened or switched a panel itself (an item, a link tag,
 // Plan settings, History). It stays open for a press or release inside a panel or a dialog, a line's nudge band
-// (a plain click on a line leaves the editor as it is), the end of a drag (noClick), a press that moved (a pan or
-// a text selection) and keyboard clicks, which have no press. Capture phase, so menu buttons that stop clicks count.
+// (a plain click on a line leaves the editor as it is), a view's sideways scrollbar, the end of a drag (noClick),
+// a press that moved (a pan or a text selection) and keyboard clicks, which have no press. Capture phase, so menu
+// buttons that stop clicks count.
 let outPress=null;
-const inPanel=t=>!t.isConnected||!!t.closest('#dr,#hp,#sysp,.ov,.lnh');
+const inPanel=t=>!t.isConnected||!!t.closest('#dr,#hp,#sysp,.ov,.lnh,.hsb');
 const panelSig=()=>[sel,selRel,calOpen,histOpen,sysOpen].join();
 document.addEventListener('pointerdown',e=>{outPress=e.button===0&&e.isPrimary!==false&&!inPanel(e.target)?{x:e.clientX,y:e.clientY}:null},true);
 addEventListener('pointerup',()=>setTimeout(()=>{outPress=null},0),true);
@@ -144,5 +145,4 @@ $('#cf-load').onclick=async()=>{$('#cfd').hidden=true;const id=cur.id;lastSaved=
 $('#cf-keep').onclick=async()=>{$('#cfd').hidden=true;await flush(true)};
 const ro=new ResizeObserver(()=>{if(C&&Math.abs(views.clientWidth-lastVW)>2)renderView()});
 ro.observe(views);
-window.addEventListener('resize',()=>{if(view==='gantt'&&C)renderGantt()});
 boot();

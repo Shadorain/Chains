@@ -54,6 +54,7 @@ time can only use names from its own file or an earlier one.
 | File (banner) | What's there |
 |---|---|
 | `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `mut`/`undo`, `compute()`, `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, `selChain()`, `focusSet()` |
+| `js/scroll.js` | scrolling for the Map, Grid and Gantt (decision 23): each view's sideways offset (`HSV`, `hsGet`/`hsSet`, `hsFit` after a render, `hsReveal`), its sticky scrollbar (`.hsb`, `HSB`), wheel and touch-swipe handling, and the sticky stack's measured heights (`stickTops()`: `--ab`, `--stk`) |
 | `js/board.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, drawer (`renderDrawer`, `depBlock`, `depCard`, `moveRow`, `gateRow`), `render`, `soft`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`), board drag (`dragMove`/`dragEnd`), drawing links on the map (`lkShow`, `lkHit`, `lkMove`/`lkEnd`), nudging lines (`lnDraw`, `lnSet`, `lnMove`/`lnEnd`), timeline drag (`tdMove`/`tdEnd`), map/drawer/toolbar handlers; `// ===== views`: `renderView`, `renderGantt`; `// ----- releases`: `openRel`, release list and release page (`relListHtml`, `relPageHtml`, `renderRelv`), the sidebar release list (`renderRailRels`), `relSay` (overdue/at-risk text shared with the drawer) |
 | `js/store.js` (`// ===== storage`) | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush` autosave, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, `boot` |
 | `js/grid.js` (`// ----- grid`) | `GCOLS`, `GEDIT`, `cellHtml`, `gridRows`, `renderGrid`, keyboard moves, `gridEdit`, `setCell`, `parseDeps` |
@@ -159,6 +160,28 @@ Releases get `od`/`rk` from their tasks and externals.
 
 ### Views
 
+- **Scrolling** (`scroll.js`, decision 23): the page does all vertical
+  scrolling for the Map, Grid and Gantt. Each view's box (`#board`,
+  `#gridv`, `#ganttv`) is `overflow: clip`, which is not a scroll container,
+  so its header (`.hdr`, the Grid's `th`, the Gantt's `.tla`) is
+  `position: sticky` against the page at `top: var(--stk)`, under the sticky
+  app bar and toolbar (`stickTops()` measures them into `--ab` and `--stk`).
+  Sideways scrolling is the view's own: `hsSet(view, x)` clamps `x` to the
+  content, translates the content (`#grid`, `.gt`, the Gantt's `.tli`) left
+  by it and the pinned columns (`HSPIN`: the map's `.labels`, `.corner`,
+  `.lr.rlh` and timeline `.tl`; the Grid's `.rn`/`.nmc`; the Gantt's
+  `.tlc`/`.tll`) back by it, as inline transforms on those elements only.
+  `HSV[view].x` survives re-renders; each render ends with `hsFit(view)`,
+  which sizes the view's `.hsb` scrollbar (sticky at the bottom of the
+  window, shown only when the content is wider than the box) and re-clamps.
+  Wheel `deltaX`, Shift+wheel, the scrollbar and sideways touch swipes
+  (`touch-action: pan-y` on the boxes, so vertical swipes stay the page's)
+  all go through `hsSet`. Code that moves the map reads and writes `hsGet`/
+  `hsSet` sideways and `scrollY`/`scrollBy` up and down; nothing reads a
+  box's `scrollLeft`/`scrollTop`. `reveal()` scrolls the page with
+  `scrollIntoView` (`scroll-margin` in `app.css` keeps the item clear of the
+  sticky header and the scrollbar) and the view with `hsReveal()`. The map's
+  own timeline keeps a native sideways scroller and is as tall as its rows.
 - **Map** (`renderBoard`):
   - The left label column, the step header and the collapsible timeline sit
     over an absolutely positioned chart.
@@ -183,7 +206,7 @@ Releases get `od`/`rk` from their tasks and externals.
   - Geometry lives in `geo` (`LW`, `CW`, `CW0`, `N`, `vs`). `bx(g)` turns a step
     boundary into an x position. When the filter closes up empty steps, `vs`
     is the list of visible steps.
-  - The header (`.hdr`, sticky, height `geo.HH`) has two rows: the step
+  - The header (`.hdr`, sticky to the page, height `geo.HH`, also `--hh` on `#board` for `scroll-margin`) has two rows: the step
     headers (`.hst`) and, when the plan has releases, the Releases row
     (`.hrl`, decision 22). Each release with tasks (`C.rel`, `land` > 0) is
     a down-pointing triangle (`.rmk`, state classes `planned`/`active`/
@@ -275,8 +298,9 @@ Releases get `od`/`rk` from their tasks and externals.
     starting `min-width` meanwhile so the scroll position is never clamped.
   - Panning (`pan`, `panMove`/`panEnd`) is view-only: a mouse press on
     empty map space (not `[data-id]`, link tags, handles, the header, labels
-    or timeline) that moves 6px sets `board.scrollLeft`/`scrollTop` from the
-    pointer, so sticky header and labels keep working. Its `pointerdown` runs
+    or timeline) that moves 6px slides the map sideways (`hsSet`) and
+    scrolls the page up and down (`scrollTo`) with the pointer, so the sticky
+    header and labels keep working. Its `pointerdown` runs
     in the capture phase; while Space is held (`spaceOn`) it starts over bars
     too and stops the press reaching the bar, link and date drag handlers.
   - Reordering rows (`rowMv`, `rowMvStart`/`rowMvAt`/`rowMvEnd`): a press on
@@ -296,8 +320,10 @@ Releases get `od`/`rk` from their tasks and externals.
     `GEDIT`.
   - Keyboard navigation works as in a spreadsheet.
   - "Depends on" accepts text like `1.2.3 SS+1, M2`.
-- **Gantt** (`renderGantt` → `renderTimeline(...,full)`): dates only. Bars
-  can be dragged or resized to change `startBy`/`due`.
+- **Gantt** (`renderGantt` → `renderTimeline(...,true)`): dates only. Bars
+  can be dragged or resized to change `startBy`/`due`. The date header
+  (`.tla`) sticks under the toolbar; opening the view (`tlReset`) puts today
+  in the middle of the dates, and later redraws keep the sideways place.
 - **Releases** (`renderRelv`): the list of releases, or one release's page
   when `relPage` is set (progress, tasks, features, outside and external
   dependencies, notes). "Edit release" opens the release in the drawer
@@ -322,7 +348,7 @@ Releases get `od`/`rk` from their tasks and externals.
 
 ### Toolbar
 
-- One row directly above the active view (not sticky): view tabs, Filter,
+- One row directly above the active view, sticky under the app bar (`top: var(--ab)`): view tabs, Filter,
   **Add ▾** (objective, feature, task, milestone, external, release), Undo, Expand all,
   Collapse features, Critical path, Link tags, then map zoom (`−`, level,
   `+`), Legend and Full screen pinned to the right end (`position: sticky`).
@@ -351,8 +377,10 @@ Releases get `od`/`rk` from their tasks and externals.
 - *Full screen* (`fullScreen()`) adds `.fullmap` to `#app`, which hides the
   sidebar, header and tallies so the toolbar and view fill the window
   (Legend still opens over it), and asks for browser full screen on the
-  whole page (so the drawer and dialogs still show). Without the Fullscreen
-  API the class alone is the fallback. Esc exits; it works from any tab.
+  whole page (so the drawer and dialogs still show). The page still scrolls
+  as one, with the toolbar at the top (`--ab` measures 0). Without the
+  Fullscreen API the class alone is the fallback. Esc exits; it works from
+  any tab.
 - The right-side panels (the editor drawer `#dr`, History `#hp`, System
   settings `#sysp`) close on a pointer click outside them, in `wiring.js`.
   A capture-phase `pointerdown` on `document` records a press outside the
