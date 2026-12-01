@@ -197,8 +197,16 @@ Releases get `od`/`rk` from their tasks and externals.
     links (chain rank > 0) get tags; every other line keeps its tag's markup
     in `geo.lines[i].th`, and `tgShow()` adds it while the pointer is on the
     line's hit band (`.lnh`) or on that tag (`.tgh`).
-  - Focus: `focusSet()` is the set of ids a selection, release or tally
-    button highlights; items and links outside it get `dim`. With an item
+  - Summary: `renderStats()` fills `#tal` above the toolbar: a status bar
+    (`.pbs` parts, one per non-zero task status) with "N of M tasks done",
+    muted milestone and external counts (hidden by a container query when
+    the chips leave no room) and an attention chip (`.ach`) per non-zero
+    problem. Every bar part, chip and the externals count carries
+    `data-focus`; clicking toggles `focus`. It also writes the header's
+    *As of* button (`#asof-btn`, opens Plan settings). Phones fold the chips
+    behind `.amore` (`smryOpen`, view-only).
+  - Focus: `focusSet()` is the set of ids a selection, release or summary
+    bar part or chip highlights; items and links outside it get `dim`. With an item
     selected (`sel`), `selChain()` splits that set into `base` (the item,
     or every task under a feature or objective), `up` and `down`, both
     transitive. Links then get a chain rank instead of `dim`: `cl1` for a
@@ -430,7 +438,7 @@ Releases get `od`/`rk` from their tasks and externals.
   outside closes it. Open or closed is never saved. The timeline and Gantt
   have no key strip of their own; their entries live in the legend.
 - *Full screen* (`fullScreen()`) adds `.fullmap` to `#app`, which hides the
-  sidebar, header and tallies so the toolbar and view fill the window
+  sidebar, header and plan summary so the toolbar and view fill the window
   (Legend still opens over it), and asks for browser full screen on the
   whole page (so the drawer and dialogs still show). The page still scrolls
   as one, with the toolbar at the top (`--ab` measures 0). Without the
