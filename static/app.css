@@ -143,8 +143,11 @@ html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
 .rml{position:absolute;z-index:1;overflow:hidden;font-size:calc(12px*var(--z,1));line-height:calc(16px*var(--z,1));color:var(--mute)}
 .rmn{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}.rmn b{color:var(--ink)}
 .rmn.r2>*{display:block;overflow:hidden;text-overflow:ellipsis}.rmn:hover b{text-decoration:underline}
-.rgl{position:absolute;top:0;z-index:1;width:0;border-left:2px dashed color-mix(in srgb,var(--ink) 30%,transparent);pointer-events:none;display:none}
-.rgl.on,.rgl.hov{display:block}
+/* A release's gate line, from under its triangle down the map: faint dashes (solid once released, late colour when
+   overdue), full strength while the release is selected or hovered. */
+.rgl{position:absolute;top:0;z-index:1;width:calc(2px*var(--z,1));pointer-events:none;--rc:color-mix(in srgb,var(--ink) 35%,transparent);background:repeating-linear-gradient(to bottom,var(--rc) 0 calc(6px*var(--z,1)),transparent 0 calc(10px*var(--z,1)))}
+.rgl.released{background:var(--rc);--rc:color-mix(in srgb,var(--ink) 22%,transparent)}.rgl.late{--rc:color-mix(in srgb,var(--late) 70%,transparent)}
+.rgl.on,.rgl.hov{--rc:var(--ink)}.rgl.late:is(.on,.hov){--rc:var(--late)}
 .sp.feat{background:var(--conc)}
 /* Objective span: a thin summary bracket in the Gantt summary tones (bar plus end ticks turned down toward the rows below), drawn inside a transparent hit area. --p is the share of features done. */
 .sp.obj{background:none;padding:0}
@@ -155,7 +158,7 @@ html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
 .lk{position:absolute;z-index:4;transform:translate(-50%,-50%);cursor:pointer;box-shadow:0 0 0 2px var(--bg);font-size:calc(13px*var(--z,1));line-height:calc(16px*var(--z,1));padding:0 calc(4px*var(--z,1))}
 .lk.sat{color:var(--ok);border-style:dashed}.lk:hover{transform:translate(-50%,-50%) scale(1.12)}
 .dim{opacity:.22}.lk.dim{opacity:.1}
-.grid.sfo .chart :is(.b,.sp,.mk,.xk,.xb,.xd).dim{opacity:.12}
+.grid.sfo .chart :is(.b:not(.ext),.sp,.mk,.xk,.xb,.xd).dim{opacity:.12}
 /* Row pill on the selected item's chain: Upstream (it waits on this) outlined, Downstream (this waits on it) filled.
    It takes the place of the owner and release pills on those rows until the selection is cleared. */
 .fdir{flex:none;font-size:calc(12px*var(--z,1));font-weight:700;font-style:normal;line-height:calc(17px*var(--z,1));padding:0 calc(6px*var(--z,1));border:1px solid var(--ink);border-radius:9px;background:var(--bg);color:var(--ink)}
@@ -418,10 +421,10 @@ button,input,select,textarea{font-family:inherit}
 .lgd li b{font-weight:600;color:var(--ink);margin-right:3px}
 .lgw{display:flex;flex-wrap:wrap;align-items:center;gap:6px;min-height:20px}
 .lgd .lgw>*{margin:0;flex:none;cursor:default}
-.lgd :is(.b,.mk,.xk,.xb,.xd,.sp,.lk,.gapl,.fcs,.tk,.tmk,.tsum,.tln,.rmk){position:relative;left:auto;top:auto}
+.lgd :is(.b,.mk,.xk,.xb,.xd,.sp,.lk,.gapl,.fcs,.tk,.tmk,.tsum,.tln,.rmk,.rgl){position:relative;left:auto;top:auto}
 .lgd .b{display:inline-block;width:36px;height:18px;padding:0 4px;line-height:14px}.lgd .b:hover{filter:none}
 .lgd .lgw>.mk{margin:0 3px}.lgd .lgw>.dia{margin:0 2px}
-.lgd .lgw>.rmk{margin:0 2px}
+.lgd .lgw>.rmk{margin:0 2px}.lgd .rgl{display:inline-block;height:20px}
 .lgd .lk,.lgd .lk:hover{transform:none}
 .lgd .xb{display:inline-block;width:30px}
 .lgd .sp{display:inline-block;width:52px;height:16px}

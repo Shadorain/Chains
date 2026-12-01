@@ -222,7 +222,9 @@ const fltOn=()=>flt.hide.length>0;
 function fltSet(){
  if(!fltOn())return null;
  const s=new Set(),h=new Set(flt.hide),hd=h.has('done');
- for(const t of C.order)if(!h.has(C.eff[t.id])||t.id===sel)s.add(t.id);
+ // The item open in the editor stays visible, and so do the tasks of the release open in it.
+ const rt=selRel&&C.rel.find(x=>x.r.id===selRel)?.ids;
+ for(const t of C.order)if(!h.has(C.eff[t.id])||t.id===sel||rt?.has(t.id))s.add(t.id);
  for(const n of [...C.mss,...C.exts])if(!(hd&&C.done(n.id))||n.id===sel)s.add(n.id);
  // A group stays visible while any task or placed milestone/external under it is.
  const anyIn=it=>placedIn(it).some(n=>s.has(n.id));
@@ -254,7 +256,8 @@ function selChain(){
  return {base:new Set(base),up:upOf(base),down:downOf(base)};
 }
 function focusSet(){
- if(selRel){const x=C.rel.find(x=>x.r.id===selRel);if(x&&x.ids.size)return new Set([...x.ids,...upOf([...x.ids])])}
+ // A release highlights only its own tasks; the map outlines the outside work they wait on (rx.up) separately.
+ if(selRel){const x=C.rel.find(x=>x.r.id===selRel);if(x&&x.ids.size)return new Set(x.ids)}
  if(sel&&map[sel]){const c=selChain();return c&&new Set([...c.base,...c.up,...c.down])}
  if(focus==='warn')return new Set(Object.keys(C.warn).flatMap(id=>[id,...C.warn[id].map(l=>l.id)]));
  if(focus==='bklink')return new Set(C.order.filter(t=>C.links(t).some(l=>l.st==='blocked')).flatMap(t=>[t.id,...C.links(t).filter(l=>l.st==='blocked').map(l=>l.id)]));

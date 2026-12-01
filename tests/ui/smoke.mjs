@@ -321,9 +321,10 @@ try {
   ok(!$('#board').hidden && $('#dr').classList.contains('open') && $('#f-rdue'), 'Show on map focuses the release on the map');
   $('#dr [data-act=close]').click(); await sleep(30);
   // releases on the map (#45): a triangle per release with tasks in the pinned header, none in the step headers
-  ok($$('#grid .hdr .rmk').length === 3 && $('#grid .rlh .ow')?.textContent === '1 of 3 released' && !$$('#grid .ch').some(c => c.textContent.includes('R0 Foundations')), 'the map header shows a triangle per release and no release text in the step headers');
+  ok($$('#grid .hdr .rmk').length === 3 && $$('#grid .chart .rgl').length === 3 && $('#grid .rlh .ow')?.textContent === '1 of 3 released' && !$$('#grid .ch').some(c => c.textContent.includes('R0 Foundations')), 'the map header shows a triangle per release, each with its line down the map, and no release text in the step headers');
   $('#grid .rmk.planned').click(); await sleep(50);
-  ok($('#dr').classList.contains('open') && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && $$('#grid .b.dim').length > 0, 'clicking a release triangle opens the release and highlights its work');
+  {const lit = $$('#grid .b:not(.dim)');
+    ok($('#dr').classList.contains('open') && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.title.includes('R2 Query API')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its tasks lit and greys out the rest')}
   $('#dr [data-act=close]').click(); await sleep(30);
   $('#grid .rlh').click(); await sleep(30);
   ok($$('#grid .rmk').length === 3 && !$('#grid .rml') && $('#grid .rlh').getAttribute('aria-expanded') === 'false', 'the Releases row collapses to its triangles');

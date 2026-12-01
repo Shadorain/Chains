@@ -173,7 +173,12 @@ Releases get `od`/`rk` from their tasks and externals.
     `hid` (not drawn) for the rest, even when both ends are in the chain.
     Ranked links draw last, so the chain sits on top; routing is unchanged.
     `#grid` gets `sfo`, which fades items outside the chain further, and
-    chain rows get an Upstream/Downstream pill (`.fdir`).
+    chain rows get an Upstream/Downstream pill (`.fdir`). With a release
+    selected (`selRel`) the set is just its tasks and `#grid` gets `sfo` too;
+    the unfinished outside work they wait on (`rx.up`) keeps a dashed
+    outline (`.b.ext`) while faded. Selecting a release (triangle or *Show on
+    map*) opens the objectives and features holding its tasks (`relShow`),
+    and the status filter keeps its tasks shown.
   - Geometry lives in `geo` (`LW`, `CW`, `CW0`, `N`, `vs`). `bx(g)` turns a step
     boundary into an x position. When the filter closes up empty steps, `vs`
     is the list of visible steps.
@@ -189,8 +194,10 @@ Releases get `od`/`rk` from their tasks and externals.
     `data-tog="__rel"`) counts releases released, lists the ones with no
     tasks in its tooltip, and toggles `S.relCollapsed` (triangles only).
     Clicking a triangle or its label sets `selRel`, as *Show on map* does.
-    `.rgl` is the release's faint gate line down the chart, shown while it's
-    selected (`on`) or hovered or focused (`hov`, `relHov()`).
+    `.rgl` is the release's gate line, from under its triangle to the
+    bottom of the header row and again down the whole chart: faint dashes,
+    solid once released, late colour when overdue, full strength while
+    it's selected (`on`) or hovered or focused (`hov`, `relHov()`).
   - Dragging a bar sideways pins the task to a step (`moveTo`). Dragging a
     milestone or external marker pins it to a gate (`moveGate`); dropping it
     earlier than its links allow snaps it to the earliest valid gate.
