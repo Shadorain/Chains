@@ -11,6 +11,8 @@ const nid=()=>'i'+(uid++).toString(36)+Math.random().toString(36).slice(2,5);
 const TYPES={FS:'Finish to start',SS:'Start to start',FF:'Finish to finish',SF:'Start to finish'};
 const LBL={done:'Done',doing:'In progress',ready:'Ready to start',waiting:'Waiting on links',blocked:'Blocked',reached:'Reached',open:'Open',pending:'Not delivered',committed:'Committed',atrisk:'At risk',delivered:'Delivered'};
 const RST={planned:'Planned',active:'In progress',released:'Released'};
+// The map's collapsible top sections: the row's data-tog id and the plan field holding whether it's collapsed.
+const TOGK={__ms:'msCollapsed',__ext:'extCollapsed',__rel:'relCollapsed'};
 const KIND={obj:'Objective',feat:'Feature',task:'Task',ms:'Milestone',ext:'External dependency'};
 const XS=[['pending','Not delivered yet'],['committed','Committed to a date'],['atrisk','At risk (their call)'],['blocked','Blocked'],['delivered','Delivered']],XSV=XS.map(x=>x[0]),XSL=Object.fromEntries(XS);
 const lagTxt=l=>l.lag?(l.lag>0?'+':'−')+Math.abs(l.lag):'';
@@ -115,7 +117,7 @@ function norm(s){
  for(const i of items)if((i.type==='ms'||i.type==='ext')&&i.parent&&ty[i.parent]!=='obj'&&ty[i.parent]!=='feat')i.parent=null;
  const releases=Array.isArray(s.releases)?s.releases.filter(r=>r&&r.id).map(r=>({id:String(r.id),name:String(r.name??''),target:String(r.target??''),status:RST[r.status]?r.status:'planned',notes:String(r.notes??''),due:okd(r.due)})):[];
  const cal={asof:okd((s.cal||{}).asof)},t=s.tl||{},tl={open:!!t.open,zoom:ZO[t.zoom]?t.zoom:'weeks',only:t.only!==false};
- return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),cal,tl,releases,items};
+ return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),cal,tl,releases,items};
 }
 
 let S=blank();

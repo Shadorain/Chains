@@ -225,8 +225,10 @@ function renderBoard(){
  const CW0=Math.max(stepW===null?Math.max(W<600?126:146,Math.floor((W-LW0-18-28)/NC)):stClamp(stepW),KW?KW+68:0),CW=Math.round(CW0*zf);
  const bc=Array(N+2).fill(0);{const vset=new Set(vs);let k=0;for(let g=0;g<=N+1;g++){if(vset.has(g))k++;bc[g]=k}}
  const bx=g=>bc[Math.max(0,Math.min(N+1,g))]*CW;
- const flags={};C.rel.forEach(x=>{if(x.land)(flags[x.land]??=[]).push(x.r.name||'Release')});
- const HH=Math.round((50+(Object.keys(flags).length?17:0))*zf);
+ // Releases row (#45), pinned in the header under the step numbers. Each release with tasks sits on the gate after the step
+ // its last task lands in (bx, so one landing in a hidden step sits at the gap marker); releases on the same gate share a group.
+ const RL=C.rel,rcol=!!S.relCollapsed,rgs=new Map();RL.forEach(x=>{if(x.land){const k=bx(x.land);if(!rgs.has(k))rgs.set(k,[]);rgs.get(k).push(x)}});
+ const SH=Math.round(50*zf),RRH=RL.length?Math.round((rcol?30:8+16*Math.max(2,...[...rgs.values()].map(g=>g.length)))*zf):0,HH=SH+RRH;
  const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),SC=selChain();
  // With an item selected: its chain items are marked upstream (fup, it waits on them) or downstream (fdn, they wait on it),
  // on the map by tooltip and in the Work breakdown by a pill that shortens to Up or Down when the column is under 300px.
@@ -334,12 +336,36 @@ function renderBoard(){
   NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];
    return `<line class="lnh ${v?'v':'h'}" data-li="${li}" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>${esc(tip)}. Drag ${v?'left or right':'up or down'} to nudge this line${adj?'; double-click to put it back':''}</title></line>`}).join('');
  }
- // Step headers, then a resize handle on each one's right edge (stHtml), all in .hdr.
- const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span>${flags[k]?`<em title="Last task of ${esc(flags[k].join(', '))} lands here">${esc(flags[k].join(', '))}</em>`:''}</div>`}).join('')+stHtml(LW+X0,CW,CW0,vs.length);
+ // Step headers, then a resize handle on each one's right edge (stHtml), in .hst, the header's first row; the Releases row follows.
+ const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span></div>`}).join('')+stHtml(LW+X0,CW,CW0,vs.length);
+ // The map is wider than its steps when a marker or release label sits on the last gate, so the label has room.
+ const last=vs[vs.length-1],gw=LW+X0+NC*CW+Math.max([...C.mss,...C.exts].some(n=>C.step[n.id]>=last)?120:28,RL.some(x=>x.land>=last)?160:28)*zf;
+ // Releases row: a section-style label (sticky, toggles rcol), then each gate's triangles side by side, centred on the
+ // gate, and their labels after them: name over date or state for a lone release, one line each for several, cut short
+ // before the next gate's group. Collapsed, only the triangles show. A faint gate line (.rgl) per release goes down the
+ // chart; it shows while the release is selected (on) or hovered (hov, relHov()).
+ let RR='';
+ if(RL.length){
+  const x0=LW+X0,TW=18*zf,TG=3*zf,gs=[...rgs].sort((a,b)=>a[0]-b[0]).map(([k,xs])=>{const w=xs.length*TW+(xs.length-1)*TG;return {xs,l:x0+k-w/2,w}});
+  const nm=x=>x.r.name||'Untitled release',st=x=>x.r.status==='released'?'Released':x.od?`Overdue ${x.od}d`:x.rk?'At risk':x.due!==null?'Due '+fd(x.due):RST[x.r.status];
+  const why=x=>[x.after.length?`${x.after.map(t=>C.lbl[t.id]).join(', ')} due after the release date`:'',x.xlate.length?`waits on ${x.xlate.map(d=>C.lbl[d]).join(', ')}, expected after it`:''].filter(Boolean).join('; ');
+  const tip=x=>esc(`${nm(x)}: ${RST[x.r.status]}${x.due!==null?`, due ${fd(x.due)}`:''}${x.od?`. Overdue by ${days(x.od)}`:''}${x.rk?`. At risk: ${why(x)}`:''}. ${x.done} of ${x.ts.length} tasks done. Last task lands in step ${x.land}. Click to show it on the map`);
+  const dimR=x=>selRel?x.r.id!==selRel:!!F&&![...x.ids].some(id=>F.has(id));
+  const ty=rcol?(RRH-1-15*zf)/2:5*zf;let M='';
+  gs.forEach((g,j)=>{
+   g.xs.forEach((x,i)=>{M+=`<button class="rmk ${x.r.status}${x.od?' late':x.rk?' risk':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}" aria-label="${tip(x)}" style="left:${g.l+i*(TW+TG)}px;top:${ty}px"></button>`});
+   if(rcol)return;
+   const lx=g.l+g.w+5*zf,mx=(gs[j+1]?gs[j+1].l-8*zf:gw-4*zf)-lx,one=g.xs.length===1;
+   M+=`<div class="rml" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span${x.od||x.rk?' class="ltc"':''}>${st(x)}</span></span>`).join('')}</div>`;
+  });
+  RL.forEach(x=>{if(x.land)BG+=`<div class="rgl${selRel===x.r.id?' on':''}" data-rg="${esc(x.r.id)}" style="left:${bx(x.land)-zf}px;height:${H}px"></div>`});
+  const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
+  RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${NC*CW+1}px;background-size:${CW}px 100%"></div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
+ }
  geo={LW,LW0,X0,CW,CW0,H,N,HH,vs,RH,pt,lines};
- grid.style.width=LW+X0+NC*CW+([...C.mss,...C.exts].some(n=>C.step[n.id]>=vs[vs.length-1])?120:28)*zf+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC);
+ grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC);
  const otl=grid.querySelector('.tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:null;
- grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
+ grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${RR}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
  {const te=grid.querySelector('.tl'),ch=grid.querySelector('.chart');if(te&&ch&&te.offsetHeight)ch.style.top=(HH+te.offsetHeight)+'px'}
  const ntl=grid.querySelector('.tlb');if(ntl){if(tsl!==null&&!tlReset){ntl.scrollLeft=tsl;ntl.scrollTop=tst}else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);tlReset=false}
 }
@@ -749,6 +775,12 @@ grid.addEventListener('pointerover',e=>{
  const it=e.target.closest('.chart .b,.chart .mk,.chart .xk');if(it)lkShow(it.dataset.id);else lkHide();
 });
 grid.addEventListener('pointerleave',()=>{if(!ld)lkHide()});
+// A release's faint gate line down the chart shows while its triangle or label is hovered or focused (and while it's selected).
+function relHov(id){grid.querySelectorAll('.rgl').forEach(l=>l.classList.toggle('hov',l.dataset.rg===id))}
+grid.addEventListener('pointerover',e=>relHov(e.target.closest('[data-rmk]')?.dataset.rmk??null));
+grid.addEventListener('pointerleave',()=>relHov(null));
+grid.addEventListener('focusin',e=>relHov(e.target.closest('[data-rmk]')?.dataset.rmk??null));
+grid.addEventListener('focusout',()=>relHov(null));
 // Nudging lines (#36). Each piece of a drawn line that can move has a hit band (.lnh, from renderBoard): press
 // one and drag across it to slide that piece left/right or up/down, in 4px steps at 100% zoom, stopping at its
 // limits (route()). The line, its tag and underlay redraw as it moves. Release saves the offset in the link's
@@ -881,8 +913,11 @@ views.addEventListener('click',e=>{
  const cb=e.target.closest('[data-cal]');if(cb){openCal(null);return}
  const lk=e.target.closest('.lk');if(lk){go(lk.dataset.lk,lk.dataset.from);return}
  const ad=e.target.closest('[data-addto]');if(ad){const p=map[ad.dataset.addto];if(p)addItem(p.type==='obj'?'feat':'task',p.id);return}
+ // A release's triangle or label selects the release, as Show on map does: the editor opens it and the map highlights its work.
+ const rm=e.target.closest('[data-rmk]');
+ if(rm){const id=rm.dataset.rmk;selRel=selRel===id&&dr.classList.contains('open')?null:id;sel=null;q='';render();return}
  const tg=e.target.closest('[data-tog]');
- if(tg){const id=tg.dataset.tog;if(id==='__ms')S.msCollapsed=!S.msCollapsed;else if(id==='__ext')S.extCollapsed=!S.extCollapsed;else map[id].collapsed=!map[id].collapsed;render();return}
+ if(tg){const id=tg.dataset.tog;if(TOGK[id])S[TOGK[id]]=!S[TOGK[id]];else map[id].collapsed=!map[id].collapsed;render();return}
  const el=e.target.closest('[data-id]');
  if(el){sel=sel===el.dataset.id&&dr.classList.contains('open')?null:el.dataset.id;selRel=null;q='';render();return}
  if(sel||selRel||calOpen)closeEditor();
@@ -890,7 +925,7 @@ views.addEventListener('click',e=>{
 views.addEventListener('keydown',e=>{
  if(e.target.closest('#gridv'))return;
  if(!(e.key==='Enter'||e.key===' '))return;const el=e.target.closest('.lr');if(!el||e.target!==el)return;e.preventDefault();
- if(el.dataset.tog){const k=el.dataset.tog==='__ext'?'extCollapsed':'msCollapsed';S[k]=!S[k];render();return}
+ if(el.dataset.tog){const k=TOGK[el.dataset.tog];S[k]=!S[k];render();return}
  sel=el.dataset.id;selRel=null;q='';render();const n=$('#f-name');if(n)n.focus();
 });
 $('#relv').addEventListener('click',e=>{
@@ -957,7 +992,7 @@ dr.addEventListener('click',e=>{
 ttl.addEventListener('input',()=>{S.title=ttl.value;save()});
 ttl.addEventListener('change',()=>{if(!ttl.value.trim()){S.title='Untitled plan';ttl.value=S.title;save()}});
 $('#undo').onclick=undo;
-$('#exp').onclick=()=>{S.items.forEach(i=>i.collapsed=false);S.msCollapsed=false;S.extCollapsed=false;render()};
+$('#exp').onclick=()=>{S.items.forEach(i=>i.collapsed=false);S.msCollapsed=false;S.extCollapsed=false;S.relCollapsed=false;render()};
 $('#col').onclick=()=>{S.items.forEach(i=>{if(i.type==='feat')i.collapsed=true;if(i.type==='obj')i.collapsed=false});render()};
 $('#crit').onclick=()=>{critOn=!critOn;render()};
 $('#tags').onclick=()=>{tagsOn=!tagsOn;render()};
@@ -1106,7 +1141,7 @@ function fullScreen(on){
 }
 $('#fs-btn').onclick=()=>fullScreen(!fsOn);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn)fullScreen(false)});
-const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,cal:S.cal,releases:S.releases,items:S.items},null,1);
+const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,cal:S.cal,releases:S.releases,items:S.items},null,1);
 const _unused_json=()=>ov('Export plan','Copy this and keep it somewhere safe. Paste it into Import to restore the plan or hand it to someone else.',JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,cal:S.cal,releases:S.releases,items:S.items},null,1),'json');
 const _unused_csv=()=>ov('Export CSV','One row per milestone, objective, feature, task and release. Links read like "1.2.2 FS", "1.1.3 SS+1" or "1.2.2 FS blocked". Paste into Excel, or save as .csv for a Jira import.',csv(),'csv');
 
