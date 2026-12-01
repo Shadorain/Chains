@@ -307,6 +307,17 @@ Releases get `od`/`rk` from their tasks and externals.
   (Legend still opens over it), and asks for browser full screen on the
   whole page (so the drawer and dialogs still show). Without the Fullscreen
   API the class alone is the fallback. Esc exits; it works from any tab.
+- The right-side panels (the editor drawer `#dr`, History `#hp`, System
+  settings `#sysp`) close on a pointer click outside them, in `wiring.js`.
+  A capture-phase `pointerdown` on `document` records a press outside the
+  panels, dialogs (`.ov`) and line nudge bands (`.lnh`); the matching
+  `click` lets the target's own handlers run and then, on a `setTimeout`,
+  closes the open panel unless the click itself changed which panel or item
+  is open (`panelSig()`), so clicking another item switches the editor and
+  clicking the open one toggles it as before. Drags (`noClick`), presses
+  that moved more than 6px and keyboard clicks (no press) leave it open.
+  Every close of the editor goes through `closeEditor()` in `board.js`,
+  which blurs a focused drawer field first so its `change` commits.
 
 ### Storage (`Store`)
 

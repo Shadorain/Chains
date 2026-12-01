@@ -118,3 +118,10 @@ time, and an edited export updates only what changed.
   ticket field also has an optional *Link override* holding a full URL.
   External items use *Their ticket or link* the same way. Only `http(s)`
   addresses become links; with no address, keys stay plain text.
+- **Click outside the editor to close it** (Dec 2026, #42). A click anywhere
+  outside the editor, *Plan settings*, *History* or *System settings* closes
+  it and still does its own job (a toolbar button runs, a tab switches, a
+  plan opens). Clicking another item switches the editor to it; clicking the
+  open item again closes it. Typing in progress is kept and can be undone.
+  Clicks inside the panel or a dialog, the end of a drag or text selection,
+  and keyboard focus moving out leave it open.

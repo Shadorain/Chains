@@ -393,6 +393,37 @@ try {
     m = codes('#grid .lr');
     ok(sc() && at(m, 'X5') > at(m, '1.2.3') && at(m, 'X5') < at(m, '1.3'), 'undo restores the feature with X5 under it')}
 
+  // a pointer click outside the editor closes it, and the click still does its own job
+  {const pclick = (el, x = 5, y = 5, x2 = x) => {fire(el, 'pointerdown', x, y); fire(el, 'pointerup', x2, y); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: x2, clientY: y}))};
+    const open = () => $('#dr').classList.contains('open'), bar = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c), rows = () => $$('#grid .labels .lr').length;
+    $('#col').click(); await sleep(30); const r0 = rows();
+    $$('#grid .lr.feat')[0].click(); await sleep(30);
+    pclick($('#exp')); await sleep(30);
+    ok(!open() && rows() > r0, 'clicking Expand all with the editor open closes it and expands the features');
+    pclick(bar('2.1.1')); await sleep(30); pclick(bar('2.1.3')); await sleep(30);
+    ok(open() && $('#dr .dh span').textContent.endsWith(' 2.1.3'), 'clicking another item switches the editor to it');
+    pclick(bar('2.1.3')); await sleep(30);
+    ok(!open(), 'clicking the open item again closes it');
+    pclick(bar('2.1.3')); await sleep(30);
+    pclick($('#dr .info')); pclick($('#tal'), 5, 5, 60); $('#crit').click(); await sleep(30);
+    ok(open(), 'clicks inside the editor, a press that moved and keyboard clicks leave it open');
+    $('#crit').click(); $('#ver-btn').click(); await sleep(20); pclick($('#vdl .dlg')); await sleep(30);
+    ok(open() && !$('#vdl').hidden, 'a click in a dialog on top leaves the editor open');
+    $('#vd-close').click();
+    const n = $('#f-notes'), n0 = n.value; n.focus(); n.value = 'Typed before clicking away'; n.dispatchEvent(new w.Event('input', {bubbles: true}));
+    pclick($('#rail .brand')); await sleep(30);
+    ok(!open() && !$('#dr').contains(d.activeElement), 'clicking the sidebar closes the editor');
+    pclick(bar('2.1.3')); await sleep(30);
+    ok($('#f-notes').value === 'Typed before clicking away', 'notes typed before clicking away are saved');
+    $('#undo').click(); await sleep(30);
+    ok($('#f-notes').value === n0, 'undo restores the notes');
+    pclick($('[data-view=grid]')); await sleep(30);
+    ok(!open() && !$('#gridv').hidden, 'clicking a view tab closes the editor and switches the view');
+    pclick($('[data-view=map]')); await sleep(30);
+    $('#set-btn').click(); $('#set [data-set=sys]').click(); await sleep(20);
+    pclick($('#tal')); await sleep(30);
+    ok(!$('#sysp').classList.contains('open'), 'a click outside System settings closes it')}
+
   // undo
   const name0 = $('#grid .lr.task .nm').textContent;
   $('#grid .lr.task').click(); await sleep(30);
