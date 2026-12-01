@@ -76,6 +76,12 @@ If your registry already has an approved Python image, build against it instead:
   address plus the key, opening in a new tab. An item's *Link override* takes
   a full URL instead. Only `http://` and `https://` links are made; leave the
   address blank and keys stay plain text.
+- *Settings* > *Plan settings* > *Task box width* fixes the width of the map's
+  task bars (they fill their step by default), and *Task box shows* >
+  *Ticket key only* shows just each task's ticket key on them. Drag a step's
+  right edge on the map to resize just that step (Shift+drag resizes them
+  all); step widths are saved with the plan, so a wide step leaves room for
+  dependency lines after fixed-width bars.
 - *Settings* > *System settings* > *Theme* picks Light, Dark or System (follow
   your computer). It is saved in your browser, not in the plan.
 

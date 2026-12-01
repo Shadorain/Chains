@@ -144,6 +144,18 @@ class ServerTest(unittest.TestCase):
         code, ch = self.call("GET", "/api/plans/%s/changes?item=t2" % p["id"])
         self.assertEqual([(c["field"], c["old"], c["new"]) for c in ch], [("Line position", "Task FS, automatic", "Task FS, adjusted")])
 
+    def test_map_layout_settings_are_kept_and_logged(self):
+        p = self.new_plan("Layout")
+        d = dict(plan(), title="Layout", stepW={"3": 420, "12": 200}, taskW=140, taskLabel="key")
+        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": d, "base_rev": p["rev"]})
+        self.assertEqual(code, 200)
+        code, got = self.call("GET", "/api/plans/" + p["id"])
+        self.assertEqual((got["data"]["stepW"], got["data"]["taskW"], got["data"]["taskLabel"]), ({"3": 420, "12": 200}, 140, "key"))
+        code, ch = self.call("GET", "/api/plans/%s/changes?item=plan" % p["id"])
+        self.assertEqual(sorted((c["field"], c["old"], c["new"]) for c in ch if c["rev"] == r["rev"]), [
+            ("Step 12 width", "default", "200px"), ("Step 3 width", "default", "420px"),
+            ("Task box shows", "ID and name", "Ticket key only"), ("Task box width", "Fill the step", "140px")])
+
     def test_conflict_on_stale_rev(self):
         p = self.new_plan()
         self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="A"), "base_rev": p["rev"]})

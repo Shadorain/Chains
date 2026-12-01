@@ -107,7 +107,7 @@ $('#rail-rel-l').addEventListener('click',e=>{const b=e.target.closest('[data-rp
 for(const d of document.querySelectorAll('.rsec[data-ls]')){if(LS.get(d.dataset.ls)==='0')d.open=false;d.addEventListener('toggle',()=>LS.set(d.dataset.ls,d.open?'1':'0'))}
 mapZ=zClamp(parseFloat(LS.get('planner.mapzoom')));
 {const v=parseFloat(LS.get('planner.lbw'));lbW=Number.isFinite(v)?Math.max(LBMIN,v):null}
-{const v=parseFloat(LS.get('planner.stepw'));stepW=Number.isFinite(v)?stClamp(v):null}
+{const v=parseFloat(LS.get('planner.stepw'));stDef=Number.isFinite(v)?stClamp(v):null}
 {const v=parseFloat(LS.get('planner.tlh'));tlH=Number.isFinite(v)?Math.max(TLMIN,Math.round(v)):null}
 for(const k in pnW){const v=parseFloat(LS.get('planner.'+k));pnW[k]=Number.isFinite(v)?Math.max(DRMIN,Math.round(v)):null;drApply(k)}
 // System settings: per-viewer preferences that apply on every plan, kept in this browser and never

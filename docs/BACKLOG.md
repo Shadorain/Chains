@@ -137,3 +137,12 @@ time, and an edited export updates only what changed.
   open timeline's bottom edge to make it taller or shorter (or focus the
   edge and press Up/Down); double-click resets it. The height is kept per
   browser, never in the plan. The Gantt is unchanged.
+- **Resize each step on its own; fixed-size, key-only task boxes** (Dec
+  2026, #53). Dragging a step header's right edge resizes just that step,
+  with no maximum, and the width is saved with the plan (one Undo per drag);
+  Shift+drag resizes every step without its own width, a double-click resets
+  a step and *Plan settings* > *Reset step widths* resets all. *Plan
+  settings* > *Task box width* can fix every task bar's width, at the start
+  of its step, so a widened step leaves free room where lines spread out and
+  can be nudged. *Task box shows* > *Ticket key only* shows just the key (or
+  the ID) on map task bars.
