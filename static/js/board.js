@@ -204,9 +204,9 @@ function renderTimeline(rows,W,LW,full){
   }
  });
  tlGeo={lo,ppd,RH2,ids:list.map(n=>n.id)};
- const bodyH=full?Math.max(320,full):Math.min(42+H2+2,380);
- const body=list.length?`<div class="tlb" style="height:${bodyH}px"><div class="tli" style="width:${LW+span}px"><div class="tla"><div class="tlc" style="width:${LW}px">Calendar</div><div class="tlx" style="width:${span}px">${ax}</div></div>${lab}<div class="tlp" style="left:${LW}px;top:42px;width:${span}px;height:${H2}px">${gl}${bars}</div></div></div>`:`<p class="none" style="padding:12px 14px;margin:0">Add start-by, due, started or done dates to tasks, or due dates to milestones and external items, to see them here.</p>`;
- return {html:`<div class="tl" style="width:${W}px">${head}${body}</div>`,h:52+(list.length?bodyH+1:48),tx:LW+tx};
+ // As tall as its rows, in the map and the Gantt alike: the page does the vertical scrolling (#51).
+ const body=list.length?`<div class="tlb"><div class="tli" style="width:${LW+span}px"><div class="tla"><div class="tlc" style="width:${LW}px">Calendar</div><div class="tlx" style="width:${span}px">${ax}</div></div>${lab}<div class="tlp" style="left:${LW}px;top:42px;width:${span}px;height:${H2}px">${gl}${bars}</div></div></div>`:`<p class="none" style="padding:12px 14px;margin:0">Add start-by, due, started or done dates to tasks, or due dates to milestones and external items, to see them here.</p>`;
+ return {html:`<div class="tl" style="width:${W}px">${head}${body}</div>`,h:52+(list.length?42+H2+3:48),tx:LW+tx};
 }
 // Width at 100% zoom of the widest ticket key shown on a task bar (0 when none is). renderBoard()
 // widens the step columns so a bar fits that key in full, plus its padding, borders and status
@@ -367,11 +367,12 @@ function renderBoard(){
   RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${NC*CW+1}px;background-size:${CW}px 100%"></div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
  }
  geo={LW,LW0,X0,CW,CW0,H,N,HH,vs,RH,pt,lines};
- grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC||!!(rx&&F));
- const otl=grid.querySelector('.tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:null;
+ grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC||!!(rx&&F));board.style.setProperty('--hh',HH+'px');
+ const otl=grid.querySelector('.tlb'),tsl=otl?otl.scrollLeft:null;
  grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${RR}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
  {const te=grid.querySelector('.tl'),ch=grid.querySelector('.chart');if(te&&ch&&te.offsetHeight)ch.style.top=(HH+te.offsetHeight)+'px'}
- const ntl=grid.querySelector('.tlb');if(ntl){if(tsl!==null&&!tlReset){ntl.scrollLeft=tsl;ntl.scrollTop=tst}else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);tlReset=false}
+ const ntl=grid.querySelector('.tlb');if(ntl){if(tsl!==null&&!tlReset)ntl.scrollLeft=tsl;else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);tlReset=false}
+ hsFit('map');
 }
 
 const latePill=id=>{const f=C.df[id];if(!f)return '';return f.od?`<i class="lt" title="Overdue by ${days(f.od)}">Overdue ${f.od}d</i>`:f.ls?`<i class="lt" title="Its step started ${days(f.ls)} ago and it has not">Late start ${f.ls}d</i>`:f.rk?`<i class="lt rk" title="${f.their?'The external team says this is at risk':esc(rkTxt(f).replace(/<[^>]+>/g,''))}">At risk</i>`:''};
@@ -597,7 +598,8 @@ function go(id,from){
  sel=id;selRel=null;q='';render();reveal(id);
  if(from){const el=document.getElementById('dep-'+from);if(el){el.scrollIntoView({block:'center'});el.classList.add('flash')}}
 }
-function reveal(id){const el=view==='grid'?$('#gridv').querySelector(`td[data-id="${id}"]`):view==='gantt'?$('#ganttv').querySelector(`.tll[data-id="${id}"]`):grid.querySelector(`.b[data-id="${id}"],.mk[data-id="${id}"],.xk[data-id="${id}"]`)||grid.querySelector(`.lr[data-id="${id}"]`);if(el)el.scrollIntoView({block:'nearest',inline:'nearest'})}
+// Brings an item into view: the page scrolls up or down (scroll-margin in app.css keeps it clear of the sticky header), the view sideways.
+function reveal(id){const k=view==='grid'||view==='gantt'?view:'map',el=k==='grid'?$('#gridv').querySelector(`td[data-id="${id}"]`):k==='gantt'?$('#ganttv').querySelector(`.tll[data-id="${id}"]`):grid.querySelector(`.b[data-id="${id}"],.mk[data-id="${id}"],.xk[data-id="${id}"]`)||grid.querySelector(`.lr[data-id="${id}"]`);if(el){el.scrollIntoView({block:'nearest'});hsReveal(k,el)}}
 function arm(b,label,fn){
  if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.l;fn();return}
  b.dataset.l=b.textContent;b.dataset.armed='1';b.textContent=label;
@@ -627,9 +629,9 @@ function ov(title,blurb,text,mode){
 
 views.addEventListener('pointerdown',e=>{
  // A release triangle drags like a milestone, along the gates; it pins the release (moveRelGate) on release.
- const rk=e.target.closest('.rmk');if(rk){const x=e.button===0&&C.rel.find(x=>x.r.id===rk.dataset.rmk);if(x&&x.land)drag={id:x.r.id,rel:true,el:rk,gt:true,l0:parseFloat(rk.style.left)||0,x0:e.clientX,sx:board.scrollLeft,on:false,from:x.at,min:x.land,pid:e.pointerId,tgt:x.at};return}
+ const rk=e.target.closest('.rmk');if(rk){const x=e.button===0&&C.rel.find(x=>x.r.id===rk.dataset.rmk);if(x&&x.land)drag={id:x.r.id,rel:true,el:rk,gt:true,l0:parseFloat(rk.style.left)||0,x0:e.clientX,sx:hsGet('map'),on:false,from:x.at,min:x.land,pid:e.pointerId,tgt:x.at};return}
  const b=e.target.closest('.b,.mk,.xk');if(!b||e.button!==0)return;const t=map[b.dataset.id];if(!t)return;
- drag={id:t.id,el:b,gt:t.type!=='task',l0:parseFloat(b.style.left)||0,x0:e.clientX,sx:board.scrollLeft,on:false,from:C.step[t.id],min:C.minOf(t.id),pid:e.pointerId,tgt:C.step[t.id]};
+ drag={id:t.id,el:b,gt:t.type!=='task',l0:parseFloat(b.style.left)||0,x0:e.clientX,sx:hsGet('map'),on:false,from:C.step[t.id],min:C.minOf(t.id),pid:e.pointerId,tgt:C.step[t.id]};
 });
 function dragMove(e){
  if(!drag)return;
@@ -637,8 +639,8 @@ function dragMove(e){
   drag.el.classList.add('drag');grid.classList.add('dragging');grid.style.width=(parseFloat(grid.style.width)+geo.CW)+'px';
   drag.gh=document.createElement('div');drag.gh.className='ghost';drag.gh.innerHTML='<span></span>';grid.querySelector('.chart').appendChild(drag.gh)}
  e.preventDefault();
- const r=board.getBoundingClientRect();if(e.clientX>r.right-48)board.scrollLeft+=16;else if(e.clientX<r.left+geo.LW+48)board.scrollLeft-=16;
- const dx=e.clientX-drag.x0+(board.scrollLeft-drag.sx),vs=geo.vs,last=vs[vs.length-1]||0,CW=geo.CW;let c,tgt;
+ const r=board.getBoundingClientRect(),sx=hsGet('map');if(e.clientX>r.right-48)hsSet('map',sx+16);else if(e.clientX<r.left+geo.LW+48)hsSet('map',sx-16);
+ const dx=e.clientX-drag.x0+(hsGet('map')-drag.sx),vs=geo.vs,last=vs[vs.length-1]||0,CW=geo.CW;let c,tgt;
  if(drag.gt){const k0=vs.filter(s=>s<=drag.from).length;c=Math.max(0,Math.min(vs.length+1,k0+Math.round(dx/CW)));tgt=c===k0?drag.from:c===0?(vs[0]||1)-1:c<=vs.length?vs[c-1]:last+1}
  else{const fc=Math.max(0,vs.indexOf(drag.from));c=Math.max(0,Math.min(vs.length,fc+Math.round(dx/CW)));tgt=c<vs.length?vs[c]:Math.min(geo.N+1,last+1)}
  if(drag.gt)drag.el.style.left=(drag.l0+dx)+'px';else drag.el.style.transform=`translateX(${dx}px)`;drag.tgt=tgt;
@@ -699,16 +701,17 @@ function rowMvMove(e){
  if(!m.on){if(Math.abs(e.clientY-m.y0)<6)return;rowMvStart(m);if(!rowMv)return}
  e.preventDefault();m.cy=e.clientY;rowMvAt();
 }
-// Follows the pointer within the rows, and keeps scrolling the map while the pointer rests near its top or bottom edge.
+// Follows the pointer within the rows, and keeps scrolling the page while the pointer rests near the top (under the
+// sticky header) or bottom of the visible map.
 function rowMvAt(){
  const m=rowMv;if(!m||!m.on)return;m.raf=0;
- const r=board.getBoundingClientRect(),top=Math.max(r.top,grid.querySelector('.hdr').getBoundingClientRect().bottom),st=board.scrollTop;
- const v=r.height?(m.cy>r.bottom-36?1:m.cy<top+36?-1:0):0;if(v)board.scrollTop+=v*14;
+ const r=board.getBoundingClientRect(),top=grid.querySelector('.hdr').getBoundingClientRect().bottom,bot=Math.min(r.bottom,innerHeight),sy=scrollY;
+ const v=r.height?(m.cy>bot-36?1:m.cy<top+36?-1:0):0;if(v)scrollBy(0,v*14);
  const y=m.cy-m.lab.getBoundingClientRect().top,dy=Math.max(m.lo,Math.min(m.hi,y-m.ly0));m.blk.forEach(el=>el.style.transform=`translateY(${dy}px)`);
  const s=rowSlotAt(m,y);
  m.tgt=s;m.ln.className='rdl'+(s?'':' bad');m.ln.style.cssText=`top:${s?s.y:y}px;left:${m.x}px`;
  m.ln.firstChild.textContent=s?(s.same?'No change':s.ref?`Move to ${s.after?'after':'before'} ${C.lbl[s.ref]}`:`Move into ${C.lbl[s.p]}`):rowNo(map[m.id]);
- if(v&&board.scrollTop!==st)m.raf=requestAnimationFrame(rowMvAt);
+ if(v&&scrollY!==sy)m.raf=requestAnimationFrame(rowMvAt);
 }
 // esc: the button is still down, so the click that follows its release is swallowed too.
 function rowMvEnd(cancel,esc){
@@ -756,9 +759,9 @@ function lkMove(e){
   ch.insertAdjacentHTML('beforeend','<svg class="lkd idle" aria-hidden="true"><defs><marker id="mlkd" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ah" d="M0,0L8,4L0,8z"/></marker></defs><path class="e" marker-end="url(#mlkd)"/></svg><i class="lke" hidden></i><span class="lkt" hidden></span>');
   ld.svg=ch.querySelector('.lkd');ld.edge=ch.querySelector('.lke');ld.lab=ch.querySelector('.lkt')}
  e.preventDefault();
- const b=board.getBoundingClientRect();
- if(e.clientX>b.right-48)board.scrollLeft+=16;else if(e.clientX<b.left+geo.LW+48)board.scrollLeft-=16;
- if(e.clientY>b.bottom-40)board.scrollTop+=16;else if(e.clientY<b.top+geo.HH+40)board.scrollTop-=16;
+ const b=board.getBoundingClientRect(),sx=hsGet('map'),top=grid.querySelector('.hdr').getBoundingClientRect().bottom;
+ if(e.clientX>b.right-48)hsSet('map',sx+16);else if(e.clientX<b.left+geo.LW+48)hsSet('map',sx-16);
+ if(e.clientY>Math.min(b.bottom,innerHeight)-40)scrollBy(0,16);else if(e.clientY<top+40)scrollBy(0,-16);
  const r=ch.getBoundingClientRect(),x=e.clientX-r.left,y=e.clientY-r.top,hit=lkHit(x,y);ld.hit=hit;
  const ex=hit?hit.x:x,ey=hit?hit.y:y,ds=ld.side==='S'?-1:1,de=hit?(hit.side==='S'?-1:1):0,k=Math.max(28*mapZ,Math.abs(ex-ld.sx)/3),cls=hit?(hit.why?'bad':hit.type):'idle';
  ld.svg.setAttribute('class','lkd '+cls);
@@ -882,15 +885,15 @@ window.addEventListener('pointercancel',()=>tdEnd(true));
 window.addEventListener('pointermove',dragMove,{passive:false});
 window.addEventListener('pointerup',()=>dragEnd(false));
 window.addEventListener('pointercancel',()=>dragEnd(true));
-// Panning the map is view-only, so it skips mut(). Press on empty map space and drag to scroll the
-// board both ways, 1:1 with the pointer; the sticky header and labels column stay put. Bars, milestones,
-// externals, link tags and handles keep their own drag and click. Holding Space pans from anywhere on
-// the map, bars included. Touch already scrolls the board natively, so it is left alone.
+// Panning the map is view-only, so it skips mut(). Press on empty map space and drag to scroll the map
+// sideways and the page up and down, 1:1 with the pointer; the sticky header and labels column stay put.
+// Bars, milestones, externals, link tags and handles keep their own drag and click. Holding Space pans from
+// anywhere on the map, bars included. Touch is left to scroll.js (sideways) and the page (up and down).
 let pan=null,spaceOn=false;
 views.addEventListener('pointerdown',e=>{
  if(e.button!==0||e.pointerType==='touch'||view!=='map'||!grid.contains(e.target)||e.target.closest('button,input,select,textarea,a,label,summary'))return;
  if(!spaceOn&&e.target.closest('[data-id],.lk,.lkh,.lnh,[data-tdrag],[data-tog],.hdr,.labels,.tl'))return;
- pan={x0:e.clientX,y0:e.clientY,sl:board.scrollLeft,st:board.scrollTop,pid:e.pointerId,on:false};
+ pan={x0:e.clientX,y0:e.clientY,sl:hsGet('map'),st:scrollY,pid:e.pointerId,on:false};
  // Space-pan starts over bars too, so keep the bar drag, link and date handlers from seeing this press.
  if(spaceOn){e.stopPropagation();e.preventDefault()}
 },true);
@@ -899,7 +902,7 @@ function panMove(e){
  const dx=e.clientX-pan.x0,dy=e.clientY-pan.y0;
  if(!pan.on){if(Math.abs(dx)+Math.abs(dy)<6)return;pan.on=true;try{board.setPointerCapture(pan.pid)}catch(_){}board.classList.add('panning');lkHide()}
  e.preventDefault();
- board.scrollLeft=pan.sl-dx;board.scrollTop=pan.st-dy;
+ hsSet('map',pan.sl-dx);scrollTo(scrollX,pan.st-dy);
 }
 function panEnd(){
  if(!pan)return;const p=pan;pan=null;board.classList.remove('panning');
@@ -918,7 +921,7 @@ document.addEventListener('keydown',e=>{
 document.addEventListener('keyup',e=>{if(e.code==='Space')spacePan(false)});
 window.addEventListener('blur',()=>spacePan(false));
 views.addEventListener('click',e=>{
- if(!e.target.isConnected||e.target.closest('#gridv,#relv'))return;
+ if(!e.target.isConnected||e.target.closest('#gridv,#relv,.hsb'))return;
  if(noClick){noClick=false;return}
  // A press on a line only nudges it; a plain click on one leaves the editor as it is.
  if(e.target.closest('.lnh'))return;
@@ -1019,23 +1022,24 @@ $('#tags').onclick=()=>{tagsOn=!tagsOn;render()};
 const ZMIN=.5,ZMAX=2,ZSTEPS=[.5,.67,.75,.8,.9,1,1.1,1.25,1.5,1.75,2];
 let mapZ=1,zPend=null,zRaf=0,gz=null,fsOn=false;
 const zClamp=v=>Number.isFinite(v)?Math.min(ZMAX,Math.max(ZMIN,v)):1;
-// Zoom to z keeping the map point under (cx,cy) where it is; default is the middle of the map.
+// Zoom to z keeping the map point under (cx,cy) where it is; default is the middle of the map's visible part.
 // Requests are batched to one redraw per frame.
 function zoomTo(z,cx,cy){
  if(view!=='map'||drag||td||ld||lb||stD||pan?.on||lnd?.on)return;
  const r=board.getBoundingClientRect();
- zPend={z:zClamp(z),cx:cx??r.left+r.width/2,cy:cy??r.top+r.height/2};
+ zPend={z:zClamp(z),cx:cx??r.left+r.width/2,cy:cy??(Math.max(r.top,0)+Math.min(r.bottom,innerHeight))/2};
  if(!zRaf)zRaf=requestAnimationFrame(zoomApply);
 }
 function zoomApply(){
  zRaf=0;const p=zPend;zPend=null;
  if(!p||view!=='map'||!C||Math.abs(p.z-mapZ)<1e-4)return;
- // The labels column and the step header are sticky, so a point under them anchors at the chart's visible edge.
- const r=board.getBoundingClientRect(),ax=p.cx-r.left-board.clientLeft,ay=p.cy-r.top-board.clientTop,k=p.z/mapZ,c0=grid.querySelector('.chart');
- const x=board.scrollLeft+Math.max(ax,geo.LW)-(c0?c0.offsetLeft:0),y=board.scrollTop+Math.max(ay,geo.HH)-(c0?c0.offsetTop:0);
+ // The labels column and the step header stay put, so a point under them anchors at the chart's visible edge.
+ // Sideways that's the map's own offset; up and down it's the page's scroll.
+ const r=board.getBoundingClientRect(),ax=p.cx-r.left-board.clientLeft,k=p.z/mapZ,top=()=>grid.querySelector('.hdr').getBoundingClientRect().bottom,c0=grid.querySelector('.chart');
+ const ay=Math.max(p.cy,top()),x=hsGet('map')+Math.max(ax,geo.LW)-(c0?c0.offsetLeft:0),y=ay-(c0?c0.getBoundingClientRect().top:0);
  mapZ=p.z;LS.set('planner.mapzoom',String(mapZ));renderBoard();zoomUi();
  const c1=grid.querySelector('.chart');
- board.scrollLeft=(c1?c1.offsetLeft:0)+x*k-Math.max(ax,geo.LW);board.scrollTop=(c1?c1.offsetTop:0)+y*k-Math.max(ay,geo.HH);
+ hsSet('map',(c1?c1.offsetLeft:0)+x*k-Math.max(ax,geo.LW));if(c1)scrollBy(0,c1.getBoundingClientRect().top+y*k-Math.max(ay,top()));
 }
 function zoomUi(){const off=view!=='map',b=$('#zm-0');$('#zm-out').disabled=off||mapZ<=ZMIN+1e-3;$('#zm-in').disabled=off||mapZ>=ZMAX-1e-3;b.disabled=off;b.textContent=Math.round(mapZ*100)+'%'}
 $('#zm-in').onclick=()=>zoomTo(ZSTEPS.find(s=>s>mapZ+.005)??ZMAX);
@@ -1062,9 +1066,9 @@ const lbWidth=W=>lbW===null?(W<600?170:W<900?250:330):lbClamp(lbW,W);
 const lbHtml=(w,W,kb)=>`<div class="lbw"${kb?` role="separator" tabindex="0" aria-orientation="vertical" aria-label="Work breakdown column width" aria-valuemin="${LBMIN}" aria-valuemax="${Math.max(w,lbMax(W))}" aria-valuenow="${w}"`:' aria-hidden="true"'} title="Drag to resize the Work breakdown column. Double-click to reset it"></div>`;
 // Redraw at width w (null: the default), keeping the first visible step where it was.
 function lbSet(w){
- const sl=board.scrollLeft,u=(sl-geo.X0)/geo.CW;
+ const sl=hsGet('map'),u=(sl-geo.X0)/geo.CW;
  lbW=w===null?null:lbClamp(w,board.clientWidth||960);renderBoard();
- if(sl>0)board.scrollLeft=Math.max(0,geo.X0+u*geo.CW);
+ if(sl>0)hsSet('map',geo.X0+u*geo.CW);
  LS.set('planner.lbw',lbW===null?'':String(lbW));
 }
 // Handled on #grid and stopped there, so a press on the edge never reaches the board's other drags.
@@ -1109,17 +1113,17 @@ const stHtml=(x0,cw,w,n)=>Array.from({length:n},(_,i)=>`<div class="stw" data-ci
 // Redraw at width w (null: automatic). With u set, the point u steps into the chart stays at x=a in the board.
 function stSet(w,u,a){
  stepW=w===null?null:stClamp(w);renderBoard();
- if(u!==null)board.scrollLeft=Math.max(0,geo.LW+geo.X0+u*geo.CW-a);
+ if(u!==null)hsSet('map',geo.LW+geo.X0+u*geo.CW-a);
  LS.set('planner.stepw',stepW===null?'':String(stepW));
 }
 // As with the Work breakdown edge: handled on #grid and stopped there, and a second press within 500ms resets.
 grid.addEventListener('pointerdown',e=>{
  const h=e.target.closest('.stw');if(!h)return;e.stopPropagation();
  if(e.button!==0||drag||td||ld)return;e.preventDefault();
- const ci=+h.dataset.ci,at=()=>geo.LW+geo.X0+ci*geo.CW-board.scrollLeft;
+ const ci=+h.dataset.ci,at=()=>geo.LW+geo.X0+ci*geo.CW-hsGet('map');
  const t=stTap,dbl=t&&e.timeStamp-t.ts<500&&Math.abs(e.clientX-t.x)<6;stTap=dbl?null:{ts:e.timeStamp,x:e.clientX};
  if(dbl)stSet(null,ci,at());
- stD={x0:e.clientX,ci,a:at(),sl:board.scrollLeft,cw:geo.CW,gw:parseFloat(grid.style.width),prev:stepW,w:null,on:false};
+ stD={x0:e.clientX,ci,a:at(),sl:hsGet('map'),cw:geo.CW,gw:parseFloat(grid.style.width),prev:stepW,w:null,on:false};
 });
 // The dragged edge follows the pointer: its step's left edge stays put (a), or the map's start does when
 // that would scroll past it. The map keeps at least its starting width meanwhile, so the scroll is never clamped.
@@ -1141,7 +1145,7 @@ window.addEventListener('pointercancel',()=>stEnd(true));
 // Keys keep the step at the visible chart's left edge in place, as lbSet does.
 grid.addEventListener('keydown',e=>{
  if(!e.target.matches('.stw')||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();
- const sl=board.scrollLeft;
+ const sl=hsGet('map');
  stSet(geo.CW0+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10),sl>0?(sl-geo.X0)/geo.CW:null,geo.LW);
  grid.querySelector('.stw[tabindex]')?.focus({preventScroll:true});
 });
@@ -1188,10 +1192,9 @@ function renderView(){
 }
 function renderGantt(){
  const el=$('#ganttv'),W=el.clientWidth||1000,LW=W<700?190:320;
- const hgt=Math.max(320,innerHeight-el.getBoundingClientRect().top-76);
- const o=el.querySelector('.tlb'),sl=o?o.scrollLeft:null,st=o?o.scrollTop:null;
- const TL=renderTimeline(rowsVisible(),W,LW,hgt);el.innerHTML=TL.html;
- const n=el.querySelector('.tlb');if(n){if(sl!==null&&!tlReset){n.scrollLeft=sl;n.scrollTop=st}else n.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);tlReset=false}
+ const TL=renderTimeline(rowsVisible(),W,LW,true);el.innerHTML=TL.html+HSB;hsFit('gantt');
+ // Opening the view puts today in the middle of the dates; after that a redraw keeps the sideways place.
+ if(tlReset&&el.querySelector('.tlb')){hsSet('gantt',TL.tx-LW-(W-LW)/2);tlReset=false}
 }
 
 // ----------------------------------------------------------------------- releases

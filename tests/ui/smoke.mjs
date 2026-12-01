@@ -26,7 +26,8 @@ try {
   let loaded;
   const dom = new JSDOM(html, {url: base, runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, beforeParse(w) {
     w.ResizeObserver = class {observe() {}};
-    w.Element.prototype.scrollIntoView = function () {};
+    w.Element.prototype.scrollIntoView = function () {w.revealed.push(this)};
+    w.revealed = []; w.scrolls = []; w.scrollTo = (x, y) => w.scrolls.push([x, y]); w.scrollBy = () => {};
     w.fetch = (u, o) => fetch(new URL(u, base), o);
     w.localStorage.setItem('planner.user', 'Smoke test');
     w.localStorage.setItem('planner.theme', 'dark');
@@ -178,18 +179,36 @@ try {
     fire(b, 'pointerdown', x, y); fire(b, 'pointermove', x + cw, y); fire(b, 'pointerup', x + cw, y); await sleep(30);
     ok(barOf('2.1.4').style.left !== l0 && $('#toast').textContent.includes('pinned to step'), 'dragging the middle of a bar still moves it');
     $('#undo').click(); await sleep(30)}
-  // pan: drag empty map space to scroll both ways; a click after a pan does nothing, a plain click still closes the editor
-  {const bd = $('#board'), bg = () => $('#grid .rbg');
-    $('#grid .b').click(); await sleep(30); bd.scrollLeft = 100; bd.scrollTop = 50;
+  // The views scroll with the page (#51): no view is a vertical scroll box of its own. Sideways the map slides
+  // with a transform on #grid. jsdom has no layout, so the map is made wider than its (zero-width) box for these checks.
+  const sx = () => -parseFloat($('#grid').style.transform.replace('translateX(', '')) || 0;
+  ok(['#board', '#gridv', '#ganttv'].every(s => {const c = w.getComputedStyle($(s)); return !/auto|scroll|hidden/.test(c.overflow + c.overflowY)}), 'map, grid and Gantt have no vertical scroll box of their own');
+  Object.defineProperty($('#grid'), 'offsetWidth', {configurable: true, get: () => 3000});
+  // pan: drag empty map space to slide the map sideways and scroll the page; a click after a pan does nothing, a plain click still closes the editor
+  {const bd = $('#board'), bg = () => $('#grid .rbg'), bar = $('#board .hsb');
+    $('#grid .b').click(); await sleep(30);
+    bar.scrollLeft = 100; bar.dispatchEvent(new w.Event('scroll')); w.scrolls.length = 0;
+    ok(!bar.hidden && sx() === 100 && ['.labels', '.corner'].every(s => $('#grid ' + s).style.transform === 'translateX(100px)'), 'the scrollbar under a wide map slides it sideways, with the Work breakdown column pinned');
     fire(bg(), 'pointerdown', 300, 200); fire(bg(), 'pointermove', 260, 170); fire(bd, 'pointerup', 260, 170); bg().click(); await sleep(30);
-    ok(bd.scrollLeft === 140 && bd.scrollTop === 80 && $('#dr').classList.contains('open'), 'dragging empty map space pans the map and does not close the editor');
+    ok(sx() === 140 && bar.scrollLeft === 140 && w.scrolls.at(-1)?.[1] === 30 && $('#dr').classList.contains('open'), 'dragging empty map space pans the map sideways and the page up and down, and does not close the editor');
     fire(bg(), 'pointerdown', 300, 200); fire(bg(), 'pointerup', 300, 200); bg().click(); await sleep(30);
-    ok(bd.scrollLeft === 140 && !$('#dr').classList.contains('open'), 'a click on empty map space without dragging still closes the editor');
+    ok(sx() === 140 && !$('#dr').classList.contains('open'), 'a click on empty map space without dragging still closes the editor');
     const b = barOf('2.1.4'), l0 = b.style.left;
     d.body.dispatchEvent(new w.KeyboardEvent('keydown', {code: 'Space', key: ' ', bubbles: true}));
     fire(b, 'pointerdown', 300, 200); fire(b, 'pointermove', 200, 200); fire(bd, 'pointerup', 200, 200); await sleep(30);
     d.body.dispatchEvent(new w.KeyboardEvent('keyup', {code: 'Space', key: ' ', bubbles: true}));
-    ok(bd.scrollLeft === 240 && barOf('2.1.4').style.left === l0 && !$('#grid .ghost'), 'holding Space and dragging a bar pans instead of moving it')}
+    ok(sx() === 240 && barOf('2.1.4').style.left === l0 && !$('#grid .ghost'), 'holding Space and dragging a bar pans instead of moving it');
+    const wheel = o => {const e = new w.WheelEvent('wheel', {bubbles: true, cancelable: true, ...o}); bg().dispatchEvent(e); return e};
+    ok(wheel({deltaX: 60}).defaultPrevented && sx() === 300, 'a sideways trackpad swipe slides the map, not the page');
+    ok(wheel({deltaY: 50, shiftKey: true}).defaultPrevented && sx() === 350, 'Shift+wheel slides the map sideways');
+    ok(!wheel({deltaY: 50}).defaultPrevented && sx() === 350, 'a plain wheel is left to scroll the page');
+    wheel({deltaX: 60, ctrlKey: true}); await sleep(30);
+    ok(sx() === 350, 'Ctrl+wheel zooms and does not slide the map');
+    $('#grid .b').click(); await sleep(30); const sx0 = sx(); $('#dr [data-act=close]').click(); await sleep(30);
+    ok(sx0 === 350 && sx() === 350, 'redrawing the map keeps its sideways place');
+    w.revealed.length = 0; const tg = $$('#grid .tp.lk').find(t => $(`#grid .b[data-id="${t.dataset.lk}"]`)); tg.click(); await sleep(30);
+    ok(w.revealed.some(e => e.matches(`#grid .b[data-id="${tg.dataset.lk}"]`)), 'a link tag scrolls the page to the bar it points at');
+    $('#dr [data-act=close]').click(); await sleep(30)}
   // nudge lines: drag a piece of a line across; it stops at its limits, is saved with the plan, and
   // a double-click, the editor's Reset and More > Reset all line positions put it back
   {const pathOf = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':'));
@@ -199,11 +218,11 @@ try {
     const click = el => el.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
     const drag = (el, dx, dy) => {fire(el, 'pointerdown', 100, 100); fire(el, 'pointermove', 100 + dx, 100 + dy); fire(el, 'pointerup', 100 + dx, 100 + dy); click(el)};
     const dbl = el => {for (let i = 0; i < 2; i++) {fire(el, 'pointerdown', 100, 100); fire(el, 'pointerup', 100, 100); click(el)}};
-    const open = () => $('#dr').classList.contains('open'), bd = $('#board'), sl = bd.scrollLeft;
+    const open = () => $('#dr').classList.contains('open'), sl = sx(); w.scrolls.length = 0;
     const hx = $$('#grid .lnhs .lnh[data-k=x]').find(toTask), L = lblOf(hx), T = toTask(hx), d0 = pathOf(L).getAttribute('d'), x0 = at(L, 'x', 'x1');
     drag(hx, -8, 0); await sleep(30);
     const x1 = at(L, 'x', 'x1'), d1 = pathOf(L).getAttribute('d');
-    ok(x1 < x0 && d1 !== d0 && bd.scrollLeft === sl && !open() && !$('#grid .ghost'), 'dragging a line\'s channel moves it left, without panning, moving a bar or opening the editor');
+    ok(x1 < x0 && d1 !== d0 && sl > 0 && sx() === sl && !w.scrolls.length && !open() && !$('#grid .ghost'), 'dragging a line\'s channel moves it left, without panning, moving a bar or opening the editor');
     drag(hitOf(L, 'x'), 400, 0); await sleep(30);
     ok(at(L, 'x', 'x1') <= parseFloat(barOf(T).style.left) - 9, 'a channel stops before the bar it enters');
     $('#undo').click(); await sleep(30);
@@ -231,6 +250,7 @@ try {
     $('#undo').click(); await sleep(30);
     ok(pathOf(L).getAttribute('d') !== d0, 'undo brings the reset lines back');
     $('#more-btn').click(); $('[data-m=unnudge]').click(); await sleep(30)}
+  delete $('#grid').offsetWidth;
   // reorder rows: drag a Work breakdown row up or down (no layout in jsdom: row i spans y = i*42 to (i+1)*42)
   {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c), yOf = c => rows().indexOf(row(c)) * 42;
     const name = c => row(c).querySelector('.nm').textContent, n1 = name('1.1.1'), n2 = name('1.1.2'), open = () => $('#dr').classList.contains('open');
