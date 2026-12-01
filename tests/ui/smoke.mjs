@@ -105,6 +105,18 @@ try {
     await dragTo(0);
     ok(lw() === 120 && $('#grid').classList.contains('lbn'), 'the column stops at 120px and hides owners and release pills when narrow');
     await dblPress()}
+  // Step width: drag any step header's edge, arrow keys, double-click to reset
+  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5}));
+    const edge = () => $$('#grid .stw')[1], cw = () => parseFloat($('#grid .ch').style.width), step = (b, c) => (parseFloat(b.style.left) - 14) / c;
+    const c0 = cw(), s0 = $$('#grid .b').map(b => step(b, c0));
+    at(edge(), 'pointerdown', 500); at(edge(), 'pointermove', 540); await sleep(40); at(w, 'pointerup', 540); await sleep(20);
+    const bs = $$('#grid .b');
+    ok(cw() === c0 + 40 && $$('#grid .ch').every(c => c.style.width === (c0 + 40) + 'px') && w.localStorage.getItem('planner.stepw') === String(c0 + 40), 'dragging a step edge widens every step and remembers the width');
+    ok(bs.every((b, i) => step(b, c0 + 40) === s0[i] && parseFloat(b.style.width) === c0 + 40 - 28) && s0.some(s => s > 0) && !$('#grid .ghost') && !$('#grid').classList.contains('dragging'), 'bars stay in their steps at the new width; the press starts no other drag');
+    const k = $('#grid .stw[tabindex]'); k.focus(); k.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(20);
+    ok(cw() === c0 + 30 && d.activeElement === $('#grid .stw[tabindex]') && $('#grid .stw[tabindex]').getAttribute('aria-valuenow') === String(c0 + 30), 'Left arrow on the focused step edge narrows the steps and keeps focus');
+    for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0)} await sleep(20);
+    ok(cw() === c0 && !w.localStorage.getItem('planner.stepw'), 'double-clicking a step edge resets the automatic width')}
   // legend: opens from the toolbar (also in full screen), trims to the view, closes with Esc or a click outside
   const shown = s => {for (let e = $(s); e; e = e.parentElement) if (w.getComputedStyle(e).display === 'none') return false; return true};
   $('#fs-btn').click(); await sleep(20);

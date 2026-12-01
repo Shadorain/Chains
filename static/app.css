@@ -62,6 +62,11 @@ button.t{cursor:pointer}button.t:hover{border-color:var(--conc)}
 .lbw:focus{outline:none}
 .grid:has(.lbw:hover) .lbw::after,.lbw:focus-visible::after,html.lbdrag .lbw::after{background:var(--accent)}
 html.lbdrag,html.lbdrag *{cursor:col-resize!important;user-select:none}
+.stw{position:absolute;top:0;bottom:0;width:12px;z-index:3;cursor:col-resize;touch-action:none}
+.stw::after{content:'';position:absolute;top:0;bottom:0;left:4px;width:4px}
+.stw:focus{outline:none}
+.stw:hover::after,.stw:focus-visible::after,html.stdrag .stw::after{background:var(--accent)}
+html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
 .grid.lbn .lr .ow,.grid.lbn .lr .rp{display:none}.grid.lbn .lr{overflow:hidden}
 .lr{display:flex;align-items:center;gap:calc(6px*var(--z,1));padding-right:calc(10px*var(--z,1));border-bottom:1px solid var(--line);cursor:pointer;white-space:nowrap;font-size:calc(14px*var(--z,1));background:var(--bg)}
 .lr.obj{background:var(--conc);font-weight:700}.lr.feat{background:var(--pane);font-weight:600}

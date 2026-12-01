@@ -149,7 +149,9 @@ function keyW(){
 function renderBoard(){
  const W=board.clientWidth||960,zf=mapZ;lastW=W;
  // Zoom scales the map's geometry here; --z (set on #grid below) scales its text and markers in app.css.
- const N=C.N,X0=18*zf,LW0=lbWidth(W),LW=Math.round(LW0*zf),FV=C.fs,vs=stepsShown(),NC=Math.max(1,vs.length),KW=keyW(),CW=Math.round(Math.max(W<600?126:146,Math.floor((W-LW0-18-28)/NC),KW?KW+68:0)*zf),RH=Math.round(42*zf),P=14*zf,D=10*zf;
+ const N=C.N,X0=18*zf,LW0=lbWidth(W),LW=Math.round(LW0*zf),FV=C.fs,vs=stepsShown(),NC=Math.max(1,vs.length),KW=keyW(),RH=Math.round(42*zf),P=14*zf,D=10*zf;
+ // Step width at 100% zoom: the viewer's chosen width (stepW), or by default the room left after the labels; never narrower than a ticket key needs.
+ const CW0=Math.max(stepW===null?Math.max(W<600?126:146,Math.floor((W-LW0-18-28)/NC)):stClamp(stepW),KW?KW+68:0),CW=Math.round(CW0*zf);
  const bc=Array(N+2).fill(0);{const vset=new Set(vs);let k=0;for(let g=0;g<=N+1;g++){if(vset.has(g))k++;bc[g]=k}}
  const bx=g=>bc[Math.max(0,Math.min(N+1,g))]*CW;
  const flags={};C.rel.forEach(x=>{if(x.land)(flags[x.land]??=[]).push(x.r.name||'Release')});
@@ -250,8 +252,9 @@ function renderBoard(){
   NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];
    return `<line class="lnh ${v?'v':'h'}" data-li="${li}" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>${esc(tip)}. Drag ${v?'left or right':'up or down'} to nudge this line${adj?'; double-click to put it back':''}</title></line>`}).join('');
  }
- const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span>${flags[k]?`<em title="Last task of ${esc(flags[k].join(', '))} lands here">${esc(flags[k].join(', '))}</em>`:''}</div>`}).join('');
- geo={LW,LW0,X0,CW,H,N,HH,vs,RH,pt,lines};
+ // Step headers, then a resize handle on each one's right edge (stHtml), all in .hdr.
+ const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span>${flags[k]?`<em title="Last task of ${esc(flags[k].join(', '))} lands here">${esc(flags[k].join(', '))}</em>`:''}</div>`}).join('')+stHtml(LW+X0,CW,CW0,vs.length);
+ geo={LW,LW0,X0,CW,CW0,H,N,HH,vs,RH,pt,lines};
  grid.style.width=LW+X0+NC*CW+([...C.mss,...C.exts].some(n=>C.step[n.id]>=vs[vs.length-1])?120:28)*zf+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC);
  const otl=grid.querySelector('.tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:null;
  grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
@@ -883,7 +886,7 @@ const zClamp=v=>Number.isFinite(v)?Math.min(ZMAX,Math.max(ZMIN,v)):1;
 // Zoom to z keeping the map point under (cx,cy) where it is; default is the middle of the map.
 // Requests are batched to one redraw per frame.
 function zoomTo(z,cx,cy){
- if(view!=='map'||drag||td||ld||lb||pan?.on||lnd?.on)return;
+ if(view!=='map'||drag||td||ld||lb||stD||pan?.on||lnd?.on)return;
  const r=board.getBoundingClientRect();
  zPend={z:zClamp(z),cx:cx??r.left+r.width/2,cy:cy??r.top+r.height/2};
  if(!zRaf)zRaf=requestAnimationFrame(zoomApply);
@@ -958,6 +961,54 @@ grid.addEventListener('keydown',e=>{
  lbSet(geo.LW0+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10));
  grid.querySelector('.lbw[tabindex]')?.focus({preventScroll:true});
 });
+// Step width is a per-viewer preference too (localStorage 'planner.stepw', the width at 100% zoom,
+// loaded in wiring.js; null fits the steps to the window). All steps share it: they are a sequence,
+// not lengths of time. Drag any step header's right edge (.stw), or focus the first one and press
+// Left/Right; double-click resets it. Only the width changes; zoom still scales everything on top.
+const STMIN=80,STMAX=600;
+let stepW=null,stD=null,stRaf=0,stTap=null;
+const stClamp=v=>Math.min(STMAX,Math.max(STMIN,Math.round(v)));
+// n handles from x0 (the chart's left edge), cw apart; w is the width at 100% zoom. Only the first is a tab stop.
+const stHtml=(x0,cw,w,n)=>Array.from({length:n},(_,i)=>`<div class="stw" data-ci="${i}" style="left:${x0+(i+1)*cw-6}px"${i?' aria-hidden="true"':` role="separator" tabindex="0" aria-orientation="vertical" aria-label="Step width" aria-valuemin="${STMIN}" aria-valuemax="${STMAX}" aria-valuenow="${w}"`} title="Drag to resize the steps. Double-click to reset them"></div>`).join('');
+// Redraw at width w (null: automatic). With u set, the point u steps into the chart stays at x=a in the board.
+function stSet(w,u,a){
+ stepW=w===null?null:stClamp(w);renderBoard();
+ if(u!==null)board.scrollLeft=Math.max(0,geo.LW+geo.X0+u*geo.CW-a);
+ LS.set('planner.stepw',stepW===null?'':String(stepW));
+}
+// As with the Work breakdown edge: handled on #grid and stopped there, and a second press within 500ms resets.
+grid.addEventListener('pointerdown',e=>{
+ const h=e.target.closest('.stw');if(!h)return;e.stopPropagation();
+ if(e.button!==0||drag||td||ld)return;e.preventDefault();
+ const ci=+h.dataset.ci,at=()=>geo.LW+geo.X0+ci*geo.CW-board.scrollLeft;
+ const t=stTap,dbl=t&&e.timeStamp-t.ts<500&&Math.abs(e.clientX-t.x)<6;stTap=dbl?null:{ts:e.timeStamp,x:e.clientX};
+ if(dbl)stSet(null,ci,at());
+ stD={x0:e.clientX,ci,a:at(),sl:board.scrollLeft,cw:geo.CW,gw:parseFloat(grid.style.width),prev:stepW,w:null,on:false};
+});
+// The dragged edge follows the pointer: its step's left edge stays put (a), or the map's start does when
+// that would scroll past it. The map keeps at least its starting width meanwhile, so the scroll is never clamped.
+function stMove(e){
+ if(!stD)return;const s=stD,dx=e.clientX-s.x0,n=s.ci+1;
+ if(!s.on){if(Math.abs(dx)<3)return;s.on=true;document.documentElement.classList.add('stdrag');grid.style.minWidth=s.gw+'px'}
+ e.preventDefault();s.w=(s.sl+s.ci*dx<0?(n*s.cw-s.sl+dx)/n:s.cw+dx)/mapZ;
+ if(!stRaf)stRaf=requestAnimationFrame(()=>{stRaf=0;if(stD)stSet(stD.w,stD.ci,stD.a)});
+}
+function stEnd(cancel){
+ if(!stD)return;const s=stD;stD=null;cancelAnimationFrame(stRaf);stRaf=0;
+ noClick=true;setTimeout(()=>{noClick=false},0);
+ if(!s.on)return;stTap=null;document.documentElement.classList.remove('stdrag');grid.style.minWidth='';
+ stSet(cancel?s.prev:s.w,s.ci,s.a);
+}
+window.addEventListener('pointermove',stMove,{passive:false});
+window.addEventListener('pointerup',()=>stEnd(false));
+window.addEventListener('pointercancel',()=>stEnd(true));
+// Keys keep the step at the visible chart's left edge in place, as lbSet does.
+grid.addEventListener('keydown',e=>{
+ if(!e.target.matches('.stw')||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();
+ const sl=board.scrollLeft;
+ stSet(geo.CW0+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10),sl>0?(sl-geo.X0)/geo.CW:null,geo.LW);
+ grid.querySelector('.stw[tabindex]')?.focus({preventScroll:true});
+});
 // Full screen hides the sidebar, header and tallies (the Legend button still works), and asks the browser for real full screen
 // when it can. Without the Fullscreen API (or if the browser refuses) the page still fills the window.
 function fullScreen(on){
@@ -985,6 +1036,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&rowMv?.on){rowMvEnd(true,true);return}
  if(e.key==='Escape'&&td){tdEnd(true);return}
  if(e.key==='Escape'&&lb){lbEnd(true);return}
+ if(e.key==='Escape'&&stD){stEnd(true);return}
  if(e.key==='Escape'){for(const d of ['#impd','#vdl'])if(!$(d).hidden){$(d).hidden=true;return}if(!$('#lgd').hidden){lgdOpen(false);$('#lgd-btn').focus();return}if(!$('#more').hidden||!$('#set').hidden){closeMenu();return}if(!$('#add').hidden){addMenu(false);$('#add-btn').focus();return}if(!$('#flt').hidden){fltMenu(false);$('#flt-btn').focus();return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();return}if(sysOpen){sysPanel(false);$('#set-btn').focus();return}if(!$('#ov').hidden)$('#ov').hidden=true;else if(sel||selRel||calOpen){sel=null;selRel=null;calOpen=false;render()}else if(fsOn)fullScreen(false)}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo()}
 });
