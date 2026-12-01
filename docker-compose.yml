@@ -1,12 +1,13 @@
 services:
-  planner:
+  relyk-chains:
     build: .
-    image: planner:1.0.0
-    container_name: planner
+    image: relyk-chains:1.0.0
+    container_name: relyk-chains
     # 127.0.0.1 keeps it to this machine. For a team server, change to "8080:8080".
     ports:
       - "127.0.0.1:8080:8080"
     volumes:
+      # planner-data is the name from before the rename; keep it so existing data stays attached.
       - planner-data:/data
     restart: unless-stopped
 

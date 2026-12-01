@@ -424,7 +424,8 @@ Releases get `od`/`rk` from their tasks and externals.
   edge, `.drh` in `index.html`, through `--drw`/`--hpw` on `<html>`),
   `planner.theme` (`system` | `light` | `dark`) for *System settings* > *Theme*, and
   `planner.plansrail` / `planner.relrail` for the sidebar's Plans and
-  Releases sections being collapsed) and never go into plan data.
+  Releases sections being collapsed) and never go into plan data. The
+  `planner.` prefix is from the app's old name and stays (decision 24).
 - *Settings* in the app bar has two entries. *Plan settings* (`calForm()` in
   the editor drawer) holds options saved in the plan, for everyone. *System
   settings* (`sysPanel()`, its own side panel `#sysp`, like History) holds

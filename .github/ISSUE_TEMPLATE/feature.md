@@ -1,6 +1,6 @@
 ---
 name: Feature or change
-about: Something the planner should do or do differently
+about: Something Relyk Chains should do or do differently
 labels: enhancement
 ---
 

@@ -1,4 +1,4 @@
-// Planner: storage (LS, Store), autosave, conflict dialog, plan list, boot().
+// Relyk Chains: storage (LS, Store), autosave, conflict dialog, plan list, boot().
 // Classic script, no modules. Top-level names are shared globals across static/js/*.js;
 // load order is set in index.html.
 

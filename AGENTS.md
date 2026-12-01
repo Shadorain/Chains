@@ -1,17 +1,19 @@
-# Planner: guide for coding agents
+# Relyk Chains: guide for coding agents
 
 Read this first. It applies to every agent and model working in this repo
 (omp, Claude Code, or anything else). `CLAUDE.md` just points here.
 
 ## What this is
 
-An offline dependency planner for one project manager now and a small team
-later. Objectives → features → tasks are laid out in **steps** (sequence, not
-dates) by typed dependencies (FS, SS, FF, SF, with lag), plus milestones,
-external-team dependencies, releases and dates. There are three views over the
-same data: **Dependency map** (the main one), **Grid** (spreadsheet editing)
-and **Gantt**, plus a **Releases** tab with a page per release. Plans, every
-version and a field-level change log live in one SQLite file.
+Relyk Chains is an offline dependency planner for one project manager now and
+a small team later. Objectives → features → tasks are laid out in **steps**
+(sequence, not dates) by typed dependencies (FS, SS, FF, SF, with lag), plus
+milestones, external-team dependencies, releases and dates. There are three
+views over the same data: **Dependency map** (the main one), **Grid**
+(spreadsheet editing) and **Gantt**, plus a **Releases** tab with a page per
+release. Plans, every version and a field-level change log live in one SQLite
+file. *Relyk* is "Kyler" backwards (said like *relic*); *Chains* are the
+chains of dependencies it shows.
 
 It must run on air-gapped and classified networks. That drives most of the
 rules below.
@@ -151,6 +153,13 @@ belongs there.
   and the owner rejected it. Leave routing alone unless an issue asks for it.
 - **Several features share `board.js`.** Two agents editing the map or drawer
   in parallel will still conflict there. Keep PRs small and rebase often.
+- **The `planner` name in storage and settings is historical and must stay.**
+  The app was called Planner before #63. Browser storage keys (`planner.*`,
+  `depmap.v*`), the database file `planner.db`, the `data/` folder, the Docker
+  volume `planner-data`, the `PLANNER_*` environment variables and the GitHub
+  repo name keep the old name on purpose: renaming them would wipe everyone's
+  preferences, lose `file://` plans, or break existing installs. New keys use
+  the same `planner.` prefix. Everything people see says **Relyk Chains**.
 
 ## Working style
 
