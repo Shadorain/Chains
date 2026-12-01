@@ -255,8 +255,12 @@ function renderBoard(){
  // releases on the same gate share a group.
  const RL=C.rel,rcol=!!S.relCollapsed,rgs=new Map();RL.forEach(x=>{if(x.at){const k=bx(x.at);if(!rgs.has(k))rgs.set(k,[]);rgs.get(k).push(x)}});
  const SH=Math.round(50*zf),RRH=RL.length?Math.round((rcol?30:8+16*Math.max(2,...[...rgs.values()].map(g=>g.length)))*zf):0;
- // With a release selected (rx), F is its tasks; rxU is the unfinished outside work they wait on, outlined (.b.ext) but faded.
- const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),rxU=new Set(rx?rx.up:[]),SC=selChain();
+ // With a release selected (rx), F is its tasks and the unfinished work they wait on (rx.need). The outside part (rxP) is
+ // outlined (.b.rpre) and gets a Needed pill and tooltip; the release's done tasks show quieter (rdn).
+ const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),SC=selChain();
+ const rxP=new Set(rx&&F?[...rx.need].filter(d=>!rx.ids.has(d)):[]),rxN=rx?esc(rx.r.name||'Untitled release'):'',rdn=id=>rx&&F&&rx.ids.has(id)&&C.done(id)?' rdn':'';
+ const preTip=id=>rxP.has(id)?`. Needed for ${rxN}, outside the release`:'';
+ const prePill=id=>rxP.has(id)?`<i class="fdir rpre" title="Needed for ${rxN}: not in the release, but it must be done before the release can ship">Needed</i>`:'';
  // With an item selected: its chain items are marked upstream (fup, it waits on them) or downstream (fdn, they wait on it),
  // on the map by tooltip and in the Work breakdown by a pill that shortens to Up or Down when the column is under 300px.
  const cdir=id=>!SC||SC.base.has(id)?'':SC.up.has(id)?'fup':SC.down.has(id)?'fdn':'',dirTip=id=>cdir(id)?`. ${cdir(id)==='fup'?'Upstream':'Downstream'} of ${esc(C.lbl[sel])}`:'';
@@ -270,9 +274,9 @@ function renderBoard(){
  let L='',B='',BG='',E='',G='',T='';
  // Edge points per task, milestone and external, for the link handles (lkShow) and drop targets (lkHit).
  const pt={},ptM=(id,i)=>{const x=bx(C.step[id]);pt[id]={l:x-16*zf,r:x+16*zf,y:cy(i),h:20*zf,row:i}};
- const msMark=(m,i)=>{ptM(m.id,i);const g=C.step[m.id],ef=C.eff[m.id],cls=[ef,lateHeld(m.id)?'lchain':'',held(m.id)?'chain':'',C.df[m.id]?.od?'late':C.df[m.id]?.rk?'risk':'',critOn&&C.crit.has(m.id)?'crit':'',sel===m.id?'on':'',cdir(m.id),F&&!F.has(m.id)?'dim':''].join(' ');return `<div class="mk ${cls}" data-id="${m.id}" title="${esc(C.lbl[m.id])} ${esc(m.name)}: ${LBL[ef]}, gate after step ${g}${m.gate?' (pinned)':''}${dirTip(m.id)}. Drag to move" style="left:${bx(g)-7.5*zf}px;top:${cy(i)-7.5*zf}px"></div>`};
+ const msMark=(m,i)=>{ptM(m.id,i);const g=C.step[m.id],ef=C.eff[m.id],cls=[ef,lateHeld(m.id)?'lchain':'',held(m.id)?'chain':'',C.df[m.id]?.od?'late':C.df[m.id]?.rk?'risk':'',critOn&&C.crit.has(m.id)?'crit':'',sel===m.id?'on':'',cdir(m.id),F&&!F.has(m.id)?'dim':''].join(' ');return `<div class="mk ${cls}" data-id="${m.id}" title="${esc(C.lbl[m.id])} ${esc(m.name)}: ${LBL[ef]}, gate after step ${g}${m.gate?' (pinned)':''}${dirTip(m.id)}${preTip(m.id)}. Drag to move" style="left:${bx(g)-7.5*zf}px;top:${cy(i)-7.5*zf}px"></div>`};
  const dueTag=(n,i,x)=>{const f=C.df[n.id]||{},dl=n.type==='ext'&&n.status==='delivered'?(n.doneOn?'Delivered '+fd(dn(n.doneOn)):''):n.due?(n.type==='ext'?'Expected ':'Due ')+fd(dn(n.due)):'';return dl?`<span class="xd${f.od?' late':''}${F&&!F.has(n.id)?' dim':''}" style="left:${x}px;top:${cy(i)-9*zf}px">${dl}</span>`:''};
- const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${x.id}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${x.id}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-9*zf}px;top:${cy(i)-9*zf}px"></div>`};
+ const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}${preTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${x.id}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${x.id}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-9*zf}px;top:${cy(i)-9*zf}px"></div>`};
  rows.forEach((it,i)=>{
   const y=i*RH;
   // Section headers count and, when collapsed, mark only the items in their section (not those shown under an objective or feature).
@@ -291,12 +295,12 @@ function renderBoard(){
   const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${it.id}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${it.collapsed?'▸':'▾'}</button>`;
   // "+" at the end of objective and feature rows adds a feature or task under it (styled in app.css: hover/focus on mouse, always on touch).
   const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${it.id}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
-  L+=`<div class="lr ${it.type}${on}${dim}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">⋮⋮</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${dirPill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
+  L+=`<div class="lr ${it.type}${on}${dim}${rdn(it.id)}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">⋮⋮</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${dirPill(it.id)}${prePill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
   if(it.type==='task'){
-   const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bL(s),bR(s)];pt[it.id]={l:bL(s),r:bR(s),y:cy(i),h,row:i};const ext=rxU.has(it.id)?'ext':'';
-   const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',ext,cdir(it.id),on,dim].join(' ');
+   const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bL(s),bR(s)];pt[it.id]={l:bL(s),r:bR(s),y:cy(i),h,row:i};
+   const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',rxP.has(it.id)?'rpre':'',rdn(it.id),cdir(it.id),on,dim].join(' ');
    // With Task box shows set to the ticket key (#53) the bar shows only its key, or its ID when it has none; the name stays in the tooltip.
-   B+=`<div class="b ${cls}" data-id="${it.id}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}${dirTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bL(s)}px;top:${y+7*zf}px;width:${TW||bx(s)-bx(s-1)-2*P}px;height:${h}px;line-height:${h-3}px">${S.taskLabel==='key'?`<span class="cd">${esc(tkKey(it))||cd}</span>`:`<span class="cd">${cd}</span>${esc(it.name)}`}</div>`;
+   B+=`<div class="b ${cls}" data-id="${it.id}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}${dirTip(it.id)}${preTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bL(s)}px;top:${y+7*zf}px;width:${TW||bx(s)-bx(s-1)-2*P}px;height:${h}px;line-height:${h-3}px">${S.taskLabel==='key'?`<span class="cd">${esc(tkKey(it))||cd}</span>`:`<span class="cd">${cd}</span>${esc(it.name)}`}</div>`;
   }else if(it.type==='ext'){
    B+=xMark(it,i,true)+dueTag(it,i,bx(C.step[it.id])+16*zf);occ[i]=[0,bx(C.step[it.id])+150*zf];
   }else if(it.type==='ms'){
@@ -350,10 +354,12 @@ function renderBoard(){
  // and 1 for an arrowhead, worse to cover, 0 for a start) where their lines allow; hidden lines don't count.
  // With Link tags off (#66) only chain links (r>0) get tags; every other line keeps its tag in th, which tgShow()
  // adds while the pointer is on the line, placed then against the tags already showing.
- let U='',NH='';const lines=[],tgs=[],TH=16*zf+5,tips=ls.filter(o=>!SC||o.r).flatMap(o=>[[...o.pts[0],0],[...o.pts[o.pts.length-1],1]]);
+ // With a release selected, a link shows only when both its ends are highlighted (F); the rest are hidden too (lhid).
+ const lhid=(l,n,r)=>SC?!r:!!(rx&&F)&&!(inF(l.id)&&inF(n.id));
+ let U='',NH='';const lines=[],tgs=[],TH=16*zf+5,tips=ls.filter(o=>!lhid(o.l,o.n,o.r)).flatMap(o=>[[...o.pts[0],0],[...o.pts[o.pts.length-1],1]]);
  for(const {l,n,r,vis,draw,R,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
-  const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od;
-  const dim=SC?(r?'':' hid'):F&&!(inF(l.id)&&inF(n.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}${r>0?' cl':''}${r>1?' cl1':''}`;
+  const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od,hd=lhid(l,n,r);
+  const dim=hd?' hid':!SC&&F&&!(inF(l.id)&&inF(n.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}${r>0?' cl':''}${r>1?' cl1':''}`;
   const tip=`${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag?`, lag ${lagTxt(l)}`:''}, ${linkState(l)}${ov?`, ${C.lbl[l.id]} is overdue`:''}`,li=lines.length;
   if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))U+=`<path class="e u${dim}" data-li="${li}" d="${pa}"/>`;
   E+=`<path class="e ${cls}" data-li="${li}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type}${r>0?'c':''})"><title>${esc(tip)}</title></path>`;
@@ -366,7 +372,7 @@ function renderBoard(){
    const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
    if(tagsOn||r>0){const p=tg(pts);if(!dim.includes('hid'))tgs.push([...p,w,li]);T+=span(p)}else th=()=>span(tg(pts),true)}
   lines.push({l,n,draw,R,tg,th,i:li});
-  if(SC&&!r)continue;
+  if(hd)continue;
   NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];
    return `<line class="lnh ${v?'v':'h'}" data-li="${li}" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>${esc(tip)}. Drag ${v?'left or right':'up or down'} to nudge this line${adj?'; double-click to put it back':''}</title></line>`}).join('');
  }
@@ -385,7 +391,7 @@ function renderBoard(){
   const x0=LW+X0,TW=18*zf,TG=3*zf,gs=[...rgs].sort((a,b)=>a[0]-b[0]).map(([k,xs])=>{const w=xs.length*TW+(xs.length-1)*TG;return {xs,gx:x0+k,l:x0+k-w/2,w}});
   const nm=x=>x.r.name||'Untitled release',st=x=>x.r.status==='released'?'Released':x.od?`Overdue ${x.od}d`:x.rk?'At risk':x.due!==null?'Due '+fd(x.due):RST[x.r.status];
   const why=x=>[x.after.length?`${x.after.map(t=>C.lbl[t.id]).join(', ')} due after the release date`:'',x.xlate.length?`waits on ${x.xlate.map(d=>C.lbl[d]).join(', ')}, expected after it`:''].filter(Boolean).join('; ');
-  const tip=x=>esc(`${nm(x)}: ${RST[x.r.status]}${x.due!==null?`, due ${fd(x.due)}`:''}${x.od?`. Overdue by ${days(x.od)}`:''}${x.rk?`. At risk: ${why(x)}`:''}. ${x.done} of ${x.ts.length} tasks done. Last task lands in step ${x.land}${x.at>x.land?`; pinned to ${gateTxt(x.at)}`:''}. Click to show it on the map, drag to move it`);
+  const tip=x=>esc(`${nm(x)}: ${RST[x.r.status]}${x.due!==null?`, due ${fd(x.due)}`:''}${x.od?`. Overdue by ${days(x.od)}`:''}${x.rk?`. At risk: ${why(x)}`:''}. ${x.done} of ${x.ts.length} tasks done. ${relLeft(x).map(p=>p.t).join(', ')||'Nothing left to do'}. Last task lands in step ${x.land}${x.at>x.land?`; pinned to ${gateTxt(x.at)}`:''}. Click to show what it still needs on the map, drag to move it`);
   const dimR=x=>selRel?x.r.id!==selRel:!!F&&![...x.ids].some(id=>F.has(id));
   // Each release's gate line runs from under its triangle to the bottom of the map: one piece here, one down the chart.
   const rgc=x=>`rgl ${x.r.status}${x.od?' late':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}`;
@@ -394,7 +400,7 @@ function renderBoard(){
    g.xs.forEach((x,i)=>{M+=`<i class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${g.gx-zf}px;top:${ty+15*zf}px;height:${RRH-1-ty-15*zf}px"></i><button class="rmk ${x.r.status}${x.od?' late':x.rk?' risk':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}" aria-label="${tip(x)}" style="left:${g.l+i*(TW+TG)}px;top:${ty}px"></button>`});
    if(rcol)return;
    const lx=g.l+g.w+5*zf,mx=(gs[j+1]?gs[j+1].l-8*zf:gw-4*zf)-lx,one=g.xs.length===1;
-   M+=`<div class="rml" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span${x.od||x.rk?' class="ltc"':''}>${st(x)}</span></span>`).join('')}</div>`;
+   M+=`<div class="rml" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span>${x.od||x.rk?`<span class="ltc">${st(x)}</span>`:st(x)}${x.r.status==='released'?'':' · '+relLeftShort(x)}</span></span>`).join('')}</div>`;
   });
   RL.forEach(x=>{if(x.at)BG+=`<div class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${bx(x.at)-zf}px;height:${H}px"></div>`});
   const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
@@ -495,11 +501,16 @@ function renderDrawer(){
  if(calOpen)h=calForm();
  else if(rx){
   const r=rx.r,pct=rx.ts.length?Math.round(rx.done/rx.ts.length*100):0;
+  // What's left to release it (#70): each part lists its items under the box when clicked (relLst); "Hide the rest" (relHide) is for the map.
+  const lp=relLeft(rx),lk=relLst&&relLst[0]===r.id&&lp.some(p=>p.k===relLst[1])?relLst[1]:'',lc=d=>map[d].type==='task'?fchip(d).replace('<span class="chip">',`<span class="chip">${icon(d)}`):fchip(d);
   h=`<div class="dh"><span>Release</span><button class="x" data-act="close" aria-label="Close editor">×</button></div>
+  <div class="info${rx.ts.length&&!lp.length?' ready':''}">${!rx.ts.length?'<b>No tasks yet</b>. Assign a feature or task to this release to see what is left.':lp.length?`<b>Left to release:</b> ${lp.map(p=>`<button class="lnk rlp" id="rl-${p.k}" data-rl="${p.k}" aria-expanded="${p.k===lk}">${p.t}</button>`).join(' · ')}`:r.status==='released'?'<b>Released</b>. Every task in it is done.':'<b>Ready to release</b>. Every task in it is done and nothing it waits on is still open.'}</div>
+  ${lk?`<div class="chips" style="margin-top:6px">${rx[lk].map(lc).join('')}</div>`:''}
+  ${view==='map'&&rx.ts.length?`<label class="pk rhd"><input type="checkbox" id="f-rhide"${relHide===r.id?' checked':''}><span class="nm">Hide the rest</span></label><p class="none" style="margin-top:4px">Shows only the rows with this release's work and what it waits on, until you close the release.</p>`:''}
   <label class="f">Name<input id="f-name" data-rf="name" value="${esc(r.name)}"></label>
   <div class="two"><label class="f">Target<input id="f-target" data-rf="target" value="${esc(r.target)}" placeholder="e.g. end of PI or a date"></label><label class="f">Status<select id="f-rstatus" data-rf="status">${Object.entries(RST).map(([v,l])=>`<option value="${v}"${r.status===v?' selected':''}>${l}</option>`).join('')}</select></label></div>
   <label class="f">Due date<input id="f-rdue" data-rf="due" type="date" value="${esc(r.due)}"></label>${rx.land?relGateRow(rx):''}${relSay(rx)}
-  <div class="info${rx.blk?' blocked':''}"><b>${rx.done} of ${rx.ts.length} tasks done (${pct}%)</b>${rx.land?`. Last task lands after step ${rx.land}.`:''}${rx.blk?`<br>${rx.blk} blocked or held up by a blocker.`:''}${rx.up.length?`<br>${rx.up.length} unfinished ${rx.up.length===1?'task':'tasks'} outside this release must finish first. They are outlined on the board.`:''}</div>
+  <div class="info${rx.blk?' blocked':''}"><b>${rx.done} of ${rx.ts.length} tasks done (${pct}%)</b>${rx.land?`. Last task lands after step ${rx.land}.`:''}${rx.blk?`<br>${rx.blk} blocked or held up by a blocker.`:''}</div>
   <h3>Features <span>${rx.feats.length}</span></h3><div class="chips">${rx.feats.map(fchip).join('')||'<p class="none">Assign a feature from its editor.</p>'}</div>
   <h3>Tasks <span>${rx.ts.length}</span></h3><div class="chips">${rx.ts.map(t=>fchip(t.id).replace('<span class="chip">',`<span class="chip">${icon(t.id)}`)).join('')||'<p class="none">No tasks yet.</p>'}</div>
   <h3>Needed from outside <span>${rx.up.length}</span></h3><div class="chips">${rx.up.map(d=>fchip(d).replace('<span class="chip">',`<span class="chip">${icon(d)}`)).join('')||'<p class="none">This release depends only on its own work.</p>'}</div>${rx.xt.length?`<h3>Waiting on external teams <span>${rx.xt.length}</span></h3><div class="chips">${rx.xt.map(fchip).join('')}</div>`:''}
@@ -1031,6 +1042,7 @@ dr.addEventListener('input',e=>{
 });
 dr.addEventListener('change',e=>{
  const t=e.target,f=t.dataset.f;
+ if(t.id==='f-rhide'){relHide=t.checked?selRel:null;render();return}
  if(t.dataset.rf==='status'){const r=S.releases.find(r=>r.id===selRel);if(r)mut(()=>{r.status=t.value});return}
  if(t.dataset.cf){const f=t.dataset.cf;mut(()=>{S.cal[f]=f==='len'?Math.max(1,Math.min(120,Math.round(+t.value)||14)):okd(t.value)});return}
  if(t.dataset.pf==='itemIds'){mut(()=>{S.itemIds=t.value==='key'?'key':'outline'});return}
@@ -1053,6 +1065,7 @@ dr.addEventListener('change',e=>{
 });
 dr.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
+ if(b.dataset.rl){const k=b.dataset.rl;relLst=relLst&&relLst[0]===selRel&&relLst[1]===k?null:[selRel,k];renderDrawer();return}
  if(b.dataset.cal){openCal(+b.dataset.cal||null);return}
  if(b.dataset.col!==undefined&&map[sel]){const c=b.dataset.col;mut(()=>{map[sel].color=c});return}
  if(b.dataset.go){go(b.dataset.go);return}
@@ -1382,8 +1395,12 @@ function renderGantt(){
 
 // ----------------------------------------------------------------------- releases
 function openRel(id){view='rel';relPage=id||null;sel=null;selRel=null;calOpen=false;gsel=null;$('#app').classList.remove('railopen');render()}
-// Opens the objectives and features holding a release's tasks, so every one of them has its own bar on the map.
-function relShow(id){const x=C.rel.find(x=>x.r.id===id);if(x)for(const t of x.ts)for(let p=map[t.parent];p;p=map[p.parent])p.collapsed=false}
+// Opens the objectives and features holding a release's tasks and the outside tasks they wait on, so every one of them has its own bar on the map.
+function relShow(id){const x=C.rel.find(x=>x.r.id===id);if(x)for(const d of [...x.ids,...x.up])for(let p=map[map[d].parent];p;p=map[p.parent])p.collapsed=false}
+// What's left to release it (#70): a part per kind with something open, k naming its list in relStats() and t its wording.
+const relLeft=x=>[['todo','task','tasks','left in the release'],['up','prerequisite','prerequisites','outside it'],['ms','milestone','milestones','not reached'],['xt','external','externals','not delivered']].filter(([k])=>x[k].length).map(([k,a,b,w])=>({k,t:`${x[k].length} ${x[k].length===1?a:b} ${w}`}));
+// The same in a few words, for its label in the map's Releases row.
+const relLeftShort=x=>x.todo.length?`${x.todo.length} left`:x.need.size?`waiting on ${x.need.size}`:'ready';
 function relSay(x){
  const why=[x.after.length?`${x.after.map(t=>esc(C.lbl[t.id])).join(', ')} ${x.after.length===1?'is':'are'} due after the release date`:'',x.xlate.length?`it waits on ${x.xlate.map(d=>esc(C.lbl[d])).join(', ')}, expected after the release date`:''].filter(Boolean).join('; ');
  return (x.od?`<p class="dsay"><b class="ltc">Overdue by ${days(x.od)}</b>.</p>`:'')+(x.rk?`<p class="dsay"><b class="ltc">At risk:</b> ${why}.</p>`:'');

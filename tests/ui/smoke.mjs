@@ -441,8 +441,22 @@ try {
   // releases on the map (#45): a triangle per release with tasks in the pinned header, none in the step headers
   ok($$('#grid .hdr .rmk').length === 3 && $$('#grid .chart .rgl').length === 3 && $('#grid .rlh .ow')?.textContent === '1 of 3 released' && !$$('#grid .ch').some(c => c.textContent.includes('R0 Foundations')), 'the map header shows a triangle per release, each with its line down the map, and no release text in the step headers');
   $('#grid .rmk.planned').click(); await sleep(50);
-  {const lit = $$('#grid .b:not(.dim)');
-    ok($('#dr').classList.contains('open') && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.title.includes('R2 Query API')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its tasks lit and greys out the rest')}
+  // a selected release (#70): its unfinished work and everything still open that it waits on stay lit, its done tasks quieter
+  {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), row = c => $$('#grid .lr[data-id]').find(r => r.querySelector('.cd')?.textContent === c), lit = $$('#grid .b:not(.dim)');
+    ok($('#dr').classList.contains('open') && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.title.includes(', R2 Query API') || b.classList.contains('rpre')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its work and what it waits on lit and greys out the rest');
+    ok(!bar('1.2.2').classList.contains('dim') && bar('1.2.2').classList.contains('rpre') && row('1.2.2').querySelector('.fdir.rpre') && !$$('#grid .mk').find(m => m.title.startsWith('M4 ')).classList.contains('dim') && row('M4').querySelector('.fdir.rpre'), 'outside work and milestones the release waits on stay lit and are marked Needed');
+    ok(bar('2.1.1').classList.contains('rdn') && !bar('2.1.1').classList.contains('dim') && !bar('2.1.2').classList.contains('rdn') && bar('1.1.1').classList.contains('dim'), 'done tasks in the release show quieter, unrelated ones greyed out');
+    ok($$('#grid .e.hid').length > 0 && $$('#grid .e:not(.hid)').length > 0 && !$('#grid .e.dim'), 'only links between highlighted items show');
+    ok($$('#grid .rmn').find(s => s.textContent.includes('R2 Query API')).textContent.includes('· 8 left') && /8 tasks left in the release · 6 prerequisites outside it · 2 milestones not reached · 4 externals not delivered/.test($('#dr .info').textContent), 'the release label and editor say what is left (' + $('#dr .info').textContent + ')');
+    $('#rl-up').click(); await sleep(30);
+    ok($('#rl-up').getAttribute('aria-expanded') === 'true' && $$('#dr .chips')[0].querySelectorAll('.chip').length === 6 && $$('#dr .chips')[0].textContent.includes('1.2.2'), 'a part of what is left lists its items');
+    const n0 = $$('#grid .lr[data-id]').length;
+    $('#f-rhide').click(); await sleep(50);
+    ok($('#f-rhide').checked && $$('#grid .lr[data-id]').length < n0 && !row('1.1.1') && row('1.2.2') && row('2.1.1') && !$('#grid .b.dim'), 'Hide the rest leaves only the rows with the release\'s work and what it waits on');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    ok($$('#grid .lr[data-id]').length === n0 && !$('#grid .b.dim') && !$('#grid .b.rpre'), 'closing the release brings every row back');
+    $('#grid .rmk.planned').click(); await sleep(50);
+    ok(!$('#f-rhide').checked && $$('#grid .lr[data-id]').length === n0, 'Hide the rest is off again when the release is reselected');}
   $('#dr [data-act=close]').click(); await sleep(30);
   $('#grid .rlh').click(); await sleep(30);
   ok($$('#grid .rmk').length === 3 && !$('#grid .rml') && $('#grid .rlh').getAttribute('aria-expanded') === 'false', 'the Releases row collapses to its triangles');
