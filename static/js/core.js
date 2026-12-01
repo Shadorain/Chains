@@ -122,7 +122,7 @@ function norm(s){
 }
 
 let S=blank();
-let td=null,tlGeo=null,tlReset=true,geo={},drag=null,noClick=false,toastT=0,map={},kids={},C=null,sel=null,selRel=null,calOpen=false,calStep=null,focus=null,critOn=false,tagsOn=true,q='',hist=[],pend=null,tm=0,lastW=0;
+let td=null,tlGeo=null,tlReset=true,geo={},drag=null,noClick=false,toastT=0,map={},kids={},C=null,sel=null,selRel=null,calOpen=false,calStep=null,focus=null,critOn=false,tagsOn=false,q='',hist=[],pend=null,tm=0,lastW=0;
 const board=$('#board'),grid=$('#grid'),dr=$('#dr'),ttl=$('#ttl');
 const views=$('#views');
 
