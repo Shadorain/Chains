@@ -348,6 +348,8 @@ function renderBoard(){
  // Each line that shows gets hit bands (NH) over the pieces that can be nudged, in a layer above the lines and below the bars.
  // Tags keep clear of the tags already placed (tgs: x, y, width, line) and of where lines meet items (tips: x, y,
  // and 1 for an arrowhead, worse to cover, 0 for a start) where their lines allow; hidden lines don't count.
+ // With Link tags off (#66) only chain links (r>0) get tags; every other line keeps its tag in th, which tgShow()
+ // adds while the pointer is on the line, placed then against the tags already showing.
  let U='',NH='';const lines=[],tgs=[],TH=16*zf+5,tips=ls.filter(o=>!SC||o.r).flatMap(o=>[[...o.pts[0],0],[...o.pts[o.pts.length-1],1]]);
  for(const {l,n,r,vis,draw,R,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
   const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od;
@@ -355,13 +357,15 @@ function renderBoard(){
   const tip=`${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag?`, lag ${lagTxt(l)}`:''}, ${linkState(l)}${ov?`, ${C.lbl[l.id]} is overdue`:''}`,li=lines.length;
   if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))U+=`<path class="e u${dim}" data-li="${li}" d="${pa}"/>`;
   E+=`<path class="e ${cls}" data-li="${li}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type}${r>0?'c':''})"><title>${esc(tip)}</title></path>`;
-  let tg=null;
-  if(tagsOn&&vis){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf;
+  let tg=null,th=null;
+  if(vis){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf;
    // How much a tag at x,y would cover: the overlap with each other tag, more for an arrowhead, less for a line's start.
    const ov=(dx,dy,hw,hh)=>Math.max(0,hw-Math.abs(dx))*Math.max(0,hh-Math.abs(dy))/100;
    const hit=(x,y)=>{let v=0;for(const t of tgs)if(t[3]!==li)v+=ov(t[0]-x,t[1]-y,(t[2]+w)/2+3,TH);for(const [px,py,a] of tips)v+=(a?6:1)*ov(px-x,py-y,w/2+(a?9:3),TH/2+(a?5:0));return v};
-   tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free,hit);return [Math.max(w/2+3-X0,x0),y]};const [x,y]=tg(pts);if(!dim.includes('hid'))tgs.push([x,y,w,li]);T+=`<span class="tp lk ${cls}" data-li="${li}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`}
-  lines.push({l,n,draw,R,tg,i:li});
+   tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free,hit);return [Math.max(w/2+3-X0,x0),y]};
+   const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
+   if(tagsOn||r>0){const p=tg(pts);if(!dim.includes('hid'))tgs.push([...p,w,li]);T+=span(p)}else th=()=>span(tg(pts),true)}
+  lines.push({l,n,draw,R,tg,th,i:li});
   if(SC&&!r)continue;
   NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];
    return `<line class="lnh ${v?'v':'h'}" data-li="${li}" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>${esc(tip)}. Drag ${v?'left or right':'up or down'} to nudge this line${adj?'; double-click to put it back':''}</title></line>`}).join('');
@@ -842,6 +846,16 @@ grid.addEventListener('pointerover',e=>relHov(e.target.closest('[data-rmk]')?.da
 grid.addEventListener('pointerleave',()=>relHov(null));
 grid.addEventListener('focusin',e=>relHov(e.target.closest('[data-rmk]')?.dataset.rmk??null));
 grid.addEventListener('focusout',()=>relHov(null));
+// With Link tags off, pointing at a line (its hit band, or the tag shown for it) shows its tag (th from renderBoard).
+let tgHov=null;
+function tgShow(li){
+ if(tgHov&&tgHov.li===li&&tgHov.el.isConnected)return;
+ tgHide();const g=li===null?null:geo.lines?.[+li],ch=grid.querySelector('.chart');if(!g?.th||!ch)return;
+ ch.insertAdjacentHTML('beforeend',g.th());tgHov={li,el:ch.lastElementChild};
+}
+function tgHide(){if(tgHov){tgHov.el.remove();tgHov=null}}
+grid.addEventListener('pointerover',e=>{if(!lnd?.on)tgShow(e.target.closest('.lnh,.lk.tgh')?.dataset.li??null)});
+grid.addEventListener('pointerleave',()=>{if(!lnd?.on)tgHide()});
 // Nudging lines (#36). Each piece of a drawn line that can move has a hit band (.lnh, from renderBoard): press
 // one and drag across it to slide that piece left/right or up/down, in 4px steps at 100% zoom, stopping at its
 // limits (route()). The line, its tag and underlay redraw as it moves. Release saves the offset in the link's
@@ -1061,7 +1075,13 @@ $('#undo').onclick=undo;
 $('#exp').onclick=()=>{S.items.forEach(i=>i.collapsed=false);S.msCollapsed=false;S.extCollapsed=false;S.relCollapsed=false;render()};
 $('#col').onclick=()=>{S.items.forEach(i=>{if(i.type==='feat')i.collapsed=true;if(i.type==='obj')i.collapsed=false});render()};
 $('#crit').onclick=()=>{critOn=!critOn;render()};
-$('#tags').onclick=()=>{tagsOn=!tagsOn;render()};
+// Link tags are a per-viewer preference too (localStorage 'planner.tags', '1' on, loaded in wiring.js), off by
+// default (#66). T toggles them, like the button, unless focus is in a field.
+$('#tags').onclick=()=>{tagsOn=!tagsOn;LS.set('planner.tags',tagsOn?'1':'');render()};
+document.addEventListener('keydown',e=>{
+ if(e.key.toLowerCase()!=='t'||e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||document.activeElement?.isContentEditable||$('#tags').disabled)return;
+ e.preventDefault();$('#tags').click();
+});
 
 // Map zoom and full screen are view-only, so they skip mut(). The zoom level is a per-viewer
 // preference (localStorage 'planner.mapzoom', loaded in wiring.js). renderBoard() redraws the

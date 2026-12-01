@@ -83,9 +83,24 @@ try {
     ok(drw() === '' && !saved() && edge.getAttribute('aria-valuenow') === '440', 'double-clicking the edge resets the default width')}
   $('#dr [data-act=close]').click(); await sleep(30);
 
+  // link tags are off by default (#66): a selected item's chain and the line under the pointer still show theirs
+  const press = (k, el = d) => el.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
+  const tags = () => $$('#grid .tp.lk'), tagsOn = () => $('#tags').getAttribute('aria-pressed') === 'true';
+  ok(!tags().length && !tagsOn() && !w.localStorage.getItem('planner.tags'), 'a fresh browser opens the map with link tags off');
+  {const over = el => el.dispatchEvent(new (w.PointerEvent || w.MouseEvent)('pointerover', {bubbles: true})), h = $('#grid .lnh');
+    over(h); const t = $('#grid .tp.lk.tgh');
+    ok(tags().length === 1 && t?.dataset.li === h.dataset.li, 'with tags off, pointing at a line shows its tag');
+    over(t); ok($('#grid .tp.lk.tgh') === t, 'the tag stays while the pointer moves onto it');
+    over($('#grid .b')); ok(!tags().length, 'and goes when the pointer leaves the line')}
+  {const ttl = $('#ttl'); ttl.focus(); press('t', ttl); ok(!tagsOn() && !tags().length, 'T does nothing while typing in a field'); ttl.blur()}
+
   // selecting an item shows only its dependency chain
   {const lk = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t));
     $$('#grid .b').find(b => b.querySelector('.cd').textContent === '2.1.3').click(); await sleep(50);
+    const at = ts => ts.map(t => `${t.dataset.li}@${t.style.left},${t.style.top}`).join(), c0 = at(tags());
+    ok(c0 && tags().every(t => $(`#grid path.e[data-li="${t.dataset.li}"]`).classList.contains('cl')), 'with tags off, selecting a task shows tags on its chain\'s links only');
+    press('t'); await sleep(30);
+    ok(tagsOn() && w.localStorage.getItem('planner.tags') === '1' && at($$('#grid .tp.lk:not(.hid)')) === c0, 'T turns link tags on and remembers it; the chain\'s tags stay where they were');
     ok($$('#grid path.e.hid').length > 0 && $$('#grid path.e.hid.cl').length === 0 && $$('#grid .lk.hid').length > 0, 'selecting a task hides links off its chain, with their tags');
     ok(lk('2.1.1 → 2.1.3').classList.contains('cl1') && lk('3.2.2 → M6').classList.contains('cl') && !lk('3.2.2 → M6').classList.contains('cl1'), 'its direct links are boldest; a link five steps down its chain is bold');
     ok(lk('1.1.2 → 1.1.3').classList.contains('hid') && lk('3.1.3 → 3.2.2').classList.contains('hid') && $('#grid svg.edges').lastElementChild.classList.contains('cl1'), 'links next to the chain but not on it are hidden; direct links draw on top');
@@ -93,14 +108,17 @@ try {
     d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
     ok(!$('#grid .hid, #grid .cl, #grid .fdir') && !$('#grid').classList.contains('sfo'), 'Esc brings the full map back')}
 
-  // collapsing rows drops the tags of links into hidden tasks; the lines still draw to the collapsed row
-  {const tags = () => $$('#grid .tp.lk'), shown = () => new Set($$('#grid .labels [data-id]').map(e => e.dataset.id)), n0 = tags().length, l0 = $$('#grid path.e').length;
+  // collapsing rows drops the tags of links into hidden tasks; the lines still draw to the collapsed row (tags on)
+  {const shown = () => new Set($$('#grid .labels [data-id]').map(e => e.dataset.id)), n0 = tags().length, l0 = $$('#grid path.e').length;
+    ok(n0 > 0, 'with tags on, the whole map shows link tags');
     $('#col').click(); await sleep(50);
     const s = shown();
     ok(tags().length > 0 && tags().length < n0 && tags().every(t => s.has(t.dataset.from) && s.has(t.dataset.lk)), 'collapsed features keep only the tags of links whose ends are both on screen');
     ok($$('#grid path.e').length > 0 && $$('#grid path.e').length < l0, 'links into collapsed features still draw to the collapsed row');
     $('#exp').click(); await sleep(50);
-    ok(tags().length === n0, 'expanding brings every tag back')}
+    ok(tags().length === n0, 'expanding brings every tag back');
+    $('#tags').click(); await sleep(30);
+    ok(!tagsOn() && !tags().length && w.localStorage.getItem('planner.tags') === '', 'the Link tags button turns them off again and remembers that')}
 
   // map zoom and full screen
   const h0 = parseFloat($('#grid .b').style.height);
@@ -254,9 +272,10 @@ try {
     ok(sx() === 350, 'Ctrl+wheel zooms and does not slide the map');
     $('#grid .b').click(); await sleep(30); const sx0 = sx(); $('#dr [data-act=close]').click(); await sleep(30);
     ok(sx0 === 350 && sx() === 350, 'redrawing the map keeps its sideways place');
+    $('#tags').click(); await sleep(30);
     w.revealed.length = 0; const tg = $$('#grid .tp.lk').find(t => $(`#grid .b[data-id="${t.dataset.lk}"]`)); tg.click(); await sleep(30);
     ok(w.revealed.some(e => e.matches(`#grid .b[data-id="${tg.dataset.lk}"]`)), 'a link tag scrolls the page to the bar it points at');
-    $('#dr [data-act=close]').click(); await sleep(30)}
+    $('#dr [data-act=close]').click(); $('#tags').click(); await sleep(30)}
   // nudge lines: drag a piece of a line across; it stops at its limits, is saved with the plan, and
   // a double-click, the editor's Reset and More > Reset all line positions put it back
   {const pathOf = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':'));

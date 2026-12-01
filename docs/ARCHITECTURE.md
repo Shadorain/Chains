@@ -192,6 +192,11 @@ Releases get `od`/`rk` from their tasks and externals.
   - Links are SVG paths with tags. A link whose end is hidden inside a
     collapsed row (or collapsed top section) draws to that row without a tag;
     tags only show when both ends have their own row on screen.
+  - Link tags are off by default (`tagsOn`, toggled by *Link tags* or **T**,
+    kept in `planner.tags`). With them off, only the selected item's chain
+    links (chain rank > 0) get tags; every other line keeps its tag's markup
+    in `geo.lines[i].th`, and `tgShow()` adds it while the pointer is on the
+    line's hit band (`.lnh`) or on that tag (`.tgh`).
   - Focus: `focusSet()` is the set of ids a selection, release or tally
     button highlights; items and links outside it get `dim`. With an item
     selected (`sel`), `selChain()` splits that set into `base` (the item,
@@ -451,9 +456,11 @@ Releases get `od`/`rk` from their tasks and externals.
 - Autosave is debounced in `save()` and done in `flush()`. On a 409 the
   conflict dialog offers "load theirs" or "keep mine".
 - Per-viewer preferences use `LS` keys (`planner.user`, `planner.last`,
-  `planner.flt.<planId>`, `planner.mapzoom` for the map zoom, `planner.lbw`
+  `planner.flt.<planId>`, `planner.mapzoom` for the map zoom, `planner.tags`
+  for Link tags (`1` on; missing or empty is off), `planner.lbw`
   for the map's Work breakdown column width, `planner.stepw` for its default
-  step width (empty is automatic; steps' own widths are in the plan), `planner.tlh` for its timeline's height in
+  step width (empty is automatic; steps' own widths are in the plan),
+  `planner.tlh` for its timeline's height in
   pixels (empty is automatic), `planner.drw` for the editor panel's width
   (shared by Plan settings and Release) and `planner.hpw` for History and
   System settings (empty is the default 440px; set by dragging a panel's left

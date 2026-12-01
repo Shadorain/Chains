@@ -52,7 +52,7 @@
   <span class="tsep"></span>
   <button class="tbtn" id="undo">Undo</button><button class="tbtn" id="exp">Expand all</button><button class="tbtn" id="col">Collapse features</button>
   <span class="tsep"></span>
-  <button class="tbtn tog" id="crit" aria-pressed="false">Critical path</button><button class="tbtn tog" id="tags" aria-pressed="true">Link tags</button>
+  <button class="tbtn tog" id="crit" aria-pressed="false">Critical path</button><button class="tbtn tog" id="tags" aria-pressed="false" title="Link tags (T)">Link tags</button>
   <div class="zm"><div class="zmg" role="group" aria-label="Map zoom"><button class="tbtn" id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch.">−</button><button class="tbtn" id="zm-0" title="Map zoom. Click to reset to 100%">100%</button><button class="tbtn" id="zm-in" aria-label="Zoom in" title="Zoom in. Or hold Ctrl or Cmd and scroll over the map, or pinch.">+</button></div><span class="tsep"></span><button class="tbtn" id="lgd-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="lgd" title="What each colour, shape and tag means">Legend</button><button class="tbtn tog" id="fs-btn" aria-pressed="false" title="Hide the sidebar and header and fill the screen. Esc exits.">Full screen</button></div>
  </div>
  <!-- Legend panel, opened from the toolbar. Swatches use the same classes the views draw with, so they can't drift.
@@ -89,6 +89,7 @@
     <li><span class="lgw"><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS bk" d="M1 6H27"/><path class="ah bk" d="M26 2L34 6L26 10z"/></svg><i class="tp lk FS bk">FS blocked</i></span><span><b>Blocked</b> Set to Blocked, or comes from blocked work</span></li>
     <li><span class="lgw"><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS ovd" d="M1 6H27"/><path class="ah ovd" d="M26 2L34 6L26 10z"/></svg><i class="tp lk FS ovd">FS</i></span><span><b>From overdue work</b> The item it comes from is overdue</span></li>
     <li><span class="lgw"><i class="tp lk FS">FS+1</i></span><span><b>Lag</b> +1 waits one more step, −1 one fewer</span></li>
+    <li><span class="lgw"><i class="tp lk SS">SS</i></span><span><b>Link tags</b> Off until you turn on Link tags or press T. A selected item's chain and the line you point at show theirs anyway</span></li>
     <li><span class="lgw"><svg class="lgl" width="34" height="20" aria-hidden="true"><path class="e FS" d="M1 4H15V16H26"/><path class="ah FS" d="M26 12L34 16L26 20z"/><line class="lnh v on" x1="15" y1="4" x2="15" y2="16"/></svg></span><span><b>Nudge a line</b> Drag a line to nudge it; double-click to reset</span></li>
    </ul></section>
    <section><h3>Milestones and externals</h3><ul>
@@ -140,6 +141,7 @@
     <li>Point at a task, milestone or external item: a circle shows on its start (left) and end (right) edge.</li>
     <li>Drag a circle onto another item's start or end. End to start makes FS, start to start SS, end to end FF, start to end SF.</li>
     <li>The new link opens in the editor, where you can set its lag or mark it blocked.</li>
+    <li>Press T or click Link tags to label every line with its type and lag. This browser remembers the choice.</li>
    </ul></section>
    <section data-v="map"><h3>Milestones and externals</h3><ul>
     <li>A milestone sits on the step line after its last input.</li>
