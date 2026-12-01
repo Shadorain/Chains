@@ -225,9 +225,13 @@ function renderBoard(){
  const CW0=Math.max(stepW===null?Math.max(W<600?126:146,Math.floor((W-LW0-18-28)/NC)):stClamp(stepW),KW?KW+68:0),CW=Math.round(CW0*zf);
  const bc=Array(N+2).fill(0);{const vset=new Set(vs);let k=0;for(let g=0;g<=N+1;g++){if(vset.has(g))k++;bc[g]=k}}
  const bx=g=>bc[Math.max(0,Math.min(N+1,g))]*CW;
- const flags={};C.rel.forEach(x=>{if(x.land)(flags[x.land]??=[]).push(x.r.name||'Release')});
- const HH=Math.round((50+(Object.keys(flags).length?17:0))*zf);
- const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),SC=selChain();
+ // Releases row (#45), pinned in the header under the step numbers. Each release with tasks sits on the gate after the step
+ // its last task lands in, or the later gate it's pinned to (x.at; bx, so one in a hidden step sits at the gap marker);
+ // releases on the same gate share a group.
+ const RL=C.rel,rcol=!!S.relCollapsed,rgs=new Map();RL.forEach(x=>{if(x.at){const k=bx(x.at);if(!rgs.has(k))rgs.set(k,[]);rgs.get(k).push(x)}});
+ const SH=Math.round(50*zf),RRH=RL.length?Math.round((rcol?30:8+16*Math.max(2,...[...rgs.values()].map(g=>g.length)))*zf):0,HH=SH+RRH;
+ // With a release selected (rx), F is its tasks; rxU is the unfinished outside work they wait on, outlined (.b.ext) but faded.
+ const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),rxU=new Set(rx?rx.up:[]),SC=selChain();
  // With an item selected: its chain items are marked upstream (fup, it waits on them) or downstream (fdn, they wait on it),
  // on the map by tooltip and in the Work breakdown by a pill that shortens to Up or Down when the column is under 300px.
  const cdir=id=>!SC||SC.base.has(id)?'':SC.up.has(id)?'fup':SC.down.has(id)?'fdn':'',dirTip=id=>cdir(id)?`. ${cdir(id)==='fup'?'Upstream':'Downstream'} of ${esc(C.lbl[sel])}`:'';
@@ -264,7 +268,7 @@ function renderBoard(){
   const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${it.id}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
   L+=`<div class="lr ${it.type}${on}${dim}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">⋮⋮</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${dirPill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
   if(it.type==='task'){
-   const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bx(s-1)+P,bx(s)-P];pt[it.id]={l:bx(s-1)+P,r:bx(s)-P,y:cy(i),h,row:i};const ext=rx&&F&&F.has(it.id)&&!rx.ids.has(it.id)?'ext':'';
+   const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bx(s-1)+P,bx(s)-P];pt[it.id]={l:bx(s-1)+P,r:bx(s)-P,y:cy(i),h,row:i};const ext=rxU.has(it.id)?'ext':'';
    const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',ext,cdir(it.id),on,dim].join(' ');
    B+=`<div class="b ${cls}" data-id="${it.id}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}${dirTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bx(s-1)+P}px;top:${y+7*zf}px;width:${CW-2*P}px;height:${h}px;line-height:${h-3}px"><span class="cd">${cd}</span>${esc(it.name)}</div>`;
   }else if(it.type==='ext'){
@@ -334,12 +338,38 @@ function renderBoard(){
   NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];
    return `<line class="lnh ${v?'v':'h'}" data-li="${li}" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>${esc(tip)}. Drag ${v?'left or right':'up or down'} to nudge this line${adj?'; double-click to put it back':''}</title></line>`}).join('');
  }
- // Step headers, then a resize handle on each one's right edge (stHtml), all in .hdr.
- const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span>${flags[k]?`<em title="Last task of ${esc(flags[k].join(', '))} lands here">${esc(flags[k].join(', '))}</em>`:''}</div>`}).join('')+stHtml(LW+X0,CW,CW0,vs.length);
+ // Step headers, then a resize handle on each one's right edge (stHtml), in .hst, the header's first row; the Releases row follows.
+ const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span></div>`}).join('')+stHtml(LW+X0,CW,CW0,vs.length);
+ // The map is wider than its steps when a marker or release label sits on the last gate, so the label has room.
+ const last=vs[vs.length-1],gw=LW+X0+NC*CW+Math.max([...C.mss,...C.exts].some(n=>C.step[n.id]>=last)?120:28,RL.some(x=>x.at>=last)?160:28)*zf;
+ // Releases row: a section-style label (sticky, toggles rcol), then each gate's triangles side by side, centred on the
+ // gate, and their labels after them: name over date or state for a lone release, one line each for several, cut short
+ // before the next gate's group. Collapsed, only the triangles show. Each release's gate line (.rgl) runs from under its
+ // triangle down the map, faint until the release is selected (on) or hovered (hov, relHov()).
+ let RR='';
+ if(RL.length){
+  const x0=LW+X0,TW=18*zf,TG=3*zf,gs=[...rgs].sort((a,b)=>a[0]-b[0]).map(([k,xs])=>{const w=xs.length*TW+(xs.length-1)*TG;return {xs,gx:x0+k,l:x0+k-w/2,w}});
+  const nm=x=>x.r.name||'Untitled release',st=x=>x.r.status==='released'?'Released':x.od?`Overdue ${x.od}d`:x.rk?'At risk':x.due!==null?'Due '+fd(x.due):RST[x.r.status];
+  const why=x=>[x.after.length?`${x.after.map(t=>C.lbl[t.id]).join(', ')} due after the release date`:'',x.xlate.length?`waits on ${x.xlate.map(d=>C.lbl[d]).join(', ')}, expected after it`:''].filter(Boolean).join('; ');
+  const tip=x=>esc(`${nm(x)}: ${RST[x.r.status]}${x.due!==null?`, due ${fd(x.due)}`:''}${x.od?`. Overdue by ${days(x.od)}`:''}${x.rk?`. At risk: ${why(x)}`:''}. ${x.done} of ${x.ts.length} tasks done. Last task lands in step ${x.land}${x.at>x.land?`; pinned to ${gateTxt(x.at)}`:''}. Click to show it on the map, drag to move it`);
+  const dimR=x=>selRel?x.r.id!==selRel:!!F&&![...x.ids].some(id=>F.has(id));
+  // Each release's gate line runs from under its triangle to the bottom of the map: one piece here, one down the chart.
+  const rgc=x=>`rgl ${x.r.status}${x.od?' late':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}`;
+  const ty=rcol?(RRH-1-15*zf)/2:5*zf;let M='';
+  gs.forEach((g,j)=>{
+   g.xs.forEach((x,i)=>{M+=`<i class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${g.gx-zf}px;top:${ty+15*zf}px;height:${RRH-1-ty-15*zf}px"></i><button class="rmk ${x.r.status}${x.od?' late':x.rk?' risk':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}" aria-label="${tip(x)}" style="left:${g.l+i*(TW+TG)}px;top:${ty}px"></button>`});
+   if(rcol)return;
+   const lx=g.l+g.w+5*zf,mx=(gs[j+1]?gs[j+1].l-8*zf:gw-4*zf)-lx,one=g.xs.length===1;
+   M+=`<div class="rml" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span${x.od||x.rk?' class="ltc"':''}>${st(x)}</span></span>`).join('')}</div>`;
+  });
+  RL.forEach(x=>{if(x.at)BG+=`<div class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${bx(x.at)-zf}px;height:${H}px"></div>`});
+  const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
+  RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${NC*CW+1}px;background-size:${CW}px 100%"></div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
+ }
  geo={LW,LW0,X0,CW,CW0,H,N,HH,vs,RH,pt,lines};
- grid.style.width=LW+X0+NC*CW+([...C.mss,...C.exts].some(n=>C.step[n.id]>=vs[vs.length-1])?120:28)*zf+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC);
+ grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC||!!(rx&&F));
  const otl=grid.querySelector('.tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:null;
- grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
+ grid.innerHTML=`<div class="hdr" style="height:${HH}px"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${RR}</div>${TL.html}<div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;top:${HH+TL.h}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
  {const te=grid.querySelector('.tl'),ch=grid.querySelector('.chart');if(te&&ch&&te.offsetHeight)ch.style.top=(HH+te.offsetHeight)+'px'}
  const ntl=grid.querySelector('.tlb');if(ntl){if(tsl!==null&&!tlReset){ntl.scrollLeft=tsl;ntl.scrollTop=tst}else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);tlReset=false}
 }
@@ -422,7 +452,7 @@ function renderDrawer(){
   h=`<div class="dh"><span>Release</span><button class="x" data-act="close" aria-label="Close editor">×</button></div>
   <label class="f">Name<input id="f-name" data-rf="name" value="${esc(r.name)}"></label>
   <div class="two"><label class="f">Target<input id="f-target" data-rf="target" value="${esc(r.target)}" placeholder="e.g. end of PI or a date"></label><label class="f">Status<select id="f-rstatus" data-rf="status">${Object.entries(RST).map(([v,l])=>`<option value="${v}"${r.status===v?' selected':''}>${l}</option>`).join('')}</select></label></div>
-  <label class="f">Due date<input id="f-rdue" data-rf="due" type="date" value="${esc(r.due)}"></label>${relSay(rx)}
+  <label class="f">Due date<input id="f-rdue" data-rf="due" type="date" value="${esc(r.due)}"></label>${rx.land?relGateRow(rx):''}${relSay(rx)}
   <div class="info${rx.blk?' blocked':''}"><b>${rx.done} of ${rx.ts.length} tasks done (${pct}%)</b>${rx.land?`. Last task lands after step ${rx.land}.`:''}${rx.blk?`<br>${rx.blk} blocked or held up by a blocker.`:''}${rx.up.length?`<br>${rx.up.length} unfinished ${rx.up.length===1?'task':'tasks'} outside this release must finish first. They are outlined on the board.`:''}</div>
   <h3>Features <span>${rx.feats.length}</span></h3><div class="chips">${rx.feats.map(fchip).join('')||'<p class="none">Assign a feature from its editor.</p>'}</div>
   <h3>Tasks <span>${rx.ts.length}</span></h3><div class="chips">${rx.ts.map(t=>fchip(t.id).replace('<span class="chip">',`<span class="chip">${icon(t.id)}`)).join('')||'<p class="none">No tasks yet.</p>'}</div>
@@ -509,6 +539,15 @@ function moveTo(id,tgt){
  mut(()=>{t.earliest=tgt>mn?tgt:null});
  toast(tgt>mn?`${C.lbl[id]} pinned to step ${tgt}. Its links allow step ${mn}.`:`${C.lbl[id]} moved to step ${tgt}, the earliest its links allow.`);
 }
+// Pins a release's map triangle to the gate after step tgt (#45), as moveGate() does for a milestone. It can't sit before
+// the step its last task lands in: an earlier target snaps there, which also clears the pin.
+function moveRelGate(id,tgt){
+ const x=C.rel.find(x=>x.r.id===id);if(!x||!x.land)return;const mn=x.land,g=Math.max(tgt,mn),pin=g>mn?g:null,nm=x.r.name||'The release';
+ if((x.r.gate||null)!==pin)mut(()=>{x.r.gate=pin});else render();
+ toast(tgt<mn?`${nm} snapped to ${gateTxt(mn)}: its last task lands in step ${mn}.`:pin?`${nm} pinned to ${gateTxt(g)}. Its last task lands in step ${mn}.`:`${nm} moved to ${gateTxt(g)}, where its last task lands.`);
+}
+function relGateRow(x){const p=x.r.gate;
+ return `<div class="acts" style="border:0;margin-top:8px;padding:0;align-items:center"><button class="btn" data-act="rg-l"${x.at<=x.land?' disabled':''}>Earlier gate</button><button class="btn" data-act="rg-r">Later gate</button>${p?'<button class="btn" data-act="rg-x">Reset to auto</button>':''}<span class="none">${p?(p>=x.land?`Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.`:`Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`):`At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>`}
 function moveGate(id,tgt){
  const n=map[id];if(!n||!C.isP(id))return;const mn=C.minOf(id),g=Math.max(tgt,mn),pin=g>mn?g:null;
  if(tgt===C.step[id]&&(n.gate||null)===pin){render();return}
@@ -587,6 +626,8 @@ function ov(title,blurb,text,mode){
 }
 
 views.addEventListener('pointerdown',e=>{
+ // A release triangle drags like a milestone, along the gates; it pins the release (moveRelGate) on release.
+ const rk=e.target.closest('.rmk');if(rk){const x=e.button===0&&C.rel.find(x=>x.r.id===rk.dataset.rmk);if(x&&x.land)drag={id:x.r.id,rel:true,el:rk,gt:true,l0:parseFloat(rk.style.left)||0,x0:e.clientX,sx:board.scrollLeft,on:false,from:x.at,min:x.land,pid:e.pointerId,tgt:x.at};return}
  const b=e.target.closest('.b,.mk,.xk');if(!b||e.button!==0)return;const t=map[b.dataset.id];if(!t)return;
  drag={id:t.id,el:b,gt:t.type!=='task',l0:parseFloat(b.style.left)||0,x0:e.clientX,sx:board.scrollLeft,on:false,from:C.step[t.id],min:C.minOf(t.id),pid:e.pointerId,tgt:C.step[t.id]};
 });
@@ -602,13 +643,13 @@ function dragMove(e){
  else{const fc=Math.max(0,vs.indexOf(drag.from));c=Math.max(0,Math.min(vs.length,fc+Math.round(dx/CW)));tgt=c<vs.length?vs[c]:Math.min(geo.N+1,last+1)}
  if(drag.gt)drag.el.style.left=(drag.l0+dx)+'px';else drag.el.style.transform=`translateX(${dx}px)`;drag.tgt=tgt;
  const bad=tgt<drag.min;drag.gh.className='ghost'+(drag.gt?' gl':'')+(bad?' bad':'');drag.gh.style.cssText=drag.gt?`left:${c*CW-1}px;height:${geo.H}px`:`left:${c*CW+3}px;width:${CW-6}px;height:${geo.H}px`;
- drag.gh.firstChild.textContent=drag.gt?(bad?`Too early. Snaps to ${gateTxt(drag.min)}`:tgt===drag.from?'No change':`Move to ${gateTxt(tgt)}`):bad?`Too early. Step ${drag.min} at the soonest`:tgt===drag.from?`Step ${tgt} (no change)`:`Move to step ${tgt}`;
+ drag.gh.firstChild.textContent=drag.gt?(bad?(drag.rel?`Too early. Its last task lands in step ${drag.min}`:`Too early. Snaps to ${gateTxt(drag.min)}`):tgt===drag.from?'No change':`Move to ${gateTxt(tgt)}`):bad?`Too early. Step ${drag.min} at the soonest`:tgt===drag.from?`Step ${tgt} (no change)`:`Move to step ${tgt}`;
 }
 function dragEnd(cancel){
  if(!drag)return;const d=drag;drag=null;if(!d.on)return;
  noClick=true;setTimeout(()=>{noClick=false},0);grid.classList.remove('dragging');
  if(cancel){render();return}
- (d.gt?moveGate:moveTo)(d.id,d.tgt);
+ (d.rel?moveRelGate:d.gt?moveGate:moveTo)(d.id,d.tgt);
 }
 // Reordering rows. Press a Work breakdown row (or its grip) and drag it up or down; a line and hint
 // show where it lands. Tasks land in any feature and features in any objective (as the editor's
@@ -749,6 +790,12 @@ grid.addEventListener('pointerover',e=>{
  const it=e.target.closest('.chart .b,.chart .mk,.chart .xk');if(it)lkShow(it.dataset.id);else lkHide();
 });
 grid.addEventListener('pointerleave',()=>{if(!ld)lkHide()});
+// A release's faint gate line down the chart shows while its triangle or label is hovered or focused (and while it's selected).
+function relHov(id){grid.querySelectorAll('.rgl').forEach(l=>l.classList.toggle('hov',l.dataset.rg===id))}
+grid.addEventListener('pointerover',e=>relHov(e.target.closest('[data-rmk]')?.dataset.rmk??null));
+grid.addEventListener('pointerleave',()=>relHov(null));
+grid.addEventListener('focusin',e=>relHov(e.target.closest('[data-rmk]')?.dataset.rmk??null));
+grid.addEventListener('focusout',()=>relHov(null));
 // Nudging lines (#36). Each piece of a drawn line that can move has a hit band (.lnh, from renderBoard): press
 // one and drag across it to slide that piece left/right or up/down, in 4px steps at 100% zoom, stopping at its
 // limits (route()). The line, its tag and underlay redraw as it moves. Release saves the offset in the link's
@@ -881,8 +928,11 @@ views.addEventListener('click',e=>{
  const cb=e.target.closest('[data-cal]');if(cb){openCal(null);return}
  const lk=e.target.closest('.lk');if(lk){go(lk.dataset.lk,lk.dataset.from);return}
  const ad=e.target.closest('[data-addto]');if(ad){const p=map[ad.dataset.addto];if(p)addItem(p.type==='obj'?'feat':'task',p.id);return}
+ // A release's triangle or label selects the release, as Show on map does: the editor opens it and the map highlights its work.
+ const rm=e.target.closest('[data-rmk]');
+ if(rm){const id=rm.dataset.rmk;selRel=selRel===id&&dr.classList.contains('open')?null:id;sel=null;q='';if(selRel)relShow(selRel);render();return}
  const tg=e.target.closest('[data-tog]');
- if(tg){const id=tg.dataset.tog;if(id==='__ms')S.msCollapsed=!S.msCollapsed;else if(id==='__ext')S.extCollapsed=!S.extCollapsed;else map[id].collapsed=!map[id].collapsed;render();return}
+ if(tg){const id=tg.dataset.tog;if(TOGK[id])S[TOGK[id]]=!S[TOGK[id]];else map[id].collapsed=!map[id].collapsed;render();return}
  const el=e.target.closest('[data-id]');
  if(el){sel=sel===el.dataset.id&&dr.classList.contains('open')?null:el.dataset.id;selRel=null;q='';render();return}
  if(sel||selRel||calOpen)closeEditor();
@@ -890,7 +940,7 @@ views.addEventListener('click',e=>{
 views.addEventListener('keydown',e=>{
  if(e.target.closest('#gridv'))return;
  if(!(e.key==='Enter'||e.key===' '))return;const el=e.target.closest('.lr');if(!el||e.target!==el)return;e.preventDefault();
- if(el.dataset.tog){const k=el.dataset.tog==='__ext'?'extCollapsed':'msCollapsed';S[k]=!S[k];render();return}
+ if(el.dataset.tog){const k=TOGK[el.dataset.tog];S[k]=!S[k];render();return}
  sel=el.dataset.id;selRel=null;q='';render();const n=$('#f-name');if(n)n.focus();
 });
 $('#relv').addEventListener('click',e=>{
@@ -901,7 +951,7 @@ $('#relv').addEventListener('click',e=>{
  if(a==='add-rel'){addRel();return}
  if(a==='rel-back'){openRel(null);return}
  if(a==='rel-edit'){selRel=relPage;sel=null;render();const n=$('#f-name');if(n)n.focus();return}
- if(a==='rel-map'){view='map';selRel=relPage;sel=null;tlReset=true;render();return}
+ if(a==='rel-map'){view='map';selRel=relPage;sel=null;tlReset=true;relShow(selRel);render();return}
  if(sel||selRel||calOpen)closeEditor();
 });
 $('#tal').addEventListener('click',e=>{if(e.target.closest('[data-cal]')){openCal(null);return}const b=e.target.closest('[data-focus]');if(!b)return;focus=focus===b.dataset.focus?null:b.dataset.focus;sel=null;selRel=null;render()});
@@ -948,6 +998,7 @@ dr.addEventListener('click',e=>{
  const a=b.dataset.act;
  if(a==='close')closeEditor();
  else if(a==='mvl'||a==='mvr'||a==='unpin')(C.isP(sel)?moveGate:moveTo)(sel,a==='unpin'?C.minOf(sel):C.step[sel]+(a==='mvl'?-1:1));
+ else if(a==='rg-l'||a==='rg-r'||a==='rg-x'){const x=C.rel.find(x=>x.r.id===selRel);if(x)moveRelGate(x.r.id,a==='rg-x'?x.land:x.at+(a==='rg-l'?-1:1))}
  else if(a==='add-task')addItem('task',sel);
  else if(a==='add-feat')addItem('feat',sel);
  else if(a==='up'||a==='down')move(sel,a==='up'?-1:1);
@@ -957,7 +1008,7 @@ dr.addEventListener('click',e=>{
 ttl.addEventListener('input',()=>{S.title=ttl.value;save()});
 ttl.addEventListener('change',()=>{if(!ttl.value.trim()){S.title='Untitled plan';ttl.value=S.title;save()}});
 $('#undo').onclick=undo;
-$('#exp').onclick=()=>{S.items.forEach(i=>i.collapsed=false);S.msCollapsed=false;S.extCollapsed=false;render()};
+$('#exp').onclick=()=>{S.items.forEach(i=>i.collapsed=false);S.msCollapsed=false;S.extCollapsed=false;S.relCollapsed=false;render()};
 $('#col').onclick=()=>{S.items.forEach(i=>{if(i.type==='feat')i.collapsed=true;if(i.type==='obj')i.collapsed=false});render()};
 $('#crit').onclick=()=>{critOn=!critOn;render()};
 $('#tags').onclick=()=>{tagsOn=!tagsOn;render()};
@@ -1106,7 +1157,7 @@ function fullScreen(on){
 }
 $('#fs-btn').onclick=()=>fullScreen(!fsOn);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn)fullScreen(false)});
-const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,cal:S.cal,releases:S.releases,items:S.items},null,1);
+const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,cal:S.cal,releases:S.releases,items:S.items},null,1);
 const _unused_json=()=>ov('Export plan','Copy this and keep it somewhere safe. Paste it into Import to restore the plan or hand it to someone else.',JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,cal:S.cal,releases:S.releases,items:S.items},null,1),'json');
 const _unused_csv=()=>ov('Export CSV','One row per milestone, objective, feature, task and release. Links read like "1.2.2 FS", "1.1.3 SS+1" or "1.2.2 FS blocked". Paste into Excel, or save as .csv for a Jira import.',csv(),'csv');
 
@@ -1145,6 +1196,8 @@ function renderGantt(){
 
 // ----------------------------------------------------------------------- releases
 function openRel(id){view='rel';relPage=id||null;sel=null;selRel=null;calOpen=false;gsel=null;$('#app').classList.remove('railopen');render()}
+// Opens the objectives and features holding a release's tasks, so every one of them has its own bar on the map.
+function relShow(id){const x=C.rel.find(x=>x.r.id===id);if(x)for(const t of x.ts)for(let p=map[t.parent];p;p=map[p.parent])p.collapsed=false}
 function relSay(x){
  const why=[x.after.length?`${x.after.map(t=>esc(C.lbl[t.id])).join(', ')} ${x.after.length===1?'is':'are'} due after the release date`:'',x.xlate.length?`it waits on ${x.xlate.map(d=>esc(C.lbl[d])).join(', ')}, expected after the release date`:''].filter(Boolean).join('; ');
  return (x.od?`<p class="dsay"><b class="ltc">Overdue by ${days(x.od)}</b>.</p>`:'')+(x.rk?`<p class="dsay"><b class="ltc">At risk:</b> ${why}.</p>`:'');

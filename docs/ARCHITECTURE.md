@@ -65,12 +65,13 @@ time can only use names from its own file or an earlier one.
 
 ```js
 {
-  title, view: 'map'|'grid'|'gantt'|'rel', relOpen, sample, msCollapsed, extCollapsed,
+  title, view: 'map'|'grid'|'gantt'|'rel', relOpen, sample, msCollapsed, extCollapsed, relCollapsed,
   itemIds: 'outline'|'key',                  // Plan settings > Item IDs; default 'outline'
   ticketUrl: '',                             // Plan settings > Ticket link address; '' = keys stay plain text
   cal: { asof: 'YYYY-MM-DD' | '' },          // status date; blank = today
   tl:  { open, zoom: 'days'|'weeks'|'months'|'quarters', only },
-  releases: [{ id, name, target, status: 'planned'|'active'|'released', notes, due }],
+  releases: [{ id, name, target, status: 'planned'|'active'|'released', notes, due,
+               gate }],   // gate: release triangle pinned to a later gate on the map (null = auto)
   items: [{
     id, type: 'obj'|'feat'|'task'|'ms'|'ext', parent,   // ms/ext: null (top section) or an obj/feat id ("Show under", display only)
     name, key, owner, status, notes, collapsed,
@@ -173,13 +174,38 @@ Releases get `od`/`rk` from their tasks and externals.
     `hid` (not drawn) for the rest, even when both ends are in the chain.
     Ranked links draw last, so the chain sits on top; routing is unchanged.
     `#grid` gets `sfo`, which fades items outside the chain further, and
-    chain rows get an Upstream/Downstream pill (`.fdir`).
+    chain rows get an Upstream/Downstream pill (`.fdir`). With a release
+    selected (`selRel`) the set is just its tasks and `#grid` gets `sfo` too;
+    the unfinished outside work they wait on (`rx.up`) keeps a dashed
+    outline (`.b.ext`) while faded. Selecting a release (triangle or *Show on
+    map*) opens the objectives and features holding its tasks (`relShow`),
+    and the status filter keeps its tasks shown.
   - Geometry lives in `geo` (`LW`, `CW`, `CW0`, `N`, `vs`). `bx(g)` turns a step
     boundary into an x position. When the filter closes up empty steps, `vs`
     is the list of visible steps.
+  - The header (`.hdr`, sticky, height `geo.HH`) has two rows: the step
+    headers (`.hst`) and, when the plan has releases, the Releases row
+    (`.hrl`, decision 22). Each release with tasks (`C.rel`, `land` > 0) is
+    a down-pointing triangle (`.rmk`, state classes `planned`/`active`/
+    `released`, `late` for `od`, `risk` for `rk`) on the gate after its
+    landing step, or the later gate it's pinned to (`at`, `bx(at)`), so one
+    landing in a hidden step sits at the gap marker. Releases on the same gate sit side by side, centred on it,
+    and their labels (`.rml`: name, then date or state) stack after them,
+    cut short before the next gate's group. The row's label (`.lr.rlh`,
+    `data-tog="__rel"`) counts releases released, lists the ones with no
+    tasks in its tooltip, and toggles `S.relCollapsed` (triangles only).
+    Clicking a triangle or its label sets `selRel`, as *Show on map* does.
+    `.rgl` is the release's gate line, from under its triangle to the
+    bottom of the header row and again down the whole chart: faint dashes,
+    solid once released, late colour when overdue, full strength while
+    it's selected (`on`) or hovered or focused (`hov`, `relHov()`).
   - Dragging a bar sideways pins the task to a step (`moveTo`). Dragging a
     milestone or external marker pins it to a gate (`moveGate`); dropping it
-    earlier than its links allow snaps it to the earliest valid gate.
+    earlier than its links allow snaps it to the earliest valid gate. A
+    release triangle drags the same way (`drag.rel`, `moveRelGate`): it pins
+    the release's `gate`, never before its landing step (`land`); the
+    release editor has the same Earlier/Later gate and Reset buttons
+    (`relGateRow`).
   - Hovering a task bar, milestone or external shows a handle on its start
     (left) and end (right) edge (`lkShow`). Dragging a handle onto another
     item adds a link to the item dropped on (`lkMove`/`lkEnd`): the dragged
@@ -242,7 +268,7 @@ Releases get `od`/`rk` from their tasks and externals.
     under 600px wide). A chosen width (`stepW`, 80 to 600px, `stClamp`)
     replaces that; either way a ticket key's minimum (`keyW()` + 68px)
     still applies. It is set by dragging the right edge of any step header
-    (`.stw`, in `.hdr`; `stD`/`stMove`/`stEnd`), Left/Right on the first
+    (`.stw`, in the header's step row `.hst`; `stD`/`stMove`/`stEnd`), Left/Right on the first
     one, or a double-click to reset (`stSet`). A drag keeps the dragged
     step's left edge in place, or the map's start when that would scroll
     past it, so the edge stays under the pointer; `#grid` keeps its

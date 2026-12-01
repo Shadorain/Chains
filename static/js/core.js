@@ -11,6 +11,8 @@ const nid=()=>'i'+(uid++).toString(36)+Math.random().toString(36).slice(2,5);
 const TYPES={FS:'Finish to start',SS:'Start to start',FF:'Finish to finish',SF:'Start to finish'};
 const LBL={done:'Done',doing:'In progress',ready:'Ready to start',waiting:'Waiting on links',blocked:'Blocked',reached:'Reached',open:'Open',pending:'Not delivered',committed:'Committed',atrisk:'At risk',delivered:'Delivered'};
 const RST={planned:'Planned',active:'In progress',released:'Released'};
+// The map's collapsible top sections: the row's data-tog id and the plan field holding whether it's collapsed.
+const TOGK={__ms:'msCollapsed',__ext:'extCollapsed',__rel:'relCollapsed'};
 const KIND={obj:'Objective',feat:'Feature',task:'Task',ms:'Milestone',ext:'External dependency'};
 const XS=[['pending','Not delivered yet'],['committed','Committed to a date'],['atrisk','At risk (their call)'],['blocked','Blocked'],['delivered','Delivered']],XSV=XS.map(x=>x[0]),XSL=Object.fromEntries(XS);
 const lagTxt=l=>l.lag?(l.lag>0?'+':'−')+Math.abs(l.lag):'';
@@ -113,9 +115,10 @@ function norm(s){
  // A milestone or external may be shown under an objective or feature ("Show under"). Any other parent puts it back in its top section.
  const ty=Object.fromEntries(items.map(i=>[i.id,i.type]));
  for(const i of items)if((i.type==='ms'||i.type==='ext')&&i.parent&&ty[i.parent]!=='obj'&&ty[i.parent]!=='feat')i.parent=null;
- const releases=Array.isArray(s.releases)?s.releases.filter(r=>r&&r.id).map(r=>({id:String(r.id),name:String(r.name??''),target:String(r.target??''),status:RST[r.status]?r.status:'planned',notes:String(r.notes??''),due:okd(r.due)})):[];
+ // A release's gate (optional) pins its map triangle to the gate after that step, as a milestone's does; null = where its last task lands.
+ const releases=Array.isArray(s.releases)?s.releases.filter(r=>r&&r.id).map(r=>({id:String(r.id),name:String(r.name??''),target:String(r.target??''),status:RST[r.status]?r.status:'planned',notes:String(r.notes??''),due:okd(r.due),gate:+r.gate>0?Math.floor(+r.gate):null})):[];
  const cal={asof:okd((s.cal||{}).asof)},t=s.tl||{},tl={open:!!t.open,zoom:ZO[t.zoom]?t.zoom:'weeks',only:t.only!==false};
- return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),cal,tl,releases,items};
+ return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),cal,tl,releases,items};
 }
 
 let S=blank();
@@ -185,10 +188,11 @@ const held=id=>C.chain[id]&&!C.done(id);
 const lateHeld=id=>!C.done(id)&&(C.lateUp?.[id]||[]).length>0;
 const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk" style="display:inline;padding:0;color:var(--late);font-weight:700" data-go="${d}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
 const linkState=l=>l.st==='blocked'?'Blocked':C.sat(l)?'Satisfied':'Open';
+// land: the step its last task lands in (0 with no tasks). at: the gate its map triangle sits on, land or its pin when later.
 function relStats(){return S.releases.map(r=>{
  const ts=C.order.filter(t=>C.relOf[t.id]===r.id),set=new Set(ts.map(t=>t.id));
- const up=[...upOf([...set])].filter(d=>C.isT(d)&&!set.has(d)&&!C.done(d));
- return {r,ts,ids:set,up,xt:[...upOf([...set])].filter(d=>C.isX(d)&&!C.done(d)),done:ts.filter(t=>t.status==='done').length,blk:ts.filter(t=>C.eff[t.id]==='blocked'||held(t.id)).length,land:ts.length?Math.max(...ts.map(t=>C.step[t.id])):0,feats:[...new Set(ts.map(t=>t.parent))]};
+ const up=[...upOf([...set])].filter(d=>C.isT(d)&&!set.has(d)&&!C.done(d)),land=ts.length?Math.max(...ts.map(t=>C.step[t.id])):0;
+ return {r,ts,ids:set,up,xt:[...upOf([...set])].filter(d=>C.isX(d)&&!C.done(d)),done:ts.filter(t=>t.status==='done').length,blk:ts.filter(t=>C.eff[t.id]==='blocked'||held(t.id)).length,land,at:land&&Math.max(land,r.gate||0),feats:[...new Set(ts.map(t=>t.parent))]};
 })}
 const rkTxt=f=>(f.rkBy||[]).map(o=>`${esc(C.lbl[o.id])} is ${C.isX(o.id)?'expected':'due'} ${fd(o.pd)}, ${days(o.d)} after this ${o.kind==='start'?'should start':'is due'}`).join('; ');
 function calc(){
@@ -220,7 +224,9 @@ const fltOn=()=>flt.hide.length>0;
 function fltSet(){
  if(!fltOn())return null;
  const s=new Set(),h=new Set(flt.hide),hd=h.has('done');
- for(const t of C.order)if(!h.has(C.eff[t.id])||t.id===sel)s.add(t.id);
+ // The item open in the editor stays visible, and so do the tasks of the release open in it.
+ const rt=selRel&&C.rel.find(x=>x.r.id===selRel)?.ids;
+ for(const t of C.order)if(!h.has(C.eff[t.id])||t.id===sel||rt?.has(t.id))s.add(t.id);
  for(const n of [...C.mss,...C.exts])if(!(hd&&C.done(n.id))||n.id===sel)s.add(n.id);
  // A group stays visible while any task or placed milestone/external under it is.
  const anyIn=it=>placedIn(it).some(n=>s.has(n.id));
@@ -252,7 +258,8 @@ function selChain(){
  return {base:new Set(base),up:upOf(base),down:downOf(base)};
 }
 function focusSet(){
- if(selRel){const x=C.rel.find(x=>x.r.id===selRel);if(x&&x.ids.size)return new Set([...x.ids,...upOf([...x.ids])])}
+ // A release highlights only its own tasks; the map outlines the outside work they wait on (rx.up) separately.
+ if(selRel){const x=C.rel.find(x=>x.r.id===selRel);if(x&&x.ids.size)return new Set(x.ids)}
  if(sel&&map[sel]){const c=selChain();return c&&new Set([...c.base,...c.up,...c.down])}
  if(focus==='warn')return new Set(Object.keys(C.warn).flatMap(id=>[id,...C.warn[id].map(l=>l.id)]));
  if(focus==='bklink')return new Set(C.order.filter(t=>C.links(t).some(l=>l.st==='blocked')).flatMap(t=>[t.id,...C.links(t).filter(l=>l.st==='blocked').map(l=>l.id)]));

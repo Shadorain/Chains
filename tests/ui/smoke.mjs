@@ -320,6 +320,23 @@ try {
   $('#relv [data-act=rel-map]').click(); await sleep(50);
   ok(!$('#board').hidden && $('#dr').classList.contains('open') && $('#f-rdue'), 'Show on map focuses the release on the map');
   $('#dr [data-act=close]').click(); await sleep(30);
+  // releases on the map (#45): a triangle per release with tasks in the pinned header, none in the step headers
+  ok($$('#grid .hdr .rmk').length === 3 && $$('#grid .chart .rgl').length === 3 && $('#grid .rlh .ow')?.textContent === '1 of 3 released' && !$$('#grid .ch').some(c => c.textContent.includes('R0 Foundations')), 'the map header shows a triangle per release, each with its line down the map, and no release text in the step headers');
+  $('#grid .rmk.planned').click(); await sleep(50);
+  {const lit = $$('#grid .b:not(.dim)');
+    ok($('#dr').classList.contains('open') && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.title.includes('R2 Query API')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its tasks lit and greys out the rest')}
+  $('#dr [data-act=close]').click(); await sleep(30);
+  $('#grid .rlh').click(); await sleep(30);
+  ok($$('#grid .rmk').length === 3 && !$('#grid .rml') && $('#grid .rlh').getAttribute('aria-expanded') === 'false', 'the Releases row collapses to its triangles');
+  $('#grid .rlh').click(); await sleep(30);
+  ok($$('#grid .rml').length > 0, 'and expands again');
+  {const r0 = () => $('#grid .rmk.released'), x0 = parseFloat(r0().style.left);
+    r0().click(); await sleep(50);
+    $('#dr [data-act=rg-r]').click(); await sleep(50);
+    ok(parseFloat(r0().style.left) > x0 && $('#dr [data-act=rg-x]') && $('#dr').textContent.includes('Pinned to the gate after step 3'), 'Later gate pins a release triangle one gate on');
+    $('#dr [data-act=rg-x]').click(); await sleep(50);
+    ok(parseFloat(r0().style.left) === x0 && !$('#dr [data-act=rg-x]'), 'Reset to auto puts it back where its last task lands');
+    $('#dr [data-act=close]').click(); await sleep(30)}
 
   // Add menu, keyboard first
   const key = k => d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
@@ -386,7 +403,7 @@ try {
     ok(at(m, 'X2') > at(m, '2.2.3') && at(m, 'X2') < at(m, '3.1'), 'the Gantt shows it under the same feature');
     $('[data-view=map]').click(); await sleep(30);
     row('2.2').querySelector('[data-tog]').click(); await sleep(30);
-    {const ri = $$('#grid .lr').indexOf(row('2.2')), rh = parseFloat(row('2.2').style.height);
+    {const ri = $$('#grid .labels > .lr').indexOf(row('2.2')), rh = parseFloat(row('2.2').style.height);
       ok(!row('X2') && $$('#grid .xk').some(e => e.title.startsWith('X2') && Math.abs(parseFloat(e.style.top) - (ri * rh + rh / 2 - 9)) < 1), 'collapsing the feature puts its marker on the feature row')}
     $('#undo').click(); await sleep(50);
     m = codes('#grid .lr');

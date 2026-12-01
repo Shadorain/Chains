@@ -78,7 +78,7 @@ ITEM_FIELDS = [
     ("color", "Color"), ("notes", "Notes"),
 ]
 REL_FIELDS = [("name", "Name"), ("target", "Target"), ("status", "Status"),
-              ("due", "Due"), ("notes", "Notes")]
+              ("due", "Due"), ("gate", "Pinned gate"), ("notes", "Notes")]
 STATUS = {"todo": "Not started", "doing": "In progress", "done": "Done", "blocked": "Blocked",
           "pending": "Not delivered", "committed": "Committed", "atrisk": "At risk", "delivered": "Delivered",
           "planned": "Planned", "active": "In progress", "released": "Released"}
