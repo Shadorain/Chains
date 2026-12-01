@@ -129,6 +129,9 @@ function norm(s){
 
 let S=blank();
 let td=null,tlGeo=null,tlReset=true,geo={},drag=null,noClick=false,toastT=0,map={},kids={},C=null,sel=null,selRel=null,calOpen=false,calStep=null,focus=null,critOn=false,tagsOn=false,q='',hist=[],pend=null,tm=0,lastW=0;
+// View-only release state (#70): relHide is the id of the release whose "Hide the rest" is on (only while it's selected,
+// on the map); relLst is [release id, part] for the "left to release" part listed in its editor.
+let relHide=null,relLst=null;
 const board=$('#board'),grid=$('#grid'),dr=$('#dr'),ttl=$('#ttl');
 const views=$('#views');
 
@@ -195,10 +198,12 @@ const lateHeld=id=>!C.done(id)&&(C.lateUp?.[id]||[]).length>0;
 const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk" style="display:inline;padding:0;color:var(--late);font-weight:700" data-go="${d}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
 const linkState=l=>l.st==='blocked'?'Blocked':C.sat(l)?'Satisfied':'Open';
 // land: the step its last task lands in (0 with no tasks). at: the gate its map triangle sits on, land or its pin when later.
+// What's left to ship it (#70): todo, its unfinished tasks; up, ms and xt, the unfinished tasks outside it, milestones and
+// externals its tasks wait on, however far back; need, all of these.
 function relStats(){return S.releases.map(r=>{
- const ts=C.order.filter(t=>C.relOf[t.id]===r.id),set=new Set(ts.map(t=>t.id));
- const up=[...upOf([...set])].filter(d=>C.isT(d)&&!set.has(d)&&!C.done(d)),land=ts.length?Math.max(...ts.map(t=>C.step[t.id])):0;
- return {r,ts,ids:set,up,xt:[...upOf([...set])].filter(d=>C.isX(d)&&!C.done(d)),done:ts.filter(t=>t.status==='done').length,blk:ts.filter(t=>C.eff[t.id]==='blocked'||held(t.id)).length,land,at:land&&Math.max(land,r.gate||0),feats:[...new Set(ts.map(t=>t.parent))]};
+ const ts=C.order.filter(t=>C.relOf[t.id]===r.id),set=new Set(ts.map(t=>t.id)),ua=[...upOf([...set])].filter(d=>!C.done(d));
+ const todo=ts.filter(t=>t.status!=='done').map(t=>t.id),up=ua.filter(d=>C.isT(d)&&!set.has(d)),ms=ua.filter(C.isM),xt=ua.filter(C.isX),land=ts.length?Math.max(...ts.map(t=>C.step[t.id])):0;
+ return {r,ts,ids:set,todo,up,ms,xt,need:new Set([...todo,...up,...ms,...xt]),done:ts.length-todo.length,blk:ts.filter(t=>C.eff[t.id]==='blocked'||held(t.id)).length,land,at:land&&Math.max(land,r.gate||0),feats:[...new Set(ts.map(t=>t.parent))]};
 })}
 const rkTxt=f=>(f.rkBy||[]).map(o=>`${esc(C.lbl[o.id])} is ${C.isX(o.id)?'expected':'due'} ${fd(o.pd)}, ${days(o.d)} after this ${o.kind==='start'?'should start':'is due'}`).join('; ');
 function calc(){
@@ -223,16 +228,16 @@ function calc(){
  [...C.mss,...C.exts,...C.order].forEach(n=>{if(!C.done(n.id))up(n.id,new Set())});
  Object.assign(C,{T,df:F,endOf,lateUp:lu});
 }
-function recalc(){C=compute();C.rel=relStats();calc();if(sel&&!map[sel])sel=null;if(selRel&&!S.releases.some(r=>r.id===selRel))selRel=null;if(relPage&&!S.releases.some(r=>r.id===relPage))relPage=null;C.fs=fltSet()}
+function recalc(){C=compute();C.rel=relStats();calc();if(sel&&!map[sel])sel=null;if(selRel&&!S.releases.some(r=>r.id===selRel))selRel=null;if(relPage&&!S.releases.some(r=>r.id===relPage))relPage=null;if(relHide!==selRel)relHide=null;C.fs=fltSet();C.hr=relHideSet()}
 const FST=[['ready','Ready to start'],['doing','In progress'],['waiting','Waiting on links'],['blocked','Blocked'],['done','Done']];
 let flt={hide:[],compact:true};
 const fltOn=()=>flt.hide.length>0;
 function fltSet(){
  if(!fltOn())return null;
  const s=new Set(),h=new Set(flt.hide),hd=h.has('done');
- // The item open in the editor stays visible, and so do the tasks of the release open in it.
- const rt=selRel&&C.rel.find(x=>x.r.id===selRel)?.ids;
- for(const t of C.order)if(!h.has(C.eff[t.id])||t.id===sel||rt?.has(t.id))s.add(t.id);
+ // The item open in the editor stays visible, and so do the tasks of the release open in it and the outside work they wait on.
+ const rx=selRel&&C.rel.find(x=>x.r.id===selRel);
+ for(const t of C.order)if(!h.has(C.eff[t.id])||t.id===sel||rx?.ids.has(t.id)||rx?.need.has(t.id))s.add(t.id);
  for(const n of [...C.mss,...C.exts])if(!(hd&&C.done(n.id))||n.id===sel)s.add(n.id);
  // A group stays visible while any task or placed milestone/external under it is.
  const anyIn=it=>placedIn(it).some(n=>s.has(n.id));
@@ -246,9 +251,18 @@ function stepsShown(){
  const s=new Set();C.order.forEach(t=>{if(C.fs.has(t.id))s.add(C.step[t.id])});
  return s.size?[...s].sort((a,b)=>a-b):all;
 }
+// "Hide the rest" (#70): with a release selected on the map, only the rows holding what focusSet() highlights, and the
+// objectives and features over them. null when it's off. View only: the plan's own collapse state is untouched.
+function relHideSet(){
+ if(!relHide||relHide!==selRel||view!=='map')return null;
+ const F=focusSet();if(!F)return null;
+ const s=new Set(F);
+ for(const it of S.items)if((it.type==='feat'||it.type==='obj')&&(tasksUnder(it).some(t=>F.has(t.id))||placedIn(it).some(n=>F.has(n.id))))s.add(it.id);
+ return s;
+}
 function rowsVisible(){
  // The top sections hold only milestones and externals with no parent; placed ones follow their objective's or feature's own rows.
- const r=[],F=C.fs,ok=n=>!F||F.has(n.id),top=n=>!n.parent&&ok(n),ms=C.mss.filter(top),xs=C.exts.filter(top);
+ const r=[],F=C.fs,H=C.hr,ok=n=>(!F||F.has(n.id))&&(!H||H.has(n.id)),top=n=>!n.parent&&ok(n),ms=C.mss.filter(top),xs=C.exts.filter(top);
  const pl=p=>{for(const n of kids[p.id]||[])if((n.type==='ms'||n.type==='ext')&&ok(n))r.push(n)};
  if(ms.length){r.push({id:'__ms',type:'msh'});if(!S.msCollapsed)r.push(...ms)}
  if(xs.length){r.push({id:'__ext',type:'exth'});if(!S.extCollapsed)r.push(...xs)}
@@ -264,8 +278,8 @@ function selChain(){
  return {base:new Set(base),up:upOf(base),down:downOf(base)};
 }
 function focusSet(){
- // A release highlights only its own tasks; the map outlines the outside work they wait on (rx.up) separately.
- if(selRel){const x=C.rel.find(x=>x.r.id===selRel);if(x&&x.ids.size)return new Set(x.ids)}
+ // A release highlights all its tasks (the map shows its done ones quieter) and the unfinished work they wait on, however far back.
+ if(selRel){const x=C.rel.find(x=>x.r.id===selRel);if(x&&x.ids.size)return new Set([...x.ids,...x.need])}
  if(sel&&map[sel]){const c=selChain();return c&&new Set([...c.base,...c.up,...c.down])}
  if(focus==='warn')return new Set(Object.keys(C.warn).flatMap(id=>[id,...C.warn[id].map(l=>l.id)]));
  if(focus==='bklink')return new Set(C.order.filter(t=>C.links(t).some(l=>l.st==='blocked')).flatMap(t=>[t.id,...C.links(t).filter(l=>l.st==='blocked').map(l=>l.id)]));

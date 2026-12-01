@@ -215,11 +215,22 @@ Releases get `od`/`rk` from their tasks and externals.
     Ranked links draw last, so the chain sits on top; routing is unchanged.
     `#grid` gets `sfo`, which fades items outside the chain further, and
     chain rows get an Upstream/Downstream pill (`.fdir`). With a release
-    selected (`selRel`) the set is just its tasks and `#grid` gets `sfo` too;
-    the unfinished outside work they wait on (`rx.up`) keeps a dashed
-    outline (`.b.ext`) while faded. Selecting a release (triangle or *Show on
-    map*) opens the objectives and features holding its tasks (`relShow`),
-    and the status filter keeps its tasks shown.
+    selected (`selRel`) the set is its tasks plus everything still open
+    that they wait on, however far back (`relStats()`: `todo` its
+    unfinished tasks, `up`/`ms`/`xt` the unfinished outside tasks,
+    milestones and externals, `need` all of these), and `#grid` gets `sfo`
+    too. Outside work gets a dashed outline (`.b.rpre`) and a dashed
+    *Needed* pill (`.fdir.rpre`); the release's done tasks show at half
+    strength (`rdn`); links with an end outside the set are `hid`, as for a
+    chain. Selecting a release (triangle, its label or *Show on map*) opens
+    the objectives and features holding its tasks and the outside tasks
+    they wait on (`relShow`), and the status filter keeps all of them
+    shown. The release editor starts with what's left to release
+    (`relLeft()`; each part lists its items, `relLst`) and, on the map, a
+    *Hide the rest* box (`relHide`, view only): `relHideSet()` (`C.hr`)
+    keeps only the rows holding the highlighted set, and `recalc()` turns
+    it off once that release isn't selected. Each release label in the
+    Releases row ends with its count left (`relLeftShort()`).
   - Geometry lives in `geo` (`LW`, `CW`, `CW0`, `w0`, `ex`, `N`, `vs`, `cu`,
     `cx`). Steps can differ in width (#53): `ex[ci]` is the x of visible
     column `ci`'s left edge (`ex[NC]` the chart's right end; `geo.ex` has one
@@ -394,7 +405,8 @@ Releases get `od`/`rk` from their tasks and externals.
   release's work is highlighted. The sidebar lists the same releases under
   the plans (`renderRailRels`).
 - Map, Grid and Gantt take their rows from `rowsVisible()`, which applies
-  collapse state and the status filter.
+  collapse state, the status filter and, on the map, a release's *Hide the
+  rest*.
   - The *Milestones* and *External dependencies* sections hold only the
     milestones and externals with no `parent`, and disappear when empty.
     One with a `parent` ("Show under" in its editor) is listed right after
