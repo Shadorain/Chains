@@ -70,7 +70,8 @@ time can only use names from its own file or an earlier one.
   ticketUrl: '',                             // Plan settings > Ticket link address; '' = keys stay plain text
   cal: { asof: 'YYYY-MM-DD' | '' },          // status date; blank = today
   tl:  { open, zoom: 'days'|'weeks'|'months'|'quarters', only },
-  releases: [{ id, name, target, status: 'planned'|'active'|'released', notes, due }],
+  releases: [{ id, name, target, status: 'planned'|'active'|'released', notes, due,
+               gate }],   // gate: release triangle pinned to a later gate on the map (null = auto)
   items: [{
     id, type: 'obj'|'feat'|'task'|'ms'|'ext', parent,   // ms/ext: null (top section) or an obj/feat id ("Show under", display only)
     name, key, owner, status, notes, collapsed,
@@ -187,8 +188,8 @@ Releases get `od`/`rk` from their tasks and externals.
     (`.hrl`, decision 22). Each release with tasks (`C.rel`, `land` > 0) is
     a down-pointing triangle (`.rmk`, state classes `planned`/`active`/
     `released`, `late` for `od`, `risk` for `rk`) on the gate after its
-    landing step, `bx(land)`, so one landing in a hidden step sits at the
-    gap marker. Releases on the same gate sit side by side, centred on it,
+    landing step, or the later gate it's pinned to (`at`, `bx(at)`), so one
+    landing in a hidden step sits at the gap marker. Releases on the same gate sit side by side, centred on it,
     and their labels (`.rml`: name, then date or state) stack after them,
     cut short before the next gate's group. The row's label (`.lr.rlh`,
     `data-tog="__rel"`) counts releases released, lists the ones with no
@@ -200,7 +201,11 @@ Releases get `od`/`rk` from their tasks and externals.
     it's selected (`on`) or hovered or focused (`hov`, `relHov()`).
   - Dragging a bar sideways pins the task to a step (`moveTo`). Dragging a
     milestone or external marker pins it to a gate (`moveGate`); dropping it
-    earlier than its links allow snaps it to the earliest valid gate.
+    earlier than its links allow snaps it to the earliest valid gate. A
+    release triangle drags the same way (`drag.rel`, `moveRelGate`): it pins
+    the release's `gate`, never before its landing step (`land`); the
+    release editor has the same Earlier/Later gate and Reset buttons
+    (`relGateRow`).
   - Hovering a task bar, milestone or external shows a handle on its start
     (left) and end (right) edge (`lkShow`). Dragging a handle onto another
     item adds a link to the item dropped on (`lkMove`/`lkEnd`): the dragged

@@ -226,8 +226,9 @@ function renderBoard(){
  const bc=Array(N+2).fill(0);{const vset=new Set(vs);let k=0;for(let g=0;g<=N+1;g++){if(vset.has(g))k++;bc[g]=k}}
  const bx=g=>bc[Math.max(0,Math.min(N+1,g))]*CW;
  // Releases row (#45), pinned in the header under the step numbers. Each release with tasks sits on the gate after the step
- // its last task lands in (bx, so one landing in a hidden step sits at the gap marker); releases on the same gate share a group.
- const RL=C.rel,rcol=!!S.relCollapsed,rgs=new Map();RL.forEach(x=>{if(x.land){const k=bx(x.land);if(!rgs.has(k))rgs.set(k,[]);rgs.get(k).push(x)}});
+ // its last task lands in, or the later gate it's pinned to (x.at; bx, so one in a hidden step sits at the gap marker);
+ // releases on the same gate share a group.
+ const RL=C.rel,rcol=!!S.relCollapsed,rgs=new Map();RL.forEach(x=>{if(x.at){const k=bx(x.at);if(!rgs.has(k))rgs.set(k,[]);rgs.get(k).push(x)}});
  const SH=Math.round(50*zf),RRH=RL.length?Math.round((rcol?30:8+16*Math.max(2,...[...rgs.values()].map(g=>g.length)))*zf):0,HH=SH+RRH;
  // With a release selected (rx), F is its tasks; rxU is the unfinished outside work they wait on, outlined (.b.ext) but faded.
  const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),rxU=new Set(rx?rx.up:[]),SC=selChain();
@@ -340,7 +341,7 @@ function renderBoard(){
  // Step headers, then a resize handle on each one's right edge (stHtml), in .hst, the header's first row; the Releases row follows.
  const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span></div>`}).join('')+stHtml(LW+X0,CW,CW0,vs.length);
  // The map is wider than its steps when a marker or release label sits on the last gate, so the label has room.
- const last=vs[vs.length-1],gw=LW+X0+NC*CW+Math.max([...C.mss,...C.exts].some(n=>C.step[n.id]>=last)?120:28,RL.some(x=>x.land>=last)?160:28)*zf;
+ const last=vs[vs.length-1],gw=LW+X0+NC*CW+Math.max([...C.mss,...C.exts].some(n=>C.step[n.id]>=last)?120:28,RL.some(x=>x.at>=last)?160:28)*zf;
  // Releases row: a section-style label (sticky, toggles rcol), then each gate's triangles side by side, centred on the
  // gate, and their labels after them: name over date or state for a lone release, one line each for several, cut short
  // before the next gate's group. Collapsed, only the triangles show. Each release's gate line (.rgl) runs from under its
@@ -350,7 +351,7 @@ function renderBoard(){
   const x0=LW+X0,TW=18*zf,TG=3*zf,gs=[...rgs].sort((a,b)=>a[0]-b[0]).map(([k,xs])=>{const w=xs.length*TW+(xs.length-1)*TG;return {xs,gx:x0+k,l:x0+k-w/2,w}});
   const nm=x=>x.r.name||'Untitled release',st=x=>x.r.status==='released'?'Released':x.od?`Overdue ${x.od}d`:x.rk?'At risk':x.due!==null?'Due '+fd(x.due):RST[x.r.status];
   const why=x=>[x.after.length?`${x.after.map(t=>C.lbl[t.id]).join(', ')} due after the release date`:'',x.xlate.length?`waits on ${x.xlate.map(d=>C.lbl[d]).join(', ')}, expected after it`:''].filter(Boolean).join('; ');
-  const tip=x=>esc(`${nm(x)}: ${RST[x.r.status]}${x.due!==null?`, due ${fd(x.due)}`:''}${x.od?`. Overdue by ${days(x.od)}`:''}${x.rk?`. At risk: ${why(x)}`:''}. ${x.done} of ${x.ts.length} tasks done. Last task lands in step ${x.land}. Click to show it on the map`);
+  const tip=x=>esc(`${nm(x)}: ${RST[x.r.status]}${x.due!==null?`, due ${fd(x.due)}`:''}${x.od?`. Overdue by ${days(x.od)}`:''}${x.rk?`. At risk: ${why(x)}`:''}. ${x.done} of ${x.ts.length} tasks done. Last task lands in step ${x.land}${x.at>x.land?`; pinned to ${gateTxt(x.at)}`:''}. Click to show it on the map, drag to move it`);
   const dimR=x=>selRel?x.r.id!==selRel:!!F&&![...x.ids].some(id=>F.has(id));
   // Each release's gate line runs from under its triangle to the bottom of the map: one piece here, one down the chart.
   const rgc=x=>`rgl ${x.r.status}${x.od?' late':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}`;
@@ -361,7 +362,7 @@ function renderBoard(){
    const lx=g.l+g.w+5*zf,mx=(gs[j+1]?gs[j+1].l-8*zf:gw-4*zf)-lx,one=g.xs.length===1;
    M+=`<div class="rml" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span${x.od||x.rk?' class="ltc"':''}>${st(x)}</span></span>`).join('')}</div>`;
   });
-  RL.forEach(x=>{if(x.land)BG+=`<div class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${bx(x.land)-zf}px;height:${H}px"></div>`});
+  RL.forEach(x=>{if(x.at)BG+=`<div class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${bx(x.at)-zf}px;height:${H}px"></div>`});
   const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
   RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${NC*CW+1}px;background-size:${CW}px 100%"></div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
  }
@@ -451,7 +452,7 @@ function renderDrawer(){
   h=`<div class="dh"><span>Release</span><button class="x" data-act="close" aria-label="Close editor">×</button></div>
   <label class="f">Name<input id="f-name" data-rf="name" value="${esc(r.name)}"></label>
   <div class="two"><label class="f">Target<input id="f-target" data-rf="target" value="${esc(r.target)}" placeholder="e.g. end of PI or a date"></label><label class="f">Status<select id="f-rstatus" data-rf="status">${Object.entries(RST).map(([v,l])=>`<option value="${v}"${r.status===v?' selected':''}>${l}</option>`).join('')}</select></label></div>
-  <label class="f">Due date<input id="f-rdue" data-rf="due" type="date" value="${esc(r.due)}"></label>${relSay(rx)}
+  <label class="f">Due date<input id="f-rdue" data-rf="due" type="date" value="${esc(r.due)}"></label>${rx.land?relGateRow(rx):''}${relSay(rx)}
   <div class="info${rx.blk?' blocked':''}"><b>${rx.done} of ${rx.ts.length} tasks done (${pct}%)</b>${rx.land?`. Last task lands after step ${rx.land}.`:''}${rx.blk?`<br>${rx.blk} blocked or held up by a blocker.`:''}${rx.up.length?`<br>${rx.up.length} unfinished ${rx.up.length===1?'task':'tasks'} outside this release must finish first. They are outlined on the board.`:''}</div>
   <h3>Features <span>${rx.feats.length}</span></h3><div class="chips">${rx.feats.map(fchip).join('')||'<p class="none">Assign a feature from its editor.</p>'}</div>
   <h3>Tasks <span>${rx.ts.length}</span></h3><div class="chips">${rx.ts.map(t=>fchip(t.id).replace('<span class="chip">',`<span class="chip">${icon(t.id)}`)).join('')||'<p class="none">No tasks yet.</p>'}</div>
@@ -538,6 +539,15 @@ function moveTo(id,tgt){
  mut(()=>{t.earliest=tgt>mn?tgt:null});
  toast(tgt>mn?`${C.lbl[id]} pinned to step ${tgt}. Its links allow step ${mn}.`:`${C.lbl[id]} moved to step ${tgt}, the earliest its links allow.`);
 }
+// Pins a release's map triangle to the gate after step tgt (#45), as moveGate() does for a milestone. It can't sit before
+// the step its last task lands in: an earlier target snaps there, which also clears the pin.
+function moveRelGate(id,tgt){
+ const x=C.rel.find(x=>x.r.id===id);if(!x||!x.land)return;const mn=x.land,g=Math.max(tgt,mn),pin=g>mn?g:null,nm=x.r.name||'The release';
+ if((x.r.gate||null)!==pin)mut(()=>{x.r.gate=pin});else render();
+ toast(tgt<mn?`${nm} snapped to ${gateTxt(mn)}: its last task lands in step ${mn}.`:pin?`${nm} pinned to ${gateTxt(g)}. Its last task lands in step ${mn}.`:`${nm} moved to ${gateTxt(g)}, where its last task lands.`);
+}
+function relGateRow(x){const p=x.r.gate;
+ return `<div class="acts" style="border:0;margin-top:8px;padding:0;align-items:center"><button class="btn" data-act="rg-l"${x.at<=x.land?' disabled':''}>Earlier gate</button><button class="btn" data-act="rg-r">Later gate</button>${p?'<button class="btn" data-act="rg-x">Reset to auto</button>':''}<span class="none">${p?(p>=x.land?`Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.`:`Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`):`At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>`}
 function moveGate(id,tgt){
  const n=map[id];if(!n||!C.isP(id))return;const mn=C.minOf(id),g=Math.max(tgt,mn),pin=g>mn?g:null;
  if(tgt===C.step[id]&&(n.gate||null)===pin){render();return}
@@ -616,6 +626,8 @@ function ov(title,blurb,text,mode){
 }
 
 views.addEventListener('pointerdown',e=>{
+ // A release triangle drags like a milestone, along the gates; it pins the release (moveRelGate) on release.
+ const rk=e.target.closest('.rmk');if(rk){const x=e.button===0&&C.rel.find(x=>x.r.id===rk.dataset.rmk);if(x&&x.land)drag={id:x.r.id,rel:true,el:rk,gt:true,l0:parseFloat(rk.style.left)||0,x0:e.clientX,sx:board.scrollLeft,on:false,from:x.at,min:x.land,pid:e.pointerId,tgt:x.at};return}
  const b=e.target.closest('.b,.mk,.xk');if(!b||e.button!==0)return;const t=map[b.dataset.id];if(!t)return;
  drag={id:t.id,el:b,gt:t.type!=='task',l0:parseFloat(b.style.left)||0,x0:e.clientX,sx:board.scrollLeft,on:false,from:C.step[t.id],min:C.minOf(t.id),pid:e.pointerId,tgt:C.step[t.id]};
 });
@@ -631,13 +643,13 @@ function dragMove(e){
  else{const fc=Math.max(0,vs.indexOf(drag.from));c=Math.max(0,Math.min(vs.length,fc+Math.round(dx/CW)));tgt=c<vs.length?vs[c]:Math.min(geo.N+1,last+1)}
  if(drag.gt)drag.el.style.left=(drag.l0+dx)+'px';else drag.el.style.transform=`translateX(${dx}px)`;drag.tgt=tgt;
  const bad=tgt<drag.min;drag.gh.className='ghost'+(drag.gt?' gl':'')+(bad?' bad':'');drag.gh.style.cssText=drag.gt?`left:${c*CW-1}px;height:${geo.H}px`:`left:${c*CW+3}px;width:${CW-6}px;height:${geo.H}px`;
- drag.gh.firstChild.textContent=drag.gt?(bad?`Too early. Snaps to ${gateTxt(drag.min)}`:tgt===drag.from?'No change':`Move to ${gateTxt(tgt)}`):bad?`Too early. Step ${drag.min} at the soonest`:tgt===drag.from?`Step ${tgt} (no change)`:`Move to step ${tgt}`;
+ drag.gh.firstChild.textContent=drag.gt?(bad?(drag.rel?`Too early. Its last task lands in step ${drag.min}`:`Too early. Snaps to ${gateTxt(drag.min)}`):tgt===drag.from?'No change':`Move to ${gateTxt(tgt)}`):bad?`Too early. Step ${drag.min} at the soonest`:tgt===drag.from?`Step ${tgt} (no change)`:`Move to step ${tgt}`;
 }
 function dragEnd(cancel){
  if(!drag)return;const d=drag;drag=null;if(!d.on)return;
  noClick=true;setTimeout(()=>{noClick=false},0);grid.classList.remove('dragging');
  if(cancel){render();return}
- (d.gt?moveGate:moveTo)(d.id,d.tgt);
+ (d.rel?moveRelGate:d.gt?moveGate:moveTo)(d.id,d.tgt);
 }
 // Reordering rows. Press a Work breakdown row (or its grip) and drag it up or down; a line and hint
 // show where it lands. Tasks land in any feature and features in any objective (as the editor's
@@ -986,6 +998,7 @@ dr.addEventListener('click',e=>{
  const a=b.dataset.act;
  if(a==='close')closeEditor();
  else if(a==='mvl'||a==='mvr'||a==='unpin')(C.isP(sel)?moveGate:moveTo)(sel,a==='unpin'?C.minOf(sel):C.step[sel]+(a==='mvl'?-1:1));
+ else if(a==='rg-l'||a==='rg-r'||a==='rg-x'){const x=C.rel.find(x=>x.r.id===selRel);if(x)moveRelGate(x.r.id,a==='rg-x'?x.land:x.at+(a==='rg-l'?-1:1))}
  else if(a==='add-task')addItem('task',sel);
  else if(a==='add-feat')addItem('feat',sel);
  else if(a==='up'||a==='down')move(sel,a==='up'?-1:1);

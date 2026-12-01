@@ -230,8 +230,8 @@ html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
 .ghost.bad{border-color:var(--red);background:color-mix(in srgb,var(--red) 9%,transparent)}
 .ghost span{position:absolute;top:6px;left:6px;right:6px;font-size:13px;font-weight:700;color:var(--ok);background:var(--bg);padding:2px 6px;border-radius:3px;white-space:normal;line-height:1.3}
 .ghost.bad span{color:var(--red)}
-.grid .mk,.grid .xk{cursor:grab;touch-action:none}
-.mk.drag,.xk.drag{z-index:8;cursor:grabbing;transition:none}
+.grid .mk,.grid .xk,.grid .rmk{cursor:grab;touch-action:none}
+.mk.drag,.xk.drag,.rmk.drag{z-index:8;cursor:grabbing;transition:none}
 .ghost.gl{width:0;border-width:0 0 0 2px;background:none}
 .ghost.gl span{right:auto;left:8px;white-space:nowrap}
 .lkh{position:absolute;z-index:6;width:calc(12px*var(--z,1));height:calc(12px*var(--z,1));transform:translate(-50%,-50%);border-radius:50%;border:2px solid var(--accent);background:var(--bg);box-shadow:0 0 0 2px var(--bg);cursor:crosshair;touch-action:none}

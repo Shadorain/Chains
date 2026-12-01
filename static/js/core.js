@@ -115,7 +115,8 @@ function norm(s){
  // A milestone or external may be shown under an objective or feature ("Show under"). Any other parent puts it back in its top section.
  const ty=Object.fromEntries(items.map(i=>[i.id,i.type]));
  for(const i of items)if((i.type==='ms'||i.type==='ext')&&i.parent&&ty[i.parent]!=='obj'&&ty[i.parent]!=='feat')i.parent=null;
- const releases=Array.isArray(s.releases)?s.releases.filter(r=>r&&r.id).map(r=>({id:String(r.id),name:String(r.name??''),target:String(r.target??''),status:RST[r.status]?r.status:'planned',notes:String(r.notes??''),due:okd(r.due)})):[];
+ // A release's gate (optional) pins its map triangle to the gate after that step, as a milestone's does; null = where its last task lands.
+ const releases=Array.isArray(s.releases)?s.releases.filter(r=>r&&r.id).map(r=>({id:String(r.id),name:String(r.name??''),target:String(r.target??''),status:RST[r.status]?r.status:'planned',notes:String(r.notes??''),due:okd(r.due),gate:+r.gate>0?Math.floor(+r.gate):null})):[];
  const cal={asof:okd((s.cal||{}).asof)},t=s.tl||{},tl={open:!!t.open,zoom:ZO[t.zoom]?t.zoom:'weeks',only:t.only!==false};
  return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),cal,tl,releases,items};
 }
@@ -187,10 +188,11 @@ const held=id=>C.chain[id]&&!C.done(id);
 const lateHeld=id=>!C.done(id)&&(C.lateUp?.[id]||[]).length>0;
 const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk" style="display:inline;padding:0;color:var(--late);font-weight:700" data-go="${d}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
 const linkState=l=>l.st==='blocked'?'Blocked':C.sat(l)?'Satisfied':'Open';
+// land: the step its last task lands in (0 with no tasks). at: the gate its map triangle sits on, land or its pin when later.
 function relStats(){return S.releases.map(r=>{
  const ts=C.order.filter(t=>C.relOf[t.id]===r.id),set=new Set(ts.map(t=>t.id));
- const up=[...upOf([...set])].filter(d=>C.isT(d)&&!set.has(d)&&!C.done(d));
- return {r,ts,ids:set,up,xt:[...upOf([...set])].filter(d=>C.isX(d)&&!C.done(d)),done:ts.filter(t=>t.status==='done').length,blk:ts.filter(t=>C.eff[t.id]==='blocked'||held(t.id)).length,land:ts.length?Math.max(...ts.map(t=>C.step[t.id])):0,feats:[...new Set(ts.map(t=>t.parent))]};
+ const up=[...upOf([...set])].filter(d=>C.isT(d)&&!set.has(d)&&!C.done(d)),land=ts.length?Math.max(...ts.map(t=>C.step[t.id])):0;
+ return {r,ts,ids:set,up,xt:[...upOf([...set])].filter(d=>C.isX(d)&&!C.done(d)),done:ts.filter(t=>t.status==='done').length,blk:ts.filter(t=>C.eff[t.id]==='blocked'||held(t.id)).length,land,at:land&&Math.max(land,r.gate||0),feats:[...new Set(ts.map(t=>t.parent))]};
 })}
 const rkTxt=f=>(f.rkBy||[]).map(o=>`${esc(C.lbl[o.id])} is ${C.isX(o.id)?'expected':'due'} ${fd(o.pd)}, ${days(o.d)} after this ${o.kind==='start'?'should start':'is due'}`).join('; ');
 function calc(){

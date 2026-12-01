@@ -330,6 +330,13 @@ try {
   ok($$('#grid .rmk').length === 3 && !$('#grid .rml') && $('#grid .rlh').getAttribute('aria-expanded') === 'false', 'the Releases row collapses to its triangles');
   $('#grid .rlh').click(); await sleep(30);
   ok($$('#grid .rml').length > 0, 'and expands again');
+  {const r0 = () => $('#grid .rmk.released'), x0 = parseFloat(r0().style.left);
+    r0().click(); await sleep(50);
+    $('#dr [data-act=rg-r]').click(); await sleep(50);
+    ok(parseFloat(r0().style.left) > x0 && $('#dr [data-act=rg-x]') && $('#dr').textContent.includes('Pinned to the gate after step 3'), 'Later gate pins a release triangle one gate on');
+    $('#dr [data-act=rg-x]').click(); await sleep(50);
+    ok(parseFloat(r0().style.left) === x0 && !$('#dr [data-act=rg-x]'), 'Reset to auto puts it back where its last task lands');
+    $('#dr [data-act=close]').click(); await sleep(30)}
 
   // Add menu, keyboard first
   const key = k => d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
