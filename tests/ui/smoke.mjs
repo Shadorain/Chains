@@ -69,6 +69,18 @@ try {
   // editor
   $('#grid .b').click(); await sleep(50);
   ok($('#dr').classList.contains('open'), 'clicking a bar opens the editor');
+  // the editor's left edge resizes it (#50): drag, keys, double-click reset; a press there isn't a click outside
+  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5}));
+    const edge = $('#dr + .drh'), drw = () => d.documentElement.style.getPropertyValue('--drw'), saved = () => w.localStorage.getItem('planner.drw');
+    at(edge, 'pointerdown', 580); at(edge, 'pointermove', 480); await sleep(40); at(w, 'pointerup', 480); await sleep(10);
+    at(edge, 'pointerdown', 480); at(edge, 'pointerup', 480); edge.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: 480, clientY: 5})); await sleep(30);
+    ok(drw() === '540px' && saved() === '540' && edge.getAttribute('aria-valuenow') === '540' && $('#dr').classList.contains('open'), 'dragging the editor edge widens it, remembers the width and keeps the editor open');
+    edge.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true})); await sleep(10);
+    const k = saved();
+    at(edge, 'pointerdown', 580); at(edge, 'pointermove', 0); await sleep(40); at(w, 'pointerup', 0); await sleep(20);
+    ok(k === '530' && saved() === String(Math.floor(w.innerWidth * .7)), 'Right arrow narrows it, and dragging stops at 70% of the window');
+    for (let i = 0; i < 2; i++) {at(edge, 'pointerdown', 0); at(w, 'pointerup', 0)} await sleep(20);
+    ok(drw() === '' && !saved() && edge.getAttribute('aria-valuenow') === '440', 'double-clicking the edge resets the default width')}
   $('#dr [data-act=close]').click(); await sleep(30);
 
   // selecting an item shows only its dependency chain

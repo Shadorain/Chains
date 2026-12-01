@@ -385,8 +385,8 @@ function taskDates(it){
  if(f.sl)l.push(`Started ${days(f.sl)} after its start-by date.`);
  if(f.fl)l.push(`Finished ${days(f.fl)} after its due date.`);
  return `<h3>Dates</h3>${l.length?`<p class="dsay" style="margin:0 0 4px">${l.join('<br>')}</p>`:''}
- <div class="two"><label class="f">Start by<input id="f-startBy" data-f="startBy" type="date" value="${esc(it.startBy)}"></label><label class="f">Due<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label></div>
- <div class="two"><label class="f">Started<input id="f-startedOn" data-f="startedOn" type="date" value="${esc(it.startedOn)}"></label><label class="f">Done<input id="f-doneOn" data-f="doneOn" type="date" value="${esc(it.doneOn)}"></label></div><p class="none" style="margin-top:4px">Started and done fill in when you change the status.</p>`;
+ <div class="w2"><div class="two"><label class="f">Start by<input id="f-startBy" data-f="startBy" type="date" value="${esc(it.startBy)}"></label><label class="f">Due<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label></div>
+ <div class="two"><label class="f">Started<input id="f-startedOn" data-f="startedOn" type="date" value="${esc(it.startedOn)}"></label><label class="f">Done<input id="f-doneOn" data-f="doneOn" type="date" value="${esc(it.doneOn)}"></label></div></div><p class="none" style="margin-top:4px">Started and done fill in when you change the status.</p>`;
 }
 function msDates(it){
  const f=C.df[it.id]||{},l=[];
@@ -475,8 +475,8 @@ function renderDrawer(){
    h+=`<div class="info ${ef}"><b>Step ${s} of ${C.N}</b>. ${LBL[ef]}${ef==='blocked'&&it.blocker.trim()?`: ${esc(it.blocker)}`:''}${bl.length?`<br>Blocked link${bl.length>1?'s':''}: ${bl.map(l=>`${esc(C.lbl[l.id])}${l.note?` (${esc(l.note)})`:''}`).join(', ')}`:''}${sw.length&&it.status!=='done'?`<br>Can't start until: ${sw.map(l=>esc(C.lbl[l.id])+' '+(C.isX(l.id)?'is delivered':l.type[0]==='S'?'starts':'finishes')).join(', ')}`:''}${fw.length&&it.status!=='done'?`<br>Can't finish until: ${fw.map(l=>esc(C.lbl[l.id])+' '+(C.isX(l.id)?'is delivered':l.type[0]==='S'?'starts':'finishes')).join(', ')}`:''}${ef==='done'?'':heldTxt(heldBy(it.id))+lateTxt(it.id)}${C.crit.has(it.id)?'<br>On the critical path.':''}</div>
    ${moveRow(it)}
    ${w.length?`<div class="warnbox">Status breaks ${w.length===1?'a link':w.length+' links'}: ${w.map(l=>`this is ${l.type[1]==='S'?'started':'done'} but ${esc(C.lbl[l.id])} has not ${l.type[0]==='S'?'started':'finished'} (${l.type})`).join('; ')}.</div>`:''}
-   <label class="f">Status<select id="f-status" data-f="status">${[['todo','Not started'],['doing','In progress'],['done','Done'],['blocked','Blocked']].map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label>
-   <label class="f">External blocker<input id="f-blocker" data-f="blocker" value="${esc(it.blocker)}" placeholder="Something outside this plan"></label>
+   <div class="w2"><label class="f">Status<select id="f-status" data-f="status">${[['todo','Not started'],['doing','In progress'],['done','Done'],['blocked','Blocked']].map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label>
+   <label class="f">External blocker<input id="f-blocker" data-f="blocker" value="${esc(it.blocker)}" placeholder="Something outside this plan"></label></div>
    <label class="f">Feature<select id="f-parent" data-f="parent">${feats}</select></label>
    <div class="two"><label class="f">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,`<option value="">Same as feature (${frn?esc(frn):'none'})</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`)}</select></label><label class="f">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputmode="numeric" value="${it.earliest||''}" placeholder="Auto"></label></div>${taskDates(it)}`+depBlock(it,'Depends on');
   }else if(it.type==='ms'){
@@ -489,8 +489,8 @@ function renderDrawer(){
    h+=`<div class="info${ef==='blocked'?' blocked':''}"><b>${LBL[ef]}</b>${it.due?`. Expected ${fd(dn(it.due))}`:''}.${ef!=='delivered'?`<br>${out.length} ${out.length===1?'item waits':'items wait'} on this until it is delivered.`:''}${f.od?`<br><b class="ltc">Overdue by ${days(f.od)}</b>.`:''}${f.rk&&!f.their?`<br><b class="ltc">At risk:</b> ${rkTxt(f)}.`:''}${ef==='delivered'?'':heldTxt(heldBy(it.id))+lateTxt(it.id)}${C.crit.has(it.id)?'<br>On the critical path.':''}</div>
    ${gateRow(it)}${underRow(it)}
    <label class="f">Team<input id="f-team" data-f="team" value="${esc(it.team)}" placeholder="e.g. Platform team"></label>
-   <div class="two"><label class="f">Status<select id="f-status" data-f="status">${XS.map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label><label class="f">Expected date<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label></div>
-   <div class="two"><label class="f">Their ticket or link<input id="f-ref" data-f="ref" value="${esc(it.ref)}" placeholder="e.g. PLAT-412"></label><label class="f">Delivered on<input id="f-doneOn" data-f="doneOn" type="date" value="${esc(it.doneOn)}"></label></div>${tkField(it)}`+depBlock(it,'Needs from us first');
+   <div class="w2"><div class="two"><label class="f">Status<select id="f-status" data-f="status">${XS.map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label><label class="f">Expected date<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label></div>
+   <div class="two"><label class="f">Their ticket or link<input id="f-ref" data-f="ref" value="${esc(it.ref)}" placeholder="e.g. PLAT-412"></label><label class="f">Delivered on<input id="f-doneOn" data-f="doneOn" type="date" value="${esc(it.doneOn)}"></label></div></div>${tkField(it)}`+depBlock(it,'Needs from us first');
   }else if(it.type==='feat'){
    const ts=tasksUnder(it),ss=ts.map(t=>C.step[t.id]),own=new Set(ts.map(t=>t.id));
    const waits=[...new Set(ts.flatMap(t=>ids(t)).filter(d=>!own.has(d)).map(d=>C.isP(d)?d:map[d].parent))];
@@ -1149,6 +1149,53 @@ grid.addEventListener('keydown',e=>{
  stSet(geo.CW0+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10),sl>0?(sl-geo.X0)/geo.CW:null,geo.LW);
  grid.querySelector('.stw[tabindex]')?.focus({preventScroll:true});
 });
+// Side panel width is a per-viewer preference too (localStorage 'planner.drw' for the editor, which Plan
+// settings and Release share, and 'planner.hpw' for History and System settings; loaded in wiring.js;
+// null is the default). Drag a panel's left edge (.drh, a sibling of the panel, so re-renders keep it) or
+// focus it and press Left/Right; double-click resets it. app.css keeps the width between DRMIN and 70% of
+// the window as the window changes; drMax/drNow work out the same numbers here.
+const DRMIN=440,pnW={drw:null,hpw:null};
+let drD=null,drRaf=0,drTap=null;
+const drMax=()=>Math.max(DRMIN,Math.floor(innerWidth*.7));
+const drNow=k=>Math.round(Math.min(innerWidth,Math.max(DRMIN,Math.min(pnW[k]??DRMIN,innerWidth*.7))));
+function drAria(){for(const h of document.querySelectorAll('.drh')){h.setAttribute('aria-valuemin',DRMIN);h.setAttribute('aria-valuemax',drMax());h.setAttribute('aria-valuenow',drNow(h.dataset.pw))}}
+function drApply(k){const r=document.documentElement.style;if(pnW[k]===null)r.removeProperty('--'+k);else r.setProperty('--'+k,pnW[k]+'px');drAria()}
+// Set panel width k to w (null: the default), within the limits unless exact (a cancelled drag restores as it was).
+function drSet(k,w,exact){
+ pnW[k]=w===null||exact?w:Math.min(drMax(),Math.max(DRMIN,Math.round(w)));drApply(k);
+ LS.set('planner.'+k,pnW[k]===null?'':String(pnW[k]));
+}
+// The press is stopped at the edge, and the click-outside check in wiring.js counts the edge as inside its
+// panel, so neither the map nor click-outside sees it. A second press within 500ms is the double-click.
+for(const h of document.querySelectorAll('.drh')){
+ h.addEventListener('pointerdown',e=>{
+  e.stopPropagation();if(e.button!==0)return;e.preventDefault();
+  const k=h.dataset.pw,t=drTap,dbl=t&&t.k===k&&e.timeStamp-t.ts<500&&Math.abs(e.clientX-t.x)<6;drTap=dbl?null:{k,ts:e.timeStamp,x:e.clientX};
+  if(dbl)drSet(k,null);
+  drD={k,x0:e.clientX,w0:drNow(k),w:drNow(k),prev:pnW[k],on:false};
+ });
+ h.addEventListener('keydown',e=>{
+  if(e.key!=='ArrowLeft'&&e.key!=='ArrowRight')return;e.preventDefault();
+  const k=h.dataset.pw;drSet(k,drNow(k)+(e.key==='ArrowLeft'?1:-1)*(e.shiftKey?50:10));
+ });
+}
+// The edge follows the pointer: dragging left widens the panel. Redrawn once per frame; only the width changes.
+function drMove(e){
+ if(!drD)return;
+ if(!drD.on){if(Math.abs(e.clientX-drD.x0)<3)return;drD.on=true;document.documentElement.classList.add('drdrag')}
+ e.preventDefault();drD.w=drD.w0-(e.clientX-drD.x0);
+ if(!drRaf)drRaf=requestAnimationFrame(()=>{drRaf=0;if(drD)drSet(drD.k,drD.w)});
+}
+function drEnd(cancel){
+ if(!drD)return;const d=drD;drD=null;cancelAnimationFrame(drRaf);drRaf=0;
+ noClick=true;setTimeout(()=>{noClick=false},0);
+ if(!d.on)return;drTap=null;document.documentElement.classList.remove('drdrag');
+ if(cancel)drSet(d.k,d.prev,true);else drSet(d.k,d.w);
+}
+window.addEventListener('pointermove',drMove,{passive:false});
+window.addEventListener('pointerup',()=>drEnd(false));
+window.addEventListener('pointercancel',()=>drEnd(true));
+window.addEventListener('resize',drAria);
 // Full screen hides the sidebar, header and tallies (the Legend button still works), and asks the browser for real full screen
 // when it can. Without the Fullscreen API (or if the browser refuses) the page still fills the window.
 function fullScreen(on){
@@ -1177,6 +1224,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&td){tdEnd(true);return}
  if(e.key==='Escape'&&lb){lbEnd(true);return}
  if(e.key==='Escape'&&stD){stEnd(true);return}
+ if(e.key==='Escape'&&drD){drEnd(true);return}
  if(e.key==='Escape'){for(const d of ['#impd','#vdl'])if(!$(d).hidden){$(d).hidden=true;return}if(!$('#lgd').hidden){lgdOpen(false);$('#lgd-btn').focus();return}if(!$('#more').hidden||!$('#set').hidden){closeMenu();return}if(!$('#add').hidden){addMenu(false);$('#add-btn').focus();return}if(!$('#flt').hidden){fltMenu(false);$('#flt-btn').focus();return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();return}if(sysOpen){sysPanel(false);$('#set-btn').focus();return}if(!$('#ov').hidden)$('#ov').hidden=true;else if(sel||selRel||calOpen)closeEditor();else if(fsOn)fullScreen(false)}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo()}
 });
