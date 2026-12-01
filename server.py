@@ -128,6 +128,20 @@ def diff(old, new):
 
     if _s(old.get("title")) != _s(new.get("title")) and old:
         out.append(("plan", "plan", new.get("title", ""), "Plan name", old.get("title", ""), new.get("title", "")))
+    # Map layout settings (planner issue #53): each step's own width, the task box width and what task boxes show.
+    ttl = new.get("title", "")
+    ow, nw = old.get("stepW"), new.get("stepW")
+    ow, nw = (ow if isinstance(ow, dict) else {}), (nw if isinstance(nw, dict) else {})
+    px = lambda v: "%spx" % v if v else "default"
+    for k in sorted(set(ow) | set(nw), key=lambda k: (len(str(k)), str(k))):
+        if _s(ow.get(k)) != _s(nw.get(k)):
+            out.append(("plan", "plan", ttl, "Step %s width" % k, px(ow.get(k)), px(nw.get(k))))
+    if _s(old.get("taskW")) != _s(new.get("taskW")):
+        tw = lambda v: "%spx" % v if v else "Fill the step"
+        out.append(("plan", "plan", ttl, "Task box width", tw(old.get("taskW")), tw(new.get("taskW"))))
+    if (old.get("taskLabel") == "key") != (new.get("taskLabel") == "key"):
+        tl = lambda v: "Ticket key only" if v == "key" else "ID and name"
+        out.append(("plan", "plan", ttl, "Task box shows", tl(old.get("taskLabel")), tl(new.get("taskLabel"))))
 
     for iid, it in ni.items():
         kind = KIND.get(it.get("type"), it.get("type", ""))

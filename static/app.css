@@ -113,7 +113,9 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .dot.done{background:var(--ok);border-color:var(--ok)}.dot.doing{background:linear-gradient(90deg,var(--ink) 50%,var(--bg) 50%)}.dot.ready{background:var(--yel);border-color:var(--onyel)}.dot.waiting{border-style:dashed;border-color:var(--mute)}.dot.blocked{background:var(--red);border-color:var(--red)}.dot.lchain{border-color:var(--late);border-width:2px}.dot.chain{border-color:var(--red)}
 .dia{flex:none;display:inline-block;width:calc(10px*var(--z,1));height:calc(10px*var(--z,1));margin:0 calc(10px*var(--z,1));transform:rotate(45deg);border:2px solid var(--ink);background:var(--bg)}
 .dia.reached{background:var(--ink)}.dia.chain{border-color:var(--red);background:var(--redbg)}
-.chart{position:absolute;z-index:1;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px)}
+.chart{position:absolute;z-index:1}
+/* A line down each step's left edge, and after the last; steps can differ in width (#53). */
+.colln{position:absolute;top:0;bottom:0;width:1px;background:var(--line);pointer-events:none}
 .rbg{position:absolute;left:0;right:0;border-bottom:1px solid var(--line)}
 .rbg.obj{background:color-mix(in srgb,var(--conc) 45%,transparent)}.rbg.feat,.rbg.ms,.rbg.ext{background:color-mix(in srgb,var(--pane) 70%,transparent)}.rbg.msh,.rbg.exth{background:color-mix(in srgb,var(--conc) 30%,transparent)}
 .edges{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:1}
@@ -151,7 +153,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
    filled, released filled; overdue takes the late colour and at risk a late outline, as milestones do. */
 .hrl{position:relative;border-top:1px solid var(--line)}
 .lr.rlh{z-index:4;height:100%;border-bottom:0}
-.rlg{position:absolute;top:0;bottom:0;background-image:linear-gradient(to right,var(--line) 1px,transparent 1px)}
+.rlg{position:absolute;top:0;bottom:0}
 .rmk{position:absolute;z-index:2;display:inline-block;width:calc(18px*var(--z,1));height:calc(15px*var(--z,1));padding:0;border:0;background:none;cursor:pointer;--rs:var(--ink);--rf:var(--bg)}
 .rmk::before,.rmk::after{content:'';position:absolute;clip-path:polygon(0 0,100% 0,50% 100%)}
 .rmk::before{inset:0;background:var(--rs)}

@@ -109,6 +109,8 @@ function sample(){
 }
 function blank(){const o=nid(),f=nid(),t=nid();return {title:'Untitled plan',msCollapsed:false,cal:defCal(),tl:{open:false,zoom:'weeks',only:true},releases:[],items:[mk(o,'obj',null,'Objective 1'),mk(f,'feat',o,'Feature 1'),mk(t,'task',f,'First task')]}}
 function normLinks(ds){const seen=new Set();return (Array.isArray(ds)?ds:[]).map(l=>typeof l==='string'?{id:l}:l).filter(l=>l&&l.id&&!seen.has(String(l.id))&&seen.add(String(l.id))).map(l=>{const o=link(String(l.id),TYPES[l.type]?l.type:'FS',clampLag(l.lag||0),l.st==='blocked'?'blocked':'auto',String(l.note??'')),nz=normNudge(l.nudge);if(nz)o.nudge=nz;return o})}
+// The task box width setting (#53) stays within TWMIN and TWMAX pixels at 100% zoom.
+const TWMIN=60,TWMAX=400;
 function norm(s){
  if(!s||!Array.isArray(s.items))return null;
  const items=s.items.filter(i=>i&&i.id&&['obj','feat','task','ms','ext'].includes(i.type)).map(i=>({id:String(i.id),type:i.type,parent:i.parent?String(i.parent):null,name:String(i.name??''),owner:String(i.owner??''),status:(i.type==='ext'?XSV:['todo','doing','done','blocked']).includes(i.status)?i.status:i.type==='ext'?'pending':'todo',deps:normLinks(i.deps),blocker:String(i.blocker??''),earliest:+i.earliest>0?Math.floor(+i.earliest):null,gate:(i.type==='ms'||i.type==='ext')&&+i.gate>0?Math.floor(+i.gate):null,collapsed:!!i.collapsed,notes:String(i.notes??''),rel:String(i.rel??''),target:String(i.target??''),due:okd(i.due),startBy:okd(i.startBy),startedOn:okd(i.startedOn),doneOn:okd(i.doneOn),team:String(i.team??''),ref:String(i.ref??''),color:/^#[0-9a-fA-F]{6}$/.test(String(i.color??''))?String(i.color):'',key:String(i.key??''),url:String(i.url??'')}));
@@ -118,7 +120,11 @@ function norm(s){
  // A release's gate (optional) pins its map triangle to the gate after that step, as a milestone's does; null = where its last task lands.
  const releases=Array.isArray(s.releases)?s.releases.filter(r=>r&&r.id).map(r=>({id:String(r.id),name:String(r.name??''),target:String(r.target??''),status:RST[r.status]?r.status:'planned',notes:String(r.notes??''),due:okd(r.due),gate:+r.gate>0?Math.floor(+r.gate):null})):[];
  const cal={asof:okd((s.cal||{}).asof)},t=s.tl||{},tl={open:!!t.open,zoom:ZO[t.zoom]?t.zoom:'weeks',only:t.only!==false};
- return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),cal,tl,releases,items};
+ // Step widths (#53): pixels at 100% zoom, keyed by step number. Steps not listed use the default width.
+ const stepW={};if(s.stepW&&typeof s.stepW==='object')for(const [k,v] of Object.entries(s.stepW)){const n=Math.round(+v);if(/^[1-9]\d*$/.test(k)&&Number.isFinite(n)&&n>0)stepW[k]=n}
+ // Task box width: null fills the step; a number is every task bar's width at 100% zoom.
+ const tw=Math.round(+s.taskW),taskW=Number.isFinite(tw)&&tw>0?Math.min(TWMAX,Math.max(TWMIN,tw)):null;
+ return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,items};
 }
 
 let S=blank();

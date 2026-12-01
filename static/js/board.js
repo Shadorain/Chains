@@ -13,27 +13,29 @@ function poly(p){
 // Corner points of a link's line from port a to port b (p), with what each segment is (ks) and how far
 // it may be nudged by hand (#36). Pieces: s and e, the stubs leaving and entering a bar (they stay within
 // the bar's height, a.sl/b.sl around its centre c); x, the channel between them; a and b, a detour's channels
-// beside the item it leaves or enters (out to M from it); y, the detour itself (between the two items' rows);
-// '' is fixed. ln holds each piece's lane (#40), how far its automatic place moves off the default: x, a and b
-// away from the bar they sit beside, y down (or up when negative). lim[k] is [automatic place, lowest, highest].
-// nz holds the nudges in drawn pixels; a nudged piece moves off its automatic place and stops at its limits.
-// With no nudges the route is the automatic one.
+// beside the item it leaves or enters (out to M from it, or across the free room beside it, m, when wider: #53);
+// y, the detour itself (between the two items' rows); '' is fixed. ln holds each piece's lane (#40), how far its
+// automatic place moves off the default: x, a and b away from the bar they sit beside, y down (or up when negative).
+// lim[k] is [automatic place, lowest, highest]. nz holds the nudges in drawn pixels; a nudged piece moves off its
+// automatic place and stops at its limits. With no nudges the route is the automatic one.
 function route(a,b,ln,RH,nz={},M=0){
- const st=9,dir=b.c>a.c?1:-1,lim={};
+ const st=9,dir=b.c>a.c?1:-1,lim={},out1=p=>Math.max(M,(p?.m||0)-2*st);
  const nv=(k,v,lo,hi)=>{const L=lim[k]=[v,Math.min(lo,v),Math.max(hi,v)];return nz[k]?Math.max(L[1],Math.min(L[2],v+nz[k])):v};
  const out=(p,ks)=>({p,ks,lim});
  const ycv=()=>{const e1=a.c+dir*((a.v?a.vd:a.hh)+3),e2=b.c-dir*((b.v?b.vd:b.hh)+3);return nv('y',b.c-dir*RH/2+(ln.y||0),Math.min(e1,e2),Math.max(e1,e2))};
- const ch=(k,e,d)=>nv(k,e+d*(st+(ln[k]||0)),Math.min(e+d*st,e+d*(st+M)),Math.max(e+d*st,e+d*(st+M)));
+ const ch=(k,p,d)=>{const e=p.x,M2=out1(p);return nv(k,e+d*(st+(ln[k]||0)),Math.min(e+d*st,e+d*(st+M2)),Math.max(e+d*st,e+d*(st+M2)))};
  if(a.v&&b.v){const sy=a.y+dir*a.vd,ty=b.y-dir*b.vd;if(Math.abs(a.x-b.x)<1)return out([[a.x,sy],[b.x,ty]],['']);const yc=ycv();return out([[a.x,sy],[a.x,yc],[b.x,yc],[b.x,ty]],['','y',''])}
  const ay=a.v?a.y:nv('s',a.y,a.c-a.sl,a.c+a.sl),by=b.v?b.y:nv('e',b.y,b.c-b.sl,b.c+b.sl);
- if(a.v){const sy=a.y+dir*a.vd;if((b.x-a.x)*b.d>=st)return out([[a.x,sy],[a.x,by],[b.x,by]],['','e']);const yc=ycv(),bx=ch('b',b.x,-b.d);return out([[a.x,sy],[a.x,yc],[bx,yc],[bx,by],[b.x,by]],['','y','b','e'])}
- if(b.v){const ty=b.y-dir*b.vd;if((b.x-a.x)*a.d>=st)return out([[a.x,ay],[b.x,ay],[b.x,ty]],['s','']);const ax=ch('a',a.x,a.d),yc=ycv();return out([[a.x,ay],[ax,ay],[ax,yc],[b.x,yc],[b.x,ty]],['s','a','y',''])}
- let lo=-1e9,hi=1e9;
- if(a.d>0)lo=Math.max(lo,a.x+st);else hi=Math.min(hi,a.x-st);
- if(b.d>0)hi=Math.min(hi,b.x-st);else lo=Math.max(lo,b.x+st);
- // A channel open on one side (both ends leave and enter on the same side) may move out to M from the nearer end.
- if(lo<=hi){const o=ln.x||0,x=nv('x',Math.max(lo,Math.min(hi,b.d>0?hi-o:lo+o)),lo>-1e9?lo:hi-M,hi<1e9?hi:lo+M);return out([[a.x,ay],[x,ay],[x,by],[b.x,by]],['s','x','e'])}
- const ax=ch('a',a.x,a.d),bx=ch('b',b.x,-b.d),yc=ycv();
+ if(a.v){const sy=a.y+dir*a.vd;if((b.x-a.x)*b.d>=st)return out([[a.x,sy],[a.x,by],[b.x,by]],['','e']);const yc=ycv(),bx=ch('b',b,-b.d);return out([[a.x,sy],[a.x,yc],[bx,yc],[bx,by],[b.x,by]],['','y','b','e'])}
+ if(b.v){const ty=b.y-dir*b.vd;if((b.x-a.x)*a.d>=st)return out([[a.x,ay],[b.x,ay],[b.x,ty]],['s','']);const ax=ch('a',a,a.d),yc=ycv();return out([[a.x,ay],[ax,ay],[ax,yc],[b.x,yc],[b.x,ty]],['s','a','y',''])}
+ // pl and ph: the ends setting the channel's lower and upper limits.
+ let lo=-1e9,hi=1e9,pl=null,ph=null;
+ if(a.d>0){lo=a.x+st;pl=a}else{hi=a.x-st;ph=a}
+ if(b.d>0){if(b.x-st<hi){hi=b.x-st;ph=b}}else if(b.x+st>lo){lo=b.x+st;pl=b}
+ // A channel open on one side (both ends leave and enter on the same side) may move out to M from the nearer end,
+ // or across the free room beside it.
+ if(lo<=hi){const o=ln.x||0,x=nv('x',Math.max(lo,Math.min(hi,b.d>0?hi-o:lo+o)),lo>-1e9?lo:hi-out1(ph),hi<1e9?hi:lo+out1(pl));return out([[a.x,ay],[x,ay],[x,by],[b.x,by]],['s','x','e'])}
+ const ax=ch('a',a,a.d),bx=ch('b',b,-b.d),yc=ycv();
  return out([[a.x,ay],[ax,ay],[ax,yc],[bx,yc],[bx,by],[b.x,by]],['s','a','y','b','e']);
 }
 // Ends and lanes (#40), worked out for all of renderBoard()'s automatic routes (rts: {a, b} ports, ln lanes) before
@@ -56,10 +58,12 @@ function fanOut(rts,zf,D){
  }
 }
 // laneOut() then moves pieces that would run along another line onto their own lane, sp apart: a channel (x, a, b)
-// away from the bar it sits beside, inside the gap between steps it runs in (gx), and a detour (y) down or up, inside
-// the gap between rows (gy), both within route()'s limits. Longest pieces go first, each to the lane beside the fewest
-// other lines, then crossing the fewest, then nearest its automatic place. Last, two pieces near each other swap lanes
-// when that makes fewer crossings. go(t) re-routes t into t.R.
+// away from the bar it sits beside, inside the free space between steps it runs in (gx), and a detour (y) down or
+// up, inside the gap between rows (gy), both within route()'s limits. Where the free space is wider than the usual
+// gap between bars (gx's third value, the extra width, when task boxes have a fixed width: #53), the channels in it
+// space their lanes further apart, sharing out the extra width, so a wider step spreads its lines further.
+// Longest pieces go first, each to the lane beside the fewest other lines, then crossing the fewest, then nearest
+// its automatic place. Last, two pieces near each other swap lanes when that makes fewer crossings. go(t) re-routes t into t.R.
 function laneOut(rts,go,sp,gx,gy){
  const isL=k=>!!k&&'xaby'.includes(k),seg=(t,k)=>{const j=t.R.ks.indexOf(k);return [t.R.p[j],t.R.p[j+1]]};
  const span=(a,b,i)=>[Math.min(a[i],b[i]),Math.max(a[i],b[i])];
@@ -71,18 +75,20 @@ function laneOut(rts,go,sp,gx,gy){
  const cross=t=>{let n=0;const [x0,y0,x1,y1]=t.bb;for(const u of rts){const B=u.bb;if(u!==t&&B[0]<=x1&&x0<=B[2]&&B[1]<=y1&&y0<=B[3])n+=xings(t.R.p,u.R.p)}return n};
  for(const t of rts){t.set=new Set();re(t)}
  // A run's place is v0+d*ln for a channel (d: the way away from its bar) and v0+ln for a detour.
- const runs=rts.flatMap(t=>t.R.ks.filter(isL).map(k=>{const [p,q]=seg(t,k),[v0,L,H]=t.R.lim[k],v=k!=='y',[g0,g1]=(v?gx:gy)(v0);
-  return {t,k,v,v0,d:k==='x'?(t.b.d>0?-1:1):k==='a'?t.a.d:k==='b'?-t.b.d:1,len:Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1]),lo:Math.max(L,g0)-.5,hi:Math.min(H,g1)+.5}}));
+ const runs=rts.flatMap(t=>t.R.ks.filter(isL).map(k=>{const [p,q]=seg(t,k),[v0,L,H]=t.R.lim[k],v=k!=='y',[g0,g1,gw=0]=(v?gx:gy)(v0);
+  return {t,k,v,v0,g0,gw,d:k==='x'?(t.b.d>0?-1:1):k==='a'?t.a.d:k==='b'?-t.b.d:1,len:Math.abs(p[0]-q[0])+Math.abs(p[1]-q[1]),lo:Math.max(L,g0)-.5,hi:Math.min(H,g1)+.5}}));
+ const ng={};for(const r of runs)if(r.v)ng[r.g0]=(ng[r.g0]||0)+1;
+ for(const r of runs)r.sp=sp+(r.v&&r.gw>.5?r.gw/(ng[r.g0]+1):0);
  const at=r=>r.v0+r.d*(r.t.ln[r.k]||0),ok=(r,x)=>x>=r.lo&&x<=r.hi;
  runs.sort((r,s)=>s.len-r.len);
  for(const r of runs){
   let best=null;
-  for(let i=0,j=0;i<12;i++){const o=r.v?i*sp:(i%2?1:-1)*Math.ceil(i/2)*sp;if(!ok(r,r.v0+r.d*o))continue;r.t.ln[r.k]=o;re(r.t);const s=near(r.t,r.k)*1e3+cross(r.t)*10+j++;if(!best||s<best[0])best=[s,o]}
+  for(let i=0,j=0;i<12;i++){const o=r.v?i*r.sp:(i%2?1:-1)*Math.ceil(i/2)*sp;if(!ok(r,r.v0+r.d*o))continue;r.t.ln[r.k]=o;re(r.t);const s=near(r.t,r.k)*1e3+cross(r.t)*10+j++;if(!best||s<best[0])best=[s,o]}
   r.t.ln[r.k]=best?best[1]:0;re(r.t);r.t.set.add(r.k);
  }
  for(let pass=0;pass<2;pass++)for(const r of runs)for(const s of runs){
   if(r.t===s.t||r.v!==s.v)continue;const pr=at(r),ps=at(s),i=r.v?1:0,[a0,a1]=span(...seg(r.t,r.k),i),[b0,b1]=span(...seg(s.t,s.k),i);
-  if(Math.abs(pr-ps)<.5||Math.abs(pr-ps)>3*sp||a1<b0||b1<a0||!ok(r,ps)||!ok(s,pr))continue;
+  if(Math.abs(pr-ps)<.5||Math.abs(pr-ps)>3*Math.max(r.sp,s.sp)||a1<b0||b1<a0||!ok(r,ps)||!ok(s,pr))continue;
   const n0=near(r.t,r.k)+near(s.t,s.k),c0=cross(r.t)+cross(s.t),o0=[r.t.ln[r.k],s.t.ln[s.k]];
   r.t.ln[r.k]=(ps-r.v0)/r.d;s.t.ln[s.k]=(pr-s.v0)/s.d;re(r.t);re(s.t);
   if(near(r.t,r.k)+near(s.t,s.k)>n0||cross(r.t)+cross(s.t)>=c0){[r.t.ln[r.k],s.t.ln[s.k]]=o0;re(r.t);re(s.t)}
@@ -212,11 +218,12 @@ function renderTimeline(rows,W,LW,full){
  const rz=full||!list.length?'':`<div class="tlrz" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Timeline height" aria-valuemin="${Math.min(TLMIN,bh)}" aria-valuemax="${tlMax()}" aria-valuenow="${bh}" title="Drag to resize the timeline. Double-click to reset it"></div>`;
  return {html:`<div class="tl" style="width:${W}px">${head}${body}${rz}</div>`,h:(full?52:54)+(list.length?bh:48),tx:LW+tx,tb,bh};
 }
-// Width at 100% zoom of the widest ticket key shown on a task bar (0 when none is). renderBoard()
-// widens the step columns so a bar fits that key in full, plus its padding, borders and status
-// square (68px). Keys past 156px (12em, the row label cap) don't widen columns further.
+// Width at 100% zoom of the widest ticket key shown on a task bar (0 when none is): its ID when that's a key,
+// or with Task box shows set to the ticket key (S.taskLabel 'key', #53), the key or ID it shows. renderBoard()
+// widens the default step width so a bar that fills its step fits that key in full, plus its padding, borders and
+// status square (68px). Keys past 156px (12em, the row label cap) don't widen columns further.
 function keyW(){
- const ks=C.order.filter(t=>C.lbl[t.id]!==C.code[t.id]).map(t=>C.lbl[t.id]);if(!ks.length)return 0;
+ const ks=S.taskLabel==='key'?C.order.map(t=>tkKey(t)||C.lbl[t.id]):C.order.filter(t=>C.lbl[t.id]!==C.code[t.id]).map(t=>C.lbl[t.id]);if(!ks.length)return 0;
  const m=document.createElement('span');m.style.cssText='position:absolute;visibility:hidden;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap';
  m.innerHTML=ks.map(k=>`<div>${esc(k)}</div>`).join('');document.body.appendChild(m);const w=m.getBoundingClientRect().width;m.remove();
  return Math.min(156,Math.ceil(w));
@@ -224,11 +231,25 @@ function keyW(){
 function renderBoard(){
  const W=board.clientWidth||960,zf=mapZ;lastW=W;
  // Zoom scales the map's geometry here; --z (set on #grid below) scales its text and markers in app.css.
- const N=C.N,X0=18*zf,LW0=lbWidth(W),LW=Math.round(LW0*zf),FV=C.fs,vs=stepsShown(),NC=Math.max(1,vs.length),KW=keyW(),RH=Math.round(42*zf),P=14*zf,D=10*zf;
- // Step width at 100% zoom: the viewer's chosen width (stepW), or by default the room left after the labels; never narrower than a ticket key needs.
- const CW0=Math.max(stepW===null?Math.max(W<600?126:146,Math.floor((W-LW0-18-28)/NC)):stClamp(stepW),KW?KW+68:0),CW=Math.round(CW0*zf);
+ const N=C.N,X0=18*zf,LW0=lbWidth(W),LW=Math.round(LW0*zf),FV=C.fs,vs=stepsShown(),NC=Math.max(1,vs.length),RH=Math.round(42*zf),P=14*zf,D=10*zf;
+ // Task bars are TW wide when the plan fixes their width (S.taskW, #53), else they fill their step (TW 0). SM is the
+ // narrowest a step may be, at 100% zoom (stMin()).
+ const TW=S.taskW?S.taskW*zf:0,SM=stMin(),KW=TW?0:keyW();
+ // Default step width at 100% zoom: the viewer's chosen width (stDef), or by default the room left after the labels;
+ // never narrower than a ticket key needs (when bars fill the step) or SM. Steps with their own width (stOwn(), from
+ // S.stepW) use that instead, at least SM. cws holds each visible step's drawn width, ex the x of each one's left edge
+ // (ex[NC] is the chart's right end; one entry with no steps shown).
+ const CW0=Math.max(stDef===null?Math.max(W<600?126:146,Math.floor((W-LW0-18-28)/NC)):stClamp(stDef),KW?KW+68:0,SM),CW=Math.round(CW0*zf);
+ const w0=vs.map(k=>{const o=stOwn(k);return o?Math.max(SM,o):CW0}),cws=vs.length?w0.map(w=>Math.round(w*zf)):[CW],ex=[0];cws.forEach((w,i)=>ex.push(ex[i]+w));
  const bc=Array(N+2).fill(0);{const vset=new Set(vs);let k=0;for(let g=0;g<=N+1;g++){if(vset.has(g))k++;bc[g]=k}}
- const bx=g=>bc[Math.max(0,Math.min(N+1,g))]*CW;
+ const bx=g=>ex[bc[Math.max(0,Math.min(N+1,g))]];
+ // A task bar in step s runs from bL(s) to bR(s). gap(j) is the free space at the gate before visible column j: from the
+ // end of column j-1's bars to the start of column j's (2P wide when bars fill their steps). Lines run in it.
+ const bL=s=>bx(s-1)+P,bR=s=>TW?bx(s-1)+P+TW:bx(s)-P;
+ const gap=j=>{j=Math.max(0,Math.min(NC,j));return [j>0?ex[j-1]+P+(TW||cws[j-1]-2*P):-P,ex[j]+P]};
+ // A chart x as a position counted in visible steps (u, 2.5 is halfway through the third) and back, for keeping a step in place across redraws.
+ const cu=x=>{if(x<0)return x/cws[0];for(let i=0;i<cws.length;i++)if(x<ex[i+1])return i+(x-ex[i])/cws[i];return cws.length+(x-ex[cws.length])/CW};
+ const cx=u=>{const i=Math.floor(u);return u<0?u*cws[0]:i>=cws.length?ex[cws.length]+(u-cws.length)*CW:ex[i]+(u-i)*cws[i]};
  // Releases row (#45), pinned in the header under the timeline. Each release with tasks sits on the gate after the step
  // its last task lands in, or the later gate it's pinned to (x.at; bx, so one in a hidden step sits at the gap marker);
  // releases on the same gate share a group.
@@ -272,9 +293,10 @@ function renderBoard(){
   const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${it.id}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
   L+=`<div class="lr ${it.type}${on}${dim}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">⋮⋮</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${dirPill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
   if(it.type==='task'){
-   const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bx(s-1)+P,bx(s)-P];pt[it.id]={l:bx(s-1)+P,r:bx(s)-P,y:cy(i),h,row:i};const ext=rxU.has(it.id)?'ext':'';
+   const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bL(s),bR(s)];pt[it.id]={l:bL(s),r:bR(s),y:cy(i),h,row:i};const ext=rxU.has(it.id)?'ext':'';
    const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',ext,cdir(it.id),on,dim].join(' ');
-   B+=`<div class="b ${cls}" data-id="${it.id}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}${dirTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bx(s-1)+P}px;top:${y+7*zf}px;width:${CW-2*P}px;height:${h}px;line-height:${h-3}px"><span class="cd">${cd}</span>${esc(it.name)}</div>`;
+   // With Task box shows set to the ticket key (#53) the bar shows only its key, or its ID when it has none; the name stays in the tooltip.
+   B+=`<div class="b ${cls}" data-id="${it.id}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}${dirTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bL(s)}px;top:${y+7*zf}px;width:${TW||bx(s)-bx(s-1)-2*P}px;height:${h}px;line-height:${h-3}px">${S.taskLabel==='key'?`<span class="cd">${esc(tkKey(it))||cd}</span>`:`<span class="cd">${cd}</span>${esc(it.name)}`}</div>`;
   }else if(it.type==='ext'){
    B+=xMark(it,i,true)+dueTag(it,i,bx(C.step[it.id])+16*zf);occ[i]=[0,bx(C.step[it.id])+150*zf];
   }else if(it.type==='ms'){
@@ -294,8 +316,9 @@ function renderBoard(){
  });
  // A port is where a line attaches: x on the item's edge, y its row centre c until fanOut() spreads the lines on
  // one edge, d the way a line leaves it (1 right, -1 left). On a bar, hh is half its height and sl how far a stub
- // on it may be nudged up or down, staying on the bar. Milestones and externals (v) attach vd above or below their marker's centre.
- const port=(id,side,row,tgt)=>{const n=map[id],y=cy(row);if(n.type==='ms'||n.type==='ext')return {x:bx(C.step[id]),y,c:y,row,v:true,vd:D,ms:n.type==='ms'};const hh=Math.round(RH-(rows[row].type==='task'?14:20)*zf)/2,o={y,c:y,row,hh,sl:Math.max(0,hh-4*zf)};if(n.type==='feat'){const ss=tasksUnder(n).map(t=>C.step[t.id]),a=Math.min(...ss),z=Math.max(...ss);return side==='S'?{...o,x:bx(a-1)+P/2,d:tgt?1:-1}:{...o,x:bx(z)-P/2,d:tgt?-1:1}}const s=C.step[id];return side==='S'?{...o,x:bx(s-1)+P,d:tgt?1:-1}:{...o,x:bx(s)-P,d:tgt?-1:1}};
+ // on it may be nudged up or down, staying on the bar; on a task bar, m is the free space beside that edge (gap()).
+ // Milestones and externals (v) attach vd above or below their marker's centre.
+ const port=(id,side,row,tgt)=>{const n=map[id],y=cy(row);if(n.type==='ms'||n.type==='ext')return {x:bx(C.step[id]),y,c:y,row,v:true,vd:D,ms:n.type==='ms'};const hh=Math.round(RH-(rows[row].type==='task'?14:20)*zf)/2,o={y,c:y,row,hh,sl:Math.max(0,hh-4*zf)};if(n.type==='feat'){const ss=tasksUnder(n).map(t=>C.step[t.id]),a=Math.min(...ss),z=Math.max(...ss);return side==='S'?{...o,x:bx(a-1)+P/2,d:tgt?1:-1}:{...o,x:bx(z)-P/2,d:tgt?-1:1}}const s=C.step[id],g=gap(bc[s]-(side==='S'?1:0)),m=g[1]-g[0];return side==='S'?{...o,x:bL(s),d:tgt?1:-1,m}:{...o,x:bR(s),d:tgt?-1:1,m}};
  const seen={},rts={},ls=[];
  const inF=id=>!F||F.has(id)||(map[id]?.type==='feat'&&tasksUnder(map[id]).some(t=>F.has(t.id)));
  // With an item selected, each link gets a chain rank: 2 a direct link of the selection, 1 further along its chain
@@ -315,9 +338,10 @@ function renderBoard(){
   ls.push(seen[k]={l,n,r,vis,t});
  }
  // Every automatic route once, hidden chain links included so selecting doesn't move lines: spread the ends on each
- // edge, then give parallel pieces their own lanes, within the gap between steps (x) or rows (y) they run in.
+ // edge, then give parallel pieces their own lanes, within the free space between steps (x: gap(), plus how much
+ // wider it is than the usual 2P) or the gap between rows (y) they run in.
  {const RT=Object.values(rts);fanOut(RT,zf,D);
-  laneOut(RT,t=>{t.R=route(t.a,t.b,t.ln,RH,{},RH)},Math.max(3,5*zf),x=>{const g=Math.round(x/CW)*CW;return [g-P+3,g+P-3]},y=>{const g=Math.round(y/RH)*RH,m=7*zf-2;return [g-m,g+m]})}
+  laneOut(RT,t=>{t.R=route(t.a,t.b,t.ln,RH,{},RH)},Math.max(3,5*zf),x=>{let b=null,bd=Infinity;for(let j=0;j<=NC;j++){const [l,h]=gap(j),d=x<l?l-x:x>h?x-h:0;if(d<bd){bd=d;b=[l+3,h-3,h-l-2*P]}}return b},y=>{const g=Math.round(y/RH)*RH,m=7*zf-2;return [g-m,g+m]})}
  // draw(nudge) routes the line with nudges given at 100% zoom; nudging redraws with it as the pointer moves.
  for(const o of ls){const {a,b,ln}=o.t;o.draw=nz=>{const z={};for(const q in nz||{})z[q]=nz[q]*zf;const R=route(a,b,ln,RH,z,RH);return [R,...poly(R.p)]};[o.R,o.pa,o.pts]=o.draw(o.l.nudge)}
  // Chain links draw after the rest, direct ones last, so they sit on top. Critical path underlays (U) go under every link.
@@ -347,9 +371,11 @@ function renderBoard(){
    return `<line class="lnh ${v?'v':'h'}" data-li="${li}" data-k="${k}" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}"><title>${esc(tip)}. Drag ${v?'left or right':'up or down'} to nudge this line${adj?'; double-click to put it back':''}</title></line>`}).join('');
  }
  // Step headers, then a resize handle on each one's right edge (stHtml), in .hst, the header's first row; the timeline and the Releases row follow.
- const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ci*CW-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${CW}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span></div>`}).join('')+stHtml(LW+X0,CW,CW0,vs.length);
+ // Each step's own width means the column lines (CL, down the chart and the Releases row) are drawn one by one.
+ const CL=ex.map(x=>`<i class="colln" style="left:${x}px"></i>`).join('');
+ const cols=vs.map((k,ci)=>{const gp=ci>0&&vs[ci-1]!==k-1;if(gp)BG+=`<div class="gapl" style="left:${ex[ci]-1}px;height:${H}px"></div>`;return `<div class="ch${gp?' gap':''}" style="width:${cws[ci]}px"${gp?` title="${k-vs[ci-1]-1===1?'Step '+(k-1)+' is':'Steps '+(vs[ci-1]+1)+' to '+(k-1)+' are'} hidden by the filter"`:''}><b>Step ${k}</b><span>${per[k]} ${per[k]===1?'task':'tasks'}${lateS[k]?` · <span class="ltc">${lateS[k]} late</span>`:''}</span></div>`}).join('')+stHtml(LW+X0,ex,vs,w0);
  // The map is wider than its steps when a marker or release label sits on the last gate, so the label has room.
- const last=vs[vs.length-1],gw=LW+X0+NC*CW+Math.max([...C.mss,...C.exts].some(n=>C.step[n.id]>=last)?120:28,RL.some(x=>x.at>=last)?160:28)*zf;
+ const last=vs[vs.length-1],gw=LW+X0+ex[NC]+Math.max([...C.mss,...C.exts].some(n=>C.step[n.id]>=last)?120:28,RL.some(x=>x.at>=last)?160:28)*zf;
  // Releases row: a section-style label (sticky, toggles rcol), then each gate's triangles side by side, centred on the
  // gate, and their labels after them: name over date or state for a lone release, one line each for several, cut short
  // before the next gate's group. Collapsed, only the triangles show. Each release's gate line (.rgl) runs from under its
@@ -372,15 +398,16 @@ function renderBoard(){
   });
   RL.forEach(x=>{if(x.at)BG+=`<div class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${bx(x.at)-zf}px;height:${H}px"></div>`});
   const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
-  RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${NC*CW+1}px;background-size:${CW}px 100%"></div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
+  RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${ex[NC]+1}px">${CL}</div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
  }
  grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC||!!(rx&&F));
  const otl=grid.querySelector('.tl .tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:0;
  // The sticky header (.hdr): the step row, the timeline (#52), then the Releases row. Its height (HH) is measured once
  // drawn, as the timeline's own header wraps in a narrow window; estimated where there's no layout.
- grid.innerHTML=`<div class="hdr"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}${RR}</div><div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;width:${NC*CW+1}px;height:${H}px;background-size:${CW}px 100%">${BG}<svg class="edges" width="${NC*CW}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${NC*CW}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
+ grid.innerHTML=`<div class="hdr"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}${RR}</div><div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;width:${ex[NC]+1}px;height:${H}px">${CL}${BG}<svg class="edges" width="${ex[NC]}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${ex[NC]}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
  const HH=grid.querySelector('.hdr').offsetHeight||SH+TL.h+RRH;grid.querySelector('.chart').style.top=HH+'px';board.style.setProperty('--hh',HH+'px');
- geo={LW,LW0,X0,CW,CW0,H,N,HH,vs,RH,pt,lines,TB:TL.tb,TBH:TL.bh};
+ // ex has one more gate after the last step, a default width on, for dragging a bar or marker into a new step.
+ geo={LW,LW0,X0,CW,CW0,w0,ex:[...ex,ex[NC]+CW],cu,cx,H,N,HH,vs,RH,pt,lines,TB:TL.tb,TBH:TL.bh};
  const ntl=grid.querySelector('.tl .tlb');if(ntl){if(tsl!==null&&!tlReset)ntl.scrollLeft=tsl;else ntl.scrollLeft=Math.max(0,TL.tx-LW-(W-LW)/2);ntl.scrollTop=tst;tlReset=false;if(ntl.offsetHeight)grid.querySelector('.tlrz').setAttribute('aria-valuenow',ntl.offsetHeight)}
  hsFit('map');
 }
@@ -410,7 +437,15 @@ function calForm(){
  <p class="dsay" style="margin-top:0">Late starts, overdue work and risks are worked out as of the status date.</p>
  <label class="f">Status date<input id="c-asof" data-cf="asof" type="date" value="${esc(S.cal.asof)}"></label><p class="none" style="margin-top:4px">Leave it blank to use today, ${fd(dn(todayIso()))}.</p>
  <label class="f">Item IDs<select id="c-ids" data-pf="itemIds"><option value="outline"${k?'':' selected'}>Outline numbers (1.2.3)</option><option value="key"${k?' selected':''}>Ticket keys (UDM-123)</option></select></label><p class="none" style="margin-top:4px">With ticket keys, features and tasks show their ticket key in place of the outline number. Ones without a key keep their number. Objectives, milestones and external items always keep theirs.</p>
- <label class="f">Ticket link address<input id="c-tku" data-pf="ticketUrl" type="url" value="${esc(S.ticketUrl)}" placeholder="e.g. https://jira.example/browse/" autocomplete="off"></label><p class="none" style="margin-top:4px">${a?`Ticket keys open in a new tab. ${esc(ex)} opens ${esc(a+encodeURIComponent(ex))}`:S.ticketUrl?'<span class="ltc">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed':'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text'}. An item\'s link override always wins.</p>`;
+ <label class="f">Ticket link address<input id="c-tku" data-pf="ticketUrl" type="url" value="${esc(S.ticketUrl)}" placeholder="e.g. https://jira.example/browse/" autocomplete="off"></label><p class="none" style="margin-top:4px">${a?`Ticket keys open in a new tab. ${esc(ex)} opens ${esc(a+encodeURIComponent(ex))}`:S.ticketUrl?'<span class="ltc">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed':'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text'}. An item\'s link override always wins.</p>
+ ${mapSet()}`;
+}
+// The map's layout settings (#53): task box width and label, and the steps' own widths.
+function mapSet(){
+ const tw=S.taskW,kl=S.taskLabel==='key',n=Object.keys(S.stepW||{}).length;
+ return `<h3>Map layout</h3><label class="f" style="margin-top:0">Task box width<select id="c-tw" data-pf="taskW"><option value="fill"${tw?'':' selected'}>Fill the step</option><option value="fixed"${tw?' selected':''}>Fixed</option></select></label>${tw?`<label class="f">Width in pixels<input id="c-twpx" data-pf="taskWpx" type="number" min="${TWMIN}" max="${TWMAX}" step="10" inputmode="numeric" value="${tw}"></label>`:''}<p class="none" style="margin-top:4px">${tw?`Every task bar on the map is ${tw}px wide (${TWMIN} to ${TWMAX}), at the start of its step. Widen a step to make room for lines after its bars.`:'Task bars on the map stretch to the width of their step.'}</p>
+ <label class="f">Task box shows<select id="c-tl" data-pf="taskLabel"><option value="full"${kl?'':' selected'}>ID and name</option><option value="key"${kl?' selected':''}>Ticket key only</option></select></label><p class="none" style="margin-top:4px">${kl?'Task bars on the map show just their ticket key, or their ID when they have no key. The name is in the bar\'s tooltip and everywhere else.':'Task bars on the map show their ID and name.'}</p>
+ <div class="f">Step widths</div><p class="none" style="margin-top:4px">${n?`${n} ${n===1?'step has its':'steps have their'} own width. `:'Every step uses the default width. '}Drag a step's right edge on the map to resize just that step, or Shift+drag to resize all of them.</p><div class="acts" style="border:0;margin-top:8px;padding:0"><button class="btn" data-act="st-reset"${n?'':' disabled'}>Reset step widths</button></div>`;
 }
 // Link override for an item's ticket, and a line that opens the ticket (or says why it can't).
 // tkSay() is also called while typing, so the line keeps up with the key and override fields.
@@ -650,11 +685,13 @@ function dragMove(e){
   drag.gh=document.createElement('div');drag.gh.className='ghost';drag.gh.innerHTML='<span></span>';grid.querySelector('.chart').appendChild(drag.gh)}
  e.preventDefault();
  const r=board.getBoundingClientRect(),sx=hsGet('map');if(e.clientX>r.right-48)hsSet('map',sx+16);else if(e.clientX<r.left+geo.LW+48)hsSet('map',sx-16);
- const dx=e.clientX-drag.x0+(hsGet('map')-drag.sx),vs=geo.vs,last=vs[vs.length-1]||0,CW=geo.CW;let c,tgt;
- if(drag.gt){const k0=vs.filter(s=>s<=drag.from).length;c=Math.max(0,Math.min(vs.length+1,k0+Math.round(dx/CW)));tgt=c===k0?drag.from:c===0?(vs[0]||1)-1:c<=vs.length?vs[c-1]:last+1}
- else{const fc=Math.max(0,vs.indexOf(drag.from));c=Math.max(0,Math.min(vs.length,fc+Math.round(dx/CW)));tgt=c<vs.length?vs[c]:Math.min(geo.N+1,last+1)}
+ // Steps can differ in width (#53): a gate lands on the gate nearest where the marker is dragged to, a bar in the
+ // step under its middle (geo.ex holds the gates, one more past the last step for a new one).
+ const dx=e.clientX-drag.x0+(hsGet('map')-drag.sx),vs=geo.vs,last=vs[vs.length-1]||0,E=geo.ex;let c=0,tgt;
+ if(drag.gt){const k0=vs.filter(s=>s<=drag.from).length,x=E[k0]+dx;for(let i=1;i<=vs.length+1;i++)if(Math.abs(E[i]-x)<Math.abs(E[c]-x))c=i;tgt=c===k0?drag.from:c===0?(vs[0]||1)-1:c<=vs.length?vs[c-1]:last+1}
+ else{const p=geo.pt[drag.id],x=(p?(p.l+p.r)/2:E[Math.max(0,vs.indexOf(drag.from))])+dx;for(let i=1;i<=vs.length;i++)if(E[i]<=x)c=i;tgt=c<vs.length?vs[c]:Math.min(geo.N+1,last+1)}
  if(drag.gt)drag.el.style.left=(drag.l0+dx)+'px';else drag.el.style.transform=`translateX(${dx}px)`;drag.tgt=tgt;
- const bad=tgt<drag.min;drag.gh.className='ghost'+(drag.gt?' gl':'')+(bad?' bad':'');drag.gh.style.cssText=drag.gt?`left:${c*CW-1}px;height:${geo.H}px`:`left:${c*CW+3}px;width:${CW-6}px;height:${geo.H}px`;
+ const bad=tgt<drag.min;drag.gh.className='ghost'+(drag.gt?' gl':'')+(bad?' bad':'');drag.gh.style.cssText=drag.gt?`left:${E[c]-1}px;height:${geo.H}px`:`left:${E[c]+3}px;width:${E[c+1]-E[c]-6}px;height:${geo.H}px`;
  drag.gh.firstChild.textContent=drag.gt?(bad?(drag.rel?`Too early. Its last task lands in step ${drag.min}`:`Too early. Snaps to ${gateTxt(drag.min)}`):tgt===drag.from?'No change':`Move to ${gateTxt(tgt)}`):bad?`Too early. Step ${drag.min} at the soonest`:tgt===drag.from?`Step ${tgt} (no change)`:`Move to step ${tgt}`;
 }
 function dragEnd(cancel){
@@ -998,6 +1035,9 @@ dr.addEventListener('change',e=>{
  if(t.dataset.cf){const f=t.dataset.cf;mut(()=>{S.cal[f]=f==='len'?Math.max(1,Math.min(120,Math.round(+t.value)||14)):okd(t.value)});return}
  if(t.dataset.pf==='itemIds'){mut(()=>{S.itemIds=t.value==='key'?'key':'outline'});return}
  if(t.dataset.pf==='ticketUrl'){mut(()=>{S.ticketUrl=t.value.trim()});return}
+ if(t.dataset.pf==='taskW'){mut(()=>{S.taskW=t.value==='fixed'?S.taskW||140:null});return}
+ if(t.dataset.pf==='taskWpx'){const v=Math.round(+t.value);if(t.value!==''&&Number.isFinite(v))mut(()=>{S.taskW=Math.min(TWMAX,Math.max(TWMIN,v))});else render();return}
+ if(t.dataset.pf==='taskLabel'){mut(()=>{S.taskLabel=t.value==='key'?'key':'full'});return}
  if(t.dataset.rf==='due'){render();return}
  const it=map[sel];if(!it)return;
  if(t.dataset.lk){const lf=t.dataset.lf,l=it.deps.find(x=>x.id===t.dataset.lk);if(!l)return;if(lf==='note'){render();return}pend=null;mut(()=>{l[lf]=lf==='lag'?clampLag(t.value):t.value});return}
@@ -1020,6 +1060,7 @@ dr.addEventListener('click',e=>{
  if(b.dataset.unnudge){const l=map[sel]?.deps.find(x=>x.id===b.dataset.unnudge);if(l)mut(()=>{delete l.nudge});return}
  const a=b.dataset.act;
  if(a==='close')closeEditor();
+ else if(a==='st-reset')mut(()=>{S.stepW={}});
  else if(a==='mvl'||a==='mvr'||a==='unpin')(C.isP(sel)?moveGate:moveTo)(sel,a==='unpin'?C.minOf(sel):C.step[sel]+(a==='mvl'?-1:1));
  else if(a==='rg-l'||a==='rg-r'||a==='rg-x'){const x=C.rel.find(x=>x.r.id===selRel);if(x)moveRelGate(x.r.id,a==='rg-x'?x.land:x.at+(a==='rg-l'?-1:1))}
  else if(a==='add-task')addItem('task',sel);
@@ -1092,9 +1133,9 @@ const lbWidth=W=>lbW===null?(W<600?170:W<900?250:330):lbClamp(lbW,W);
 const lbHtml=(w,W,kb)=>`<div class="lbw"${kb?` role="separator" tabindex="0" aria-orientation="vertical" aria-label="Work breakdown column width" aria-valuemin="${LBMIN}" aria-valuemax="${Math.max(w,lbMax(W))}" aria-valuenow="${w}"`:' aria-hidden="true"'} title="Drag to resize the Work breakdown column. Double-click to reset it"></div>`;
 // Redraw at width w (null: the default), keeping the first visible step where it was.
 function lbSet(w){
- const sl=hsGet('map'),u=(sl-geo.X0)/geo.CW;
+ const sl=hsGet('map'),u=geo.cu(sl-geo.X0);
  lbW=w===null?null:lbClamp(w,board.clientWidth||960);renderBoard();
- if(sl>0)hsSet('map',geo.X0+u*geo.CW);
+ if(sl>0)hsSet('map',geo.X0+geo.cx(u));
  LS.set('planner.lbw',lbW===null?'':String(lbW));
 }
 // Handled on #grid and stopped there, so a press on the edge never reaches the board's other drags.
@@ -1127,53 +1168,74 @@ grid.addEventListener('keydown',e=>{
  lbSet(geo.LW0+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10));
  grid.querySelector('.lbw[tabindex]')?.focus({preventScroll:true});
 });
-// Step width is a per-viewer preference too (localStorage 'planner.stepw', the width at 100% zoom,
-// loaded in wiring.js; null fits the steps to the window). All steps share it: they are a sequence,
-// not lengths of time. Drag any step header's right edge (.stw), or focus the first one and press
-// Left/Right; double-click resets it. Only the width changes; zoom still scales everything on top.
-const STMIN=80,STMAX=600;
-let stepW=null,stD=null,stRaf=0,stTap=null;
-const stClamp=v=>Math.min(STMAX,Math.max(STMIN,Math.round(v)));
-// n handles from x0 (the chart's left edge), cw apart; w is the width at 100% zoom. Only the first is a tab stop.
-const stHtml=(x0,cw,w,n)=>Array.from({length:n},(_,i)=>`<div class="stw" data-ci="${i}" style="left:${x0+(i+1)*cw-6}px"${i?' aria-hidden="true"':` role="separator" tabindex="0" aria-orientation="vertical" aria-label="Step width" aria-valuemin="${STMIN}" aria-valuemax="${STMAX}" aria-valuenow="${w}"`} title="Drag to resize the steps. Double-click to reset them"></div>`).join('');
-// Redraw at width w (null: automatic). With u set, the point u steps into the chart stays at x=a in the board.
+// Step widths (#53). Each step can have its own width, saved with the plan (S.stepW: pixels at 100% zoom by step
+// number) so everyone sees the same layout and line nudges land in the same place. Steps without one use the default
+// width: a per-viewer preference (stDef; localStorage 'planner.stepw', loaded in wiring.js; null fits the steps to
+// the window). There is no maximum; a step is never narrower than stMin(), which keeps fixed-width task boxes
+// (S.taskW) inside it. Zoom scales everything on top.
+// Drag a step header's right edge (.stw) to resize that step, live (stLive), saved with one mut() on release.
+// Shift+drag changes the default width, so every step without its own width. Left/Right on a focused edge
+// resize its step, Shift+Left/Right the default. A double-click resets the step (Shift: the default).
+const STMIN=60;
+let stDef=null,stD=null,stRaf=0,stTap=null,stLive=null;
+const stClamp=v=>Math.max(STMIN,Math.round(v));
+const stMin=()=>S.taskW?S.taskW+28:STMIN;
+// Step k's own width at 100% zoom (0 when it uses the default), the one being dragged while it is.
+const stOwn=k=>stLive&&stLive.k===k?stLive.w:Math.max(0,+S.stepW?.[k]||0);
+// A handle on each visible step's right edge: x0 is the chart's left edge, ex the steps' edges, w0 their widths at 100% zoom.
+const stHtml=(x0,ex,vs,w0)=>vs.map((k,i)=>`<div class="stw" data-ci="${i}" style="left:${x0+ex[i+1]-6}px" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Step ${k} width" aria-valuemin="${stMin()}" aria-valuenow="${w0[i]}" title="Drag to resize step ${k}${stOwn(k)?' (its own width)':''}. Shift+drag resizes every step without its own width. Double-click to reset it"></div>`).join('');
+// Redraw at default width w (null: automatic). With u set, the point u steps into the chart stays at x=a in the board.
 function stSet(w,u,a){
- stepW=w===null?null:stClamp(w);renderBoard();
- if(u!==null)hsSet('map',geo.LW+geo.X0+u*geo.CW-a);
- LS.set('planner.stepw',stepW===null?'':String(stepW));
+ stDef=w===null?null:stClamp(w);renderBoard();
+ if(u!==null)hsSet('map',geo.LW+geo.X0+geo.cx(u)-a);
+ LS.set('planner.stepw',stDef===null?'':String(stDef));
+}
+// Step k's own width set to w (null: back to the default), as one undo step.
+function stPut(k,w){
+ const o={...S.stepW};if(w===null){if(!(k in o))return;delete o[k]}else o[k]=w;
+ mut(()=>{S.stepW=o});
 }
 // As with the Work breakdown edge: handled on #grid and stopped there, and a second press within 500ms resets.
+// mb counts the steps before the dragged one that use the default width, and own says whether it has its own.
 grid.addEventListener('pointerdown',e=>{
  const h=e.target.closest('.stw');if(!h)return;e.stopPropagation();
  if(e.button!==0||drag||td||ld)return;e.preventDefault();
- const ci=+h.dataset.ci,at=()=>geo.LW+geo.X0+ci*geo.CW-hsGet('map');
+ const ci=+h.dataset.ci,k=geo.vs[ci],all=e.shiftKey,at=()=>geo.LW+geo.X0+geo.ex[ci]-hsGet('map');
  const t=stTap,dbl=t&&e.timeStamp-t.ts<500&&Math.abs(e.clientX-t.x)<6;stTap=dbl?null:{ts:e.timeStamp,x:e.clientX};
- if(dbl)stSet(null,ci,at());
- stD={x0:e.clientX,ci,a:at(),sl:hsGet('map'),cw:geo.CW,gw:parseFloat(grid.style.width),prev:stepW,w:null,on:false};
+ if(dbl){if(all)stSet(null,ci,at());else stPut(String(k),null)}
+ const own=!!stOwn(k);
+ stD={x0:e.clientX,ci,k,all,own,mb:geo.vs.slice(0,ci).filter(s=>!stOwn(s)).length,a:at(),sl:hsGet('map'),cw:all?geo.CW:geo.ex[ci+1]-geo.ex[ci],w0:geo.w0[ci],gw:parseFloat(grid.style.width),prev:stDef,w:null,on:false};
 });
-// The dragged edge follows the pointer: its step's left edge stays put (a), or the map's start does when
-// that would scroll past it. The map keeps at least its starting width meanwhile, so the scroll is never clamped.
+// The dragged edge follows the pointer. On its own, the step's left edge stays put. With Shift, the dragged step's
+// left edge stays put (a), or the map's start does when that would scroll past it; when the dragged step has its own
+// width, the default-width steps before it share the move. The map keeps at least its starting width meanwhile, so
+// the scroll is never clamped.
 function stMove(e){
- if(!stD)return;const s=stD,dx=e.clientX-s.x0,n=s.ci+1;
+ if(!stD)return;const s=stD,dx=e.clientX-s.x0;
  if(!s.on){if(Math.abs(dx)<3)return;s.on=true;document.documentElement.classList.add('stdrag');grid.style.minWidth=s.gw+'px'}
- e.preventDefault();s.w=(s.sl+s.ci*dx<0?(n*s.cw-s.sl+dx)/n:s.cw+dx)/mapZ;
- if(!stRaf)stRaf=requestAnimationFrame(()=>{stRaf=0;if(stD)stSet(stD.w,stD.ci,stD.a)});
+ e.preventDefault();
+ if(!s.all)s.w=Math.max(stMin(),Math.round((s.cw+dx)/mapZ));
+ else{const n=s.mb+1;s.w=(s.own?s.cw+dx/Math.max(1,s.mb):s.sl+s.mb*dx<0?(n*s.cw-s.sl+dx)/n:s.cw+dx)/mapZ}
+ if(!stRaf)stRaf=requestAnimationFrame(()=>{stRaf=0;if(stD)stShow(stD)});
 }
+function stShow(s){if(s.all)stSet(s.w,s.own?0:s.ci,s.own?geo.LW+geo.X0-s.sl:s.a);else{stLive={k:s.k,w:s.w};renderBoard()}}
 function stEnd(cancel){
  if(!stD)return;const s=stD;stD=null;cancelAnimationFrame(stRaf);stRaf=0;
  noClick=true;setTimeout(()=>{noClick=false},0);
  if(!s.on)return;stTap=null;document.documentElement.classList.remove('stdrag');grid.style.minWidth='';
- stSet(cancel?s.prev:s.w,s.ci,s.a);
+ if(s.all){stShow(cancel?{...s,w:s.prev}:s);return}
+ stLive=null;
+ if(cancel||s.w===null||s.w===s.w0)renderBoard();else stPut(String(s.k),s.w);
 }
 window.addEventListener('pointermove',stMove,{passive:false});
 window.addEventListener('pointerup',()=>stEnd(false));
 window.addEventListener('pointercancel',()=>stEnd(true));
-// Keys keep the step at the visible chart's left edge in place, as lbSet does.
+// Shift+keys keep the step at the visible chart's left edge in place, as lbSet does; focus stays on the edge.
 grid.addEventListener('keydown',e=>{
  if(!e.target.matches('.stw')||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();
- const sl=hsGet('map');
- stSet(geo.CW0+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10),sl>0?(sl-geo.X0)/geo.CW:null,geo.LW);
- grid.querySelector('.stw[tabindex]')?.focus({preventScroll:true});
+ const ci=+e.target.dataset.ci,dw=e.key==='ArrowLeft'?-10:10,sl=hsGet('map');
+ if(e.shiftKey)stSet(geo.CW0+dw,sl>0?geo.cu(sl-geo.X0):null,geo.LW);else stPut(String(geo.vs[ci]),Math.max(stMin(),geo.w0[ci]+dw));
+ grid.querySelector(`.stw[data-ci="${ci}"]`)?.focus({preventScroll:true});
 });
 // The map timeline's height is a per-viewer preference too (localStorage 'planner.tlh', loaded in wiring.js): the
 // height of its dated rows' box (.tlb) in pixels, which the map zoom leaves alone like the rest of the timeline; null
@@ -1281,7 +1343,7 @@ function fullScreen(on){
 }
 $('#fs-btn').onclick=()=>fullScreen(!fsOn);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn)fullScreen(false)});
-const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,cal:S.cal,releases:S.releases,items:S.items},null,1);
+const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,stepW:S.stepW,taskW:S.taskW,taskLabel:S.taskLabel,cal:S.cal,releases:S.releases,items:S.items},null,1);
 const _unused_json=()=>ov('Export plan','Copy this and keep it somewhere safe. Paste it into Import to restore the plan or hand it to someone else.',JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,cal:S.cal,releases:S.releases,items:S.items},null,1),'json');
 const _unused_csv=()=>ov('Export CSV','One row per milestone, objective, feature, task and release. Links read like "1.2.2 FS", "1.1.3 SS+1" or "1.2.2 FS blocked". Paste into Excel, or save as .csv for a Jira import.',csv(),'csv');
 

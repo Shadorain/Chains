@@ -30,8 +30,9 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   - If `base_rev` is stale, the server answers 409 and the client shows the
     conflict dialog.
   - Otherwise `diff(old, new)` compares items (`ITEM_FIELDS`), links (added,
-    changed or removed), releases (`REL_FIELDS`) and the title. Each difference
-    becomes a `changes` row.
+    changed or removed), releases (`REL_FIELDS`), the title and the map layout
+    settings (`stepW` per step, `taskW`, `taskLabel`; item id `plan`). Each
+    difference becomes a `changes` row.
   - Versions coalesce: autosaves from the same user within
     `--coalesce` seconds (default 120), with no note, update the latest
     version instead of adding one.
@@ -69,6 +70,9 @@ time can only use names from its own file or an earlier one.
   title, view: 'map'|'grid'|'gantt'|'rel', relOpen, sample, msCollapsed, extCollapsed, relCollapsed,
   itemIds: 'outline'|'key',                  // Plan settings > Item IDs; default 'outline'
   ticketUrl: '',                             // Plan settings > Ticket link address; '' = keys stay plain text
+  stepW: { '3': 420 },                       // steps' own widths on the map, px at 100% zoom by step number (#53); {} = all default
+  taskW: null | 140,                         // Plan settings > Task box width; null = fill the step, else px at 100% zoom (60 to 400)
+  taskLabel: 'full'|'key',                   // Plan settings > Task box shows; 'key' = map task bars show only the ticket key (or ID)
   cal: { asof: 'YYYY-MM-DD' | '' },          // status date; blank = today
   tl:  { open, zoom: 'days'|'weeks'|'months'|'quarters', only },
   releases: [{ id, name, target, status: 'planned'|'active'|'released', notes, due,
@@ -208,9 +212,23 @@ Releases get `od`/`rk` from their tasks and externals.
     outline (`.b.ext`) while faded. Selecting a release (triangle or *Show on
     map*) opens the objectives and features holding its tasks (`relShow`),
     and the status filter keeps its tasks shown.
-  - Geometry lives in `geo` (`LW`, `CW`, `CW0`, `N`, `vs`). `bx(g)` turns a step
-    boundary into an x position. When the filter closes up empty steps, `vs`
-    is the list of visible steps.
+  - Geometry lives in `geo` (`LW`, `CW`, `CW0`, `w0`, `ex`, `N`, `vs`, `cu`,
+    `cx`). Steps can differ in width (#53): `ex[ci]` is the x of visible
+    column `ci`'s left edge (`ex[NC]` the chart's right end; `geo.ex` has one
+    more gate, a default width on, for dragging into a new step), and `bx(g)`
+    turns a step boundary into an x position by reading it. `geo.cu(x)` and
+    `geo.cx(u)` convert a chart x to a position counted in steps and back,
+    used to keep a step in place across redraws. When the filter closes up
+    empty steps, `vs` is the list of visible steps; a hidden step's own width
+    comes back when it shows again. The chart and the Releases row draw one
+    column line per gate (`.colln`).
+  - Task bars (`bL(s)`/`bR(s)`) fill their step minus `P` each side, or with
+    `S.taskW` set are that wide (times `mapZ`) from the start of their step.
+    `gap(j)` is the free space at the gate before visible column `j`, from
+    the end of column `j-1`'s bars to the start of column `j`'s; it is `2P`
+    when bars fill their steps and wider with fixed bars in a wide step. With
+    `S.taskLabel` `'key'` a task bar shows just `tkKey(it)`, or `C.lbl` when
+    there is none; its tooltip is unchanged.
   - The header (`.hdr`, sticky to the page) has up to three rows: the step
     headers (`.hst`), the timeline (`.tl`, from `renderTimeline()`; #52) and,
     when the plan has releases, the Releases row. Its height is measured
@@ -241,9 +259,11 @@ Releases get `od`/`rk` from their tasks and externals.
     bottom of the header row and again down the whole chart: faint dashes,
     solid once released, late colour when overdue, full strength while
     it's selected (`on`) or hovered or focused (`hov`, `relHov()`).
-  - Dragging a bar sideways pins the task to a step (`moveTo`). Dragging a
+  - Dragging a bar sideways pins the task to a step (`moveTo`): the step
+    under the bar's middle (`geo.ex`, as steps can differ in width). Dragging a
     milestone or external marker pins it to a gate (`moveGate`); dropping it
-    earlier than its links allow snaps it to the earliest valid gate. A
+    earlier than its links allow snaps it to the earliest valid gate; a marker
+    lands on the gate nearest where it is dropped. A
     release triangle drags the same way (`drag.rel`, `moveRelGate`): it pins
     the release's `gate`, never before its landing step (`land`); the
     release editor has the same Earlier/Later gate and Reset buttons
@@ -259,7 +279,8 @@ Releases get `od`/`rk` from their tasks and externals.
     collects every link it draws, after de-duplication and the collapsed-row
     handling, as one automatic route per path (`rts`), each with its two
     ports (`port()`: `x` on the edge, `c` the row centre, `y` the end, `hh`
-    half the bar height, `sl` how far a stub may slide; milestones and
+    half the bar height, `sl` how far a stub may slide, `m` on a task bar the
+    free space beside that edge (`gap()`); milestones and
     externals are `v` ports that attach `vd` above or below the marker).
     Hidden chain links count too, so selecting an item doesn't move lines.
     `fanOut()` groups ends by row and edge x (top or bottom for a marker),
@@ -270,15 +291,23 @@ Releases get `od`/`rk` from their tasks and externals.
     `b`, `y`) a lane (`ln`, how far it moves off the default place):
     longest pieces first, each takes the lane beside the fewest other lines,
     then crossing the fewest (`xings()`), then nearest its default, within
-    the gap between steps or rows it runs in and `route()`'s limits; two
-    nearby pieces swap lanes when that makes fewer crossings. Then each line
+    the free space between steps (`gap()`) or the gap between rows it runs in
+    and `route()`'s limits; two
+    nearby pieces swap lanes when that makes fewer crossings. Where the free
+    space is wider than the usual `2P` (fixed task bars in a wide step), the
+    channels in it space their lanes further apart, sharing out the extra
+    width. Then each line
     is routed with `route(a, b, ln, ...)`. Tags (`tagAt()`) step aside from
     other tags, arrowheads and line starts where their line allows.
   - Lines can be nudged by hand (decision 20). `route()` returns each
     line's corner points (`p`), what each segment is (`ks`: `s`/`e` the
     stubs leaving and entering a bar, `x` the channel, `a`/`b` a detour's
     channels beside the item it leaves or enters, `y` the detour, `''`
-    fixed) and each piece's `[auto, lo, hi]` limits (`lim`). A link's
+    fixed) and each piece's `[auto, lo, hi]` limits (`lim`). A channel's
+    limits run between the bars it joins, so with fixed task bars they cover
+    the whole free space; a channel open on one side, or a detour's channel,
+    may move out `M` (a row height) from its item, or across the free space
+    beside the bar (`m`) when that is wider. A link's
     `nudge` shifts those pieces off their automatic place (end and lane
     included, times `mapZ`), clamped to the limits; an end's limits are the
     bar's (`c ± sl`), not its neighbours' ends. Without a nudge the route is
@@ -304,17 +333,24 @@ Releases get `od`/`rk` from their tasks and externals.
     step width `CW` when that is automatic. Under 240px `#grid` gets `lbn`,
     which hides owners and release pills. `lbSet` keeps the first visible
     step in place.
-  - Every step shares one width. `CW0` is it at 100% zoom and `CW` is
-    `CW0` times `mapZ`. With no chosen width (`stepW` `null`) the steps
-    share the room left after the labels column, at least 146px (126px
-    under 600px wide). A chosen width (`stepW`, 80 to 600px, `stClamp`)
-    replaces that; either way a ticket key's minimum (`keyW()` + 68px)
-    still applies. It is set by dragging the right edge of any step header
-    (`.stw`, in the header's step row `.hst`; `stD`/`stMove`/`stEnd`), Left/Right on the first
-    one, or a double-click to reset (`stSet`). A drag keeps the dragged
-    step's left edge in place, or the map's start when that would scroll
-    past it, so the edge stays under the pointer; `#grid` keeps its
-    starting `min-width` meanwhile so the scroll position is never clamped.
+  - Step widths (#53, decision 25). Each step can have its own width, saved
+    with the plan in `S.stepW` (px at 100% zoom by step number), so everyone
+    sees the same layout and nudged lines land in the same place. Steps
+    without one use the default width `CW0` (`CW` is it times `mapZ`): the
+    viewer's choice (`stDef`, a per-browser preference) or, with none, the
+    room left after the labels column, at least 146px (126px under 600px
+    wide), and a ticket key's minimum (`keyW()` + 68px) when bars fill their
+    steps. There is no maximum; no step is narrower than `stMin()`: the fixed
+    task box width plus 28px, else 60px (`STMIN`). Dragging the right edge of
+    a step header (`.stw`, in the header's step row `.hst`;
+    `stD`/`stMove`/`stEnd`) resizes that step live (`stLive`, read by
+    `stOwn()`), then saves it with one `mut()` (`stPut`). Shift+drag changes
+    `stDef` (`stSet`), keeping the dragged step's left edge in place, or the
+    map's start when that would scroll past it, so the edge stays under the
+    pointer; `#grid` keeps its starting `min-width` meanwhile so the scroll
+    position is never clamped. Left/Right on a focused edge resize its step
+    (Shift: the default), a double-click resets the step (Shift: the
+    default), and *Plan settings → Reset step widths* clears `S.stepW`.
   - Panning (`pan`, `panMove`/`panEnd`) is view-only: a mouse press on
     empty map space (not `[data-id]`, link tags, handles, the header, labels
     or timeline) that moves 6px slides the map sideways (`hsSet`) and
@@ -422,8 +458,9 @@ Releases get `od`/`rk` from their tasks and externals.
 - Per-viewer preferences use `LS` keys (`planner.user`, `planner.last`,
   `planner.flt.<planId>`, `planner.mapzoom` for the map zoom, `planner.tags`
   for Link tags (`1` on; missing or empty is off), `planner.lbw`
-  for the map's Work breakdown column width, `planner.stepw` for its step
-  width (empty is automatic), `planner.tlh` for its timeline's height in
+  for the map's Work breakdown column width, `planner.stepw` for its default
+  step width (empty is automatic; steps' own widths are in the plan),
+  `planner.tlh` for its timeline's height in
   pixels (empty is automatic), `planner.drw` for the editor panel's width
   (shared by Plan settings and Release) and `planner.hpw` for History and
   System settings (empty is the default 440px; set by dragging a panel's left
