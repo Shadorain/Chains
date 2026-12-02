@@ -15,7 +15,8 @@ open `docs/design-gallery.html` straight from disk.
    both themes (account menu > Theme) after any change.
 3. **Reuse a component before writing a new rule.** A new button is `.btn` plus
    a modifier, a new menu is a `.menu` opened with `menuSet()`, a new side
-   panel uses `panelHd()`, a new dialog is `.ov` + `.dlg`.
+   panel uses `panelHd()`, a new dialog is `.ov` + `.dlg`, a sidebar list row
+   is `railRow()`, an item's status shape is `kindGlyph()`.
 4. **Class names are global and short names collide.** Before adding a class,
    search `app.css` and `static/js/*.js` for it (`.ghost`, for example, is the
    map's drag ghost). Modifiers are short words on the same element

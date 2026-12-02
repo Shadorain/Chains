@@ -12,6 +12,9 @@ const icn=(n,c='')=>`<svg class="ico${c?' '+c:''}" aria-hidden="true"><use href=
 const tipA=t=>`title="${t}" aria-label="${t}"`;
 // A side panel's header (docs/DESIGN.md, Panel): its title, escaped by the caller, and a close button carrying the panel's own data attribute.
 const panelHd=(title,close,label)=>`<div class="panel-hd"><h2>${title}</h2><button class="btn icon" ${close} aria-label="${label}" title="Close">${icn('x')}</button></div>`;
+// A sidebar list row (plans, releases): a lead dot (its class), the name, a trailing note, then any extra control. One
+// anatomy and one CSS rule (.rli) for both lists. attrs: raw attributes, escaped by the caller like name and trail.
+const railRow=({tag='button',on=false,attrs='',dot='',name,trail='',extra=''})=>`<${tag} class="rli${on?' on':''}"${on&&tag==='button'?' aria-current="page"':''}${attrs}><span class="${dot}"></span><span class="rln">${name}</span><span class="rlt">${trail}</span>${extra}</${tag}>`;
 // A resize edge (docs/DESIGN.md, Resize edge): cls places it, o is 'v' (drags sideways) or 'h' (up and down). With a
 // (label, min, max, now) it's a focusable separator; without, a pointer-only twin of one. extra: raw attributes.
 const sepHandle=(cls,o,title,a,extra='')=>`<div class="${cls} sep sep-${o}"${a?` role="separator" tabindex="0" aria-orientation="${o==='v'?'vertical':'horizontal'}" aria-label="${a.label}"${a.min!=null?` aria-valuemin="${a.min}"`:''}${a.max!=null?` aria-valuemax="${a.max}"`:''} aria-valuenow="${a.now}"`:' aria-hidden="true"'}${extra} title="${title}"></div>`;

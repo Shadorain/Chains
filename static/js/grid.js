@@ -72,8 +72,7 @@ function renderGrid(){
   const cells=GCOLS.map((c,ci)=>{
    const ed=canEdit(it,c.k),on=gsel&&gsel.id===it.id&&gsel.k===c.k;
    if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${it.id}">${icn(it.collapsed?'chev-right':'chev-down')}</span>`:'<span class="gcar"></span>';
-    const ic=it.type==='task'?`<i class="dot ${C.eff[it.id]}" style="margin:0 6px 0 0;width:10px;height:10px"></i>`:it.type==='ms'?`<i class="dia ${C.eff[it.id]}" style="margin:0 7px 0 2px;width:9px;height:9px"></i>`:it.type==='ext'?`<i class="xq ${C.eff[it.id]}" style="margin:0 6px 0 0;width:10px;height:10px"></i>`:'';
-    return `<td class="nmc ed${on?' sel':''}" data-id="${it.id}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${ic}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="muted">Untitled</span>'}</td>`}
+    return `<td class="nmc ed${on?' sel':''}" data-id="${it.id}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${kindGlyph(it)}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="muted">Untitled</span>'}</td>`}
    return `<td class="${ed?'ed':'ro'}${on?' sel':''}" data-id="${it.id}" data-k="${c.k}">${cellHtml(it,c.k)}</td>`}).join('');
   return `<tr class="${it.type}"><td class="rn" data-open="${it.id}" title="Open in editor">${n}</td>${cells}</tr>`;
  }).join('');

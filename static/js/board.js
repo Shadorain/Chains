@@ -177,6 +177,10 @@ const rowPad=(lvl,W,zf)=>(14+lvl*(W<600?10:18))*zf;
 const secRow=(tog,cls,open,name,meta,style,extra='',attrs='')=>`<div class="lr ${cls}" data-tog="${tog}" role="button" tabindex="0" aria-expanded="${open}"${attrs} style="${style}"><span class="car" aria-hidden="true">${icn(open?'chev-down':'chev-right')}</span><span class="nm">${name}</span><span class="ow">${meta}</span>${extra}</div>`;
 // A row's accessible name: kind, ID, name and state, which the map and Gantt otherwise show only by colour and shape.
 const rowLbl=n=>{const ts=n.type==='obj'||n.type==='feat'?tasksUnder(n):null,f=C.df[n.id]||{};return esc(`${KIND[n.type]} ${C.lbl[n.id]} ${n.name||'Untitled'}: ${ts?`${ts.filter(t=>t.status==='done').length} of ${ts.length} tasks done`:LBL[C.eff[n.id]]}${f.od?`, overdue ${days(f.od)}`:f.ls?`, late start ${days(f.ls)}`:''}${f.rk&&!f.od?', at risk':''}${!ts&&held(n.id)?', held up by blocked work':''}`)};
+// The status glyph of a task (dot), milestone (diamond) or external item (square), '' for objectives and features: one
+// per-kind hook for every item row. rich (the map's Work breakdown) adds the held-up marks and a tooltip.
+const GLYPH={task:'dot',ms:'dia',ext:'xq'};
+const kindGlyph=(n,rich)=>{const g=GLYPH[n.type],ef=C.eff[n.id];if(!g)return '';if(!rich)return `<span class="${g} ${ef}"></span>`;const lh=n.type==='task'&&lateHeld(n.id);return `<span class="${g} ${ef}${lh?' lchain':''}${n.type!=='ext'&&held(n.id)?' chain':''}" title="${LBL[ef]}${lh?', held up by overdue work':''}"></span>`};
 function tlDates(n){
  if(n.type==='task')return [n.startBy,n.startedOn,n.due,n.doneOn].map(dn).filter(v=>v!==null);
  if(n.type==='ms')return [dn(n.due)].filter(v=>v!==null);
@@ -207,8 +211,7 @@ function renderTimeline(rows,W,LW,full,flat){
  const tipD=(l,v)=>v?`${l} ${fd(dn(v))}`:'';
  list.forEach((n,i)=>{
   const y=i*RH2,lvl=flat?0:lvlOf(n),cd=esc(C.lbl[n.id]);
-  const ic=n.type==='task'?`<span class="dot ${C.eff[n.id]}" style="margin:0 2px 0 6px;width:9px;height:9px"></span>`:n.type==='ms'?`<span class="dia ${C.eff[n.id]}" style="margin:0 4px 0 8px;width:8px;height:8px"></span>`:n.type==='ext'?`<span class="xq ${C.eff[n.id]}" style="margin:0 4px 0 6px;width:10px;height:10px"></span>`:'';
-  lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${rowLbl(n)}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${ic}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
+  lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${rowLbl(n)}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${kindGlyph(n)}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
   const f=C.df[n.id]||{};
   if(n.type==='task'){
    const sb=dn(n.startBy),du=dn(n.due),st=dn(n.startedOn),dd=dn(n.doneOn),done=n.status==='done',started=done||n.status==='doing'||st!==null;
@@ -326,7 +329,7 @@ function renderBoard(){
   const dim=(it.type==='task'||it.type==='ms'||it.type==='ext'?F&&!F.has(it.id):!grpIn(it))?' dim':'',on=sel===it.id?' on':'';
   const ef=C.eff[it.id],chn=(it.type==='task'||it.type==='ms'||it.type==='ext')&&held(it.id)?' chain':'';
   const relN=it.type==='task'?S.releases.find(r=>r.id===C.relOf[it.id])?.name:it.type==='feat'?S.releases.find(r=>r.id===it.rel)?.name:'';
-  const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${esc(it.id)}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${icn(it.collapsed?'chev-right':'chev-down')}</button>`;
+  const icon=kindGlyph(it,true)||`<button class="car" data-tog="${esc(it.id)}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${icn(it.collapsed?'chev-right':'chev-down')}</button>`;
   // "+" at the end of objective and feature rows adds a feature or task under it (styled in app.css: hover/focus on mouse, always on touch).
   const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" ${tipA(`Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}`)}>${icn('plus')}</button>`:'';
   // Priority rows (#73): a task shows its rank and its feature (pill), as there are no feature rows. Only tasks drag there.
@@ -506,7 +509,7 @@ function tkSay(it){
 }
 const tkField=it=>`<label class="field">Link override<input id="f-url" data-f="url" type="url" value="${esc(it.url)}"${urlBad(it)?' aria-invalid="true"':''} placeholder="Optional full https:// link" autocomplete="off"></label><p class="hint" id="f-tkl">${tkSay(it)}</p>`;
 function openCal(k){sel=null;selRel=null;calOpen=true;calStep=k||null;render();if(k){const el=document.getElementById('srow-'+k);if(el)el.scrollIntoView({block:'nearest'})}}
-const icon=d=>map[d].type==='feat'||map[d].type==='obj'?'':map[d].type==='ext'?`<span class="xq ${C.eff[d]}"></span>`:map[d].type==='ms'?`<span class="dia ${C.eff[d]}"></span>`:`<span class="dot ${C.eff[d]}"></span>`;
+const icon=d=>kindGlyph(map[d]);
 const nameOf=d=>`${esc(C.lbl[d])} ${esc(map[d].name)}`;
 // An item as a chip (docs/DESIGN.md, Item chip): its status shape (for milestones and externals, or every kind with all;
 // pre replaces it), its ID and name opening it, then an optional link tag for link l and trailing html meta.
@@ -1535,7 +1538,7 @@ function relPageHtml(x){
 }
 function renderRelv(){const x=relPage&&C.rel.find(x=>x.r.id===relPage);$('#relv').innerHTML=x?relPageHtml(x):relListHtml()}
 function renderRailRels(){
- const on=id=>view==='rel'&&relPage===id?' on" aria-current="page':'';
+ const on=id=>view==='rel'&&relPage===id;
  $('#rail-rel-n').textContent=C.rel.length;
- $('#rail-rel-l').innerHTML=`<button class="rail-rel-i${on(null)}" data-rp=""><span></span><span class="rail-rel-t">All releases</span><span></span></button>`+C.rel.map(x=>`<button class="rail-rel-i${on(x.r.id)}" data-rp="${esc(x.r.id)}" title="${esc(x.r.name)}${x.od?', overdue':x.rk?', at risk':''}"><span class="rail-rel-d ${x.r.status}${x.od||x.rk?' bad':''}"></span><span class="rail-rel-t">${esc(x.r.name)||'Untitled release'}</span><span class="rail-rel-c">${x.done}/${x.ts.length}</span></button>`).join('');
+ $('#rail-rel-l').innerHTML=railRow({on:on(null),attrs:' data-rp=""',name:'All releases'})+C.rel.map(x=>railRow({on:on(x.r.id),attrs:` data-rp="${esc(x.r.id)}" title="${esc(x.r.name)}${x.od?', overdue':x.rk?', at risk':''}"`,dot:`rail-rel-d ${x.r.status}${x.od||x.rk?' bad':''}`,name:esc(x.r.name)||'Untitled release',trail:`${x.done}/${x.ts.length}`})).join('');
 }

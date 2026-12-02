@@ -652,6 +652,7 @@ try {
   // Rail footer and the Settings split (decision 32)
   ok($('.rail-ft #acct-btn') && $('.rail-ft #app-set') && !$('.appbar #acct-btn') && !$('#set-btn'), 'the account button and Settings sit in the rail footer, not the app bar');
   ok($('#me-n').textContent === 'Smoke test', 'the rail footer shows your name');
+  ok($('#plans .rli.on[data-plan] .pdot + .rln') && $('#rail-rel-l .rli[data-rp=""] .rln').textContent === 'All releases' && $$('#rail-rel-l .rli .rail-rel-d + .rln + .rlt').length === $$('#rail-rel-l .rli').length - 1, 'plans and releases in the sidebar share one row anatomy: dot, name, trailing note');
   $('#acct-set').click(); await sleep(20);
   ok($('#acct').hidden && !$('#apd').hidden && $('#ap-me').value === 'Smoke test' && $('#ap-conn').textContent.includes('local server'), 'All settings opens app Settings with your name and the connection');
   {const t0 = $('#ap-tags').checked; $('#ap-tags').click(); await sleep(20);
