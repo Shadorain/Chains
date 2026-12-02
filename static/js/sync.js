@@ -16,7 +16,7 @@ async function intLoad(){
  try{INTG=await intApi('GET','api/integrations')}catch(e){INTG=null}
  return INTG;
 }
-const INTIV=[[0,'Off: only when you press Sync now'],[5,'Every 5 minutes'],[15,'Every 15 minutes'],[30,'Every 30 minutes'],[60,'Every hour'],[240,'Every 4 hours'],[1440,'Once a day']];
+const INTIV=[[0,'Off: Sync now only'],[5,'Every 5 minutes'],[15,'Every 15 minutes'],[30,'Every 30 minutes'],[60,'Every hour'],[240,'Every 4 hours'],[1440,'Once a day']];
 // A module's state as one chip: Off, Not saved yet (switched on, settings still to save), Read only or Can write.
 const intChip=p=>!p.enabled?(intOn[p.kind]?'<span class="chip">Not saved yet</span>':'<span class="chip">Off</span>'):p.can_write?`<span class="chip late">${icn('alert')}Can write</span>`:`<span class="chip ok">${icn('check')}Read only</span>`;
 // A card: one head row (name, chip, switch); while off, nothing else, though every value stays saved on the server.
@@ -24,7 +24,7 @@ const intChip=p=>!p.enabled?(intOn[p.kind]?'<span class="chip">Not saved yet</sp
 // with a fixed API address (GitHub.com, GitLab.com) shows it read only; Jira Cloud's site address is typed. The fields sit
 // in a two-column grid (.icard-f), each cell a field and at most one short hint; .ifw cells span both columns.
 function intCard(p,locked){
- const d=locked?' disabled':'',v=k=>esc(p[k]??''),t=p.tested,m=intMsg[p.kind],on=p.enabled||!!intOn[p.kind],dep=p.deployment,h=p.hints||{},jira=p.fields.includes('email');
+ const d=locked?' disabled':'',v=k=>esc(p[k]??''),m=intMsg[p.kind],on=p.enabled||!!intOn[p.kind],dep=p.deployment,h=p.hints||{},jira=p.fields.includes('email');
  const tf=(k,l,ph,ty='text',hint='')=>`<div><label class="field">${l}<input data-ik="${k}" type="${ty}" value="${v(k)}" placeholder="${esc(ph)}" autocomplete="off"${d}></label>${hint?`<p class="hint">${hint}</p>`:''}</div>`;
  const hd=`<div class="icard-hd"><h4>${esc(p.label)}</h4>${intChip(p)}<span class="grow"></span><input type="checkbox" role="switch" class="tgl" data-ion aria-label="Use ${esc(p.label)}"${on?' checked':''}${d}></div>`;
  if(!on)return `<div class="icard off" data-int="${esc(p.kind)}">${hd}${m?`<p class="hint ferr" role="status">${esc(m)}</p>`:''}</div>`;
@@ -50,13 +50,26 @@ function intCard(p,locked){
  <h5>Permissions</h5>
  <div class="icard-f">${ck('can_write',`Allow writing back to ${esc(p.label)}`,`<i>Send changes</i> updates ${p.kind==='github'?'open or closed and assignee':'status, assignee, due date and Blocks links'} of issues with a key, logged in History.`)}
  ${ck('can_create','Also create issues for new tasks','For tasks without a ticket key, in the project above.',d||(p.can_write?'':' disabled'))}</div>
- <div class="btns"><button class="btn pri" data-ia="save"${d}>Save</button><button class="btn" data-ia="test"${p.enabled?'':' disabled'}>Test connection</button><p class="hint" role="status">${m?esc(m):t?`${t.ok?icn('check'):icn('alert')}${esc(t.message)} (${esc(ago(t.ts))})`:''}</p></div>
+ <div class="btns"><button class="btn pri" data-ia="save"${d}>Save</button><button class="btn" data-ia="test"${p.enabled?'':' disabled'}>Test connection</button><p class="hint" role="status">${intStat(p,m)}</p></div>
 </div>`;
 }
 // Locked or unlocked as one slim bar: the state, why, and the token field or the button to lock again.
 function intLockHtml(locked){
- return locked?`<form class="ilock" id="ap-admf"><span class="chip">Locked</span><span class="ilock-t" id="ap-admwhy">Only the server's admin can change these. The token is in its start command or environment.</span><input id="ap-adm" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token" aria-describedby="ap-admwhy ap-admmsg"><button class="btn pri sm" id="ap-admgo">Unlock</button></form><p class="hint ilock-m" id="ap-admmsg" role="alert"></p>`
+ return locked?`<form class="ilock" id="ap-admf"><span class="chip">Locked</span><span class="ilock-t" id="ap-admwhy">Only the server's admin can change these. The token is in its start command or environment.</span><span class="ilock-f"><input id="ap-adm" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token" aria-describedby="ap-admwhy ap-admmsg"><button class="btn pri sm" id="ap-admgo">Unlock</button></span></form><p class="hint ilock-m" id="ap-admmsg" role="alert"></p>`
  :`<div class="ilock"><span class="chip ok">${icn('check')}Unlocked</span><span class="ilock-t">Until you lock it or close this tab.</span><button class="btn sm" id="ap-lock">Lock</button></div>`;
+}
+// The line under a card's buttons: a message, else the last test's result.
+const intStat=(p,m)=>m?esc(m):p.tested?`${p.tested.ok?icn('check'):icn('alert')}${esc(p.tested.message)} (${esc(ago(p.tested.ts))})`:'';
+// The focused card control as a selector, so a redraw can put focus back on its replacement.
+function intFocusSel(){
+ const a=document.activeElement,c=a&&a.closest&&a.closest('#ap-intb [data-int]');if(!c)return '';
+ const k=`[data-int="${c.dataset.int}"] `;return a.dataset.ia?k+`[data-ia="${a.dataset.ia}"]`:a.matches('[data-ion]')?k+'[data-ion]':'';
+}
+function intFocusBack(sel){const n=sel&&$('#ap-intb '+sel);if(n&&!n.disabled)n.focus()}
+// Redraws one card from INTG, so what is typed in the other cards stays.
+function intCardRedraw(kind){
+ const c=$(`#ap-intb [data-int="${kind}"]`),p=INTG&&INTG.items.find(x=>x.kind===kind);if(!c||!p)return;
+ const f=intFocusSel();c.outerHTML=intCard(p,INTG.admin&&!INTG.admin_ok);intFocusBack(f);
 }
 function intRender(){
  const b=$('#ap-intb');if(!b)return;
@@ -64,10 +77,21 @@ function intRender(){
  if(!INTG){b.innerHTML='<p class="hint">Loading…</p>';return}
  if(!INTG.enabled){b.innerHTML='<p class="hint">Off on this server, so it calls no other system. To use Jira, GitHub or GitLab, an administrator starts the server with <code>--integrations</code> (or <code>PLANNER_INTEGRATIONS=1</code>) and an admin token.</p>';return}
  const locked=INTG.admin&&!INTG.admin_ok;
+ const f=intFocusSel();
  b.innerHTML=`${INTG.admin?intLockHtml(locked):''}
  <p class="hint">The server makes every call and keeps the tokens. Trackers start read only; one that is off gets no calls.</p>${INTG.items.map(p=>intCard(p,locked)).join('')}`;
+ intFocusBack(f);
 }
-async function intOpen(){intRender();await intLoad();intRender()}
+async function intOpen(){intWarned=false;intRender();await intLoad();intRender()}
+// Done, × and Escape: a card with unsaved edits holds the dialog once and says so; closing again drops the edits.
+// Cards switched on but never saved (intOn) are forgotten on close too.
+let intWarned=false;
+function intCanClose(){
+ const c=$('#ap-intb [data-dirty]');
+ if(c&&!intWarned){intWarned=true;apTab('int');const s=c.querySelector('[role=status]');s.textContent='Not saved. Save, or close again to drop these changes.';s.classList.add('ferr');c.querySelector('[data-ia=save]').focus();return false}
+ intWarned=false;intOn={};intMsg={};return true;
+}
+$('#ap-intb').addEventListener('input',e=>{if(e.target.matches('[data-ik]'))e.target.closest('[data-int]').dataset.dirty=''});
 const intPut=async(kind,b)=>{const p=await intApi('PUT','api/integrations/'+encodeURIComponent(kind),b);INTG.items=INTG.items.map(x=>x.kind===kind?p:x);delete intOn[kind];return p};
 $('#ap-intb').addEventListener('submit',async e=>{
  if(e.target.id!=='ap-admf')return;e.preventDefault();
@@ -78,28 +102,30 @@ $('#ap-intb').addEventListener('submit',async e=>{
  if(INTG&&INTG.admin_ok){intRender();return}
  // A wrong token isn't kept: the next request goes without one, as before.
  try{sessionStorage.removeItem('planner.intadmin')}catch(x){}
- const where=INTG&&INTG.admin_from==='env'?'the PLANNER_INTEGRATIONS_ADMIN_TOKEN environment variable':'--integrations-admin-token in its start command';
+ const where=INTG&&{env:'the PLANNER_INTEGRATIONS_ADMIN_TOKEN environment variable',file:'the file named by --integrations-admin-token-file'}[INTG.admin_from]||'--integrations-admin-token in its start command';
  const f=$('#ap-adm'),s=$('#ap-admmsg');if(!f)return intRender();
  s.textContent=`That isn't this server's admin token. It is case-sensitive; compare it with ${where}.`;s.classList.add('ferr');f.setAttribute('aria-invalid','true');f.select();
 });
 $('#ap-intb').addEventListener('click',async e=>{
  if(e.target.closest('#ap-lock')){try{sessionStorage.removeItem('planner.intadmin')}catch(x){}intOn={};await intLoad();intRender();const f=$('#ap-adm');if(f)f.focus();return}
  const g=e.target.closest('[data-idep]');
- if(g){const c=g.closest('[data-int]');syncSeg(c,'idep',g.dataset.idep);for(const x of c.querySelectorAll('[data-pane]'))x.hidden=x.dataset.pane!==g.dataset.idep;return}
+ if(g){const c=g.closest('[data-int]');c.dataset.dirty='';syncSeg(c,'idep',g.dataset.idep);for(const x of c.querySelectorAll('[data-pane]'))x.hidden=x.dataset.pane!==g.dataset.idep;return}
  const a=e.target.closest('[data-ia]');if(!a)return;const c=a.closest('[data-int]'),kind=c.dataset.int;
  if(a.dataset.ia==='save'){
   const b={enabled:c.querySelector('[data-ion]').checked,deployment:c.querySelector('[data-idep][aria-pressed=true]').dataset.idep};
   // Only the other deployment's pane is skipped: the card itself may sit in a hidden Settings section.
   for(const f of c.querySelectorAll('[data-ik]')){if(f.closest('[data-pane][hidden]'))continue;const k=f.dataset.ik;b[k]=f.type==='checkbox'?f.checked:k==='interval'?+f.value:f.value.trim()}
   if(!b.token)delete b.token;
-  try{await intPut(kind,b);intMsg[kind]='Saved.';intRender();if(calOpen)renderDrawer()}
+  try{await intPut(kind,b);intMsg[kind]='Saved.';intCardRedraw(kind);if(calOpen)renderDrawer()}
   // A refused save keeps what was typed and says why under the buttons; only a lost admin unlock redraws.
   catch(err){if(err.body&&err.body.admin){await intLoad();intMsg[kind]=err.message;intRender()}else{const s=c.querySelector('[role=status]');s.textContent=err.message;s.classList.add('ferr')}}
   delete intMsg[kind];return}
+ // Testing touches only the status line, so unsaved edits in this card stay.
  if(a.dataset.ia==='test'){
-  intMsg[kind]='Testing…';intRender();
-  try{await intApi('POST',`api/integrations/${encodeURIComponent(kind)}/test`,{});delete intMsg[kind];await intLoad();intRender()}
-  catch(err){intMsg[kind]=err.message;intRender();delete intMsg[kind]}
+  const say=(h,bad)=>{const x=$(`#ap-intb [data-int="${kind}"] [role=status]`);if(x){x.innerHTML=h;x.classList.toggle('ferr',bad)}};
+  say('Testing…',false);
+  try{await intApi('POST',`api/integrations/${encodeURIComponent(kind)}/test`,{});await intLoad();const p=INTG&&INTG.items.find(x=>x.kind===kind);if(p)say(intStat(p),false)}
+  catch(err){say(esc(err.message),true)}
  }
 });
 $('#ap-intb').addEventListener('change',async e=>{
@@ -110,8 +136,8 @@ $('#ap-intb').addEventListener('change',async e=>{
   const on=e.target.checked,p=INTG.items.find(x=>x.kind===kind);
   if(on&&!p.base_url&&!p.cloud_base){intOn[kind]=true;intMsg[kind]=`Fill in the settings below, then Save to turn ${p.label} on.`}
   else try{await intPut(kind,{enabled:on})}
-  catch(err){if(err.body&&err.body.admin)await intLoad();if(on)intOn[kind]=true;else delete intOn[kind];intMsg[kind]=err.message}
-  intRender();delete intMsg[kind];if(calOpen)renderDrawer();return}
+  catch(err){if(err.body&&err.body.admin){await intLoad();intMsg[kind]=err.message;intRender();delete intMsg[kind];return}if(on)intOn[kind]=true;else delete intOn[kind];intMsg[kind]=err.message}
+  intCardRedraw(kind);delete intMsg[kind];if(calOpen)renderDrawer();return}
  // Turning writing off also turns creating off; creating needs writing.
  if(e.target.dataset.ik!=='can_write')return;const k=c.querySelector('[data-ik=can_create]');k.disabled=!e.target.checked;if(!e.target.checked)k.checked=false;
 });
@@ -154,19 +180,23 @@ function syncRun(st,manual){
 // Background: on opening a plan and every minute, take a newer cached pull. Not while someone is typing in a field,
 // since applying re-renders.
 const syncOn=()=>Store.mode==='server'&&cur&&S.sync&&S.sync.int&&INTG&&INTG.enabled;
+// Only for a pull of the plan's current integration and scope: one fetched before the scope changed is dropped.
+const syncFor=st=>st.int===S.sync?.int&&st.scope===S.sync?.scope;
+const syncBusy=()=>document.activeElement&&document.activeElement.matches('input,textarea,select')&&!document.activeElement.closest('.ov');
 async function syncCheck(){
- if(!INTG){await intLoad();if(calOpen)renderDrawer()}
+ if(Store.mode!=='server')return;
+ if(!INTG){await intLoad();if(INTG&&calOpen&&!syncBusy())renderDrawer()}
  if(!syncOn()||conflicted||!S.sync.scope)return;
  const pid=cur.id;let st;try{st=await Store.api('GET',`api/plans/${encodeURIComponent(pid)}/sync`)}catch(e){return}
- if(!cur||cur.id!==pid)return;syncSt=st;
- const busy=document.activeElement&&document.activeElement.matches('input,textarea,select')&&!document.activeElement.closest('.ov');
+ if(!cur||cur.id!==pid||!syncFor(st))return;syncSt=st;
+ const busy=syncBusy();
  if(st.ts&&String(st.ts)!==LS.get(syncSeenKey())&&!busy)syncRun(st,false);else if(calOpen&&!busy)renderDrawer();
 }
 function syncOpen(){syncSt=null;syncCheck()}
 setInterval(()=>{if(document.visibilityState!=='hidden')syncCheck()},60000);
 async function syncNow(){
  await flush();const pid=cur.id;
- try{const st=await Store.api('POST',`api/plans/${encodeURIComponent(pid)}/sync`,{});if(cur.id!==pid)return;if(st.running){syncSt=st;toast('A sync of these issues is already running. Its result shows when it ends.');if(calOpen)renderDrawer();return}syncRun(st,true)}
+ try{const st=await Store.api('POST',`api/plans/${encodeURIComponent(pid)}/sync`,{});if(cur.id!==pid||!syncFor(st))return;if(st.running){syncSt=st;toast('A sync of these issues is already running. Its result shows when it ends.');if(calOpen)renderDrawer();return}syncRun(st,true)}
  catch(err){if(err.body&&err.body.int&&err.status!==429){syncSt=err.body;if(calOpen)renderDrawer()}toast(err.status===429?err.message:'Sync failed: '+err.message)}
 }
 // What Send changes would write: for each keyed task the pull returned, its status (not Blocked, which Jira has no
