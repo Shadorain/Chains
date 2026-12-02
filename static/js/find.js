@@ -1,5 +1,5 @@
 // Quick find (Ctrl/Cmd+K or /) and the Keyboard shortcuts panel (?). Both are modal dialogs built on first use.
-// While one is open, a capture-phase keydown handler takes every key, so board.js's Esc, T, Space and Ctrl+Z don't
+// While one is open, a capture-phase keydown handler takes every key, so the map's Esc, T, Space and Ctrl+Z don't
 // act on the page underneath.
 const QF_MAX=50;
 let qfEl=null,qfKeys=null,qfHits=[],qfAt=0;

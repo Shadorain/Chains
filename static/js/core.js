@@ -63,7 +63,7 @@ const uNext=(n,u)=>{const d=dObj(n),y=d.getUTCFullYear(),m=d.getUTCMonth(),U=(Y,
 const uLabel=(n,u,top)=>{const d=dObj(n),m=d.getUTCMonth(),y=d.getUTCFullYear();return u==='day'?String(d.getUTCDate()):u==='week'?MON[m]+' '+d.getUTCDate():u==='month'?(top?'':MON[m]):u==='quarter'?'Q'+(Math.floor(m/3)+1):String(y)};
 const link=(id,type='FS',lag=0,st='auto',note='')=>({id,type,lag,st,note});
 // A link's optional nudge: where its line on the map was moved by hand, per piece of the line
-// (see route() in board.js), in pixels at 100% zoom off the automatic route. Absent when not moved.
+// (see route() in links.js), in pixels at 100% zoom off the automatic route. Absent when not moved.
 const NZK=['x','a','b','y','s','e'];
 const normNudge=v=>{if(!v||typeof v!=='object')return null;const o={};for(const k of NZK){const n=Math.round(+v[k]);if(Number.isFinite(n)&&n)o[k]=Math.max(-999,Math.min(999,n))}return Object.keys(o).length?o:null};
 // The same nudges give the same text; '' when there are none.

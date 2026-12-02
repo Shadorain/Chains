@@ -1,5 +1,5 @@
 // Relyk Chains: scrolling for the Map, Grid and Gantt views (#51). The page does all vertical scrolling; only
-// sideways scrolling is the view's own. Classic script, no modules; loads after core.js, before board.js.
+// sideways scrolling is the view's own. Classic script, no modules; loads after core.js, before links.js.
 //
 // Each view's box (#board, #gridv, #ganttv) clips its content sideways with overflow:clip, which is not a
 // scroll container, so its sticky header (.hdr, the Grid's th, the Gantt's .tla) sticks to the page under the
@@ -7,7 +7,7 @@
 // amount, set straight on those few elements (a CSS variable inherited by the whole map made every step
 // restyle all of it). A thin native scrollbar (.hsb), sticky at the bottom of the window while the box is on
 // screen, is kept in step both ways. Wheel deltaX, Shift+wheel and sideways touch swipes go through hsSet();
-// so do the map's pan, zoom, edge auto-scroll and column resizes (board.js).
+// so do the map's pan, zoom, edge auto-scroll and column resizes (drag.js, sizes.js).
 const HSV={map:{x:0},grid:{x:0},gantt:{x:0}};
 const hsBox=k=>k==='map'?board:$('#'+k+'v');
 // The element that slides; the pinned columns that stay (they never need hsReveal()); the one whose right edge
@@ -67,7 +67,7 @@ for(const k of Object.keys(HSV)){
  const b=hsBox(k);
  // The scrollbar's own scrolling (dragging it, or its keys) moves the view. Scroll events don't bubble, so this listens in the capture phase.
  b.addEventListener('scroll',e=>{const s=e.target;if(s.parentNode===b&&s.classList.contains('hsb')&&Math.abs(s.scrollLeft-HSV[k].x)>=1)hsSet(k,s.scrollLeft)},true);
- // Trackpad sideways swipes and Shift+wheel. Ctrl/Cmd+wheel is the map's zoom (board.js); the map's own timeline
+ // Trackpad sideways swipes and Shift+wheel. Ctrl/Cmd+wheel is the map's zoom (sizes.js); the map's own timeline
  // and the scrollbar scroll natively. A mostly sideways gesture is kept from the page (no back-swipe), the up and
  // down part of a diagonal one still scrolls the page.
  b.addEventListener('wheel',e=>{
