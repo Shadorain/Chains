@@ -20,6 +20,8 @@ More detail:
 - `docs/ARCHITECTURE.md`: code layout, data model, how steps, states and
   dates are computed, saving and conflicts.
 - `docs/DECISIONS.md`: choices already made. Don't undo one without asking.
+- `docs/DESIGN.md`: tokens, components and icons. Read it before changing
+  how anything looks. `docs/design-gallery.html` shows every component.
 - `docs/BACKLOG.md`: planned work, one issue per item.
 
 Personal, machine-specific notes go in `AGENTS.local.md` at the main
@@ -41,12 +43,11 @@ checkout's root (gitignored). Read it if it exists.
 4. **Plan edits go through `mut(fn)`** so Undo, autosave, versions and the
    change log see them. View-only state (filters, zoom, scroll) doesn't.
 5. **Escape everything from plan data that goes into HTML** with `esc()`,
-   ids included: imported plans can carry any string.
-6. **Use the CSS variables** (`--ink`, `--bg`, `--mute`, `--line`,
-   `--accent`, `--ok`, `--late`, `--red` and the rest) with `light-dark()` so
-   both themes work. No hard-coded colours except the feature palette `PAL`.
-   Reuse `.btn`, `.seg`, `.menu`, `.dlg` and `.chip` before adding a new
-   component.
+   ids included. `norm()` also limits ids to `[\w-]{1,64}`, since imported plans can carry any string; don't loosen it.
+6. **Use the design tokens.** No hard-coded colours, sizes, radii or shadows
+   (the feature palette `PAL` excepted); colours use `light-dark()` so both
+   themes work. Reuse `.btn`, `.seg`, `.menu`, `.panel`, `.dlg`, `.chip`,
+   `.field`; icons come from the sprite via `icn(name)`, never Unicode.
 7. **Keep `file://` working.** From disk the page stores plans in
    localStorage (`Store.mode === 'local'`). New features degrade gracefully
    there (history is server-only).
@@ -58,7 +59,7 @@ checkout's root (gitignored). Read it if it exists.
 python3 server.py --port 8090 --data .data-dev   # one port and folder per checkout
 ```
 
-Open `http://localhost:8090`, then *More* > *New sample plan*. The sample
+Open `http://localhost:8090`, then *Settings* (gear at the foot of the sidebar) > *New sample plan*. The sample
 uses every feature and is the fastest way to see a change. `.data-*` folders
 are gitignored.
 
@@ -79,19 +80,20 @@ the page through the DOM. Editor fields take their undo snapshot on
 
 ## How the page fits together
 
-`index.html` is markup only; `app.css` is every style. The
+`index.html` is markup plus the icon sprite; `app.css` is every style. The
 scripts are classic `<script src>` files, loaded in this order:
 
 | File | What's there |
 |---|---|
-| `core.js` | constants, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
+| `core.js` | constants, `icn`, `panelHd`, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`/`histPush`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
 | `scroll.js` | sideways scrolling of Map, Grid and Gantt; the page scrolls vertically |
-| `board.js` | link routing, map, timeline, Gantt, Releases tab, summary, editor drawer, `render`/`soft`, actions, drag |
+| `board.js` | link routing, map, timeline, Gantt, Releases tab, summary, editor drawer, `render`/`soft`, actions, drag, CSV and Jira downloads (`csv`, `jiraCsv`) |
 | `store.js` | `LS`, `Store`, autosave (`save`/`flush`), conflict dialog, plan list, `boot` |
 | `grid.js` | Grid view |
 | `history.js` | History panel |
-| `import.js` | CSV and `.xlsx` import |
-| `wiring.js` | menus, filter menu, dialogs, rail, tabs; calls `boot()`, so it loads last |
+| `import.js` | CSV, `.xlsx` and Jira CSV import; re-import updates matched items (`impMatch`/`impApply`) |
+| `find.js` | Quick find (Ctrl/Cmd+K, `/`) and the shortcuts panel (`?`) |
+| `wiring.js` | menus (`menuSet`), filter, account menu, dialogs, rail, tabs; calls `boot()`, so it loads last |
 
 Every top-level name in every file is one shared global scope. Relative paths
 only. A new file needs its own `<script src>` line.
@@ -105,11 +107,20 @@ Globals worth knowing: `S` the plan, `C` computed results, `map`/`kids` id
 lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
 `flt` the status filter, `cur` the open plan's id and rev.
 
-## Saving
+## Saving and the server
 
-Saves send `base_rev`; a stale one gets 409 and the conflict dialog.
-`flush()` sends any pending save. Test any change to `save`/`flush`/
-`openPlan` with two tabs open on one plan.
+- Saves send `base_rev`; a stale one gets 409 and the conflict dialog. While
+  `conflicted` is set, autosave stops until the user picks *Load* or *Keep*.
+  `flush()` waits for a save in flight. Test any change to
+  `save`/`flush`/`openPlan` with two tabs open on one plan.
+- A save that changes only view state (`VIEW_KEYS` in `server.py`, plus each
+  item's `collapsed`) is kept without a new rev, so browsing never causes
+  conflicts. A new view-only plan field belongs in `VIEW_KEYS`.
+- Writes must be `Content-Type: application/json` from an allowed Host and
+  Origin (IP addresses, `localhost`, the machine's name, `--allowed-hosts`).
+  Bad plan shapes get 400.
+- The page's inline script is allowed by a CSP hash computed at start-up:
+  restart the server after editing it.
 
 ## Gotchas
 

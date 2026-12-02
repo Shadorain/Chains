@@ -184,29 +184,34 @@ function impShow(rows,name){
  const g=guessMap(IMP.head),opts=sel2=>`<option value="-1">Not in file</option>`+IMP.head.map((h,i)=>`<option value="${i}"${i===sel2?' selected':''}>${esc(h||'Column '+(i+1))}</option>`).join('');
  const ex=f=>{const i=g[f];if(i<0)return '';const v=IMP.rows.map(r=>r[i]).find(v=>String(v??'').trim());return esc(String(v??'').slice(0,60))};
  const lh=IMP.head.map(h=>h.toLowerCase()),jira=lh.includes('issue type')&&(lh.includes('issue key')||lh.includes('issue id'));
- $('#impmap').innerHTML=`<p class="none" style="margin:10px 0 6px">${IMP.rows.length} rows in ${esc(name)}.${jira?' This looks like a Jira export: epics become features, the issues above them objectives, and other issues tasks.':''} Check that each plan field reads from the right column.</p>
- <div class="imt">${IFIELDS.map(([f,l,req])=>`<label for="im-${f}">${l}${req?' *':''}</label><select id="im-${f}" data-imf="${f}">${opts(g[f])}</select><span class="none imex" id="ix-${f}">${ex(f)}</span>`).join('')}</div>
- <div class="two" style="margin-top:12px"><label class="f">Objective for rows that do not name one<input id="im-objname" value="${esc(name.replace(/\.[^.]+$/,''))}"></label><label class="f">Import into<select id="im-dest"><option value="new">A new plan</option>${cur?`<option value="cur">This plan (${esc(S.title)})</option>`:''}</select></label></div>
- <p id="impsum" class="dsay"></p><ul id="impnote" class="none"></ul>`;
+ $('#impmap').innerHTML=`<p class="hint">${IMP.rows.length} rows in ${esc(name)}.${jira?' This looks like a Jira export: epics become features, the issues above them objectives, and other issues tasks.':''} Check that each plan field reads from the right column.</p>
+ <div class="imt">${IFIELDS.map(([f,l,req])=>`<label for="im-${f}">${l}${req?' *':''}</label><select id="im-${f}" data-imf="${f}">${opts(g[f])}</select><span class="muted imex" id="ix-${f}">${ex(f)}</span>`).join('')}</div>
+ <div class="two" style="margin-top:var(--s4)"><label class="field">Objective for rows that do not name one<input id="im-objname" value="${esc(name.replace(/\.[^.]+$/,''))}"></label><label class="field">Import into<select id="im-dest"><option value="new">A new plan</option>${cur?`<option value="cur">This plan (${esc(S.title)})</option>`:''}</select></label></div>
+ <p id="impsum" class="dsay"></p><ul id="impnote" class="hint"></ul>`;
  impPreview();
 }
 async function impFile(f){
  $('#impmsg').textContent='Reading '+f.name+'…';
- try{if(/\.json$/i.test(f.name)){const j=JSON.parse(await f.text());$('#impd').hidden=true;
-   if(Array.isArray(j.plans)){let n=0;for(const p of j.plans){const d=norm(p.data||p);if(d){delete d.sample;await Store.create(p.name||d.title,d);n++}}plans=await Store.list(false);renderPlans();toast(`Restored ${n} ${n===1?'plan':'plans'} from the backup.`);return}
-   const d=norm(j);if(!d)throw new Error('it is not a plan file from Relyk Chains');delete d.sample;await newPlan(d,d.title);toast('Plan file imported as a new plan.');return}
+ try{if(/\.json$/i.test(f.name)){await impJson(JSON.parse(await f.text()));return}
   let rows;if(/\.xlsx$/i.test(f.name))rows=await readXlsx(await f.arrayBuffer());else rows=parseCSV(await f.text());$('#impmsg').textContent='';impShow(rows,f.name)}
  catch(e){$('#impmsg').textContent='Could not read that file: '+e.message}
 }
-function openImport(){IMP.rows=[];IMP.head=[];$('#impmap').innerHTML='';$('#impf').value='';$('#impx').value='';$('#impmsg').textContent='';$('#impgo').disabled=true;$('#impd').hidden=false}
+// A plan file or a full backup, chosen as a file or pasted: it opens as new plans, never into the open one.
+async function impJson(j){
+ if(Array.isArray(j.plans)){dlgClose($('#impd'));let n=0;for(const p of j.plans){const d=norm(p.data||p);if(d){delete d.sample;await Store.create(p.name||d.title,d);n++}}plans=await Store.list(false);renderPlans();toast(`Restored ${n} ${n===1?'plan':'plans'} from the backup.`);return}
+ const d=norm(j);if(!d)throw new Error('it is not a plan file from Relyk Chains');dlgClose($('#impd'));delete d.sample;await newPlan(d,d.title);toast('Plan file imported as a new plan.');
+}
+function openImport(){IMP.rows=[];IMP.head=[];$('#impmap').innerHTML='';$('#impf').value='';$('#impx').value='';$('#impmsg').textContent='';$('#impgo').disabled=true;dlgOpen($('#impd'),$('#impf'))}
 $('#impf').addEventListener('change',e=>{const f=e.target.files[0];if(f)impFile(f)});
-$('#impparse').onclick=()=>{const t=$('#impx').value;if(!t.trim()){$('#impmsg').textContent='Paste CSV text first.';return}impShow(parseCSV(t),'pasted text')};
+$('#impparse').onclick=async()=>{const t=$('#impx').value.trim();if(!t){$('#impmsg').textContent='Paste CSV text or a plan file first.';return}
+ if(t[0]==='{'){try{await impJson(JSON.parse(t))}catch(e){$('#impmsg').textContent='Could not read that plan file: '+e.message}return}
+ impShow(parseCSV(t),'pasted text')};
 $('#impmap').addEventListener('change',e=>{const f=e.target.dataset.imf;if(f){const i=+e.target.value;const v=i<0?'':IMP.rows.map(r=>r[i]).find(v=>String(v??'').trim());$('#ix-'+f).textContent=String(v??'').slice(0,60)}impPreview()});
 $('#impmap').addEventListener('input',e=>{if(e.target.id==='im-objname')impPreview()});
-$('#impclose').onclick=()=>{$('#impd').hidden=true};
-$('#impd').addEventListener('click',e=>{if(e.target.id==='impd')$('#impd').hidden=true});
+$('#impclose').onclick=()=>dlgClose($('#impd'));
+$('#impd').addEventListener('click',e=>{if(e.target.id==='impd')dlgClose($('#impd'))});
 $('#impgo').onclick=async()=>{
- const b=buildImport(),dest=$('#im-dest').value;$('#impd').hidden=true;
+ const b=buildImport(),dest=$('#im-dest').value;dlgClose($('#impd'));
  if(dest==='cur'){let x;mut(()=>{x=impApply(S,b)});toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`)}
  else{const d=blank();d.items=[];impApply(d,b);d.title=IMP.name.replace(/\.[^.]+$/,'')||'Imported plan';await newPlan(d,d.title);toast(`Imported ${b.counts.task} tasks into a new plan.`)}
 };

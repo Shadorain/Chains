@@ -137,9 +137,9 @@ function renderStats(){
  const xd=C.exts.filter(x=>C.done(x.id)).length,xo=C.exts.filter(x=>!C.done(x.id)),xbad=xo.some(x=>C.df[x.id]?.od||C.df[x.id]?.rk);
  const n=C.order.length,nd=c.done||0,pct=n?Math.min(nd<n?99:100,Math.round(nd/n*100)):0,pr=k=>`data-focus="${k}" aria-pressed="${focus===k}"`;
  const segs=[['done','done'],['doing','in progress'],['ready','ready now'],['waiting','waiting'],['blocked','blocked']].filter(([k])=>c[k]);
- const bar=n?`<div class="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">${segs.map(([k,l])=>`<button class="pbs ${k}" style="flex-grow:${c[k]}" ${pr(k)} title="${c[k]} ${l}" aria-label="${c[k]} ${l}"></button>`).join('')}</div>`:'';
+ const bar=n?`<div class="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">${segs.map(([k,l])=>`<button class="pbs ${k}" style="flex-grow:${c[k]}" ${pr(k)} ${tipA(`${c[k]} ${l}`)}></button>`).join('')}</div>`:'';
  const meta=[C.mss.length?`${mr} of ${C.mss.length} milestones`:'',C.exts.length?`<button class="pmx" ${pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">${xd} of ${C.exts.length} externals delivered</button>`:''].filter(Boolean).join(' · ');
- const chip=(k,cls,html,tip)=>`<button class="ach ${cls}" ${pr(k)} title="${tip}. Click to highlight them"><span>${html}</span></button>`,s=(v,one,many)=>v===1?one:many;
+ const chip=(k,cls,html,tip)=>`<button class="chip alert ${cls}" ${pr(k)} title="${tip}. Click to highlight them"><span>${html}</span></button>`,s=(v,one,many)=>v===1?one:many;
  const chips=[
   c.blocked||down?chip('blocked','a-red',`<b>${c.blocked||0}</b> blocked${down?` · ${down} held up`:''}`,'Blocked tasks and the tasks held up behind them'):'',
   nl||lh?chip('late','a-late',`<b>${nl}</b> late${no?` · ${no} overdue`:''}${lh?` · ${lh} held up`:''}`,'Late or overdue items and the ones held up by overdue work'):'',
@@ -151,18 +151,20 @@ function renderStats(){
  // The status date sits in the header next to Last saved; phones hide that, so the summary carries its own copy there.
  const asTx=`As of ${fd(C.T)}${S.cal.asof?' (set)':''}`,asTip=(S.cal.asof?'Status date, set in Plan settings':'Status date: today')+'. Late, overdue and at-risk are worked out as of this date. Click to change it';
  const tal=$('#tal');tal.classList.toggle('open',smryOpen);
- tal.innerHTML=`<div class="tpg">${bar}<span class="ptx">${n?`<b>${nd} of ${n}</b> ${s(n,'task','tasks')} done · ${pct}%`:'No tasks yet'}</span>${meta?`<span class="pmeta">${meta}</span>`:''}<button class="pmx asof" data-cal="0" title="${asTip}">${asTx}</button></div>`+
-  (chips.length?`<button class="amore" aria-expanded="${smryOpen}" aria-controls="att">${chips.length} need attention <span aria-hidden="true">▾</span></button>`:'')+
-  `<div class="att${chips.length?' has':''}" id="att" role="group" aria-label="Needs attention">${chips.join('')||'<span class="aok">✓ Nothing blocked or late</span>'}</div>`;
- const ab=$('#asof-btn');ab.textContent=asTx;ab.title=asTip;
+ tal.innerHTML=`<div class="tpg">${bar}<span class="ptx">${n?`<b>${nd} of ${n}</b> ${s(n,'task','tasks')} done · ${pct}%`:'No tasks yet'}</span>${meta?`<span class="pmeta"><span>${meta}</span></span>`:''}<button class="pmx asof" data-cal="0" title="${asTip}">${asTx}</button></div>`+
+  (chips.length?`<button class="chip amore" aria-expanded="${smryOpen}" aria-controls="att">${chips.length} need attention ${icn('chev-down')}</button>`:'')+
+  `<div class="att${chips.length?' has':''}" id="att" role="group" aria-label="Needs attention">${chips.join('')||`<span class="aok">${icn('check')}Nothing blocked or late</span>`}</div>`;
+ const ab=$('#asof-btn');ab.innerHTML=icn('calendar')+asTx;ab.title=asTip;
  $('#undo').disabled=!hist.length;
- $('#note').hidden=!S.sample;
- $('#crit').setAttribute('aria-pressed',critOn);$('#tags').setAttribute('aria-pressed',tagsOn);
+ $('#note').hidden=!S.sample||!!(cur&&LS.get('planner.notex.'+cur.id));
+ for(const [s,on] of [['#crit',critOn],['#tags',tagsOn]])$(s).setAttribute('aria-checked',on);
  if(document.activeElement!==ttl)ttl.value=S.title;
  renderFlt();
 }
-const PAL=['#2f6fdb','#0c8599','#7048e8','#c2255c','#f59f00','#2b8a3e','#5c940d','#9c36b5','#1098ad','#495057'],okc=v=>/^#[0-9a-fA-F]{6}$/.test(String(v??''))?String(v):'';
-const fcol=n=>{const f=n.type==='feat'?n:n.type==='obj'?null:map[n.parent]?.type==='feat'?map[n.parent]:null;return f&&okc(f.color)};
+// Feature colours (docs/DESIGN.md, Colour): one lightness and chroma, the same hue families in the same places. Plans
+// store the literal hex, so PAL0, the palette before the retune (decision 35), shows as the swatch in its place.
+const PAL=['#3673cb','#038586','#725abd','#b64466','#cd9130','#3b874a','#708c34','#93499e','#4391b1','#535c66'],PAL0=['#2f6fdb','#0c8599','#7048e8','#c2255c','#f59f00','#2b8a3e','#5c940d','#9c36b5','#1098ad','#495057'],palNow=c=>{const i=PAL0.indexOf(c);return i<0?c:PAL[i]},okc=v=>/^#[0-9a-fA-F]{6}$/.test(String(v??''))?String(v):'';
+const fcol=n=>{const f=n.type==='feat'?n:n.type==='obj'?null:map[n.parent]?.type==='feat'?map[n.parent]:null;return f&&palNow(okc(f.color))};
 const fcs=n=>{const c=fcol(n);return c?`<i class="fcs ${n.type}" style="background:${c}"></i>`:''};
 const featsOf=o=>(kids[o.id]||[]).filter(f=>f.type==='feat');
 const featDone=f=>{const ts=tasksUnder(f);return ts.length>0&&ts.every(t=>t.status==='done')};
@@ -171,6 +173,14 @@ const featRisk=f=>!featLate(f)&&tasksUnder(f).some(t=>C.df[t.id]?.rk);
 const objCount=o=>{const fs=featsOf(o);return {n:fs.length,d:fs.filter(featDone).length,fs}};
 // Left padding of a Work breakdown row at outline level lvl. The first 14px hold the reorder grip.
 const rowPad=(lvl,W,zf)=>(14+lvl*(W<600?10:18))*zf;
+// A collapsible section row in the Work breakdown (Milestones, External dependencies, Releases): tog is its TOGK key.
+const secRow=(tog,cls,open,name,meta,style,extra='',attrs='')=>`<div class="lr ${cls}" data-tog="${tog}" role="button" tabindex="0" aria-expanded="${open}"${attrs} style="${style}"><span class="car" aria-hidden="true">${icn(open?'chev-down':'chev-right')}</span><span class="nm">${name}</span><span class="ow">${meta}</span>${extra}</div>`;
+// A row's accessible name: kind, ID, name and state, which the map and Gantt otherwise show only by colour and shape.
+const rowLbl=n=>{const ts=n.type==='obj'||n.type==='feat'?tasksUnder(n):null,f=C.df[n.id]||{};return esc(`${KIND[n.type]} ${C.lbl[n.id]} ${n.name||'Untitled'}: ${ts?`${ts.filter(t=>t.status==='done').length} of ${ts.length} tasks done`:LBL[C.eff[n.id]]}${f.od?`, overdue ${days(f.od)}`:f.ls?`, late start ${days(f.ls)}`:''}${f.rk&&!f.od?', at risk':''}${!ts&&held(n.id)?', held up by blocked work':''}`)};
+// The status glyph of a task (dot), milestone (diamond) or external item (square), '' for objectives and features: one
+// per-kind hook for every item row. rich (the map's Work breakdown) adds the held-up marks and a tooltip.
+const GLYPH={task:'dot',ms:'dia',ext:'xq'};
+const kindGlyph=(n,rich)=>{const g=GLYPH[n.type],ef=C.eff[n.id];if(!g)return '';if(!rich)return `<span class="${g} ${ef}"></span>`;const lh=n.type==='task'&&lateHeld(n.id);return `<span class="${g} ${ef}${lh?' lchain':''}${n.type!=='ext'&&held(n.id)?' chain':''}" title="${LBL[ef]}${lh?', held up by overdue work':''}"></span>`};
 function tlDates(n){
  if(n.type==='task')return [n.startBy,n.startedOn,n.due,n.doneOn].map(dn).filter(v=>v!==null);
  if(n.type==='ms')return [dn(n.due)].filter(v=>v!==null);
@@ -188,8 +198,8 @@ function renderTimeline(rows,W,LW,full,flat){
  const mY=n=>{const d=dObj(n);return MON[d.getUTCMonth()]+' '+d.getUTCFullYear()};
  const rangeTxt=list.length?`${mY(lo0)} to ${mY(hi0)}`:'No dates yet';
  const open=full||tl.open;
- const head=`<div class="tlh">${full?'':`<button class="car" data-tl="toggle" aria-expanded="${tl.open}" aria-label="${tl.open?'Collapse':'Expand'} timeline">${tl.open?'▾':'▸'}</button>`}<b>${full?'Gantt':'Timeline'}</b><span class="none">${rangeTxt}</span>${open?`<span class="tlsp"></span><span class="seg" role="group" aria-label="Timeline scale">${Object.entries(ZO).map(([k,o])=>`<button data-tl="z-${k}" aria-pressed="${tl.zoom===k}">${o.label}</button>`).join('')}</span><button class="tgl" data-tl="only" aria-pressed="${tl.only}">Dated items only</button>`:''}</div>`;
- if(!open){tlGeo=null;return {html:`<div class="tl" style="width:${W}px">${head}</div>`,h:full?50:52,tx:0}}
+ const head=`<div class="tlh">${full?'':`<button class="car" data-tl="toggle" aria-expanded="${tl.open}" aria-label="${tl.open?'Collapse':'Expand'} timeline">${icn(tl.open?'chev-down':'chev-right')}</button>`}<b>${full?'Gantt':'Timeline'}</b><span class="muted">${rangeTxt}</span>${open?`<span class="tlsp"></span>${segHtml('Timeline scale','tl',Object.entries(ZO).map(([k,o])=>['z-'+k,o.label]),'z-'+tl.zoom)}<button class="btn sm" data-tl="only" aria-pressed="${tl.only}">Dated items only</button>`:''}</div>`;
+ if(!open){tlGeo=null;return {html:`<div class="tl" style="width:${W}px">${head}</div>`,h:36,tx:0}}
  const ppd=z.ppd,lo=uStart(lo0-2,z.bot);let hi=uNext(uStart(hi0+3,z.bot),z.bot);
  while((hi-lo)*ppd<W-LW-6)hi=uNext(hi,z.bot);
  const span=Math.round((hi-lo)*ppd),X=d=>(d-lo)*ppd,RH2=30,H2=Math.max(list.length,1)*RH2;
@@ -201,8 +211,7 @@ function renderTimeline(rows,W,LW,full,flat){
  const tipD=(l,v)=>v?`${l} ${fd(dn(v))}`:'';
  list.forEach((n,i)=>{
   const y=i*RH2,lvl=flat?0:lvlOf(n),cd=esc(C.lbl[n.id]);
-  const ic=n.type==='task'?`<span class="dot ${C.eff[n.id]}" style="margin:0 2px 0 6px;width:9px;height:9px"></span>`:n.type==='ms'?`<span class="dia ${C.eff[n.id]}" style="margin:0 4px 0 8px;width:8px;height:8px"></span>`:n.type==='ext'?`<span class="xq ${C.eff[n.id]}" style="margin:0 4px 0 6px;width:10px;height:10px"></span>`:'';
-  lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${esc(n.id)}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${ic}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
+  lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${rowLbl(n)}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${kindGlyph(n)}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
   const f=C.df[n.id]||{};
   if(n.type==='task'){
    const sb=dn(n.startBy),du=dn(n.due),st=dn(n.startedOn),dd=dn(n.doneOn),done=n.status==='done',started=done||n.status==='doing'||st!==null;
@@ -213,14 +222,14 @@ function renderTimeline(rows,W,LW,full,flat){
    const what=done?'Done':n.status==='doing'?'In progress':n.status==='blocked'?'Blocked':'Not started';
    const tip=esc(`${C.lbl[n.id]} ${n.name}. ${what}. `+[tipD('Start by',n.startBy),tipD('due',n.due),tipD('started',n.startedOn),tipD('done',n.doneOn)].filter(Boolean).join(', ')+(f.od?`. ${days(f.od)} past due`:'')+(f.ls?`. Should have started ${days(f.ls)} ago`:''));
    const seg=(base)=>segs.map(([a,b,c])=>`<i class="sg ${c}" style="left:${X(a)-base}px;width:${Math.max(4,(b-a+1)*ppd)}px"></i>`).join('');
-   if(s0!==null)bars+=`<div class="tk${n.status==='blocked'||C.eff[n.id]==='blocked'?' blk':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" title="${tip}" style="left:${X(s0)}px;width:${Math.max(6,(e0-s0+1)*ppd)}px;top:${y+6}px">${seg(X(s0))}<i class="th l" data-h="s"></i><i class="th r" data-h="e"></i></div>`;
+   if(s0!==null)bars+=`<div class="tk${n.status==='blocked'||C.eff[n.id]==='blocked'?' blk':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" role="button" tabindex="0" ${tipA(`${tip}`)} style="left:${X(s0)}px;width:${Math.max(6,(e0-s0+1)*ppd)}px;top:${y+6}px">${seg(X(s0))}<i class="th l" data-h="s"></i><i class="th r" data-h="e"></i></div>`;
    else if(segs.length)bars+=`<div class="tko" data-id="${esc(n.id)}" title="${tip}" style="left:0;top:${y+6}px">${seg(0)}</div>`;
   }else if(n.type==='ms'||n.type==='ext'){
    const d=dn(n.due),dd=n.type==='ext'&&n.status==='delivered'?dn(n.doneOn):null,cls=n.type==='ms'?'dia':'xq';
    const tip=esc(`${C.lbl[n.id]} ${n.name}. ${LBL[C.eff[n.id]]}. ${[tipD(n.type==='ms'?'Due':'Expected',n.due),tipD('delivered',dd!==null?n.doneOn:'')].filter(Boolean).join(', ')}${f.od?`. ${days(f.od)} past due`:''}`);
    if(d!==null&&dd!==null&&d!==dd)bars+=`<i class="tln" style="left:${X(Math.min(d,dd))+ppd/2}px;width:${Math.abs(dd-d)*ppd}px;top:${y+14}px"></i>`;
-   if(d!==null)bars+=`<span class="tmk${f.od?' od':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" title="${tip}. Drag to change the date" style="left:${X(d)+ppd/2-8}px;top:${y+7}px"><span class="${cls} ${dd!==null?'':C.eff[n.id]}"></span></span>`;
-   if(dd!==null)bars+=`<span class="tmk" data-id="${esc(n.id)}" title="${tip}" style="left:${X(dd)+ppd/2-8}px;top:${y+7}px"><span class="${cls} delivered"></span></span>`;
+   if(d!==null)bars+=`<span class="tmk${f.od?' od':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" role="button" tabindex="0" aria-label="${tip}" title="${tip}. Drag to change the date" style="left:${X(d)+ppd/2-8}px;top:${y+7}px"><span class="${cls} ${dd!==null?'':C.eff[n.id]}"></span></span>`;
+   if(dd!==null)bars+=`<span class="tmk" data-id="${esc(n.id)}" role="button" tabindex="0" ${tipA(`${tip}`)} style="left:${X(dd)+ppd/2-8}px;top:${y+7}px"><span class="${cls} delivered"></span></span>`;
   }else{
    const ds=tlDates(n);if(ds.length){
     const a=Math.min(...ds),b=Math.max(...ds),ob=n.type==='obj',ts=tasksUnder(n),x=X(a),wd=Math.max(6,(b-a+1)*ppd);
@@ -230,7 +239,7 @@ function renderTimeline(rows,W,LW,full,flat){
     else{unit=ts.length===1?'task':'tasks';tot=ts.length;nd=ts.filter(t=>t.status==='done').length;late=ts.filter(t=>C.df[t.id]?.od||C.df[t.id]?.ls).length;risk=ts.filter(t=>C.df[t.id]?.rk&&!C.df[t.id]?.od).length;past=relPast(n)}
     const pct=tot?Math.round(nd/tot*100):0;
     const info=`<b>${nd} of ${tot} ${unit} done</b> · ${fr(a,b)}${late?` · <span class="ltc">${late}${ob?(late===1?' feature':' features')+' with late work':' late'}</span>`:''}${risk?` · <span class="ltc">${risk}${ob?(risk===1?' feature':' features'):''} at risk</span>`:''}${past?` · <span class="ltc">${ob?`${past} ${past===1?'feature ends':'features end'} after release due`:`ends after ${esc(past.name)} due ${fd(dn(past.due))}`}</span>`:''}`;
-    bars+=`<div class="tsum ${n.type}${late||past?' late':''}" data-id="${esc(n.id)}" title="${cd} ${esc(n.name)}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}" style="left:${x}px;width:${wd}px;top:${y+(ob?8:10)}px"><i style="width:${pct}%"></i>${!ob&&fcol(n)?`<b class="cap" style="background:${fcol(n)}"></b>`:''}</div><span class="tsl" style="left:${x+wd+10}px;top:${y+6}px">${info}</span>`;
+    bars+=`<div class="tsum ${n.type}${late||past?' late':''}" data-id="${esc(n.id)}" role="button" tabindex="0" title="${cd} ${esc(n.name)}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}" style="left:${x}px;width:${wd}px;top:${y+(ob?8:10)}px"><i style="width:${pct}%"></i>${!ob&&fcol(n)?`<b class="cap" style="background:${fcol(n)}"></b>`:''}</div><span class="tsl" style="left:${x+wd+10}px;top:${y+6}px">${info}</span>`;
    }
   }
  });
@@ -239,8 +248,8 @@ function renderTimeline(rows,W,LW,full,flat){
  // it is as tall as its rows up to TLAUTO, or the viewer's chosen height (tlH), within tlMax(); taller content scrolls
  // inside it. Its bottom edge (.tlrz) resizes it. bh estimates the box's height where there's no layout.
  const tb=full?0:tlBody(),bh=full?42+H2+3:tlH===null?Math.min(43+H2,tb):tb;
- const body=list.length?`<div class="tlb"${full?'':` style="${tlH===null?'max-':''}height:${tb}px"`}><div class="tli" style="width:${LW+span}px"><div class="tla"><div class="tlc" style="width:${LW}px">Calendar</div><div class="tlx" style="width:${span}px">${ax}</div></div>${lab}<div class="tlp" style="left:${LW}px;top:42px;width:${span}px;height:${H2}px">${gl}${bars}</div></div></div>`:`<p class="none" style="padding:12px 14px;margin:0">Add start-by, due, started or done dates to tasks, or due dates to milestones and external items, to see them here.</p>`;
- const rz=full||!list.length?'':`<div class="tlrz" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Timeline height" aria-valuemin="${Math.min(TLMIN,bh)}" aria-valuemax="${tlMax()}" aria-valuenow="${bh}" title="Drag to resize the timeline. Double-click to reset it"></div>`;
+ const body=list.length?`<div class="tlb"${full?'':` style="${tlH===null?'max-':''}height:${tb}px"`}><div class="tli" style="width:${LW+span}px"><div class="tla"><div class="tlc" style="width:${LW}px">Calendar</div><div class="tlx" style="width:${span}px">${ax}</div></div>${lab}<div class="tlp" style="left:${LW}px;top:42px;width:${span}px;height:${H2}px">${gl}${bars}</div></div></div>`:`<p class="empty">Add start-by, due, started or done dates to tasks, or due dates to milestones and external items, to see them here.</p>`;
+ const rz=full||!list.length?'':sepHandle('tlrz','h','Drag to resize the timeline. Double-click to reset it',{label:'Timeline height',min:Math.min(TLMIN,bh),max:tlMax(),now:bh});
  return {html:`<div class="tl" style="width:${W}px">${head}${body}${rz}</div>`,h:(full?52:54)+(list.length?bh:48),tx:LW+tx,tb,bh};
 }
 // Width at 100% zoom of the widest ticket key shown on a task bar (0 when none is): its ID when that's a key,
@@ -286,11 +295,11 @@ function renderBoard(){
  const PM=prioRows,rows=rowsVisible({prio:PM}),TL=renderTimeline(rows,W,LW,false,PM),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),SC=selChain();
  const rxP=new Set(rx&&F?[...rx.need].filter(d=>!rx.ids.has(d)):[]),rxN=rx?esc(rx.r.name||'Untitled release'):'',rdn=id=>rx&&F&&rx.ids.has(id)&&C.done(id)?' rdn':'';
  const preTip=id=>rxP.has(id)?`. Needed for ${rxN}, outside the release`:'';
- const prePill=id=>rxP.has(id)?`<i class="fdir rpre" title="Needed for ${rxN}: not in the release, but it must be done before the release can ship">Needed</i>`:'';
+ const prePill=id=>rxP.has(id)?`<i class="chip dir rpre" title="Needed for ${rxN}: not in the release, but it must be done before the release can ship">Needed</i>`:'';
  // With an item selected: its chain items are marked upstream (fup, it waits on them) or downstream (fdn, they wait on it),
  // on the map by tooltip and in the Work breakdown by a pill that shortens to Up or Down when the column is under 300px.
  const cdir=id=>!SC||SC.base.has(id)?'':SC.up.has(id)?'fup':SC.down.has(id)?'fdn':'',dirTip=id=>cdir(id)?`. ${cdir(id)==='fup'?'Upstream':'Downstream'} of ${esc(C.lbl[sel])}`:'';
- const dirPill=id=>{const c=cdir(id);return c?`<i class="fdir ${c}" title="${c==='fup'?`Upstream: ${esc(C.lbl[sel])} waits on this`:`Downstream: this waits on ${esc(C.lbl[sel])}`}">${c==='fup'?'Up':'Down'}${LW0<300?'':'stream'}</i>`:''};
+ const dirPill=id=>{const c=cdir(id);return c?`<i class="chip dir ${c}" title="${c==='fup'?`Upstream: ${esc(C.lbl[sel])} waits on this`:`Downstream: this waits on ${esc(C.lbl[sel])}`}">${c==='fup'?'Up':'Down'}${LW0<300?'':'stream'}</i>`:''};
  const ri={};rows.forEach((r,i)=>ri[r.id]=i);const kinds=rows.map(r=>r.type),occ=[];
  const free=(r,x,w)=>{const o=occ[r];return !o||x+w/2+3<o[0]||x-w/2-3>o[1]};
  const anc=id=>{if(id in ri)return ri[id];const n=map[id];if(!n)return -1;if(n.type==='ms'&&(PM||!n.parent))return ri.__ms??-1;if(n.type==='ext'&&(PM||!n.parent))return ri.__ext??-1;let p=map[n.parent];while(p&&!(p.id in ri))p=map[p.parent];return p?ri[p.id]:-1};
@@ -302,17 +311,17 @@ function renderBoard(){
  const pt={},ptM=(id,i)=>{const x=bx(C.step[id]);pt[id]={l:x-16*zf,r:x+16*zf,y:cy(i),h:20*zf,row:i}};
  const msMark=(m,i)=>{ptM(m.id,i);const g=C.step[m.id],ef=C.eff[m.id],cls=[ef,lateHeld(m.id)?'lchain':'',held(m.id)?'chain':'',C.df[m.id]?.od?'late':C.df[m.id]?.rk?'risk':'',critOn&&C.crit.has(m.id)?'crit':'',sel===m.id?'on':'',cdir(m.id),F&&!F.has(m.id)?'dim':''].join(' ');return `<div class="mk ${cls}" data-id="${esc(m.id)}" title="${esc(C.lbl[m.id])} ${esc(m.name)}: ${LBL[ef]}, gate after step ${g}${m.gate?' (pinned)':''}${dirTip(m.id)}${preTip(m.id)}. Drag to move" style="left:${bx(g)-7.5*zf}px;top:${cy(i)-7.5*zf}px"></div>`};
  const dueTag=(n,i,x)=>{const f=C.df[n.id]||{},dl=n.type==='ext'&&n.status==='delivered'?(n.doneOn?'Delivered '+fd(dn(n.doneOn)):''):n.due?(n.type==='ext'?'Expected ':'Due ')+fd(dn(n.due)):'';return dl?`<span class="xd${f.od?' late':''}${F&&!F.has(n.id)?' dim':''}" style="left:${x}px;top:${cy(i)-9*zf}px">${dl}</span>`:''};
- const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}${preTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${esc(x.id)}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${esc(x.id)}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-9*zf}px;top:${cy(i)-9*zf}px"></div>`};
+ const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}${preTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${esc(x.id)}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${esc(x.id)}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-7*zf}px;top:${cy(i)-7*zf}px"></div>`};
  rows.forEach((it,i)=>{
   const y=i*RH;
   // Section headers count and, when collapsed, mark only the items in their section (not those shown under an objective or feature).
-  if(it.type==='exth'){BG+=`<div class="rbg exth" style="top:${y}px;height:${RH}px"></div>`;const xs=C.exts.filter(x=>PM||!x.parent),xd=xs.filter(x=>C.done(x.id)).length;L+=`<div class="lr exth" data-tog="__ext" role="button" tabindex="0" aria-expanded="${!S.extCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${S.extCollapsed?'▸':'▾'}</span><span class="nm">External dependencies</span><span class="ow">${xd} of ${xs.length} delivered</span></div>`;if(S.extCollapsed)xs.filter(x=>!FV||FV.has(x.id)).forEach(x=>B+=xMark(x,i,false));return}
+  if(it.type==='exth'){BG+=`<div class="rbg exth" style="top:${y}px;height:${RH}px"></div>`;const xs=C.exts.filter(x=>PM||!x.parent),xd=xs.filter(x=>C.done(x.id)).length;L+=secRow('__ext','exth',!S.extCollapsed,'External dependencies',`${xd} of ${xs.length} delivered`,`height:${RH}px;padding-left:${rowPad(0,W,zf)}px`);if(S.extCollapsed)xs.filter(x=>!FV||FV.has(x.id)).forEach(x=>B+=xMark(x,i,false));return}
   // Priority rows (#73): the divider over the tasks with no priority yet. Dropping a task under it takes it off the list.
   if(it.type==='nph'){BG+=`<div class="rbg nph" style="top:${y}px;height:${RH}px"></div>`;const n=C.order.filter(t=>!C.rank[t.id]).length;L+=`<div class="lr nph" title="Tasks with no priority yet, in outline order. Drag a task here to take it off the priority list" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="nm">Not prioritized</span><span class="ow">${n} ${n===1?'task':'tasks'}</span></div>`;return}
   BG+=`<div class="rbg ${it.type}" style="top:${y}px;height:${RH}px"></div>`;
   if(it.type==='msh'){
    const ms=C.mss.filter(m=>PM||!m.parent),mr=ms.filter(m=>C.done(m.id)).length;
-   L+=`<div class="lr msh" data-tog="__ms" role="button" tabindex="0" aria-expanded="${!S.msCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${S.msCollapsed?'▸':'▾'}</span><span class="nm">Milestones</span><span class="ow">${mr} of ${ms.length} reached</span></div>`;
+   L+=secRow('__ms','msh',!S.msCollapsed,'Milestones',`${mr} of ${ms.length} reached`,`height:${RH}px;padding-left:${rowPad(0,W,zf)}px`);
    if(S.msCollapsed)ms.filter(m=>!FV||FV.has(m.id)).forEach(m=>B+=msMark(m,i));
    return;
   }
@@ -320,12 +329,12 @@ function renderBoard(){
   const dim=(it.type==='task'||it.type==='ms'||it.type==='ext'?F&&!F.has(it.id):!grpIn(it))?' dim':'',on=sel===it.id?' on':'';
   const ef=C.eff[it.id],chn=(it.type==='task'||it.type==='ms'||it.type==='ext')&&held(it.id)?' chain':'';
   const relN=it.type==='task'?S.releases.find(r=>r.id===C.relOf[it.id])?.name:it.type==='feat'?S.releases.find(r=>r.id===it.rel)?.name:'';
-  const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${esc(it.id)}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${it.collapsed?'▸':'▾'}</button>`;
+  const icon=kindGlyph(it,true)||`<button class="car" data-tog="${esc(it.id)}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${icn(it.collapsed?'chev-right':'chev-down')}</button>`;
   // "+" at the end of objective and feature rows adds a feature or task under it (styled in app.css: hover/focus on mouse, always on touch).
-  const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
+  const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" ${tipA(`Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}`)}>${icn('plus')}</button>`:'';
   // Priority rows (#73): a task shows its rank and its feature (pill), as there are no feature rows. Only tasks drag there.
   const rk=PM&&C.rank[it.id],fp=PM&&it.type==='task'&&map[it.parent],fpl=fp?`<i class="fpl" title="Feature: ${esc(C.lbl[fp.id])} ${esc(fp.name)}"${fcol(it)?` style="--fpc:${fcol(it)}"`:''}><b>${esc(C.lbl[fp.id])}</b><span>${esc(fp.name)||'Untitled'}</span></i>`:'';
-  L+=`<div class="lr ${it.type}${PM?' pm':''}${on}${dim}${rdn(it.id)}" data-id="${esc(it.id)}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}${PM&&it.type!=='task'?'':`<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to ${PM?'change its priority':'reorder'}" aria-hidden="true">⋮⋮</span>`}${rk?`<span class="prk" title="Priority ${rk}">${rk} ·</span>`:''}${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${fpl}${dirPill(it.id)}${prePill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
+  L+=`<div class="lr ${it.type}${PM?' pm':''}${on}${dim}${rdn(it.id)}" data-id="${esc(it.id)}" role="button" tabindex="0" aria-label="${rowLbl(it)}" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}${PM&&it.type!=='task'?'':`<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to ${PM?'change its priority':'reorder'}. Or use Move up and Move down in its editor" aria-hidden="true">${icn('grip')}</span>`}${rk?`<span class="prk" title="Priority ${rk}">${rk} ·</span>`:''}${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${fpl}${dirPill(it.id)}${prePill(it.id)}${lrMeta(it,ef)}${add}</div>`;
   if(it.type==='task'){
    const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bL(s),bR(s)];pt[it.id]={l:bL(s),r:bR(s),y:cy(i),h,row:i};
    const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',rxP.has(it.id)?'rpre':'',rdn(it.id),cdir(it.id),on,dim].join(' ');
@@ -345,7 +354,7 @@ function renderBoard(){
     // A thin summary bracket in a transparent hit area that fills most of the row, so clicks and selection still cover the row. --p fills the bar by the share of features done.
     const oc=objCount(it),ct=`${oc.d} of ${oc.n} ${oc.n===1?'feature':'features'} done`;
     B+=`<div class="sp obj${on}${dim}" data-id="${esc(it.id)}" title="${cd} spans steps ${a} to ${z}. ${ct}" style="--p:${oc.n?Math.round(oc.d/oc.n*100):0}%;left:${l}px;top:${y+4*zf}px;width:${w}px;height:${RH-8*zf}px"><span>${ct}</span></div>`;
-   }else B+=`<div class="sp feat${on}${dim}" data-id="${esc(it.id)}" title="${cd} spans steps ${a} to ${z}" style="${fcol(it)?`background:color-mix(in srgb,${fcol(it)} 30%,var(--bg));box-shadow:inset 6px 0 0 ${fcol(it)};`:''}left:${l}px;top:${y+10*zf}px;width:${w}px;height:${h}px;line-height:${h}px">${d} of ${ts.length} done</div>`;
+   }else B+=`<div class="sp feat${on}${dim}" data-id="${esc(it.id)}" title="${cd} spans steps ${a} to ${z}" style="${fcol(it)?`background:color-mix(in srgb,${fcol(it)} 14%,var(--bg));box-shadow:inset 4px 0 0 ${fcol(it)};`:''}left:${l}px;top:${y+10*zf}px;width:${w}px;height:${h}px;line-height:${h}px">${d} of ${ts.length} done</div>`;
   }
  });
  // A port is where a line attaches: x on the item's edge, y its row centre c until fanOut() spreads the lines on
@@ -403,7 +412,7 @@ function renderBoard(){
    const ov=(dx,dy,hw,hh)=>Math.max(0,hw-Math.abs(dx))*Math.max(0,hh-Math.abs(dy))/100;
    const hit=(x,y)=>{let v=0;for(const t of tgs)if(t[3]!==li)v+=ov(t[0]-x,t[1]-y,(t[2]+w)/2+3,TH);for(const [px,py,a] of tips)v+=(a?6:1)*ov(px-x,py-y,w/2+(a?9:3),TH/2+(a?5:0));return v};
    tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free,hit);return [Math.max(w/2+3-X0,x0),y]};
-   const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${esc(n.id)}" data-from="${esc(l.id)}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
+   const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${esc(n.id)}" data-from="${esc(l.id)}"${hv?'':` role="button" tabindex="0" aria-label="Edit link: ${esc(tip)}"`} title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
    if(tagsOn||r>0){const p=tg(pts);if(!dim.includes('hid'))tgs.push([...p,w,li]);T+=span(p)}else th=()=>span(tg(pts),true)}
   lines.push({l,n,draw,R,tg,th,i:li});
   if(hd)continue;
@@ -431,20 +440,20 @@ function renderBoard(){
   const rgc=x=>`rgl ${x.r.status}${x.od?' late':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}`;
   const ty=rcol?(RRH-1-15*zf)/2:5*zf;let M='';
   gs.forEach((g,j)=>{
-   g.xs.forEach((x,i)=>{M+=`<i class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${g.gx-zf}px;top:${ty+15*zf}px;height:${RRH-1-ty-15*zf}px"></i><button class="rmk ${x.r.status}${x.od?' late':x.rk?' risk':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}" aria-label="${tip(x)}" style="left:${g.l+i*(TW+TG)}px;top:${ty}px"></button>`});
+   g.xs.forEach((x,i)=>{M+=`<i class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${g.gx-zf}px;top:${ty+15*zf}px;height:${RRH-1-ty-15*zf}px"></i><button class="rmk ${x.r.status}${x.od?' late':x.rk?' risk':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" ${tipA(`${tip(x)}`)} style="left:${g.l+i*(TW+TG)}px;top:${ty}px"></button>`});
    if(rcol)return;
    const lx=g.l+g.w+5*zf,mx=(gs[j+1]?gs[j+1].l-8*zf:gw-4*zf)-lx,one=g.xs.length===1;
-   M+=`<div class="rml" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span>${x.od||x.rk?`<span class="ltc">${st(x)}</span>`:st(x)}${x.r.status==='released'?'':' · '+relLeftShort(x)}</span></span>`).join('')}</div>`;
+   M+=`<div class="rml" aria-hidden="true" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span>${x.od||x.rk?`<span class="ltc">${st(x)}</span>`:st(x)}${x.r.status==='released'?'':' · '+relLeftShort(x)}</span></span>`).join('')}</div>`;
   });
   RL.forEach(x=>{if(x.at)BG+=`<div class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${bx(x.at)-zf}px;height:${H}px"></div>`});
   const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
-  RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${ex[NC]+1}px">${CL}</div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
+  RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${ex[NC]+1}px">${CL}</div>${M}${secRow('__rel','rlh',!rcol,'Releases',`${rd} of ${RL.length} released`,`width:${LW}px;padding-left:${rowPad(0,W,zf)}px`,lbHtml(LW0,W,false),` title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}"`)}</div>`;
  }
  grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC||!!(rx&&F));
  const otl=grid.querySelector('.tl .tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:0;
  // The sticky header (.hdr): the step row, the timeline (#52), then the Releases row. Its height (HH) is measured once
  // drawn, as the timeline's own header wraps in a narrow window; estimated where there's no layout.
- grid.innerHTML=`<div class="hdr"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}${RR}</div><div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="none" style="padding:10px 12px">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="none" style="padding:10px 12px">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;width:${ex[NC]+1}px;height:${H}px">${CL}${BG}<svg class="edges" width="${ex[NC]}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${ex[NC]}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
+ grid.innerHTML=`<div class="hdr"><div class="hst" style="height:${SH-2}px"><div class="corner" style="width:${LW}px">Work breakdown${lbHtml(LW0,W,true)}</div><div style="flex:none;width:${X0}px"></div>${cols}</div>${TL.html}${RR}</div><div class="labels" style="width:${LW}px;min-height:${H}px">${L||(FV?'<p class="empty">Nothing matches the filter. <button class="lnk2" data-fp="all">Show all</button></p>':'<p class="empty">Add an objective to start.</p>')}${lbHtml(LW0,W,false)}</div><div class="chart" style="left:${LW+X0}px;width:${ex[NC]+1}px;height:${H}px">${CL}${BG}<svg class="edges" width="${ex[NC]}" height="${H}" aria-hidden="true">${DEFS}${G}${U}${E}</svg><svg class="edges lnhs" width="${ex[NC]}" height="${H}" aria-hidden="true">${NH}</svg>${B}${T}</div>`;
  const HH=grid.querySelector('.hdr').offsetHeight||SH+TL.h+RRH;grid.querySelector('.chart').style.top=HH+'px';board.style.setProperty('--hh',HH+'px');
  // ex has one more gate after the last step, a default width on, for dragging a bar or marker into a new step.
  geo={LW,LW0,X0,CW,CW0,w0,ex:[...ex,ex[NC]+CW],cu,cx,H,N,HH,vs,RH,pt,lines,TB:TL.tb,TBH:TL.bh};
@@ -452,52 +461,60 @@ function renderBoard(){
  hsFit('map');
 }
 
-const latePill=id=>{const f=C.df[id];if(!f)return '';return f.od?`<i class="lt" title="Overdue by ${days(f.od)}">Overdue ${f.od}d</i>`:f.ls?`<i class="lt" title="Its step started ${days(f.ls)} ago and it has not">Late start ${f.ls}d</i>`:f.rk?`<i class="lt rk" title="${f.their?'The external team says this is at risk':esc(rkTxt(f).replace(/<[^>]+>/g,''))}">At risk</i>`:''};
+// One quiet meta per Work breakdown row (the release shows as triangles, the team in the editor and Grid): a date flag if
+// there is one, else the owner, a milestone's note or an external's state.
+const lrMeta=(it,ef)=>{const lp=it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id);if(lp&&it.type!=='obj'&&it.type!=='feat')return lp;const t=it.type==='ext'?LBL[ef]:it.type==='ms'?it.target:it.owner;return t?`<span class="ow">${esc(t)}</span>`:''};
+const latePill=id=>{const f=C.df[id];if(!f)return '';return f.od?`<i class="chip late" title="Overdue by ${days(f.od)}">Overdue ${f.od}d</i>`:f.ls?`<i class="chip late" title="Its step started ${days(f.ls)} ago and it has not">Late start ${f.ls}d</i>`:f.rk?`<i class="chip late rk" title="${f.their?'The external team says this is at risk':esc(rkTxt(f).replace(/<[^>]+>/g,''))}">At risk</i>`:''};
 const dateTip=id=>{const f=C.df[id]||{};return (f.od?`. Overdue ${days(f.od)}`:'')+(f.ls?`. Late start ${days(f.ls)}`:'')+(f.rk&&!f.their?`. At risk: ${rkTxt(f)}`:'')};
-function taskDates(it){
+function taskDates(it,pre=''){
  const f=C.df[it.id]||{},l=[];
  if(f.od)l.push(`<b class="ltc">Overdue by ${days(f.od)}</b>: due ${fd(f.due)}.`);
  if(f.ls)l.push(`<b class="ltc">Late start:</b> should have started by ${fd(f.sb)}, ${days(f.ls)} ago.`);
  if(f.rk)l.push(`<b class="ltc">At risk:</b> ${rkTxt(f)}.`);
  if(f.sl)l.push(`Started ${days(f.sl)} after its start-by date.`);
  if(f.fl)l.push(`Finished ${days(f.fl)} after its due date.`);
- return `<h3>Dates</h3>${l.length?`<p class="dsay" style="margin:0 0 4px">${l.join('<br>')}</p>`:''}
- <div class="w2"><div class="two"><label class="f">Start by<input id="f-startBy" data-f="startBy" type="date" value="${esc(it.startBy)}"></label><label class="f">Due<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label></div>
- <div class="two"><label class="f">Started<input id="f-startedOn" data-f="startedOn" type="date" value="${esc(it.startedOn)}"></label><label class="f">Done<input id="f-doneOn" data-f="doneOn" type="date" value="${esc(it.doneOn)}"></label></div></div><p class="none" style="margin-top:4px">Started and done fill in when you change the status.</p>`;
+ return `<h3>Step and dates</h3>${pre}${l.length?`<p class="dsay">${l.join('<br>')}</p>`:''}
+ <div class="w2"><div class="two"><label class="field">Start by<input id="f-startBy" data-f="startBy" type="date" value="${esc(it.startBy)}"></label><label class="field">Due<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label></div>
+ <div class="two"><label class="field">Started<input id="f-startedOn" data-f="startedOn" type="date" value="${esc(it.startedOn)}"></label><label class="field">Done<input id="f-doneOn" data-f="doneOn" type="date" value="${esc(it.doneOn)}"></label></div></div><p class="hint">Started and done fill in when you change the status.</p>`;
 }
 function msDates(it){
  const f=C.df[it.id]||{},l=[];
  if(f.od)l.push(`<b class="ltc">Overdue by ${days(f.od)}</b>.`);
  if(f.rk)l.push(`<b class="ltc">At risk:</b> ${rkTxt(f)}.`);
- return `<label class="f">Due date<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label>${l.length?`<p class="dsay">${l.join('<br>')}</p>`:''}`;
+ return `<label class="field">Due date<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label>${l.length?`<p class="dsay">${l.join('<br>')}</p>`:''}`;
 }
 function calForm(){
  const k=S.itemIds==='key',a=okUrl(S.ticketUrl),ex=S.items.map(tkKey).find(x=>x&&!okUrl(x))||'UDM-123';
- return `<div class="dh"><span>Plan settings</span><button class="x" data-act="close" aria-label="Close editor">×</button></div>
- <p class="dsay" style="margin-top:0">Late starts, overdue work and risks are worked out as of the status date.</p>
- <label class="f">Status date<input id="c-asof" data-cf="asof" type="date" value="${esc(S.cal.asof)}"></label><p class="none" style="margin-top:4px">Leave it blank to use today, ${fd(dn(todayIso()))}.</p>
- <label class="f">Item IDs<select id="c-ids" data-pf="itemIds"><option value="outline"${k?'':' selected'}>Outline numbers (1.2.3)</option><option value="key"${k?' selected':''}>Ticket keys (UDM-123)</option></select></label><p class="none" style="margin-top:4px">With ticket keys, features and tasks show their ticket key in place of the outline number. Ones without a key keep their number. Objectives, milestones and external items always keep theirs.</p>
- <label class="f">Ticket link address<input id="c-tku" data-pf="ticketUrl" type="url" value="${esc(S.ticketUrl)}" placeholder="e.g. https://jira.example/browse/" autocomplete="off"></label><p class="none" style="margin-top:4px">${a?`Ticket keys open in a new tab. ${esc(ex)} opens ${esc(a+encodeURIComponent(ex))}`:S.ticketUrl?'<span class="ltc">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed':'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text'}. An item\'s link override always wins.</p>
+ return `${panelHd('Plan settings','data-act="close"','Close plan settings')}
+ <p class="dsay scope">${icn('info')}<span>For everyone on this plan. Your own name, theme and map preferences are in <button class="lnk inl" data-appset>Settings</button> at the foot of the sidebar.</span></p>
+ <p class="dsay">Late starts, overdue work and risks are worked out as of the status date.</p>
+ <label class="field">Status date<input id="c-asof" data-cf="asof" type="date" value="${esc(S.cal.asof)}"></label><p class="hint">Leave it blank to use today, ${fd(dn(todayIso()))}.</p>
+ <label class="field">Item IDs<select id="c-ids" data-pf="itemIds"><option value="outline"${k?'':' selected'}>Outline numbers (1.2.3)</option><option value="key"${k?' selected':''}>Ticket keys (UDM-123)</option></select></label><p class="hint">With ticket keys, features and tasks show their ticket key in place of the outline number. Ones without a key keep their number. Objectives, milestones and external items always keep theirs.</p>
+ <label class="field">Ticket link address<input id="c-tku" data-pf="ticketUrl" type="url" value="${esc(S.ticketUrl)}"${S.ticketUrl&&!a?' aria-invalid="true"':''} placeholder="e.g. https://jira.example/browse/" autocomplete="off"></label><p class="hint">${a?`Ticket keys open in a new tab. ${esc(ex)} opens ${esc(a+encodeURIComponent(ex))}`:S.ticketUrl?'<span class="ferr">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed':'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text'}. An item\'s link override always wins.</p>
  ${mapSet()}`;
 }
 // The map's layout settings (#53): task box width and label, and the steps' own widths.
 function mapSet(){
  const tw=S.taskW,kl=S.taskLabel==='key',n=Object.keys(S.stepW||{}).length;
- return `<h3>Map layout</h3><label class="f" style="margin-top:0">Task box width<select id="c-tw" data-pf="taskW"><option value="fill"${tw?'':' selected'}>Fill the step</option><option value="fixed"${tw?' selected':''}>Fixed</option></select></label>${tw?`<label class="f">Width in pixels<input id="c-twpx" data-pf="taskWpx" type="number" min="${TWMIN}" max="${TWMAX}" step="10" inputmode="numeric" value="${tw}"></label>`:''}<p class="none" style="margin-top:4px">${tw?`Every task bar on the map is ${tw}px wide (${TWMIN} to ${TWMAX}), at the start of its step. Widen a step to make room for lines after its bars.`:'Task bars on the map stretch to the width of their step.'}</p>
- <label class="f">Task box shows<select id="c-tl" data-pf="taskLabel"><option value="full"${kl?'':' selected'}>ID and name</option><option value="key"${kl?' selected':''}>Ticket key only</option></select></label><p class="none" style="margin-top:4px">${kl?'Task bars on the map show just their ticket key, or their ID when they have no key. The name is in the bar\'s tooltip and everywhere else.':'Task bars on the map show their ID and name.'}</p>
- <div class="f">Step widths</div><p class="none" style="margin-top:4px">${n?`${n} ${n===1?'step has its':'steps have their'} own width. `:'Every step uses the default width. '}Drag a step's right edge on the map to resize just that step, or Shift+drag to resize all of them.</p><div class="acts" style="border:0;margin-top:8px;padding:0"><button class="btn" data-act="st-reset"${n?'':' disabled'}>Reset step widths</button></div>`;
+ return `<h3>Map layout</h3><label class="field" style="margin-top:0">Task box width<select id="c-tw" data-pf="taskW"><option value="fill"${tw?'':' selected'}>Fill the step</option><option value="fixed"${tw?' selected':''}>Fixed</option></select></label>${tw?`<label class="field">Width in pixels<input id="c-twpx" data-pf="taskWpx" type="number" min="${TWMIN}" max="${TWMAX}" step="10" inputmode="numeric" value="${tw}"></label>`:''}<p class="hint">${tw?`Every task bar on the map is ${tw}px wide (${TWMIN} to ${TWMAX}), at the start of its step. Widen a step to make room for lines after its bars.`:'Task bars on the map stretch to the width of their step.'}</p>
+ <label class="field">Task box shows<select id="c-tl" data-pf="taskLabel"><option value="full"${kl?'':' selected'}>ID and name</option><option value="key"${kl?' selected':''}>Ticket key only</option></select></label><p class="hint">${kl?'Task bars on the map show just their ticket key, or their ID when they have no key. The name is in the bar\'s tooltip and everywhere else.':'Task bars on the map show their ID and name.'}</p>
+ <div class="field">Step widths</div><p class="hint">${n?`${n} ${n===1?'step has its':'steps have their'} own width. `:'Every step uses the default width. '}Drag a step's right edge on the map to resize just that step, or Shift+drag to resize all of them.</p><div class="btns"><button class="btn" data-act="st-reset"${n?'':' disabled'}>Reset step widths</button></div>`;
 }
 // Link override for an item's ticket, and a line that opens the ticket (or says why it can't).
 // tkSay() is also called while typing, so the line keeps up with the key and override fields.
+const urlBad=it=>{const v=String(it.url||'').trim();return !!v&&!okUrl(v)};
 function tkSay(it){
- const u=tkUrl(it),k=tkKey(it),v=String(it.url||'').trim();
- return v&&!okUrl(v)?'<span class="ltc">Only http:// and https:// links work.</span>':u?`<a class="tkl" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open ${k?esc(k):'ticket'} in a new tab ↗</a>`:k?'Set a ticket link address in <button class="lnk" data-cal="0" style="display:inline;padding:0;font-size:inherit;text-decoration:underline">plan settings</button>, or a link override here, to open this ticket from the plan.':'Leave it blank to use the plan\'s ticket link address.';
+ const u=tkUrl(it),k=tkKey(it);
+ return urlBad(it)?'<span class="ferr">Only http:// and https:// links work.</span>':u?`<a class="tkl" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open ${k?esc(k):'ticket'} in a new tab</a>`:k?'Set a ticket link address in <button class="lnk inl" data-cal="0">plan settings</button>, or a link override here, to open this ticket from the plan.':'Leave it blank to use the plan\'s ticket link address.';
 }
-const tkField=it=>`<label class="f">Link override<input id="f-url" data-f="url" type="url" value="${esc(it.url)}" placeholder="Optional full https:// link" autocomplete="off"></label><p class="none" id="f-tkl" style="margin-top:4px">${tkSay(it)}</p>`;
+const tkField=it=>`<label class="field">Link override<input id="f-url" data-f="url" type="url" value="${esc(it.url)}"${urlBad(it)?' aria-invalid="true"':''} placeholder="Optional full https:// link" autocomplete="off"></label><p class="hint" id="f-tkl">${tkSay(it)}</p>`;
 function openCal(k){sel=null;selRel=null;calOpen=true;calStep=k||null;render();if(k){const el=document.getElementById('srow-'+k);if(el)el.scrollIntoView({block:'nearest'})}}
-const icon=d=>map[d].type==='feat'||map[d].type==='obj'?'':map[d].type==='ext'?`<span class="xq ${C.eff[d]}"></span>`:map[d].type==='ms'?`<span class="dia ${C.eff[d]}"></span>`:`<span class="dot ${C.eff[d]}"></span>`;
+const icon=d=>kindGlyph(map[d]);
 const nameOf=d=>`${esc(C.lbl[d])} ${esc(map[d].name)}`;
-const fchip=f=>`<span class="chip">${map[f].type==='ms'||map[f].type==='ext'?icon(f):''}<button class="lnk" data-go="${esc(f)}">${nameOf(f)}</button></span>`;
+// An item as a chip (docs/DESIGN.md, Item chip): its status shape (for milestones and externals, or every kind with all;
+// pre replaces it), its ID and name opening it, then an optional link tag for link l and trailing html meta.
+const ltag=l=>`<i class="tp ${l.type}${l.st==='blocked'?' bk':''}" title="${TYPES[l.type]}">${esc(tag(l))}</i>`;
+const itemChip=(d,o={})=>`<span class="irow">${o.pre??(o.all||C.isP(d)?icon(d):'')}<button class="lnk" data-go="${esc(d)}">${nameOf(d)}</button>${o.l?ltag(o.l):''}${o.meta||''}</span>`;
 const relOpts=(cur,first)=>first+S.releases.map(r=>`<option value="${esc(r.id)}"${cur===r.id?' selected':''}>${esc(r.name)||'Untitled release'}</option>`).join('');
 function sayLink(n,l){
  const me=esc(C.lbl[n.id]),it=esc(C.lbl[l.id]),lg=l.lag?`, ${l.lag>0?'plus':'minus'} ${Math.abs(l.lag)} ${Math.abs(l.lag)===1?'step':'steps'}`:'',pv=C.isX(l.id)?'is delivered':l.type[0]==='S'?'has started':'finishes';
@@ -508,55 +525,61 @@ function sayLink(n,l){
 }
 function depCard(n,l){
  const s=linkState(l),bk=l.st==='blocked';
- return `<div class="dep ${l.type}${bk?' bk':''}" id="dep-${esc(l.id)}"><div class="dtop">${icon(l.id)}<button class="lnk" data-go="${esc(l.id)}">${nameOf(l.id)}</button><i class="tp ${l.type}${bk?' bk':''}">${esc(l.type+lagTxt(l))}</i><span class="dst ${s.toLowerCase()}">${s}</span><button class="rm" data-rmdep="${esc(l.id)}" aria-label="Remove link to ${esc(C.lbl[l.id])}">×</button></div>
+ return `<div class="dep ${l.type}${bk?' bk':''}" id="dep-${esc(l.id)}"><div class="dtop">${icon(l.id)}<button class="lnk" data-go="${esc(l.id)}">${nameOf(l.id)}</button><i class="tp ${l.type}${bk?' bk':''}">${esc(l.type+lagTxt(l))}</i><span class="dst ${s.toLowerCase()}">${s}</span><button class="btn icon danger" data-rmdep="${esc(l.id)}" aria-label="Remove link to ${esc(C.lbl[l.id])}">${icn('x')}</button></div>
  <div class="drow"><label>Type<select id="lt-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${l.type===k?' selected':''}>${k}: ${v}</option>`).join('')}</select></label><label>Lag<input id="lg-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="lag" type="number" min="-9" max="9" step="1" inputmode="numeric" value="${l.lag}"></label><label>Link status<select id="ls-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="st"><option value="auto"${bk?'':' selected'}>Automatic</option><option value="blocked"${bk?' selected':''}>Blocked</option></select></label></div>
  <p class="dsay">${sayLink(n,l)}</p>
- <label class="dnote" style="display:block;font-size:13px;font-weight:600">Note<input id="ln-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="note" value="${esc(l.note)}" placeholder="${bk?'What is blocking this handoff?':'Handoff details, ticket link'}"></label>${l.nudge?`<p class="none" style="margin:6px 0 0">Line position: adjusted · <button class="lnk" data-unnudge="${esc(l.id)}" style="display:inline;padding:0;font-size:inherit;text-decoration:underline" aria-label="Reset the line position of the link to ${esc(C.lbl[l.id])}">Reset</button></p>`:''}</div>`;
+ <label class="field">Note<input id="ln-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="note" value="${esc(l.note)}" placeholder="${bk?'What is blocking this handoff?':'Handoff details, ticket link'}"></label>${l.nudge?`<p class="hint">Line position: adjusted · <button class="lnk inl" data-unnudge="${esc(l.id)}" aria-label="Reset the line position of the link to ${esc(C.lbl[l.id])}">Reset</button></p>`:''}</div>`;
 }
 function pickList(it){
  const base=it.type==='feat'?tasksUnder(it).map(t=>t.id):[it.id],bs=new Set(base),down=downOf(base),ql=q.trim().toLowerCase();
  const list=[...C.mss,...C.exts,...C.order].filter(t=>t.id!==it.id&&!bs.has(t.id)&&(!ql||(C.lbl[t.id]+' '+C.code[t.id]+' '+t.name).toLowerCase().includes(ql)));
- if(!list.length)return '<p class="none" style="padding:8px 10px">Nothing matches.</p>';
- return list.map(t=>{const loop=down.has(t.id);return `<label class="pk${loop?' off':''}"><input type="checkbox" data-dep="${esc(t.id)}"${it.deps.some(l=>l.id===t.id)?' checked':''}${loop?' disabled':''}><span class="cd">${esc(C.lbl[t.id])}</span><span class="nm">${esc(t.name)}</span>${loop?'<em>would loop</em>':''}</label>`}).join('');
+ if(!list.length)return '<p class="empty">Nothing matches.</p>';
+ return list.map(t=>{const loop=down.has(t.id);return checkRow(`pk${loop?' off':''}`,`data-dep="${esc(t.id)}"${it.deps.some(l=>l.id===t.id)?' checked':''}${loop?' disabled':''}`,`<span class="cd">${esc(C.lbl[t.id])}</span><span class="nm">${esc(t.name)}</span>${loop?'<em>would loop</em>':''}`)}).join('');
 }
 function depBlock(it,title){
  const ls=C.own(it),inh=it.type==='task'?C.links(it).filter(l=>!it.deps.includes(l)):[],out=C.succL[it.id]||[];
- return `<h3>${title} <span>${ls.length}</span></h3><div class="chips">${ls.map(l=>depCard(it,l)).join('')||(inh.length?'':'<p class="none">No dependencies.</p>')}</div>${inh.length?`<p class="none" style="margin-top:8px">From feature ${esc(C.lbl[it.parent])} (edit there):</p><div class="chips">${inh.map(l=>`<span class="chip">${icon(l.id)}<button class="lnk" data-go="${esc(l.id)}">${nameOf(l.id)}</button><i class="tp ${l.type}${l.st==='blocked'?' bk':''}">${esc(tag(l))}</i></span>`).join('')}</div>`:''}
- <label class="f">Add or remove links<input id="f-q" type="search" placeholder="Search tasks, milestones, external" value="${esc(q)}" autocomplete="off"></label><div id="pick" class="pick">${pickList(it)}</div><p class="none" style="margin-top:4px">New links start as FS. Change the type above.</p>
- ${it.type==='feat'?'':`<h3>Unlocks <span>${out.length}</span></h3>`}<div class="chips">${it.type==='feat'?'':out.map(({n,l})=>`<span class="chip">${icon(n.id)}<button class="lnk" data-go="${esc(n.id)}">${nameOf(n.id)}</button><i class="tp ${l.type}${l.st==='blocked'?' bk':''}" title="${TYPES[l.type]}">${esc(tag(l))}</i></span>`).join('')||(it.type==='feat'?'':'<p class="none">Nothing waits on this yet.</p>')}</div>`;
+ return `<h3>${title} <span>${ls.length}</span></h3><div class="ilist">${ls.map(l=>depCard(it,l)).join('')||(inh.length?'':'<p class="muted">No dependencies.</p>')}</div>${inh.length?`<p class="hint">From feature ${esc(C.lbl[it.parent])} (edit there):</p><div class="ilist">${inh.map(l=>itemChip(l.id,{all:true,l})).join('')}</div>`:''}
+ <label class="field">Add or remove links<span class="srch">${icn('search')}<input id="f-q" type="search" placeholder="Search tasks, milestones, external" value="${esc(q)}" autocomplete="off"></span></label><div id="pick" class="pick">${pickList(it)}</div><p class="hint">New links start as FS. Change the type above.</p>
+ ${it.type==='feat'?'':`<h3>Unlocks <span>${out.length}</span></h3>`}<div class="ilist">${it.type==='feat'?'':out.map(({n,l})=>itemChip(n.id,{all:true,l})).join('')||(it.type==='feat'?'':'<p class="muted">Nothing waits on this yet.</p>')}</div>`;
 }
 const heldBy=id=>[...upOf([id])].filter(d=>C.eff[d]==='blocked');
-const heldTxt=list=>list.length?`<br>Held up by: ${list.map(d=>`<button class="lnk" style="display:inline;padding:0;color:var(--red)" data-go="${esc(d)}">${nameOf(d)}</button>`).join(', ')}`:'';
+const heldTxt=list=>list.length?`<br>Held up by: ${list.map(d=>`<button class="lnk inl bad" data-go="${esc(d)}">${nameOf(d)}</button>`).join(', ')}`:'';
 function renderDrawer(){
  const it=sel&&map[sel],rx=selRel&&C.rel.find(x=>x.r.id===selRel);
  if(!it&&!rx&&!calOpen){dr.classList.remove('open');dr.innerHTML='';return}
- const sc=dr.scrollTop,act=document.activeElement?.id;
+ const sc=dr.scrollTop,ae=document.activeElement,act=dr.contains(ae)?ae.id:'',aa=!act&&dr.contains(ae)?ae.dataset.act:'';
  let h='';
  if(calOpen)h=calForm();
  else if(rx){
   const r=rx.r,pct=rx.ts.length?Math.round(rx.done/rx.ts.length*100):0;
   // What's left to release it (#70): each part lists its items under the box when clicked (relLst); "Hide the rest" (relHide) is for the map.
-  const lp=relLeft(rx),lk=relLst&&relLst[0]===r.id&&lp.some(p=>p.k===relLst[1])?relLst[1]:'',lc=d=>map[d].type==='task'?fchip(d).replace('<span class="chip">',`<span class="chip">${icon(d)}`):fchip(d);
-  h=`<div class="dh"><span>Release</span><button class="x" data-act="close" aria-label="Close editor">×</button></div>
+  const lp=relLeft(rx),lk=relLst&&relLst[0]===r.id&&lp.some(p=>p.k===relLst[1])?relLst[1]:'',lc=d=>itemChip(d,{all:true});
+  h=`${panelHd('Release','data-act="close"','Close editor')}
   <div class="info${rx.ts.length&&!lp.length?' ready':''}">${!rx.ts.length?'<b>No tasks yet</b>. Assign a feature or task to this release to see what is left.':lp.length?`<b>Left to release:</b> ${lp.map(p=>`<button class="lnk rlp" id="rl-${p.k}" data-rl="${p.k}" aria-expanded="${p.k===lk}">${p.t}</button>`).join(' · ')}`:r.status==='released'?'<b>Released</b>. Every task in it is done.':'<b>Ready to release</b>. Every task in it is done and nothing it waits on is still open.'}</div>
-  ${lk?`<div class="chips" style="margin-top:6px">${rx[lk].map(lc).join('')}</div>`:''}
-  ${view==='map'&&rx.ts.length?`<label class="pk rhd"><input type="checkbox" id="f-rhide"${relHide===r.id?' checked':''}><span class="nm">Hide the rest</span></label><p class="none" style="margin-top:4px">Shows only the rows with this release's work and what it waits on, until you close the release.</p>`:''}
-  <label class="f">Name<input id="f-name" data-rf="name" value="${esc(r.name)}"></label>
-  <div class="two"><label class="f">Target<input id="f-target" data-rf="target" value="${esc(r.target)}" placeholder="e.g. end of PI or a date"></label><label class="f">Status<select id="f-rstatus" data-rf="status">${Object.entries(RST).map(([v,l])=>`<option value="${v}"${r.status===v?' selected':''}>${l}</option>`).join('')}</select></label></div>
-  <label class="f">Due date<input id="f-rdue" data-rf="due" type="date" value="${esc(r.due)}"></label>${rx.land?relGateRow(rx):''}${relSay(rx)}
+  ${lk?`<div class="ilist">${rx[lk].map(lc).join('')}</div>`:''}
+  ${view==='map'&&rx.ts.length?`${checkRow('pk rhd',`id="f-rhide"${relHide===r.id?' checked':''}`,'<span class="nm">Hide the rest</span>')}<p class="hint">Shows only the rows with this release's work and what it waits on, until you close the release.</p>`:''}
+  <label class="field">Name<input id="f-name" data-rf="name" value="${esc(r.name)}"></label>
+  <div class="two"><label class="field">Target<input id="f-target" data-rf="target" value="${esc(r.target)}" placeholder="e.g. end of PI or a date"></label><label class="field">Status<select id="f-rstatus" data-rf="status">${Object.entries(RST).map(([v,l])=>`<option value="${v}"${r.status===v?' selected':''}>${l}</option>`).join('')}</select></label></div>
+  <label class="field">Due date<input id="f-rdue" data-rf="due" type="date" value="${esc(r.due)}"></label>${rx.land?relGateRow(rx):''}${relSay(rx)}
   <div class="info${rx.blk?' blocked':''}"><b>${rx.done} of ${rx.ts.length} tasks done (${pct}%)</b>${rx.land?`. Last task lands after step ${rx.land}.`:''}${rx.blk?`<br>${rx.blk} blocked or held up by a blocker.`:''}</div>
-  <h3>Features <span>${rx.feats.length}</span></h3><div class="chips">${rx.feats.map(fchip).join('')||'<p class="none">Assign a feature from its editor.</p>'}</div>
-  <h3>Tasks <span>${rx.ts.length}</span></h3><div class="chips">${rx.ts.map(t=>fchip(t.id).replace('<span class="chip">',`<span class="chip">${icon(t.id)}`)).join('')||'<p class="none">No tasks yet.</p>'}</div>
-  <h3>Needed from outside <span>${rx.up.length}</span></h3><div class="chips">${rx.up.map(d=>fchip(d).replace('<span class="chip">',`<span class="chip">${icon(d)}`)).join('')||'<p class="none">This release depends only on its own work.</p>'}</div>${rx.xt.length?`<h3>Waiting on external teams <span>${rx.xt.length}</span></h3><div class="chips">${rx.xt.map(fchip).join('')}</div>`:''}
-  <label class="f">Notes<textarea id="f-notes" data-rf="notes" placeholder="Scope, release criteria, links">${esc(r.notes)}</textarea></label>
-  <div class="acts"><button class="btn" data-act="del-rel">Delete release</button></div>`;
+  <h3>Features <span>${rx.feats.length}</span></h3><div class="ilist">${rx.feats.map(f=>itemChip(f)).join('')||'<p class="muted">Assign a feature from its editor.</p>'}</div>
+  <h3>Tasks <span>${rx.ts.length}</span></h3><div class="ilist">${rx.ts.map(t=>lc(t.id)).join('')||'<p class="muted">No tasks yet.</p>'}</div>
+  <h3>Needed from outside <span>${rx.up.length}</span></h3><div class="ilist">${rx.up.map(lc).join('')||'<p class="muted">This release depends only on its own work.</p>'}</div>${rx.xt.length?`<h3>Waiting on external teams <span>${rx.xt.length}</span></h3><div class="ilist">${rx.xt.map(d=>itemChip(d)).join('')}</div>`:''}
+  <label class="field">Notes<textarea id="f-notes" data-rf="notes" placeholder="Scope, release criteria, links">${esc(r.notes)}</textarea></label>
+  <div class="acts"><button class="btn danger" data-act="del-rel">Delete release</button></div>`;
  }else{
   // pm: Priority rows on the map (#73), where a task's Move up and Move down step through the priority order (prioMove).
   const kind=KIND[it.type],pm=view==='map'&&prioRows&&it.type==='task';
-  h=`<div class="dh"><span>${kind} ${esc(C.lbl[it.id]||'')}</span><button class="x" data-act="close" aria-label="Close editor">×</button></div>
-  <label class="f">Name<input id="f-name" data-f="name" value="${esc(it.name)}"></label>
-  ${['task','feat','obj'].includes(it.type)?`<label class="f">Ticket key<input id="f-key" data-f="key" value="${esc(it.key||'')}" placeholder="e.g. UDM-1031"></label>${tkField(it)}`:''}
-  <label class="f">${it.type==='ext'?'Contact':'Owner'}<input id="f-owner" data-f="owner" value="${esc(it.owner)}" placeholder="${it.type==='ext'?'Who to ask on their side':'Unassigned'}"></label>`;
+  // Primary fields first; rarely used ones (link override, pinned step, Show under) sit in More options, whose
+  // open state is kept per viewer. Its summary names any that are set, so nothing set is ever out of sight.
+  const mo=[],more=[],hasTk=['task','feat','obj','ext'].includes(it.type);
+  if(hasTk){more.push(tkField(it));if(okUrl(it.url)||String(it.url||'').trim())mo.push('link override')}
+  if(it.type==='task'){more.push(`<label class="field">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputmode="numeric" value="${esc(it.earliest||'')}" placeholder="Auto"></label><p class="hint">Keeps it at this step or later. Earlier step and Later step set it too.</p>`);if(it.earliest)mo.push('pinned to step '+it.earliest)}
+  if(it.type==='ms'||it.type==='ext'){more.push(underRow(it));if(it.parent)mo.push('shown under '+esc(C.lbl[it.parent]||''))}
+  h=`${panelHd(`${kind} ${esc(C.lbl[it.id]||'')}`,'data-act="close"','Close editor')}
+  <label class="field">Name<input id="f-name" data-f="name" value="${esc(it.name)}"></label>
+  <div class="two">${it.type!=='ms'&&it.type!=='ext'?`<label class="field">Ticket key<input id="f-key" data-f="key" value="${esc(it.key||'')}" placeholder="e.g. UDM-1031"></label>`:''}<label class="field">${it.type==='ext'?'Contact':'Owner'}<input id="f-owner" data-f="owner" value="${esc(it.owner)}" placeholder="${it.type==='ext'?'Who to ask on their side':'Unassigned'}"></label></div>`;
+  const moreBox=more.length?`<details class="more" id="ed-more"${LS.get('planner.edmore')==='1'?' open':''}><summary>${icn('chev-right','cv')}More options${mo.length?` <span class="muted">· ${mo.join(', ')}</span>`:''}</summary>${more.join('')}</details>`:'';
   if(it.type==='task'){
    const s=C.step[it.id],ef=C.eff[it.id],ls=C.links(it);
    const sw=ls.filter(l=>l.type[1]==='S'&&!C.sat(l)),fw=ls.filter(l=>l.type[1]==='F'&&!C.sat(l)),bl=ls.filter(l=>l.st==='blocked');
@@ -564,65 +587,74 @@ function renderDrawer(){
    const frn=S.releases.find(r=>r.id===map[it.parent]?.rel)?.name;
    const w=C.warn[it.id]||[];
    h+=`<div class="info ${ef}"><b>Step ${s} of ${C.N}</b>. ${LBL[ef]}${ef==='blocked'&&it.blocker.trim()?`: ${esc(it.blocker)}`:''}${bl.length?`<br>Blocked link${bl.length>1?'s':''}: ${bl.map(l=>`${esc(C.lbl[l.id])}${l.note?` (${esc(l.note)})`:''}`).join(', ')}`:''}${sw.length&&it.status!=='done'?`<br>Can't start until: ${sw.map(l=>esc(C.lbl[l.id])+' '+(C.isX(l.id)?'is delivered':l.type[0]==='S'?'starts':'finishes')).join(', ')}`:''}${fw.length&&it.status!=='done'?`<br>Can't finish until: ${fw.map(l=>esc(C.lbl[l.id])+' '+(C.isX(l.id)?'is delivered':l.type[0]==='S'?'starts':'finishes')).join(', ')}`:''}${ef==='done'?'':heldTxt(heldBy(it.id))+lateTxt(it.id)}${C.crit.has(it.id)?'<br>On the critical path.':''}</div>
-   ${moveRow(it)}
-   ${w.length?`<div class="warnbox">Status breaks ${w.length===1?'a link':w.length+' links'}: ${w.map(l=>`this is ${l.type[1]==='S'?'started':'done'} but ${esc(C.lbl[l.id])} has not ${l.type[0]==='S'?'started':'finished'} (${l.type})`).join('; ')}.</div>`:''}
-   <div class="w2"><label class="f">Status<select id="f-status" data-f="status">${[['todo','Not started'],['doing','In progress'],['done','Done'],['blocked','Blocked']].map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label>
-   <label class="f">External blocker<input id="f-blocker" data-f="blocker" value="${esc(it.blocker)}" placeholder="Something outside this plan"></label></div>
-   <label class="f">Feature<select id="f-parent" data-f="parent">${feats}</select></label>
-   <div class="two"><label class="f">Priority<input id="f-prio" type="number" min="1" step="1" inputmode="numeric" value="${C.rank[it.id]||''}" placeholder="Not prioritized"></label><p class="none" style="align-self:end">${C.rank[it.id]?`${C.rank[it.id]} of ${Object.keys(C.rank).length} prioritized.`:'Not prioritized.'} 1 comes first; blank takes it off the list.</p></div>
-   <div class="two"><label class="f">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,`<option value="">Same as feature (${frn?esc(frn):'none'})</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`)}</select></label><label class="f">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputmode="numeric" value="${esc(it.earliest||'')}" placeholder="Auto"></label></div>${taskDates(it)}`+depBlock(it,'Depends on');
+   <div class="w2"><label class="field">Status<select id="f-status" data-f="status">${[['todo','Not started'],['doing','In progress'],['done','Done'],['blocked','Blocked']].map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label>
+   <label class="field">External blocker<input id="f-blocker" data-f="blocker" value="${esc(it.blocker)}" placeholder="Something outside this plan"></label></div>
+   ${w.length?`<div class="info warn">Status breaks ${w.length===1?'a link':w.length+' links'}: ${w.map(l=>`this is ${l.type[1]==='S'?'started':'done'} but ${esc(C.lbl[l.id])} has not ${l.type[0]==='S'?'started':'finished'} (${l.type})`).join('; ')}.</div>`:''}
+   <div class="two"><label class="field">Priority<input id="f-prio" type="number" min="1" step="1" inputmode="numeric" value="${C.rank[it.id]||''}" placeholder="Not prioritized"></label><p class="hint" style="align-self:end">${C.rank[it.id]?`${C.rank[it.id]} of ${Object.keys(C.rank).length} prioritized.`:'Not prioritized.'} 1 comes first; blank takes it off the list.</p></div>
+   <div class="w2"><label class="field">Feature<select id="f-parent" data-f="parent">${feats}</select></label><label class="field">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,`<option value="">Same as feature (${frn?esc(frn):'none'})</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`)}</select></label></div>${taskDates(it,moveRow(it))}`+depBlock(it,'Depends on');
   }else if(it.type==='ms'){
    const ls=C.links(it),dd=ls.filter(C.sat).length,ef=C.eff[it.id];
    h+=`<div class="info${held(it.id)?' blocked':''}"><b>Gate after step ${C.step[it.id]}</b>. ${ef==='reached'?(it.status==='done'?'Marked as reached':'Reached: every link is satisfied'):ls.length?`Open: ${dd} of ${ls.length} links satisfied`:'Open: add what it requires, or mark it reached'}.${ef==='reached'?'':heldTxt(heldBy(it.id))+lateTxt(it.id)}${C.crit.has(it.id)?'<br>On the critical path.':''}</div>
-   ${gateRow(it)}${underRow(it)}
-   <div class="two"><label class="f">Target<input id="f-target" data-f="target" value="${esc(it.target)}" placeholder="e.g. sprint 3 or a date"></label><label class="f">Reached<select id="f-status" data-f="status"><option value="todo"${it.status!=='done'?' selected':''}>When links are met</option><option value="done"${it.status==='done'?' selected':''}>Mark as reached</option></select></label></div>${msDates(it)}`+depBlock(it,'Requires');
+   ${gateRow(it)}
+   <div class="two"><label class="field">Target<input id="f-target" data-f="target" value="${esc(it.target)}" placeholder="e.g. sprint 3 or a date"></label><label class="field">Reached<select id="f-status" data-f="status"><option value="todo"${it.status!=='done'?' selected':''}>When links are met</option><option value="done"${it.status==='done'?' selected':''}>Mark as reached</option></select></label></div>${msDates(it)}`+depBlock(it,'Requires');
   }else if(it.type==='ext'){
    const ef=C.eff[it.id],f=C.df[it.id]||{},g=C.step[it.id],out=C.succ[it.id]||[];
    h+=`<div class="info${ef==='blocked'?' blocked':''}"><b>${LBL[ef]}</b>${it.due?`. Expected ${fd(dn(it.due))}`:''}.${ef!=='delivered'?`<br>${out.length} ${out.length===1?'item waits':'items wait'} on this until it is delivered.`:''}${f.od?`<br><b class="ltc">Overdue by ${days(f.od)}</b>.`:''}${f.rk&&!f.their?`<br><b class="ltc">At risk:</b> ${rkTxt(f)}.`:''}${ef==='delivered'?'':heldTxt(heldBy(it.id))+lateTxt(it.id)}${C.crit.has(it.id)?'<br>On the critical path.':''}</div>
-   ${gateRow(it)}${underRow(it)}
-   <label class="f">Team<input id="f-team" data-f="team" value="${esc(it.team)}" placeholder="e.g. Platform team"></label>
-   <div class="w2"><div class="two"><label class="f">Status<select id="f-status" data-f="status">${XS.map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label><label class="f">Expected date<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label></div>
-   <div class="two"><label class="f">Their ticket or link<input id="f-ref" data-f="ref" value="${esc(it.ref)}" placeholder="e.g. PLAT-412"></label><label class="f">Delivered on<input id="f-doneOn" data-f="doneOn" type="date" value="${esc(it.doneOn)}"></label></div></div>${tkField(it)}`+depBlock(it,'Needs from us first');
+   ${gateRow(it)}
+   <label class="field">Team<input id="f-team" data-f="team" value="${esc(it.team)}" placeholder="e.g. Platform team"></label>
+   <div class="w2"><div class="two"><label class="field">Status<select id="f-status" data-f="status">${XS.map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label><label class="field">Expected date<input id="f-due" data-f="due" type="date" value="${esc(it.due)}"></label></div>
+   <div class="two"><label class="field">Their ticket or link<input id="f-ref" data-f="ref" value="${esc(it.ref)}" placeholder="e.g. PLAT-412"></label><label class="field">Delivered on<input id="f-doneOn" data-f="doneOn" type="date" value="${esc(it.doneOn)}"></label></div></div>`+depBlock(it,'Needs from us first');
   }else if(it.type==='feat'){
    const ts=tasksUnder(it),ss=ts.map(t=>C.step[t.id]),own=new Set(ts.map(t=>t.id));
    const waits=[...new Set(ts.flatMap(t=>ids(t)).filter(d=>!own.has(d)).map(d=>C.isP(d)?d:map[d].parent))];
    const feeds=[...new Set(ts.flatMap(t=>C.succ[t.id]||[]).filter(d=>!own.has(d)).map(d=>C.isP(d)?d:map[d].parent))];
    const over=ts.filter(t=>t.rel).length;
-   h+=`<label class="f">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,'<option value="">No release</option>')}</select></label><div class="f">Color<div class="sws" role="group" aria-label="Feature color">${PAL.map(c=>`<button class="sw2${it.color===c?' on':''}" data-col="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${it.color===c}"></button>`).join('')}<label class="sw2 cust${it.color&&!PAL.includes(it.color)?' on':''}" title="Pick any color"><input type="color" id="f-color" data-f="color" value="${okc(it.color)||'#2f6fdb'}" aria-label="Custom color"></label><button class="sw2${it.color?'':' on'}" data-col="" aria-label="No color" aria-pressed="${!it.color}">×</button></div></div>${over?`<p class="none" style="margin-top:6px">${over} ${over===1?'task sets':'tasks set'} its own release.</p>`:''}
+   h+=`<label class="field">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,'<option value="">No release</option>')}</select></label><div class="field">Color<div class="sws" role="group" aria-label="Feature color">${PAL.map(c=>`<button class="sw2${palNow(it.color)===c?' on':''}" data-col="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${palNow(it.color)===c}"></button>`).join('')}<label class="sw2 cust${it.color&&!PAL.includes(palNow(it.color))?' on':''}" title="Pick any color"><input type="color" id="f-color" data-f="color" value="${palNow(okc(it.color))||PAL[0]}" aria-label="Custom color"></label><button class="sw2${it.color?'':' on'}" data-col="" ${tipA('No color')} aria-pressed="${!it.color}">${icn('x')}</button></div></div>${over?`<p class="hint">${over} ${over===1?'task sets':'tasks set'} its own release.</p>`:''}
    <div class="info"><b>${ts.length} ${ts.length===1?'task':'tasks'}</b>${ts.length?`, steps ${Math.min(...ss)} to ${Math.max(...ss)}, ${ts.filter(t=>t.status==='done').length} done`:''}</div>
-   ${depBlock(it,'Feature depends on')}<p class="none" style="margin-top:4px">Every task in this feature waits on these links.</p>
-   <h3>Waits on, all tasks <span>${waits.length}</span></h3><div class="chips">${waits.map(fchip).join('')||'<p class="none">No outside dependencies.</p>'}</div>
-   <h3>Feeds <span>${feeds.length}</span></h3><div class="chips">${feeds.map(fchip).join('')||'<p class="none">Nothing outside this feature waits on it.</p>'}</div>
-   <div class="acts" style="border:0;margin-top:14px;padding:0"><button class="btn pri" data-act="add-task">Add task</button></div>`;
+   ${depBlock(it,'Feature depends on')}<p class="hint">Every task in this feature waits on these links.</p>
+   <h3>Waits on, all tasks <span>${waits.length}</span></h3><div class="ilist">${waits.map(d=>itemChip(d)).join('')||'<p class="muted">No outside dependencies.</p>'}</div>
+   <h3>Feeds <span>${feeds.length}</span></h3><div class="ilist">${feeds.map(d=>itemChip(d)).join('')||'<p class="muted">Nothing outside this feature waits on it.</p>'}</div>
+   <div class="btns"><button class="btn pri" data-act="add-task">Add task</button></div>`;
   }else{
    const fs=(kids[it.id]||[]).filter(f=>f.type==='feat'),ts=tasksUnder(it);
    const fdn=fs.filter(featDone).length,fl=fs.filter(featLate).length,frk=fs.filter(featRisk).length;
    h+=`<div class="info"><b>${fdn} of ${fs.length} ${fs.length===1?'feature':'features'} done</b>${fl?`<br><span class="ltc">${fl} ${fl===1?'feature has':'features have'} late work</span>`:''}${frk?`<br><span class="ltc">${frk} ${frk===1?'feature is':'features are'} at risk</span>`:''}</div>
-   <h3>Features <span>${fs.length}</span></h3><div class="chips">${fs.map(f=>`<span class="chip"><span class="dot ${featDone(f)?'done':featLate(f)?'blocked':tasksUnder(f).some(t=>t.status==='doing'||t.status==='done')?'doing':''}" style="margin:0 4px 0 10px"></span><button class="lnk" data-go="${esc(f.id)}">${nameOf(f.id)}</button><span class="none" style="white-space:nowrap">${tasksUnder(f).filter(t=>t.status==='done').length}/${tasksUnder(f).length} tasks</span></span>`).join('')||'<p class="none">No features yet.</p>'}</div>
-   <div class="acts" style="border:0;margin-top:14px;padding:0"><button class="btn pri" data-act="add-feat">Add feature</button></div>`;
+   <h3>Features <span>${fs.length}</span></h3><div class="ilist">${fs.map(f=>itemChip(f.id,{pre:`<span class="dot ${featDone(f)?'done':featLate(f)?'blocked':tasksUnder(f).some(t=>t.status==='doing'||t.status==='done')?'doing':''}"></span>`,meta:`<span class="muted">${tasksUnder(f).filter(t=>t.status==='done').length}/${tasksUnder(f).length} tasks</span>`})).join('')||'<p class="muted">No features yet.</p>'}</div>
+   <div class="btns"><button class="btn pri" data-act="add-feat">Add feature</button></div>`;
   }
-  h+=`<label class="f">Notes<textarea id="f-notes" data-f="notes" placeholder="Acceptance criteria, links, ticket numbers">${esc(it.notes)}</textarea></label>
-  <details class="ih" data-ih="${esc(it.id)}"><summary>Change history</summary><div class="ihl"><p class="none">Loading…</p></div></details>
-  <div class="acts">${pm?`<button class="btn" data-act="up" title="Move up the priority order"${C.rank[it.id]===1?' disabled':''}>Move up</button><button class="btn" data-act="down" title="Move down the priority order"${C.rank[it.id]?'':' disabled'}>Move down</button>`:'<button class="btn" data-act="up">Move up</button><button class="btn" data-act="down">Move down</button>'}<button class="btn" data-act="del">Delete ${kind.toLowerCase()}</button></div>`;
+  h+=`<label class="field">Notes<textarea id="f-notes" data-f="notes" placeholder="Acceptance criteria, links, ticket numbers">${esc(it.notes)}</textarea></label>
+  ${moreBox}
+  <details class="more" data-ih="${esc(it.id)}"><summary>${icn('chev-right','cv')}Change history</summary><div class="ihl"><p class="muted">Loading…</p></div></details>
+  <div class="acts">${pm?`<button class="btn" data-act="up" title="Move up the priority order"${C.rank[it.id]===1?' disabled':''}>Move up</button><button class="btn" data-act="down" title="Move down the priority order"${C.rank[it.id]?'':' disabled'}>Move down</button>`:'<button class="btn" data-act="up">Move up</button><button class="btn" data-act="down">Move down</button>'}<button class="btn danger" data-act="del">Delete ${kind.toLowerCase()}</button></div>`;
  }
  dr.innerHTML=h;dr.classList.add('open');dr.scrollTop=sc;
  if(act){const el=document.getElementById(act);if(el&&dr.contains(el))el.focus()}
+ // A focused action button with no id (Move up, Earlier step…) keeps focus across the redraw, or its pair takes it once it's disabled.
+ else if(aa){const el=dr.querySelector(`[data-act="${aa}"]`),pr={up:'down',down:'up',mvl:'mvr',mvr:'mvl','rg-l':'rg-r','rg-r':'rg-l'}[aa],alt=pr&&dr.querySelector(`[data-act="${pr}"]`);(el&&!el.disabled?el:alt||el)?.focus()}
 }
-function render(){if(sel||selRel)calOpen=false;if((sel||selRel||calOpen)&&histOpen){histOpen=false;renderHist()}if((sel||selRel||calOpen)&&sysOpen)sysPanel(false);S.view=view;recalc();renderStats();renderRailRels();renderView();renderDrawer();save()}
-// Closes the editor (an item, a release or Plan settings). A field still in focus is blurred first, so its
-// change handler commits it before the drawer is emptied.
-function closeEditor(){const a=document.activeElement;if(a&&a!==dr&&dr.contains(a))a.blur();sel=null;selRel=null;calOpen=false;render()}
+function render(){if(sel||selRel)calOpen=false;if((sel||selRel||calOpen)&&histOpen){histOpen=false;renderHist()}S.view=view;recalc();renderStats();renderRailRels();renderView();renderDrawer();save()}
+// Closes the editor (an item, a release or Plan settings). A field still in focus is blurred first, so its change handler
+// commits it before the drawer is emptied. When focus was in the editor it goes back to where the editor was opened from.
+function closeEditor(){const a=document.activeElement,back=!!a&&a!==dr&&dr.contains(a),was=[sel,selRel,calOpen];if(back)a.blur();sel=null;selRel=null;calOpen=false;render();if(back)edBack(...was)}
+function edBack(id,rid,cal){
+ const qs=(r,s)=>r.querySelector(s);
+ const el=id?(view==='gantt'?qs($('#ganttv'),`.tll[data-id="${id}"]`):view==='grid'?$('#gridv'):view==='map'?qs(grid,`.lr[data-id="${id}"]`):null)
+  :rid?(view==='map'&&qs(grid,`.rmk[data-rmk="${rid}"]`))||(view==='rel'&&qs($('#relv'),'[data-act="rel-edit"]'))||qs($('#rail-rel-l'),`[data-rp="${rid}"]`):cal?$('#more-btn'):null;
+ if(el&&!el.closest('[hidden]'))el.focus({preventScroll:true});
+}
+// The editor's More options stays open or closed for this viewer (decision 32). Capture phase: toggle doesn't bubble.
+dr.addEventListener('toggle',e=>{if(e.target.id==='ed-more')LS.set('planner.edmore',e.target.open?'1':'0')},true);
 function soft(){clearTimeout(tm);tm=setTimeout(()=>{recalc();renderStats();renderRailRels();renderView();save()},180)}
 
 function moveRow(it){const s=C.step[it.id],mn=C.minOf(it.id),pin=it.earliest&&it.earliest>mn;
- return `<div class="acts" style="border:0;margin-top:8px;padding:0;align-items:center"><button class="btn" data-act="mvl"${s<=mn?' disabled':''}>Earlier step</button><button class="btn" data-act="mvr">Later step</button>${pin?'<button class="btn" data-act="unpin">Unpin</button>':''}<span class="none">${pin?`Pinned. Its links allow step ${mn}.`:s<=mn&&mn>1?`Earliest its links allow: step ${mn}.`:'Or drag its bar on the board.'}</span></div>`}
+ return `<div class="btns"><button class="btn" data-act="mvl"${s<=mn?' disabled':''}>Earlier step</button><button class="btn" data-act="mvr">Later step</button>${pin?'<button class="btn" data-act="unpin">Unpin</button>':''}<span class="muted">${pin?`Pinned. Its links allow step ${mn}.`:s<=mn&&mn>1?`Earliest its links allow: step ${mn}.`:'Or drag its bar on the board.'}</span></div>`}
 const gateTxt=g=>g>0?'the gate after step '+g:'the gate before step 1',allowTxt=mn=>mn>0?'Its links allow '+gateTxt(mn):'Without the pin it would sit at the start';
 function gateRow(it){const g=C.step[it.id],mn=C.minOf(it.id),p=it.gate;
- return `<div class="acts" style="border:0;margin-top:8px;padding:0;align-items:center"><button class="btn" data-act="mvl"${g<=mn?' disabled':''}>Earlier gate</button><button class="btn" data-act="mvr">Later gate</button>${p?'<button class="btn" data-act="unpin">Reset to auto</button>':''}<span class="none">${p?(p>=mn?`Pinned to ${gateTxt(p)}. ${allowTxt(mn)}.`:`Pinned to ${gateTxt(p)}, but its links push it to ${gateTxt(mn)}.`):`At ${gateTxt(g)}, the earliest its links allow. Drag its marker on the map to pin it.`}</span></div>`}
+ return `<div class="btns"><button class="btn" data-act="mvl"${g<=mn?' disabled':''}>Earlier gate</button><button class="btn" data-act="mvr">Later gate</button>${p?'<button class="btn" data-act="unpin">Reset to auto</button>':''}<span class="muted">${p?(p>=mn?`Pinned to ${gateTxt(p)}. ${allowTxt(mn)}.`:`Pinned to ${gateTxt(p)}, but its links push it to ${gateTxt(mn)}.`):`At ${gateTxt(g)}, the earliest its links allow. Drag its marker on the map to pin it.`}</span></div>`}
 // "Show under" for milestones and externals: their top section, or any objective or feature. It only moves the row.
 function underRow(it){
  const o=(n,pad)=>`<option value="${esc(n.id)}"${n.id===it.parent?' selected':''}>${pad}${esc(C.lbl[n.id])} ${esc(n.name)}</option>`;
- return `<label class="f">Show under<select id="f-parent" data-f="parent"><option value="">${it.type==='ms'?'Milestones':'External dependencies'} section (top)</option>${(kids.root||[]).filter(n=>n.type==='obj').map(ob=>o(ob,'')+featsOf(ob).map(f=>o(f,'&nbsp;&nbsp;&nbsp;')).join('')).join('')}</select></label><p class="none" style="margin-top:4px">Only where its row is shown. It doesn't add links.</p>`;
+ return `<label class="field">Show under<select id="f-parent" data-f="parent"><option value="">${it.type==='ms'?'Milestones':'External dependencies'} section (top)</option>${(kids.root||[]).filter(n=>n.type==='obj').map(ob=>o(ob,'')+featsOf(ob).map(f=>o(f,'&nbsp;&nbsp;&nbsp;')).join('')).join('')}</select></label><p class="hint">Only where its row is shown. It doesn't add links.</p>`;
 }
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},4200)}
 function moveTo(id,tgt){
@@ -640,7 +672,7 @@ function moveRelGate(id,tgt){
  toast(tgt<mn?`${nm} snapped to ${gateTxt(mn)}: its last task lands in step ${mn}.`:pin?`${nm} pinned to ${gateTxt(g)}. Its last task lands in step ${mn}.`:`${nm} moved to ${gateTxt(g)}, where its last task lands.`);
 }
 function relGateRow(x){const p=x.r.gate;
- return `<div class="acts" style="border:0;margin-top:8px;padding:0;align-items:center"><button class="btn" data-act="rg-l"${x.at<=x.land?' disabled':''}>Earlier gate</button><button class="btn" data-act="rg-r"${x.at>=C.N?' disabled title="Already at the last gate"':''}>Later gate</button>${p?'<button class="btn" data-act="rg-x">Reset to auto</button>':''}<span class="none">${p?(p>=x.land?`Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.`:`Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`):`At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>`}
+ return `<div class="btns"><button class="btn" data-act="rg-l"${x.at<=x.land?' disabled':''}>Earlier gate</button><button class="btn" data-act="rg-r"${x.at>=C.N?' disabled title="Already at the last gate"':''}>Later gate</button>${p?'<button class="btn" data-act="rg-x">Reset to auto</button>':''}<span class="muted">${p?(p>=x.land?`Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.`:`Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`):`At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>`}
 function moveGate(id,tgt){
  const n=map[id];if(!n||!C.isP(id))return;const mn=C.minOf(id),g=Math.max(tgt,mn),pin=g>mn?g:null;
  if(tgt===C.step[id]&&(n.gate||null)===pin){render();return}
@@ -709,7 +741,9 @@ function arm(b,label,fn){
  setTimeout(()=>{if(b.isConnected&&b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.l}},3500);
 }
 function csv(){
- const qv=v=>{v=String(v??'');if(/^([=+@\t\r]|-[^\s\d])/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ // A value a spreadsheet would run as a formula gets a leading '. A plain negative number stays a number and a "- note"
+ // bullet stays as typed; a - before anything else (-2+3+cmd|…) is a formula.
+ const qv=v=>{v=String(v??'');if(/^([=+@\t\r]|-(?!\d+(\.\d+)?$|\s+[^\s\d=+@-]))/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  const rn=id=>S.releases.find(r=>r.id===id)?.name||'';
  const dl=n=>C.links(n).map(l=>`${C.lbl[l.id]} ${tag(l)}${l.note?` (${l.note})`:''}`).join('; ');
  const ul=n=>(C.succL[n.id]||[]).map(({n:s,l})=>`${C.lbl[s.id]} ${tag(l)}`).join('; ');
@@ -749,10 +783,6 @@ function jiraCsv(){
   out.push([num[n.id],(n.type==='feat'||n.type==='task')&&num[n.parent]||'',{obj:'Initiative',feat:'Epic'}[n.type]||'Task',n.name,status(n),n.owner,n.startBy||'',n.due||'',n.type==='task'?rn(C.relOf[n.id]):n.type==='feat'?rn(n.rel):'',
    ...pad(lab(n),nl),...pad(blocks[n.id]||[],nb),[n.notes.trim(),m.length?JMARK+'\n'+m.join('\n'):''].filter(Boolean).join('\n\n'),n.key||'',n.id])}
  return out.map(r=>r.map(qv).join(',')).join('\r\n');
-}
-function ov(title,blurb,text,mode){
- $('#ovt').textContent=title;$('#ovp').textContent=blurb;const x=$('#ovx');x.value=text;x.readOnly=mode!=='imp';
- $('#ovgo').hidden=mode!=='imp';$('#ovcopy').hidden=mode==='imp';$('#ovmsg').textContent='';$('#ov').hidden=false;x.focus();if(mode!=='imp')x.select();
 }
 
 views.addEventListener('pointerdown',e=>{
@@ -1093,10 +1123,13 @@ views.addEventListener('click',e=>{
  if(el){sel=sel===el.dataset.id&&dr.classList.contains('open')?null:el.dataset.id;selRel=null;q='';render();return}
  if(sel||selRel||calOpen)closeEditor();
 });
+// Enter or Space selects a focused row, link tag or Gantt bar (.tk, .tmk, .tsum), as a click does.
 views.addEventListener('keydown',e=>{
  if(e.target.closest('#gridv'))return;
- if(!(e.key==='Enter'||e.key===' '))return;const el=e.target.closest('.lr');if(!el||e.target!==el)return;e.preventDefault();
+ if(!(e.key==='Enter'||e.key===' '))return;const el=e.target.closest('.lr,.tll,.lk,.tk,.tmk,.tsum');if(!el||e.target!==el)return;e.preventDefault();
  if(el.dataset.tog){const k=TOGK[el.dataset.tog];S[k]=!S[k];render();return}
+ // A link tag opens its link in the editor, ready to change its type.
+ if(el.dataset.lk){go(el.dataset.lk,el.dataset.from);document.getElementById('lt-'+el.dataset.from)?.focus();return}
  sel=el.dataset.id;selRel=null;q='';render();const n=$('#f-name');if(n)n.focus();
 });
 $('#relv').addEventListener('click',e=>{
@@ -1121,7 +1154,9 @@ $('#tal').addEventListener('click',e=>{
 $('#asof-btn').addEventListener('click',()=>openCal(null));
 dr.addEventListener('focusin',e=>{const d=e.target.dataset;if(d.f||d.rf||d.lk)pend=JSON.stringify(S)});
 // Chrome fires change for each finished segment of a date input; rebuilding the drawer then would drop focus mid-typing.
-dr.addEventListener('focusout',e=>{const t=e.target;if(t.type==='date'&&t.dataset.dirty){delete t.dataset.dirty;render()}});
+// Redraw once focus has landed, so the drawer puts it back on the field Tab moved to. Leaving for a drawer button skips
+// the redraw: rebuilding the drawer between mousedown and mouseup would lose the click, and the button redraws anyway.
+dr.addEventListener('focusout',e=>{const t=e.target;if(t.type!=='date'||!t.dataset.dirty||e.relatedTarget?.closest?.('#dr button'))return;setTimeout(()=>{if(t.dataset.dirty){delete t.dataset.dirty;render()}})});
 // A date input reports half-typed years (0002-…) while typing; only accept a plausible full date.
 const isoOk=v=>/^\d{4}-\d\d-\d\d$/.test(v)&&+v.slice(0,4)>=1900&&+v.slice(0,4)<=2200;
 const pushPend=()=>{if(pend){histPush(pend);pend=null}};
@@ -1136,7 +1171,7 @@ dr.addEventListener('input',e=>{
  pushPend();
  if(rf){const r=S.releases.find(r=>r.id===selRel);if(r)r[rf]=t.value}
  else if(lk){const l=map[sel]?.deps.find(x=>x.id===lk);if(l)l.note=t.value}
- else{const it=map[sel];if(!it)return;if(f==='earliest')it.earliest=+t.value>0?Math.floor(+t.value):null;else it[f]=t.value;if(f==='key'||f==='ref'||f==='url'){const p=$('#f-tkl');if(p)p.innerHTML=tkSay(it)}}
+ else{const it=map[sel];if(!it)return;if(f==='earliest')it.earliest=+t.value>0?Math.floor(+t.value):null;else it[f]=t.value;if(f==='key'||f==='ref'||f==='url'){const p=$('#f-tkl');if(p)p.innerHTML=tkSay(it);if(f==='url')t.toggleAttribute('aria-invalid',urlBad(it))}}
  S.sample=false;soft();
 });
 dr.addEventListener('change',e=>{
@@ -1156,7 +1191,6 @@ dr.addEventListener('change',e=>{
   const left=()=>document.activeElement!==t;
   if(o&&t.value!==(o[k]||'')){if(t.value&&!isoOk(t.value)){setTimeout(()=>{if(left()&&t.value&&!isoOk(t.value))t.value=o[k]||''});return}pushPend();o[k]=t.value;S.sample=false}
   t.dataset.dirty='1';soft();setTimeout(()=>{if(t.dataset.dirty&&left()){delete t.dataset.dirty;render()}});return}
- if(t.dataset.rf==='due'){render();return}
  const it=map[sel];if(!it)return;
  if(t.dataset.lk){const lf=t.dataset.lf,l=it.deps.find(x=>x.id===t.dataset.lk);if(!l)return;if(lf==='note'){render();return}pend=null;mut(()=>{l[lf]=lf==='lag'?clampLag(t.value):t.value});return}
  if(t.dataset.dep){const d=t.dataset.dep;mut(()=>{it.deps=t.checked?[...it.deps,link(d)]:it.deps.filter(x=>x.id!==d)});return}
@@ -1167,7 +1201,7 @@ dr.addEventListener('change',e=>{
  else if(f==='parent'&&it.type==='task')mut(()=>{placeItem(it.id,t.value,null);map[t.value].collapsed=false});
  // Milestones and externals keep their place in S.items, so their M#/X# code doesn't change.
  else if(f==='parent')mut(()=>{const p=map[t.value];it.parent=p&&(p.type==='obj'||p.type==='feat')?p.id:null;if(!it.parent){if(it.type==='ms')S.msCollapsed=false;else S.extCollapsed=false}for(let a=p;a;a=map[a.parent])a.collapsed=false});
- else if(['earliest','blocker','due','startBy','startedOn','doneOn','color'].includes(f))render();
+ else if(['earliest','blocker','color'].includes(f))render();
 });
 dr.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;
@@ -1227,7 +1261,8 @@ function zoomApply(){
  const c1=grid.querySelector('.chart');
  hsSet('map',(c1?c1.offsetLeft:0)+x*k-Math.max(ax,geo.LW));if(c1)scrollBy(0,c1.getBoundingClientRect().top+y*k-Math.max(ay,top()));
 }
-function zoomUi(){const off=view!=='map',b=$('#zm-0');$('#zm-out').disabled=off||mapZ<=ZMIN+1e-3;$('#zm-in').disabled=off||mapZ>=ZMAX-1e-3;b.disabled=off;b.textContent=Math.round(mapZ*100)+'%'}
+// Zoom is the map's own, so off the map it's hidden like the Rows switch rather than shown disabled.
+function zoomUi(){const off=view!=='map',b=$('#zm-0');$('.zm>.seg').hidden=$('.zm>.tsep').hidden=off;$('#zm-out').disabled=mapZ<=ZMIN+1e-3;$('#zm-in').disabled=mapZ>=ZMAX-1e-3;b.textContent=Math.round(mapZ*100)+'%'}
 $('#zm-in').onclick=()=>zoomTo(ZSTEPS.find(s=>s>mapZ+.005)??ZMAX);
 $('#zm-out').onclick=()=>zoomTo([...ZSTEPS].reverse().find(s=>s<mapZ-.005)??ZMIN);
 $('#zm-0').onclick=()=>zoomTo(1);
@@ -1249,7 +1284,7 @@ let lbW=null,lb=null,lbRaf=0,lbTap=null;
 const lbMax=W=>Math.max(LBMIN,Math.floor(W*.6/mapZ));
 const lbClamp=(v,W)=>Math.min(lbMax(W),Math.max(LBMIN,Math.round(v)));
 const lbWidth=W=>lbW===null?(W<600?170:W<900?250:330):lbClamp(lbW,W);
-const lbHtml=(w,W,kb)=>`<div class="lbw"${kb?` role="separator" tabindex="0" aria-orientation="vertical" aria-label="Work breakdown column width" aria-valuemin="${LBMIN}" aria-valuemax="${Math.max(w,lbMax(W))}" aria-valuenow="${w}"`:' aria-hidden="true"'} title="Drag to resize the Work breakdown column. Double-click to reset it"></div>`;
+const lbHtml=(w,W,kb)=>sepHandle('lbw','v','Drag to resize the Work breakdown column. Double-click to reset it',kb&&{label:'Work breakdown column width',min:LBMIN,max:Math.max(w,lbMax(W)),now:w});
 // Redraw at width w (null: the default), keeping the first visible step where it was.
 function lbSet(w){
  const sl=hsGet('map'),u=geo.cu(sl-geo.X0);
@@ -1302,7 +1337,7 @@ const stMin=()=>S.taskW?S.taskW+28:STMIN;
 // Step k's own width at 100% zoom (0 when it uses the default), the one being dragged while it is.
 const stOwn=k=>stLive&&stLive.k===k?stLive.w:Math.max(0,+S.stepW?.[k]||0);
 // A handle on each visible step's right edge: x0 is the chart's left edge, ex the steps' edges, w0 their widths at 100% zoom.
-const stHtml=(x0,ex,vs,w0)=>vs.map((k,i)=>`<div class="stw" data-ci="${i}" style="left:${x0+ex[i+1]-6}px" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Step ${k} width" aria-valuemin="${stMin()}" aria-valuenow="${w0[i]}" title="Drag to resize step ${k}${stOwn(k)?' (its own width)':''}. Shift+drag resizes every step without its own width. Double-click to reset it"></div>`).join('');
+const stHtml=(x0,ex,vs,w0)=>vs.map((k,i)=>sepHandle('stw','v',`Drag to resize step ${k}${stOwn(k)?' (its own width)':''}. Shift+drag resizes every step without its own width. Double-click to reset it`,{label:`Step ${k} width`,min:stMin(),now:w0[i]},` data-ci="${i}" style="left:${x0+ex[i+1]-6}px"`)).join('');
 // Redraw at default width w (null: automatic). With u set, the point u steps into the chart stays at x=a in the board.
 function stSet(w,u,a){
  stDef=w===null?null:stClamp(w);renderBoard();
@@ -1404,7 +1439,7 @@ grid.addEventListener('keydown',e=>{
 // The limit follows the window's height: redraw when it changes the box's height.
 addEventListener('resize',()=>{if(C&&view==='map'&&grid.querySelector('.tlrz')&&tlBody()!==geo.TB)renderBoard()});
 // Side panel width is a per-viewer preference too (localStorage 'planner.drw' for the editor, which Plan
-// settings and Release share, and 'planner.hpw' for History and System settings; loaded in wiring.js;
+// settings and Release share, and 'planner.hpw' for History; loaded in wiring.js;
 // null is the default). Drag a panel's left edge (.drh, a sibling of the panel, so re-renders keep it) or
 // focus it and press Left/Right; double-click resets it. app.css keeps the width between DRMIN and 70% of
 // the window as the window changes; drMax/drNow work out the same numbers here.
@@ -1454,7 +1489,7 @@ window.addEventListener('resize',drAria);
 // when it can. Without the Fullscreen API (or if the browser refuses) the page still fills the window.
 function fullScreen(on){
  fsOn=on;$('#app').classList.toggle('fullmap',on);
- const b=$('#fs-btn');b.setAttribute('aria-pressed',String(on));b.textContent=on?'Exit full screen':'Full screen';
+ const b=$('#fs-btn');b.setAttribute('aria-pressed',String(on));const l=on?'Exit full screen':'Full screen';b.setAttribute('aria-label',l);b.title=l+(on?'. Esc also exits.':': hide the sidebar and header. Esc exits.');
  const de=document.documentElement;
  try{if(on&&!document.fullscreenElement&&de.requestFullscreen)Promise.resolve(de.requestFullscreen()).catch(()=>{});
   else if(!on&&document.fullscreenElement)Promise.resolve(document.exitFullscreen()).catch(()=>{})}catch(_){}
@@ -1463,11 +1498,6 @@ function fullScreen(on){
 $('#fs-btn').onclick=()=>fullScreen(!fsOn);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn)fullScreen(false)});
 const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,stepW:S.stepW,taskW:S.taskW,taskLabel:S.taskLabel,cal:S.cal,releases:S.releases,prio:S.prio,items:S.items},null,1);
-
-$('#ovclose').onclick=()=>{$('#ov').hidden=true};
-$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')$('#ov').hidden=true});
-$('#ovcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#ovx').value);$('#ovmsg').textContent='Copied.'}catch(err){$('#ovx').select();$('#ovmsg').textContent='Copy was blocked here. The text is selected: press Ctrl+C or Cmd+C.'}};
-$('#ovgo').onclick=async()=>{let s=null;try{s=norm(JSON.parse($('#ovx').value))}catch(err){}if(!s){$('#ovmsg').textContent='That does not look like a plan file from this planner.';return}$('#ov').hidden=true;delete s.sample;await newPlan(s,s.title)};
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&ld){lkEnd(true);return}
  if(e.key==='Escape'&&lnd){lnEnd(true);return}
@@ -1477,18 +1507,20 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&lb){lbEnd(true);return}
  if(e.key==='Escape'&&stD){stEnd(true);return}
  if(e.key==='Escape'&&drD){drEnd(true);return}
- if(e.key==='Escape'){for(const d of ['#impd','#vdl'])if(!$(d).hidden){$(d).hidden=true;return}if(!$('#lgd').hidden){lgdOpen(false);$('#lgd-btn').focus();return}if(!$('#more').hidden||!$('#set').hidden){closeMenu();return}if(!$('#add').hidden){addMenu(false);$('#add-btn').focus();return}if(!$('#flt').hidden){fltMenu(false);$('#flt-btn').focus();return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();return}if(sysOpen){sysPanel(false);$('#set-btn').focus();return}if(!$('#ov').hidden)$('#ov').hidden=true;else if(sel||selRel||calOpen)closeEditor();else if(fsOn)fullScreen(false)}
+ // Esc closes the topmost thing first: a dialog (not the conflict one, which needs an answer), a menu, a side panel, then full screen.
+ if(e.key==='Escape'){const o=document.querySelector('.ov:not([hidden]):not(#cfd)');if(o){dlgClose(o);return}if(menuOn){menuClose(true);return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();$('#hist-btn').focus();return}if(sel||selRel||calOpen)closeEditor();else if(fsOn)fullScreen(false)}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo()}
 });
 
 // ======================================================================= views
 function renderView(){
  board.hidden=view!=='map';$('#gridv').hidden=view!=='grid';$('#ganttv').hidden=view!=='gantt';$('#relv').hidden=view!=='rel';
- document.querySelectorAll('.tabs [data-view]').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===view));
- const rv=view==='rel';for(const s of ['#flt-btn','#exp','#col','#crit','#tags'])$(s).disabled=rv;if(rv)fltMenu(false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
+ // View tabs (APG tabs): the chosen one is the only tab stop; arrow keys move between them (wiring.js).
+ document.querySelectorAll('.tabs [data-view]').forEach(b=>{const on=b.dataset.view===view;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});
+ const rv=view==='rel';for(const s of ['#flt-btn','#vw-btn','#exp','#col','#crit','#tags','#unnudge'])$(s).disabled=rv;if(rv&&(menuOn==='flt'||menuOn==='vwl'))menuSet(menuOn,false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
  // The map's Rows switch (#73) shows only on the map. Priority rows have no objective or feature rows to expand or collapse.
  const pr=view==='map'&&prioRows;$('#rows-sw').hidden=$('#rows-sep').hidden=view!=='map';
- for(const b of $('#rows-sw').querySelectorAll('[data-rows]'))b.setAttribute('aria-pressed',String((b.dataset.rows==='prio')===prioRows));
+ syncSeg($('#rows-sw'),'rows',prioRows?'prio':'tree');
  for(const s of ['#exp','#col']){const b=$(s);if(pr)b.disabled=true;b.title=pr?'Priority rows have no objectives or features to expand or collapse':''}
  $('#lgd').dataset.view=view==='map'||view==='gantt'?view:'list';$('#lgd-on').textContent={map:'Dependency map',grid:'Grid',gantt:'Gantt',rel:'Releases'}[view];
  lastVW=views.clientWidth;
@@ -1513,28 +1545,28 @@ function relSay(x){
  const why=[x.after.length?`${x.after.map(t=>esc(C.lbl[t.id])).join(', ')} ${x.after.length===1?'is':'are'} due after the release date`:'',x.xlate.length?`it waits on ${x.xlate.map(d=>esc(C.lbl[d])).join(', ')}, expected after the release date`:''].filter(Boolean).join('; ');
  return (x.od?`<p class="dsay"><b class="ltc">Overdue by ${days(x.od)}</b>.</p>`:'')+(x.rk?`<p class="dsay"><b class="ltc">At risk:</b> ${why}.</p>`:'');
 }
-function relFlag(x){return x.od?`<i class="lt">Overdue ${x.od}d</i>`:x.rk?'<i class="lt rk" title="Work due after the release date">At risk</i>':''}
+function relFlag(x){return x.od?`<i class="chip late">Overdue ${x.od}d</i>`:x.rk?'<i class="chip late rk" title="Work due after the release date">At risk</i>':''}
 function relListHtml(){
  const un=C.order.filter(t=>!C.relOf[t.id]).length;
- return `<div class="rh"><h2>Releases <span class="none">${C.rel.length}</span></h2><button class="btn" data-act="add-rel">Add release</button></div>`+(C.rel.length?`<div class="rl">${C.rel.map(x=>{const pct=x.ts.length?Math.round(x.done/x.ts.length*100):0;return `<button class="rr" data-rel="${esc(x.r.id)}"><span class="rn"><b>${esc(x.r.name)||'Untitled release'}</b><span>${esc(x.r.target)||'No target set'}${x.due!==null?` · due ${fd(x.due)}`:''}</span>${relFlag(x)}</span><span class="pg" title="${pct}% of tasks done"><i style="width:${pct}%"></i></span><span class="rf"><b>${x.done}</b> of ${x.ts.length} done</span><span class="rf">${x.land?`Lands after step <b>${x.land}</b>`:'No tasks yet'}</span><span class="rf${x.blk?' red':''}"><b>${x.blk}</b> blocked</span><span class="rf"><b>${x.up.length}</b> needed from outside${x.xt.length?`, <b>${x.xt.length}</b> external`:''}</span><span class="st ${x.r.status}">${RST[x.r.status]}</span></button>`}).join('')}</div><p class="none">${un} ${un===1?'task is':'tasks are'} not in any release. Click a release to open its page.</p>`:'<p class="none">No releases yet. Add one, then assign features or tasks to it from their editor.</p>');
+ return `<div class="rh"><h2>Releases <span class="muted">${C.rel.length}</span></h2><button class="btn" data-act="add-rel">Add release</button></div>`+(C.rel.length?`<div class="rl">${C.rel.map(x=>{const pct=x.ts.length?Math.round(x.done/x.ts.length*100):0;return `<button class="rr" data-rel="${esc(x.r.id)}"><span class="rn"><b>${esc(x.r.name)||'Untitled release'}</b><span>${esc(x.r.target)||'No target set'}${x.due!==null?` · due ${fd(x.due)}`:''}</span>${relFlag(x)}</span><span class="pg" title="${pct}% of tasks done"><i style="width:${pct}%"></i></span><span class="rf"><b>${x.done}</b> of ${x.ts.length} done</span><span class="rf">${x.land?`Lands after step <b>${x.land}</b>`:'No tasks yet'}</span><span class="rf${x.blk?' red':''}"><b>${x.blk}</b> blocked</span><span class="rf"><b>${x.up.length}</b> needed from outside${x.xt.length?`, <b>${x.xt.length}</b> external`:''}</span><span class="chip st ${x.r.status}">${RST[x.r.status]}</span></button>`}).join('')}</div><p class="muted">${un?`${un} ${un===1?'task is':'tasks are'} not in any release.`:'Every task is in a release.'} Click a release to open its page.</p>`:'<p class="muted">No releases yet. Add one, then assign features or tasks to it from their editor.</p>');
 }
 function relPageHtml(x){
- const r=x.r,pct=x.ts.length?Math.round(x.done/x.ts.length*100):0,k=(v,l,c)=>`<div class="t${c?' '+c:''}"><b>${v}</b><span>${l}</span></div>`;
- const chips=(ids,none)=>`<div class="chips">${ids.map(d=>fchip(d).replace('<span class="chip">',`<span class="chip">${map[d].type==='ms'||map[d].type==='ext'?'':icon(d)}`)).join('')||`<p class="none">${none}</p>`}</div>`;
+ const r=x.r,pct=x.ts.length?Math.round(x.done/x.ts.length*100):0,k=(v,l,c)=>`<div class="kpi${c?' '+c:''}"><b>${v}</b><span>${l}</span></div>`;
+ const chips=(ids,none)=>`<div class="ilist">${ids.map(d=>itemChip(d,{all:true})).join('')||`<p class="muted">${none}</p>`}</div>`;
  const rows=x.ts.map(t=>`<tr><td class="gcd">${esc(C.lbl[t.id])}</td><td><button class="lnk" data-go="${esc(t.id)}" title="${esc(t.name)}">${esc(t.name)}</button></td><td>${esc(t.owner)}</td><td>${cellHtml(t,'status')}</td><td>${C.step[t.id]}</td><td>${t.due?fd(dn(t.due)):''}</td><td>${flagsHtml(t)}</td></tr>`).join('');
- return `<div class="relp"><button class="tbtn" data-act="rel-back">← All releases</button>
- <div class="relp-h"><h2>${esc(r.name)||'Untitled release'}</h2><span class="st ${r.status}">${RST[r.status]}</span>${relFlag(x)}<span class="grow"></span><button class="btn" data-act="rel-map"${x.ts.length?'':' disabled'}>Show on map</button><button class="btn pri" data-act="rel-edit">Edit release</button></div>
- <p class="none">${esc(r.target)||'No target set'}${x.due!==null?` · due ${fd(x.due)}`:''}</p>
- <div class="tal relp-k">${k(`${x.done}/${x.ts.length}`,'tasks done')}${k(pct+'%','complete')}${x.land?k('Step '+x.land,'last task lands'):''}${k(x.blk,'blocked or held up',x.blk?'f-blocked':'')}${k(x.up.length,'needed from outside')}${x.xt.length?k(x.xt.length,'external, not delivered'):''}</div>
+ return `<div class="relp"><button class="btn quiet" data-act="rel-back">${icn('chev-left')}All releases</button>
+ <div class="relp-h"><h2>${esc(r.name)||'Untitled release'}</h2><span class="chip st ${r.status}">${RST[r.status]}</span>${relFlag(x)}<span class="grow"></span><button class="btn" data-act="rel-map"${x.ts.length?'':' disabled'}>Show on map</button><button class="btn pri" data-act="rel-edit">Edit release</button></div>
+ <p class="muted">${esc(r.target)||'No target set'}${x.due!==null?` · due ${fd(x.due)}`:''}</p>
+ <div class="kpis relp-k">${k(`${x.done}/${x.ts.length}`,'tasks done')}${k(pct+'%','complete')}${x.land?k('Step '+x.land,'last task lands'):''}${k(x.blk,'blocked or held up',x.blk?'bad':'')}${k(x.up.length,'needed from outside')}${x.xt.length?k(x.xt.length,'external, not delivered'):''}</div>
  <div class="pg" title="${pct}% of tasks done"><i style="width:${pct}%"></i></div>${relSay(x)}
- <h3>Tasks <span>${x.ts.length}</span></h3>${rows?`<div class="relp-tw"><table class="relp-t"><thead><tr><th>Code</th><th>Task</th><th>Owner</th><th>Status</th><th>Step</th><th>Due</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="none">No tasks yet. Assign a feature or task to this release from its editor.</p>'}
+ <h3>Tasks <span>${x.ts.length}</span></h3>${rows?`<div class="relp-tw"><table class="relp-t"><thead><tr><th>Code</th><th>Task</th><th>Owner</th><th>Status</th><th>Step</th><th>Due</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">No tasks yet. Assign a feature or task to this release from its editor.</p>'}
  <div class="relp-g"><section><h3>Features <span>${x.feats.length}</span></h3>${chips(x.feats,'Assign a feature from its editor.')}</section>
  <section><h3>Needed from outside <span>${x.up.length}</span></h3>${chips(x.up,'This release depends only on its own work.')}${x.xt.length?`<h3>Waiting on external teams <span>${x.xt.length}</span></h3>${chips(x.xt,'')}`:''}</section>
- <section><h3>Notes</h3>${r.notes.trim()?`<p class="relp-nt">${esc(r.notes)}</p>`:'<p class="none">No notes. Add scope or release criteria with Edit release.</p>'}</section></div></div>`;
+ <section><h3>Notes</h3>${r.notes.trim()?`<p class="relp-nt">${esc(r.notes)}</p>`:'<p class="muted">No notes. Add scope or release criteria with Edit release.</p>'}</section></div></div>`;
 }
 function renderRelv(){const x=relPage&&C.rel.find(x=>x.r.id===relPage);$('#relv').innerHTML=x?relPageHtml(x):relListHtml()}
 function renderRailRels(){
- const on=id=>view==='rel'&&relPage===id?' on" aria-current="page':'';
+ const on=id=>view==='rel'&&relPage===id;
  $('#rail-rel-n').textContent=C.rel.length;
- $('#rail-rel-l').innerHTML=`<button class="rail-rel-i${on(null)}" data-rp=""><span></span><span class="rail-rel-t">All releases</span><span></span></button>`+C.rel.map(x=>`<button class="rail-rel-i${on(x.r.id)}" data-rp="${esc(x.r.id)}" title="${esc(x.r.name)}${x.od?', overdue':x.rk?', at risk':''}"><span class="rail-rel-d ${x.r.status}${x.od||x.rk?' bad':''}"></span><span class="rail-rel-t">${esc(x.r.name)||'Untitled release'}</span><span class="rail-rel-c">${x.done}/${x.ts.length}</span></button>`).join('');
+ $('#rail-rel-l').innerHTML=railRow({on:on(null),attrs:' data-rp=""',name:'All releases'})+C.rel.map(x=>railRow({on:on(x.r.id),attrs:` data-rp="${esc(x.r.id)}" title="${esc(x.r.name)}${x.od?', overdue':x.rk?', at risk':''}"`,dot:`rail-rel-d ${x.r.status}${x.od||x.rk?' bad':''}`,name:esc(x.r.name)||'Untitled release',trail:`${x.done}/${x.ts.length}`})).join('');
 }

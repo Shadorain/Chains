@@ -10,6 +10,7 @@ import os
 import shutil
 import socket
 import subprocess
+import sqlite3
 import sys
 import tempfile
 import time
@@ -398,6 +399,26 @@ class SeparateServerTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.mkdtemp(prefix="planner-test-")
         self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_daily_backup_is_made_and_old_ones_pruned(self):
+        folder = os.path.join(self.tmp, "backups")
+        os.makedirs(folder)
+        for day in ("2020-01-01", "2020-01-02", "2020-01-03"):
+            open(os.path.join(folder, "planner-%s.db" % day), "wb").close()
+        proc, _ = start_server(self.tmp, "--backups", "2")
+        stop_server(proc)
+        today = "planner-%s.db" % time.strftime("%Y-%m-%d")
+        self.assertEqual(sorted(os.listdir(folder)), ["planner-2020-01-03.db", today])
+        con = sqlite3.connect(os.path.join(folder, today))
+        try:
+            self.assertEqual(con.execute("SELECT count(*) FROM plans").fetchone()[0], 0)
+        finally:
+            con.close()
+
+    def test_backups_off(self):
+        proc, _ = start_server(self.tmp, "--backups", "0")
+        stop_server(proc)
+        self.assertFalse(os.path.exists(os.path.join(self.tmp, "backups")))
 
     def test_autosaves_merge_only_within_window_from_creation(self):
         proc, port = start_server(self.tmp, "--coalesce", "1")

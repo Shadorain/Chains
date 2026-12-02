@@ -9,8 +9,8 @@ install and no internet needed. Data lives in one SQLite file.
     python3 server.py --host 0.0.0.0  # let other machines on the network in
     python3 server.py --open          # also open it in the default browser
 
-Environment variables PLANNER_HOST, PLANNER_PORT, PLANNER_DATA and
-PLANNER_COALESCE_SECONDS do the same (the Docker image
+Environment variables PLANNER_HOST, PLANNER_PORT, PLANNER_DATA,
+PLANNER_COALESCE_SECONDS and PLANNER_BACKUPS do the same (the Docker image
 uses them). They and the planner.db file name keep the app's old name on
 purpose, so existing installs and scripts carry on working.
 """
@@ -57,10 +57,11 @@ CREATE INDEX IF NOT EXISTS ix_changes_plan ON changes(plan_id, id);
 CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(plan_id, item_id, id);
 """
 
-CFG = {"data": None, "coalesce": 120, "allowed": set(), "any_host": False, "csp": None}
+CFG = {"data": None, "coalesce": 120, "allowed": set(), "any_host": False, "backups": 14, "csp": None}
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # Plan keys that are only how one viewer looks at the plan; changing them alone is not an edit.
 VIEW_KEYS = ("view", "relOpen", "msCollapsed", "extCollapsed", "relCollapsed", "tl", "sample")
+BACKUP_RE = re.compile(r"^planner-\d{4}-\d{2}-\d{2}\.db$")
 
 
 def db():
@@ -78,6 +79,45 @@ def init_db():
         # When a version row was first made, so autosave merging can't slide forever.
         if "created" not in [c[1] for c in con.execute("PRAGMA table_info(versions)")]:
             con.execute("ALTER TABLE versions ADD COLUMN created REAL")
+
+
+# ------------------------------------------------------------------- backups
+
+def backup_now(today=None):
+    """Copy planner.db to backups/planner-YYYY-MM-DD.db unless today's exists, then keep the newest N."""
+    keep = CFG["backups"]
+    if keep <= 0:
+        return None
+    folder = os.path.join(CFG["data"], "backups")
+    os.makedirs(folder, exist_ok=True)
+    path = os.path.join(folder, "planner-%s.db" % (today or time.strftime("%Y-%m-%d")))
+    if not os.path.exists(path):
+        tmp = path + ".part"
+        src, dst = db(), sqlite3.connect(tmp)
+        try:
+            src.backup(dst)
+        finally:
+            dst.close()
+            src.close()
+        os.replace(tmp, path)
+    # The date in the name sorts lexically, so the newest come first.
+    names = sorted((n for n in os.listdir(folder) if BACKUP_RE.match(n)), reverse=True)
+    for n in names[keep:]:
+        os.remove(os.path.join(folder, n))
+    return path
+
+
+def backup_safely():
+    try:
+        backup_now()
+    except Exception as e:  # a failed backup must never stop the server
+        sys.stderr.write("backup failed: %r\n" % e)
+
+
+def backup_loop():
+    while True:
+        time.sleep(3600)
+        backup_safely()
 
 
 # ---------------------------------------------------------------- validation
@@ -521,6 +561,8 @@ class Api(BaseHTTPRequestHandler):
             b = self.read_body() if method in WRITE_METHODS else {}
         except json.JSONDecodeError:
             return self.fail(400, "Body is not valid JSON", close=True)
+        except RecursionError:
+            return self.fail(400, "Body is nested too deeply", close=True)
         except (ValueError, UnicodeDecodeError) as e:
             return self.fail(400, str(e), close=True)
         try:
@@ -674,6 +716,8 @@ def main():
                     help="Folder for planner.db")
     ap.add_argument("--coalesce", type=int, default=int(os.environ.get("PLANNER_COALESCE_SECONDS", "120")),
                     help="Seconds within which one person's autosaves merge into one version")
+    ap.add_argument("--backups", type=int, default=int(os.environ.get("PLANNER_BACKUPS", "14")),
+                    help="Daily copies of planner.db to keep in <data>/backups (0 turns backups off)")
     ap.add_argument("--allowed-hosts", default=os.environ.get("PLANNER_ALLOWED_HOSTS", ""),
                     help="Comma list of extra host names the server answers to (e.g. behind a proxy); * allows any")
     ap.add_argument("--open", action="store_true", help="Open the app in the default browser once it is running")
@@ -683,8 +727,12 @@ def main():
     extra = {h.strip().lower() for h in a.allowed_hosts.split(",") if h.strip()}
     CFG["any_host"] = "*" in extra
     CFG["allowed"] = (extra - {"*"}) | {socket.gethostname().lower(), socket.getfqdn().lower()}
+    CFG["backups"] = a.backups
     CFG["csp"] = inline_script_csp()
     init_db()
+    if a.backups > 0:
+        backup_safely()
+        threading.Thread(target=backup_loop, name="backups", daemon=True).start()
     # Pin these: on Windows the registry can map them to text/plain, and
     # browsers refuse a stylesheet served as text/plain.
     mimetypes.add_type("application/javascript", ".js")

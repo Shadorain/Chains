@@ -6,6 +6,36 @@
 const KEY='depmap.v3',OLDS=['depmap.v2','depmap.v1'];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// An icon from the sprite in index.html (docs/DESIGN.md, Icons). Decorative: the control carries the label.
+const icn=(n,c='')=>`<svg class="ico${c?' '+c:''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+// A control's tooltip and accessible name when they're the same words: both attributes. t is escaped by the caller.
+const tipA=t=>`title="${t}" aria-label="${t}"`;
+// A side panel's header (docs/DESIGN.md, Panel): its title, escaped by the caller, and a close button carrying the panel's own data attribute.
+const panelHd=(title,close,label)=>`<div class="panel-hd"><h2>${title}</h2><button class="btn icon" ${close} aria-label="${label}" title="Close">${icn('x')}</button></div>`;
+// A sidebar list row (plans, releases): a lead dot (its class), the name, a trailing note, then any extra control. One
+// anatomy and one CSS rule (.rli) for both lists. attrs: raw attributes, escaped by the caller like name and trail.
+const railRow=({tag='button',on=false,attrs='',dot='',name,trail='',extra=''})=>`<${tag} class="rli${on?' on':''}"${on&&tag==='button'?' aria-current="page"':''}${attrs}><span class="${dot}"></span><span class="rln">${name}</span><span class="rlt">${trail}</span>${extra}</${tag}>`;
+// A resize edge (docs/DESIGN.md, Resize edge): cls places it, o is 'v' (drags sideways) or 'h' (up and down). With a
+// (label, min, max, now) it's a focusable separator; without, a pointer-only twin of one. extra: raw attributes.
+const sepHandle=(cls,o,title,a,extra='')=>`<div class="${cls} sep sep-${o}"${a?` role="separator" tabindex="0" aria-orientation="${o==='v'?'vertical':'horizontal'}" aria-label="${a.label}"${a.min!=null?` aria-valuemin="${a.min}"`:''}${a.max!=null?` aria-valuemax="${a.max}"`:''} aria-valuenow="${a.now}"`:' aria-hidden="true"'}${extra} title="${title}"></div>`;
+// A segmented control (docs/DESIGN.md, Segmented control): one aria-pressed button per [value, label] in opts, each
+// carrying data-<key>=value. syncSeg() presses the right one in a control that's built once and kept.
+const segHtml=(label,key,opts,cur)=>`<span class="seg" role="group" aria-label="${label}">${opts.map(([v,l])=>`<button data-${key}="${v}" aria-pressed="${v===cur}">${l}</button>`).join('')}</span>`;
+const syncSeg=(root,key,v)=>{for(const b of root.querySelectorAll(`[data-${key}]`))b.setAttribute('aria-pressed',String(b.dataset[key]===v))};
+// A checkbox row (docs/DESIGN.md, Check row): the whole row is the label. attrs go on the input; inner is escaped by the caller.
+const checkRow=(cls,attrs,inner)=>`<label class="${cls}"><input type="checkbox" ${attrs}>${inner}</label>`;
+// Dialogs (docs/DESIGN.md, Dialog): every .ov opens and closes through these. Opening one remembers where focus was and
+// focuses f; closing puts focus back (unless back is false, when the caller moves it). While one is open, Tab and
+// Shift+Tab cycle inside it.
+const dlgBack=new Map();
+function dlgOpen(w,f){if(w.hidden)dlgBack.set(w,document.activeElement);w.hidden=false;if(f)f.focus()}
+function dlgClose(w,back=true){if(w.hidden)return;w.hidden=true;const b=dlgBack.get(w);dlgBack.delete(w);if(back&&b&&b.isConnected&&b.focus)b.focus()}
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Tab')return;const w=[...document.querySelectorAll('.ov:not([hidden])')].pop();if(!w)return;
+ const fs=[...w.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])')].filter(el=>!el.disabled&&!el.closest('[hidden]')&&!(el.closest('details:not([open])')&&el.tagName!=='SUMMARY'));
+ if(!fs.length)return;const a=document.activeElement,i=fs.indexOf(a);
+ if(!w.contains(a)||(e.shiftKey?i<=0:i===fs.length-1)){e.preventDefault();fs[e.shiftKey?fs.length-1:0].focus()}
+});
 let uid=Date.now()%1e6;
 const nid=()=>'i'+(uid++).toString(36)+Math.random().toString(36).slice(2,5);
 const TYPES={FS:'Finish to start',SS:'Start to start',FF:'Finish to finish',SF:'Start to finish'};
@@ -65,17 +95,17 @@ function sample(){
  a('X4','ext','Shared logging cluster upgrade',{owner:'Ops on-call',team:'Ops team',status:'blocked',due:rd(-2),ref:'OPS-1177',notes:'Upgrade halted on a vendor licence issue. Dashboards cannot ship without it.'});
  // objective 1
  a('1','obj','Stand up data ingest',{owner:'Alex'});
- a('1.1','feat','Connector framework',{color:'#2f6fdb',owner:'Sam',rel:R0});
+ a('1.1','feat','Connector framework',{color:'#3673cb',owner:'Sam',rel:R0});
  a('1.1.1','task','Define source schema contract',{owner:'Sam',status:'done',startBy:rd(-30),due:rd(-25),startedOn:rd(-30),doneOn:rd(-26)});
  a('1.1.2','task','Build connector framework',{owner:'Jo',status:'done',startBy:rd(-25),due:rd(-16),startedOn:rd(-24),doneOn:rd(-13),deps:['1.1.1','M1'],notes:'Finished three days after its due date.'});
  a('1.1.3','task','Framework developer guide',{owner:'Priya',status:'done',startBy:rd(-22),due:rd(-13),startedOn:rd(-20),doneOn:rd(-13),deps:[['1.1.2','FF',0,'auto','Guide can be written alongside, but closes only when the framework is done.']]});
  a('M2','ms','Foundations released',{owner:'Alex',due:rd(-10),deps:['1.1.1','1.1.2','1.1.3'],target:'Sprint 1',notes:'Reached automatically once every input was done.'});
- a('1.2','feat','Source connectors',{color:'#0c8599',owner:'Jo',rel:R1});
+ a('1.2','feat','Source connectors',{color:'#038586',owner:'Jo',rel:R1});
  a('1.2.1','task','Request schema registry access',{owner:'Jo',status:'done',startBy:rd(-9),due:rd(-7),startedOn:rd(-8),doneOn:rd(-7)});
  a('X5','ext','Schema registry access granted',{owner:'Platform service desk',team:'Platform team',status:'pending',due:rd(14),ref:'PLAT-430',deps:['1.2.1'],under:'1.2',notes:'They needed our access request (1.2.1) before they could start. Shown under 1.2 Source connectors, the only feature that needs it.'});
  a('1.2.2','task','Connector for system A',{owner:'Jo',status:'doing',startBy:rd(-6),due:rd(6),startedOn:rd(-4),deps:['1.1.2','X1']});
  a('1.2.3','task','Connector for system B',{owner:'Priya',startBy:rd(10),due:rd(22),rel:R2,deps:['1.1.2',['1.2.2','SS',1,'auto','Start a step after system A starts so the pattern is proven.'],'X5'],notes:'Deferred to R2 at PI planning (this task overrides its feature release).'});
- a('1.3','feat','Validation layer',{color:'#7048e8',owner:'Priya',rel:R1});
+ a('1.3','feat','Validation layer',{color:'#725abd',owner:'Priya',rel:R1});
  a('1.3.1','task','Write validation rules',{owner:'Priya',status:'doing',startBy:rd(-5),due:rd(-1),startedOn:rd(-5),deps:['1.1.1']});
  a('1.3.2','task','Wire validation into pipeline',{owner:'Jo',startBy:rd(8),due:rd(18),deps:['1.2.2','1.3.1','X3']});
  a('1.3.3','task','Reject queue and alerting',{owner:'Sam',startBy:rd(19),due:rd(28),deps:['1.3.2']});
@@ -83,24 +113,24 @@ function sample(){
  a('M3','ms','Ingest pipeline live',{owner:'Alex',due:rd(24),deps:['1.3.3'],target:'Sprint 3'});
  // objective 2
  a('2','obj','Deliver unified query API',{owner:'Lee'});
- a('2.1','feat','Query service',{color:'#c2255c',owner:'Lee',rel:R2});
+ a('2.1','feat','Query service',{color:'#b64466',owner:'Lee',rel:R2});
  a('2.1.1','task','API design review',{owner:'Lee',status:'done',startBy:rd(-20),due:rd(-15),startedOn:rd(-20),doneOn:rd(-16)});
  a('2.1.2','task','Build read model tables',{owner:'Lee',startBy:rd(20),due:rd(34),deps:[['1.3.2','FS',0,'blocked','Schema change request pending with data owners.']]});
  a('2.1.3','task','Query endpoints',{owner:'Max',status:'doing',startBy:rd(-3),due:rd(40),startedOn:rd(-2),deps:['2.1.1',['2.1.2','FF',0,'auto','Endpoints can be built now but only finish once the tables exist.']]});
  a('2.1.4','task','Load and soak test',{owner:'Lee',startBy:rd(44),due:rd(50),earliest:8,deps:[['2.1.3','FS',1,'auto','One step of buffer after endpoints for test data prep.']],notes:'Pinned one step later than its links need, to line up with the perf environment booking.'});
- a('2.2','feat','Access control',{color:'#f59f00',owner:'Max',rel:R2,deps:['X2']});
+ a('2.2','feat','Access control',{color:'#cd9130',owner:'Max',rel:R2,deps:['X2']});
  a('2.2.1','task','Role mapping with security office',{owner:'Max',status:'blocked',startBy:rd(-10),due:rd(8),blocker:'Waiting on the approved role list from the security office'});
  a('2.2.2','task','Enforce row-level access',{owner:'Max',startBy:rd(36),due:rd(46),deps:['2.2.1','2.1.3']});
  a('2.2.3','task','Access audit report',{owner:'Lee',status:'done',startedOn:rd(-4),doneOn:rd(-1),due:rd(48),deps:[['2.2.2','FF']],notes:'Marked done early, before row-level access finished. The FF link flags the conflict.'});
  a('M4','ms','API feature complete',{owner:'Lee',due:rd(60),deps:['2.2.2','2.1.4'],target:'Sprint 5'});
  // objective 3
  a('3','obj','Operational readiness',{owner:'Alex'});
- a('3.1','feat','Monitoring',{color:'#2b8a3e',owner:'Sam',rel:R1});
+ a('3.1','feat','Monitoring',{color:'#3b874a',owner:'Sam',rel:R1});
  a('3.1.1','task','Monitoring requirements',{owner:'Sam',status:'doing',startBy:rd(-7),due:rd(-3),startedOn:rd(-6)});
  a('M5','ms','Monitoring requirements signed off',{owner:'Sam',due:rd(-2),deps:['3.1.1'],target:'Sprint 2',under:'3.1'});
  a('3.1.2','task','Pipeline health dashboards',{owner:'Sam',startBy:rd(2),due:rd(20),deps:['M5','X4']});
  a('3.1.3','task','On-call runbook',{owner:'Alex',status:'doing',startBy:rd(-1),due:rd(36),startedOn:rd(-1),deps:[['3.1.2','FF']],notes:'Drafting now; cannot close until the dashboards are done.'});
- a('3.2','feat','Accreditation package',{color:'#495057',owner:'Alex',rel:R2});
+ a('3.2','feat','Accreditation package',{color:'#535c66',owner:'Alex',rel:R2});
  a('3.2.1','task','Security scan and remediation',{owner:'Lee',startBy:rd(61),due:rd(68),deps:['M4']});
  a('3.2.2','task','Submit package',{owner:'Alex',startBy:rd(69),due:rd(74),deps:['3.2.1','3.1.3']});
  a('M6','ms','Accreditation package submitted',{owner:'Alex',due:rd(78),deps:['3.2.2'],target:'End of PI'});
@@ -130,8 +160,8 @@ function norm(s){
  const stepW={};if(s.stepW&&typeof s.stepW==='object')for(const [k,v] of Object.entries(s.stepW)){const n=Math.round(+v);if(/^[1-9]\d*$/.test(k)&&Number.isFinite(n)&&n>0)stepW[k]=n}
  // Task box width: null fills the step; a number is every task bar's width at 100% zoom.
  const tw=Math.round(+s.taskW),taskW=Number.isFinite(tw)&&tw>0?Math.min(TWMAX,Math.max(TWMIN,tw)):null;
- // Priority order (#73): task ids, highest priority first, each once. Tasks not listed are not prioritized. Renamed ids follow.
- const prio=[...new Set((Array.isArray(s.prio)?s.prio:[]).map(v=>ren.get(String(v))??String(v)))].filter(id=>ty[id]==='task');
+ // Priority order (#73): task ids, highest priority first, each once. Tasks not listed are not prioritized.
+ const prio=[...new Set((Array.isArray(s.prio)?s.prio:[]).map(sid))].filter(id=>ty[id]==='task');
  return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,prio,items};
 }
 
@@ -210,7 +240,7 @@ const placedIn=it=>(kids[it.id]||[]).flatMap(k=>k.type==='ms'||k.type==='ext'?[k
 const idk=id=>C.lbl[id]!==C.code[id]?' idk':'';
 const held=id=>C.chain[id]&&!C.done(id);
 const lateHeld=id=>!C.done(id)&&(C.lateUp?.[id]||[]).length>0;
-const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk" style="display:inline;padding:0;color:var(--late);font-weight:700" data-go="${d}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
+const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk inl late" data-go="${esc(d)}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
 const linkState=l=>l.st==='blocked'?'Blocked':C.sat(l)?'Satisfied':'Open';
 // land: the step its last task lands in (0 with no tasks). at: the gate its map triangle sits on, land or its pin when later.
 // What's left to ship it (#70): todo, its unfinished tasks; up, ms and xt, the unfinished tasks outside it, milestones and

@@ -16,6 +16,8 @@ const hsCnt=k=>k==='map'?grid:hsBox(k).querySelector(k==='grid'?'.gt':'.tli');
 const HSPIN={map:'.labels,.corner,.lr.rlh,.tl',grid:'.rn,.nmc',gantt:'.tlc,.tll'},HSEDGE={map:'.corner',grid:'th.nmc',gantt:'.tlc'};
 // The scrollbar's markup; the Grid and Gantt add it after their content on every render, the map's is in index.html.
 const HSB='<div class="hsb" hidden aria-hidden="true" tabindex="-1"><i></i></div>';
+// The map keeps its board between renders, so its scrollbar goes in once here; Grid and Gantt add HSB on each render.
+board.insertAdjacentHTML('beforeend',HSB);
 const hsGet=k=>HSV[k].x;
 // Scrolls view k sideways to x, clamped to its content, and returns where it landed. Takes effect at once,
 // so code that reads positions right after (getBoundingClientRect) sees the new place.

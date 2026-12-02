@@ -20,12 +20,12 @@ function statusLabel(it){if(it.type==='task')return {todo:'Not started',doing:'I
 function flagsHtml(it){
  if(!['task','ms','ext'].includes(it.type))return '';
  const f=C.df[it.id]||{},o=[];
- if(it.type==='task'&&C.eff[it.id]==='blocked')o.push('<i class="lt" style="color:var(--red);border-color:var(--red)">Blocked</i>');
- else if(held(it.id))o.push('<i class="lt" style="color:var(--red);border-color:var(--red)">Held by blocker</i>');
- if(f.od)o.push(`<i class="lt">Overdue ${f.od}d</i>`);else if(f.ls)o.push(`<i class="lt">Late start ${f.ls}d</i>`);
- if(f.rk&&!f.od)o.push('<i class="lt rk">At risk</i>');
- if(lateHeld(it.id)&&!f.od)o.push('<i class="lt rk">Held by overdue</i>');
- if(C.warn[it.id])o.push('<i class="lt" style="color:var(--red);border-color:var(--red)">Link conflict</i>');
+ if(it.type==='task'&&C.eff[it.id]==='blocked')o.push('<i class="chip late bad">Blocked</i>');
+ else if(held(it.id))o.push('<i class="chip late bad">Held by blocker</i>');
+ if(f.od)o.push(`<i class="chip late">Overdue ${f.od}d</i>`);else if(f.ls)o.push(`<i class="chip late">Late start ${f.ls}d</i>`);
+ if(f.rk&&!f.od)o.push('<i class="chip late rk">At risk</i>');
+ if(lateHeld(it.id)&&!f.od)o.push('<i class="chip late rk">Held by overdue</i>');
+ if(C.warn[it.id])o.push('<i class="chip late bad">Link conflict</i>');
  return o.join(' ');
 }
 function cellHtml(it,k){
@@ -34,11 +34,11 @@ function cellHtml(it,k){
   case 'key':return tkHtml(it,esc(it.type==='ext'?it.ref:it.key||''));
   case 'kind':return esc(KIND[it.type]+(it.type==='ext'&&it.team?' · '+it.team:''));
   case 'owner':return esc(it.owner);
-  case 'status':{const s=statusLabel(it);if(!s)return '';const ef=C.eff[it.id];return `<span class="gst"><i class="${it.type==='ms'?'dia':it.type==='ext'?'xq':'dot'} ${ef}" style="margin:0 6px 0 0;${it.type==='task'?'width:10px;height:10px':it.type==='ms'?'width:9px;height:9px':'width:10px;height:10px'}"></i>${esc(s)}</span>`}
+  case 'status':{const s=statusLabel(it);if(!s)return '';return `<span class="gst">${kindGlyph(it)}${esc(s)}</span>`}
   case 'startBy':case 'startedOn':return it.type==='task'?dv(it[k]):'';
   case 'due':return ['task','ms','ext'].includes(it.type)?dv(it.due):'';
   case 'doneOn':return it.type==='task'||it.type==='ext'?dv(it.doneOn):'';
-  case 'rel':{if(it.type==='feat')return esc(S.releases.find(r=>r.id===it.rel)?.name||'');if(it.type!=='task')return '';const own=it.rel==='-'?'None':S.releases.find(r=>r.id===it.rel)?.name;const inh=S.releases.find(r=>r.id===C.relOf[it.id])?.name;return own?esc(own):inh?`<span class="none">${esc(inh)}</span>`:''}
+  case 'rel':{if(it.type==='feat')return esc(S.releases.find(r=>r.id===it.rel)?.name||'');if(it.type!=='task')return '';const own=it.rel==='-'?'None':S.releases.find(r=>r.id===it.rel)?.name;const inh=S.releases.find(r=>r.id===C.relOf[it.id])?.name;return own?esc(own):inh?`<span class="muted">${esc(inh)}</span>`:''}
   case 'deps':return ['task','feat','ms','ext'].includes(it.type)?esc(depsText(it)):'';
   case 'step':return it.type==='task'?String(C.step[it.id]):it.type==='ms'||it.type==='ext'?'after '+C.step[it.id]:'';
   case 'prio':return it.type==='task'?String(C.rank[it.id]||''):'';
@@ -64,17 +64,17 @@ function renderGrid(){
  const el=$('#gridv'),rows=gridRows();let n=0;
  const head=`<tr><th class="rn">#</th>${GCOLS.map((c,i)=>c.k==='prio'?`<th style="min-width:${c.w}px" aria-sort="${gsort?'ascending':'none'}"><button class="gsb" data-gsort aria-pressed="${gsort}" title="${gsort?'Back to the work breakdown order':'Sort by priority'}">${c.l}${gsort?' ▲':''}</button></th>`:`<th class="${i===0?'nmc':''}" style="min-width:${c.w}px">${c.l}</th>`).join('')}</tr>`;
  const body=rows.map(r=>{
-  if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${r.parent||''}" style="padding-left:${12+r.lvl*20}px">+ ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
-  if(r.type==='msh'||r.type==='exth'){const ms=r.type==='msh';return `<tr class="lane"><td class="rn"></td><td class="nmc" data-tog="${r.id}"><span class="gcar">${(ms?S.msCollapsed:S.extCollapsed)?'▸':'▾'}</span>${ms?'Milestones':'External dependencies'}</td><td colspan="${GCOLS.length-1}"><button class="glink" data-gadd="${ms?'ms':'ext'}">+ Add ${ms?'milestone':'external dependency'}</button></td></tr>`}
+  if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${esc(r.parent||'')}" style="padding-left:${12+r.lvl*20}px">${icn('plus')} ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
+  if(r.type==='msh'||r.type==='exth'){const ms=r.type==='msh';return `<tr class="lane"><td class="rn"></td><td class="nmc" data-tog="${r.id}"><span class="gcar">${icn((ms?S.msCollapsed:S.extCollapsed)?'chev-right':'chev-down')}</span>${ms?'Milestones':'External dependencies'}</td><td colspan="${GCOLS.length-1}"><button class="glink" data-gadd="${ms?'ms':'ext'}">${icn('plus')}Add ${ms?'milestone':'external dependency'}</button></td></tr>`}
+  
   if(r.type==='nph')return `<tr class="lane np"><td class="rn"></td><td class="nmc"><span class="gcar"></span>Not prioritized</td><td colspan="${GCOLS.length-1}"></td></tr>`;
   n++;const it=r,lvl=gsort?0:lvlOf(it);
   const cells=GCOLS.map((c,ci)=>{
    const ed=canEdit(it,c.k),on=gsel&&gsel.id===it.id&&gsel.k===c.k;
-   if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${it.id}">${it.collapsed?'▸':'▾'}</span>`:'<span class="gcar"></span>';
-    const ic=it.type==='task'?`<i class="dot ${C.eff[it.id]}" style="margin:0 6px 0 0;width:10px;height:10px"></i>`:it.type==='ms'?`<i class="dia ${C.eff[it.id]}" style="margin:0 7px 0 2px;width:9px;height:9px"></i>`:it.type==='ext'?`<i class="xq ${C.eff[it.id]}" style="margin:0 6px 0 0;width:10px;height:10px"></i>`:'';
-    return `<td class="nmc ed${on?' sel':''}" data-id="${it.id}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${ic}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="none">Untitled</span>'}</td>`}
-   return `<td class="${ed?'ed':'ro'}${on?' sel':''}" data-id="${it.id}" data-k="${c.k}">${cellHtml(it,c.k)}</td>`}).join('');
-  return `<tr class="${it.type}"><td class="rn" data-open="${it.id}" title="Open in editor">${n}</td>${cells}</tr>`;
+   if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${esc(it.id)}">${icn(it.collapsed?'chev-right':'chev-down')}</span>`:'<span class="gcar"></span>';
+    return `<td class="nmc ed${on?' sel':''}" data-id="${esc(it.id)}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${kindGlyph(it)}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="muted">Untitled</span>'}</td>`}
+   return `<td class="${ed?'ed':'ro'}${on?' sel':''}" data-id="${esc(it.id)}" data-k="${c.k}">${cellHtml(it,c.k)}</td>`}).join('');
+  return `<tr class="${it.type}"><td class="rn" data-open="${esc(it.id)}" title="Open in editor">${n}</td>${cells}</tr>`;
  }).join('');
  el.innerHTML=`<table class="gt"><thead>${head}</thead><tbody>${body}</tbody></table>`+HSB;
  hsFit('grid');
@@ -129,10 +129,10 @@ function gridEdit(initial){
  const col=GCOLS.find(c=>c.k===k);let inp;
  if(k==='status'){const opts=it.type==='task'?[['todo','Not started'],['doing','In progress'],['done','Done'],['blocked','Blocked']]:it.type==='ms'?[['todo','When links are met'],['done','Mark as reached']]:XS;
   inp=`<select>${opts.map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select>`}
- else if(k==='rel')inp=`<select>${it.type==='task'?`<option value="">Same as feature</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`:'<option value="">No release</option>'}${S.releases.map(r=>`<option value="${r.id}"${it.rel===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`;
+ else if(k==='rel')inp=`<select>${it.type==='task'?`<option value="">Same as feature</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`:'<option value="">No release</option>'}${S.releases.map(r=>`<option value="${esc(r.id)}"${it.rel===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`;
  else if(col.d)inp=`<input type="date" value="${esc(it[k]||'')}">`;
  else{const v=initial!==undefined?initial:cellVal(it,k);inp=`<input type="text"${k==='prio'?' inputmode="numeric" placeholder="Not prioritized"':''} value="${esc(v)}"${k==='deps'?' placeholder="e.g. 1.2.2, X3 SS+1, UDM-1031"':''}>`}
- td.classList.add('editing');td.innerHTML=inp;const e=td.firstChild,G={id:it.id,k,el:e,done:false};gedit=G;
+ td.classList.add('editing');td.innerHTML=inp;const e=td.firstChild,G={id:it.id,k,el:e,done:false};gedit=G;e.setAttribute('aria-label',`${col.l}, ${C.lbl[it.id]} ${it.name||'Untitled'}`);
  e.focus();if(e.select&&initial===undefined&&e.type==='text')e.select();else if(e.type==='text'){const n=e.value.length;e.setSelectionRange(n,n)}
  const commit=(mv)=>{if(G.done)return;G.done=true;const val=e.value;if(gedit===G)gedit=null;
   const before=JSON.stringify(S);const cur2=cellVal(it,k);

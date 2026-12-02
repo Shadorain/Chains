@@ -6,7 +6,7 @@
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const Store={
  mode:'local',
- async init(){if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api/health',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ok)this.mode='server'}}catch(e){}}},
+ async init(){if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api/health',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ok){this.mode='server';this.ver=j.version||''}}}catch(e){}}},
  user(){return (LS.get('planner.user')||'').trim()||'me'},
  async api(method,url,body){
   const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-User':encodeURIComponent(this.user())},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
@@ -49,17 +49,17 @@ const Store={
   const all=[];for(const p of [...this.lidx()])all.push(await this.get(p.id));return {exported:Date.now()/1000,plans:all};
  }
 };
-let cur=null,plans=[],archList=[],showArch=false,lastSaved='',saveT=0,histOpen=false,sysOpen=false,histTab='changes',view='map',relPage=null,gsel=null,gedit=null,lastVW=0;
+let cur=null,plans=[],archList=[],showArch=false,lastSaved='',saveT=0,histOpen=false,histTab='changes',view='map',relPage=null,gsel=null,gedit=null,lastVW=0;
 // Autosave state. savingP: the save in flight, if any. conflicted: a 409 is waiting on the conflict dialog, so autosave
 // holds until Keep mine (flush(true)) or Load theirs (openPlan). goneId: a plan the server says no longer exists.
 let savingP=null,conflicted=false,goneId=null;
 const tmFmt=ts=>{const d=new Date(ts*1000);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
 const dtFmt=ts=>{const d=new Date(ts*1000);return d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+tmFmt(ts)};
 const ago=ts=>{const s=Date.now()/1000-ts;return s<60?'just now':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':new Date(ts*1000).toLocaleDateString([],{month:'short',day:'numeric'})};
-function setSave(t,cls){const e=$('#save');e.textContent=t;e.className='save'+(cls?' '+cls:'')}
+function setSave(t,cls,tip){const e=$('#save');e.textContent=t;e.title=tip||'';e.className='save'+(cls?' '+cls:'')}
 function save(){
  if(!cur||conflicted||goneId===cur.id)return;const s=JSON.stringify(S);if(s===lastSaved)return;
- setSave('Unsaved changes');clearTimeout(saveT);saveT=setTimeout(flush,900);
+ setSave('Unsaved changes','pend');clearTimeout(saveT);saveT=setTimeout(flush,900);
  const p=plans.find(p=>p.id===cur.id);if(p&&p.name!==S.title){p.name=S.title;renderPlans()}
 }
 // Resolves once S is saved (or the save failed): waits for a save already in flight, then saves what changed since.
@@ -76,8 +76,10 @@ async function saveNow(s,force){
  try{
   const r=await Store.save(id,JSON.parse(s),cur.rev,force),ts=r.updated||Date.now()/1000;
   const p=plans.find(p=>p.id===id);if(p){p.updated=ts;p.updated_by=Store.user()}
-  if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=ts;lastSaved=s;if(p)p.name=S.title;$('#cfd').hidden=true;
-   setSave((Store.mode==='server'?'Saved ':'Saved in this browser ')+tmFmt(ts),'ok');if(histOpen&&!r.unchanged)loadHist()}
+  if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=ts;lastSaved=s;if(p)p.name=S.title;dlgClose($('#cfd'));
+   // A save with nothing new gets back the time of the last real change, which may be another day.
+   const when=new Date(ts*1000).toDateString()===new Date().toDateString()?tmFmt(ts):dtFmt(ts);
+   setSave((Store.mode==='server'?'Saved ':'Saved in this browser ')+when,'ok');if(histOpen&&!r.unchanged)loadHist()}
   plans.sort((a,b)=>b.updated-a.updated);renderPlans();
  }catch(e){
   again=false;if(!cur||cur.id!==id)return;
@@ -89,7 +91,7 @@ async function saveNow(s,force){
 }
 window.addEventListener('beforeunload',e=>{if(cur&&JSON.stringify(S)!==lastSaved){flush();e.preventDefault();e.returnValue=''}});
 function conflict(b){
- const d=$('#cfd');d.hidden=false;
+ dlgOpen($('#cfd'),$('#cf-load'));
  $('#cft').textContent=`${b&&b.updated_by?b.updated_by:'Someone'} saved this plan${b&&b.updated?' at '+dtFmt(b.updated):''} after you opened it.`;
  setSave('Not saved: changed elsewhere','err');
 }
@@ -100,7 +102,7 @@ async function openPlan(id){
  cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';fltLoad();rowsLoad();
  hist=[];sel=null;selRel=null;relPage=null;calOpen=false;focus=null;gsel=null;gedit=null;tlReset=true;
  lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);
- setSave(p.updated?('Last saved '+dtFmt(p.updated)+(p.updated_by?' by '+p.updated_by:'')):'');
+ setSave(p.updated?('Saved '+(new Date(p.updated*1000).toDateString()===new Date().toDateString()?tmFmt(p.updated):new Date(p.updated*1000).toLocaleDateString([],{month:'short',day:'numeric'}))):'','','Last saved '+(p.updated?dtFmt(p.updated):'')+(p.updated_by?' by '+p.updated_by:''));
  $('#app').classList.remove('railopen');render();renderPlans();if(histOpen)loadHist();
  return true;
 }
@@ -110,14 +112,17 @@ async function refreshPlans(){
 }
 function renderPlans(){
  const qv=$('#plan-q').value.trim().toLowerCase(),list=(showArch?archList:plans).filter(p=>!qv||String(p.name).toLowerCase().includes(qv));
- $('#plans').innerHTML=list.map(p=>`<div class="pl${cur&&p.id===cur.id?' on':''}" data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"><span class="pdot"></span><span class="pn">${esc(p.name)||'Untitled plan'}</span><span class="pt">${esc(ago(p.updated))}</span>${showArch?`<button class="pa" data-unarch="${esc(p.id)}">Restore</button>`:''}</div>`).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
+ $('#plans').innerHTML=list.map(p=>railRow({tag:'div',on:cur&&p.id===cur.id,attrs:` data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"`,dot:'pdot',name:esc(p.name)||'Untitled plan',trail:esc(ago(p.updated)),extra:showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''})).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
  $('#plans-h').textContent=showArch?'Archived plans':'Plans';$('#plans-n').textContent=(showArch?archList:plans).length;
- $('#show-arch').textContent=showArch?'Back to plans':'Show archived';
- $('#show-arch').setAttribute('aria-pressed',showArch);
- const c=$('#conn');c.className='conn'+(Store.mode==='server'?'':' off');
- c.innerHTML=Store.mode==='server'?'<i></i>Saved on the local server':'<i></i>Saved in this browser only';
- c.title=Store.mode==='server'?'Plans, versions and the change log are kept in planner.db':'Run server.py to keep plans on disk with versions and history';
- $('#hist-btn').disabled=false;$('#ver-btn').disabled=Store.mode!=='server';
+ {const b=$('#show-arch'),l=showArch?'Back to plans':'Show archived plans';b.setAttribute('aria-pressed',showArch);b.setAttribute('aria-label',l);b.title=l}
+ connSet();
+ $('#hist-btn').disabled=false;
+}
+// Where plans are kept: one line in the account menu and in Settings (every .conn), plus Settings' longer note.
+function connSet(){
+ const sv=Store.mode==='server';
+ for(const c of document.querySelectorAll('.conn')){c.classList.toggle('off',!sv);c.innerHTML=icn(sv?'server':'alert')+(sv?'Saved on the local server':'Saved in this browser only');c.title=sv?'Plans, versions and the change log are kept in planner.db':'Run server.py to keep plans on disk with versions and history'}
+ $('#ap-store').textContent=sv?`Plans, every saved version and the change log are kept in planner.db by the Relyk Chains server${Store.ver?' '+Store.ver:''} at ${location.host}.`:'Plans are kept in this browser only: no versions or history, and clearing the browser\'s data deletes them. Run server.py to keep them on disk.';
 }
 async function newPlan(data,name){
  await flush();
@@ -125,8 +130,8 @@ async function newPlan(data,name){
 }
 async function boot(){
  await Store.init();
- if(!LS.get('planner.user')&&Store.mode==='server')setTimeout(()=>{$('#me').focus();toast('Add your name at the bottom left so history shows who changed what.')},600);
- $('#me').value=LS.get('planner.user')||'';
+ if(!LS.get('planner.user')&&!LS.get('planner.namehint')&&Store.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');toast('Add your name at the foot of the sidebar so history shows who changed what.')},600);
+ $('#me').value=LS.get('planner.user')||'';meBtn();
  // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.
  let listed=true;try{plans=await Store.list(false)}catch(e){plans=[];listed=false;toast('Could not load the plan list: '+e.message)}
  if(listed&&!plans.length){
