@@ -4,7 +4,7 @@
 // Dev-only: jsdom is never needed to run Relyk Chains itself.
 import {JSDOM} from 'jsdom';
 import {spawn} from 'node:child_process';
-import {mkdtempSync, rmSync, readFileSync} from 'node:fs';
+import {mkdtempSync, rmSync, readFileSync, readdirSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -42,6 +42,15 @@ try {
   const planSet = () => {$('#more-btn').click(); $('#more [data-m=plan]').click()};
   await loaded; await sleep(1200);
   ok($('#conn').textContent.includes('local server'), 'page talks to the server');
+  // The page's globals (AGENTS.md, Globals): core.js's shared surface plus one namespace per file. A stray top-level
+  // name in static/js fails here: var and function ones show on window, let/const/class ones answer typeof.
+  {const surface = '$ esc icn S C map kids sel selRel view mut render Core Scroll Links MapV Editor Actions Drag Handlers Sizes Views Store Grid HistV Import Sync Find Wiring'.split(' ');
+    const own = new Set([...Object.getOwnPropertyNames(new JSDOM('', {runScripts: 'dangerously', pretendToBeVisual: true}).window), 'ResizeObserver', 'revealed', 'scrolls', 'fetch']);
+    const onWin = Object.getOwnPropertyNames(w).filter(k => !own.has(k) && !d.getElementById(k));
+    const src = readdirSync(join(ROOT, 'static', 'js')).map(f => readFileSync(join(ROOT, 'static', 'js', f), 'utf8')).join('\n');
+    const lexical = [...new Set([...src.matchAll(/^(?:const|let|class)\s+([\w$]+)/gm)].map(m => m[1]))].filter(k => !own.has(k) && !d.getElementById(k) && w.eval(`typeof ${k}`) !== 'undefined');
+    const got = [...new Set([...onWin, ...lexical])].sort().join(' ');
+    ok(got === [...surface].sort().join(' '), 'the only globals are the documented surface and namespaces' + (got === [...surface].sort().join(' ') ? '' : ': ' + got))}
 
   ok(!$('#more [data-m=sample]') && !$('#more [data-m=backup]') && !$('#more [data-m=csvimp]') && !$('#more [data-m=impjson]') && $('#apd #ap-sample') && $('#apd #ap-backup'), 'More holds only this plan; New sample plan and the backup sit in Settings > Plans');
   $('#ap-sample').click(); await sleep(800);
@@ -623,7 +632,7 @@ try {
     pclick(bar('2.1.3')); await sleep(30);
     pclick($('#dr .info')); pclick($('#tal'), 5, 5, 60); $('#crit').click(); await sleep(30);
     ok(open(), 'clicks inside the editor, a press that moved and keyboard clicks leave it open');
-    $('#crit').click(); w.verOpen(); await sleep(20); pclick($('#vdl .dlg')); await sleep(30);
+    $('#crit').click(); w.Wiring.verOpen(); await sleep(20); pclick($('#vdl .dlg')); await sleep(30);
     ok(open() && !$('#vdl').hidden, 'a click in a dialog on top leaves the editor open');
     $('#vd-close').click();
     const n = $('#f-notes'), n0 = n.value; n.focus(); n.value = 'Typed before clicking away'; n.dispatchEvent(new w.Event('input', {bubbles: true}));
@@ -754,7 +763,7 @@ try {
   $('#hp [data-hp=close]').click(); await sleep(20);
 
   // Quick find (Ctrl/Cmd+K or /) and the Keyboard shortcuts panel (?). Loads js/find.js itself if index.html doesn't yet.
-  if (typeof w.qfOpen !== 'function') {const s = d.createElement('script'); s.src = 'js/find.js'; const on = new Promise(r => s.onload = r); d.body.appendChild(s); await on; await sleep(50)}
+  if (typeof w.Find?.qfOpen !== 'function') {const s = d.createElement('script'); s.src = 'js/find.js'; const on = new Promise(r => s.onload = r); d.body.appendChild(s); await on; await sleep(50)}
   {const key = (k, o = {}, t = d.activeElement || d.body) => t.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...o}));
     const name = w.eval("(()=>{const ts=S.items.filter(i=>i.type==='task');return ts[ts.length-1].name})()");
     const back = $('#tags'); back.focus();
@@ -850,21 +859,21 @@ try {
     ok(by('PLAT-12').deps.some(l => l.id === by('PLAT-11').id && l.type === 'FS') && by('PLAT-21').deps.some(l => l.id === by('PLAT-11').id) && by('PLAT-30').deps.map(l => l.id).join() === by('PLAT-21').id, 'outward and inward Blocks links become FS dependencies');
     ok(by('PLAT-11').owner === 'Priya Shah' && by('PLAT-11').status === 'done' && by('PLAT-12').status === 'doing' && by('PLAT-21').status === 'blocked' && by('PLAT-13').status === 'todo' && by('PLAT-11').due === '2027-01-15' && by('PLAT-11').startBy === '2027-01-05' && by('PLAT-11').notes === 'Single sign-on, with "remember me".', 'assignee, status category, dates and description carry over');
     ok(p.releases.map(r => r.name).join() === 'R1,R2' && rel('PLAT-10') === 'R1' && by('PLAT-11').rel === '' && rel('PLAT-21') === 'R2', 'Fix Versions become releases; a task in its epic\'s version inherits it');
-    const rows = w.eval('parseCSV(jiraCsv())'), h = rows[0], col = n => h.indexOf(n), row = s => rows.find(r => r[col('Summary')] === s), iid = s => row(s)[col('Issue Id')];
+    const rows = w.eval('Import.parseCSV(Actions.jiraCsv())'), h = rows[0], col = n => h.indexOf(n), row = s => rows.find(r => r[col('Summary')] === s), iid = s => row(s)[col('Issue Id')];
     const blk = s => row(s).filter((v, i) => v && h[i] === 'Outward issue link (Blocks)').sort().join();
     ok(rows.length === 11 && row('Profile page')[col('Parent')] === iid('Account portal') && row('Account portal')[col('Issue Type')] === 'Epic' && row('Customer self-service')[col('Issue Type')] === 'Initiative' && blk('Login page') === [iid('Profile page'), iid('Invoice list')].sort().join() && row('Login page')[col('Assignee')] === 'Priya Shah' && row('Login page')[col('Due date')] === '2027-01-15' && row('Login page')[col('Fix Version/s')] === 'R1' && row('Invoice list')[col('Status')] === 'Blocked', 'the Jira download parses back: Issue Id/Parent hierarchy, Blocks links, assignee, due date, Fix Version');
     {const got = [], click = w.HTMLAnchorElement.prototype.click; w.HTMLAnchorElement.prototype.click = function () {if (this.download) got.push(this.download); else click.call(this)};
       $('[data-m=jira]').click(); await sleep(50); w.HTMLAnchorElement.prototype.click = click;
       ok(got.join() === 'relyk-chains-jira-export-jira.csv', 'More > Download for Jira (CSV) saves ' + got.join())}
-    await drop(w.eval('jiraCsv()'), 'jira-again.csv');
+    await drop(w.eval('Actions.jiraCsv()'), 'jira-again.csv');
     $('#im-dest').value = 'cur'; $('#im-dest').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
     ok(/10 already in this plan will be updated; 0 will be added/.test($('#impsum').textContent), 'importing the Jira download into the same plan matches every item: ' + $('#impsum').textContent);
     $('#impgo').click(); await sleep(300);
     ok(JSON.stringify(plan().items) === JSON.stringify(p.items) && plan().releases.length === 2, 'and changes nothing');
     $('#ap-sample').click(); await sleep(800);
-    const sp = plan(), srows = w.eval('parseCSV(jiraCsv())'), sh = srows[0], lab = srows.filter(r => r.some((v, i) => sh[i] === 'Labels' && v === 'relyk-milestone')).length;
+    const sp = plan(), srows = w.eval('Import.parseCSV(Actions.jiraCsv())'), sh = srows[0], lab = srows.filter(r => r.some((v, i) => sh[i] === 'Labels' && v === 'relyk-milestone')).length;
     ok(lab === sp.items.filter(i => i.type === 'ms').length && srows.some(r => /-- Relyk Chains --\n[^]*\(SS/.test(r[sh.indexOf('Description')])), 'milestones go out labelled and SS links as description text');
-    await drop(w.eval('jiraCsv()'), 'sample-jira.csv');
+    await drop(w.eval('Actions.jiraCsv()'), 'sample-jira.csv');
     $('#im-dest').value = 'cur'; $('#im-dest').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
     ok(new RegExp(`${sp.items.length} already in this plan will be updated; 0 will be added`).test($('#impsum').textContent), 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
     $('#impclose').click()}
@@ -902,7 +911,7 @@ try {
       const s = gh().querySelector('[data-ion]'); s.focus(); s.checked = true; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400);
       ok(!gp('cloud').hidden && gp('cloud').querySelector('input[readonly]').value === 'https://api.github.com' && !gp('cloud').querySelector('[data-ik=base_url]') && !gp('cloud').querySelector('[data-ik=email]') && gp('cloud').querySelector('[data-ik=token]'), 'GitHub.com shows its fixed API address read only, and a token');
       ok(card().querySelector('[data-ik=allow]').value === 'TYPED' && d.activeElement === gh().querySelector('[data-ion]'), 'switching GitHub on redraws only its card: Jira keeps what was typed and focus stays on the switch');
-      w.eval('intRender()');
+      w.eval('Sync.intRender()');
       ok(card().querySelector('[data-ik=allow]').value === 'TYPED' && card().hasAttribute('data-dirty'), 'redrawing every card keeps what was typed in one and its unsaved mark');
       gh().querySelector('[data-idep=server]').click(); await sleep(20);
       ok(gp('cloud').hidden && gp('server').querySelector('[data-ik=base_url]').placeholder === 'https://github.example.mil/api/v3' && gp('server').querySelector('[data-ik=ca_file]') && [...gh().querySelectorAll('[data-idep]')].map(b => b.textContent).join('|') === 'GitHub.com|Enterprise Server', 'the Enterprise Server tab swaps in its own address and the certificate options');
@@ -914,7 +923,7 @@ try {
     ok($('#apd').hidden, 'Done again closes Settings and drops the edits');
     // GitHub and GitLab have a fixed cloud address, so their switches save at once; mark one switched on but unsaved.
     {const gl = () => $('#ap-intb [data-int=gitlab]');
-      $('#app-set').click(); await sleep(400); w.eval('intOn.gitlab=true;intRender()');
+      $('#app-set').click(); await sleep(400); w.eval('Sync.intOn.gitlab=true;Sync.intRender()');
       ok(gl().querySelector('.chip').textContent === 'Not saved yet', 'a card switched on but not saved says so');
       $('#ap-done').click(); await sleep(20); $('#app-set').click(); await sleep(400);
       ok(gl().querySelector('.chip').textContent === 'Off' && !gl().querySelector('[data-ik]'), 'closing Settings forgets a card switched on but never saved');
@@ -924,14 +933,14 @@ try {
     $('#c-sync').value = 'jira'; $('#c-sync').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);
     ok($('#c-scope') && $('#dr [data-sa=push]').disabled && /Read only/.test($('#dr').textContent) && /No projects are allowed/.test($('#dr').textContent), 'linking the plan asks which issues; Send changes stays off while Jira is read only, and it says nothing syncs until an admin allows projects');
     {const f = $('#c-scope'); f.focus(); f.value = 'PROJ-TYP'; f.setSelectionRange(3, 3); f.dispatchEvent(new w.Event('input', {bubbles: true}));
-      w.eval('INTG=null'); await w.eval('syncCheck()'); await sleep(30);
+      w.eval('Sync.INTG=null'); await w.eval('Sync.syncCheck()'); await sleep(30);
       ok($('#c-scope') !== f && $('#c-scope').value === 'PROJ-TYP' && d.activeElement === $('#c-scope') && $('#c-scope').selectionStart === 3, 'Plan settings keeps typing, focus and caret across the minute tick');
       $('#c-scope').value = ''; $('#c-scope').dispatchEvent(new w.Event('input', {bubbles: true}))}
     $('#dr [data-act=close]').click(); await sleep(30);
     // A pull goes through the import's matcher: epics become features, Blocks become links; the same pull again changes nothing.
     const rec = (key, title, type, cat, o = {}) => ({key, title, type, status: '', status_category: cat, assignee: '', due: '', start: '', done: '', parent_key: '', blocks: [], labels: [], release: '', url: 'http://jira.example/browse/' + key, ...o});
     const st = {label: 'Jira', owns: ['name', 'status', 'owner', 'due'], records: [rec('SYN-1', 'Epic one', 'Epic', 'doing'), rec('SYN-2', 'Story two', 'Story', 'done', {parent_key: 'SYN-1', assignee: 'Kim', due: '2027-05-01', blocks: ['SYN-3']}), rec('SYN-3', 'Story three', 'Story', 'todo', {parent_key: 'SYN-1'})]};
-    const r = JSON.parse(w.eval(`(()=>{const P=JSON.parse(JSON.stringify(S)),st=${JSON.stringify(st)},n=P.items.length;syncApply(P,st);const a=JSON.stringify(P);syncApply(P,st);const same=a===JSON.stringify(P);st.records[1].assignee='';st.records[1].due='';st.records[1].title='Story 2';syncApply(P,st);return JSON.stringify({n,P,same})})()`));
+    const r = JSON.parse(w.eval(`(()=>{const P=JSON.parse(JSON.stringify(S)),st=${JSON.stringify(st)},n=P.items.length;Sync.syncApply(P,st);const a=JSON.stringify(P);Sync.syncApply(P,st);const same=a===JSON.stringify(P);st.records[1].assignee='';st.records[1].due='';st.records[1].title='Story 2';Sync.syncApply(P,st);return JSON.stringify({n,P,same})})()`));
     const by = k => r.P.items.find(i => i.key === k);
     ok(r.P.items.length === r.n + 4 && by('SYN-1').type === 'feat' && by('SYN-2').parent === by('SYN-1').id && by('SYN-3').deps.some(l => l.id === by('SYN-2').id && l.type === 'FS') && by('SYN-2').status === 'done' && by('SYN-1').url === 'http://jira.example/browse/SYN-1' && r.same, 'a pull adds issues like the Jira import (epic → feature, Blocks → FS link) and applying it twice changes nothing');
     ok(by('SYN-2').name === 'Story 2' && by('SYN-2').owner === '' && by('SYN-2').due === '', 'a later pull wins for the fields Jira owns, blanks included')}

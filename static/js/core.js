@@ -1,12 +1,21 @@
 // Relyk Chains: constants, date helpers, model (mk, sample, blank, norm), mut/undo,
 // compute(), relStats(), calc(), recalc(), status filter, rowsVisible(), focusSet().
-// Classic script, no modules. Top-level names are shared globals across static/js/*.js;
-// load order is set in index.html.
-
-const $=s=>document.querySelector(s);
-const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// Classic script, no modules; load order is set in index.html.
+//
+// The page's only globals (AGENTS.md, Globals; tests/ui/smoke.mjs fails on any other):
+// - this shared surface, every one used across the page: $, esc, icn; S the plan, C computed results, map/kids the
+//   id lookup and children, sel/selRel what the editor shows, view the open view; mut() and render() at the end;
+// - one namespace per file: Core here, then Scroll, Links, MapV, Editor, Actions, Drag, Handlers, Sizes, Views,
+//   Store, Grid, HistV, Import, Sync, Find, Wiring. Everything else in a file is private to it.
+// All are var or function so they sit on window, where the tests reach them.
+var $=s=>document.querySelector(s);
+var esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // An icon from the sprite in index.html (docs/DESIGN.md, Icons). Decorative: the control carries the label.
-const icn=(n,c='')=>`<svg class="ico${c?' '+c:''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+var icn=(n,c='')=>`<svg class="ico${c?' '+c:''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+var S=null,C=null,map={},kids={},sel=null,selRel=null,view='map';
+
+// Other files use Core.name.
+var Core=(()=>{
 // A control's tooltip and accessible name when they're the same words: both attributes. t is escaped by the caller.
 const tipA=t=>`title="${t}" aria-label="${t}"`;
 // A side panel's header (docs/DESIGN.md, Panel): its title, escaped by the caller, and a close button carrying the panel's own data attribute.
@@ -205,8 +214,8 @@ function norm(s){
  return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,prio,sync:sy,items};
 }
 
-let S=blank();
-let td=null,tlGeo=null,tlReset=true,geo={},drag=null,noClick=false,toastT=0,map={},kids={},C=null,sel=null,selRel=null,calOpen=false,calStep=null,focus=null,critOn=false,tagsOn=false,linesOn=true,q='',hist=[],pend=null,tm=0,lastW=0;
+S=blank();
+let td=null,tlGeo=null,tlReset=true,geo={},drag=null,noClick=false,toastT=0,calOpen=false,focus=null,critOn=false,tagsOn=false,linesOn=true,q='',hist=[],lastW=0;
 // View-only release state (#70): relHide is the id of the release whose "Hide the rest" is on (only while it's selected,
 // on the map); relLst is [release id, part] for the "left to release" part listed in its editor.
 let relHide=null,relLst=null;
@@ -214,7 +223,6 @@ const board=$('#board'),grid=$('#grid'),dr=$('#dr'),ttl=$('#ttl');
 const views=$('#views');
 
 function histPush(snap){hist.push(snap);while(hist.length>80)hist.shift()}
-function mut(fn){histPush(JSON.stringify(S));fn();S.sample=false;render()}
 function undo(){if(!hist.length)return;S=JSON.parse(hist.pop());render()}
 
 function compute(){
@@ -313,7 +321,7 @@ function calc(){
  [...C.mss,...C.exts,...C.order].forEach(n=>{if(!C.done(n.id))up(n.id,new Set())});
  Object.assign(C,{T,df:F,endOf,lateUp:lu});
 }
-function recalc(){C=compute();C.rel=relStats();calc();if(sel&&!map[sel])sel=null;if(selRel&&!S.releases.some(r=>r.id===selRel))selRel=null;if(relPage&&!S.releases.some(r=>r.id===relPage))relPage=null;if(relHide!==selRel)relHide=null;C.fs=fltSet();C.hr=relHideSet()}
+function recalc(){C=compute();C.rel=relStats();calc();if(sel&&!map[sel])sel=null;if(selRel&&!S.releases.some(r=>r.id===selRel))selRel=null;if(Store.relPage&&!S.releases.some(r=>r.id===Store.relPage))Store.relPage=null;if(relHide!==selRel)relHide=null;C.fs=fltSet();C.hr=relHideSet()}
 const FST=[['ready','Ready to start'],['waiting','To do, waiting on a link'],['doing','In progress'],['blocked','Blocked'],['done','Done']];
 let flt={hide:[],compact:true};
 const fltOn=()=>flt.hide.length>0;
@@ -383,3 +391,26 @@ function focusSet(){
  if(focus)return new Set(C.order.filter(t=>focus==='blocked'?C.eff[t.id]==='blocked'||held(t.id):C.eff[t.id]===focus).map(t=>t.id));
  return null;
 }
+return {
+ blank,board,checkRow,clampLag,days,DEFS,dlgClose,dlgOpen,dn,dObj,downOf,dr,fd,fltOn,focusSet,fr,FST,grid,held,histPush,
+ idk,ids,iso,KIND,lagTxt,lateHeld,lateTxt,LBL,link,linkState,lvlOf,mk,MON,nid,norm,nzSig,okd,okUrl,panelHd,placedIn,
+ prioPut,railRow,recalc,redraw,rkTxt,rowsVisible,RST,sample,segHtml,selChain,sepHandle,stepsShown,syncSeg,tag,
+ tasksUnder,tipA,tkHtml,tkKey,tkUrl,todayIso,TOGK,ttl,TWMAX,TWMIN,TYPES,uLabel,undo,uNext,upOf,uStart,views,XS,XSL,ZO,
+ // State: other files read and set these through the namespace.
+ get calOpen(){return calOpen},set calOpen(v){calOpen=v},
+ get critOn(){return critOn},set critOn(v){critOn=v},get drag(){return drag},set drag(v){drag=v},
+ get flt(){return flt},set flt(v){flt=v},get focus(){return focus},set focus(v){focus=v},
+ get geo(){return geo},set geo(v){geo=v},get hist(){return hist},set hist(v){hist=v},
+ get lastW(){return lastW},set lastW(v){lastW=v},get linesOn(){return linesOn},set linesOn(v){linesOn=v},
+ get noClick(){return noClick},set noClick(v){noClick=v},
+ get prioRows(){return prioRows},set prioRows(v){prioRows=v},get q(){return q},set q(v){q=v},
+ get relHide(){return relHide},set relHide(v){relHide=v},get relLst(){return relLst},set relLst(v){relLst=v},
+ get tagsOn(){return tagsOn},set tagsOn(v){tagsOn=v},get td(){return td},set td(v){td=v},
+ get tlGeo(){return tlGeo},set tlGeo(v){tlGeo=v},get tlReset(){return tlReset},set tlReset(v){tlReset=v},
+ get toastT(){return toastT},set toastT(v){toastT=v}
+};
+})();
+
+// The edit pipeline (rule 4 in AGENTS.md): every plan edit goes through mut(); render() redraws everything and saves.
+function mut(fn){Core.histPush(JSON.stringify(S));fn();S.sample=false;render()}
+function render(){if(sel||selRel)Core.calOpen=false;if((sel||selRel||Core.calOpen)&&Store.histOpen){Store.histOpen=false;HistV.renderHist()}S.view=view;Core.recalc();MapV.renderStats();Views.renderRailRels();Views.renderView();Editor.renderDrawer();Store.save()}

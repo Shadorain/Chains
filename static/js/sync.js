@@ -1,7 +1,7 @@
 // Relyk Chains: integrations (Settings > Integrations) and a plan's live sync (Plan settings > Live sync).
-// Classic script, no modules. Top-level names are shared globals across static/js/*.js;
-// load order is set in index.html.
-
+// Classic script, no modules. Private to this file except the Sync namespace it returns; other files use
+// Sync.name. Load-time code may use only earlier files' namespaces (AGENTS.md, Globals).
+var Sync=(()=>{
 // ================================================================ integrations
 // The server makes every outside call, and only when started with --integrations; the page never talks to Jira itself.
 // INTG is GET api/integrations: {enabled, admin, admin_ok, admin_from, items:[provider settings, never the token]}, or null
@@ -10,9 +10,9 @@
 let INTG=null,intMsg={},intOn={};
 // The admin token (--integrations-admin-token) is asked for once per browser tab and kept only for this session.
 const intTok=()=>{try{return sessionStorage.getItem('planner.intadmin')||''}catch(e){return ''}};
-const intApi=(m,u,b)=>Store.api(m,u,b,intTok()?{'X-Admin-Token':intTok()}:undefined);
+const intApi=(m,u,b)=>Store.db.api(m,u,b,intTok()?{'X-Admin-Token':intTok()}:undefined);
 async function intLoad(){
- if(Store.mode!=='server'){INTG=null;return null}
+ if(Store.db.mode!=='server'){INTG=null;return null}
  try{INTG=await intApi('GET','api/integrations')}catch(e){INTG=null}
  return INTG;
 }
@@ -33,9 +33,9 @@ function intCard(p,locked){
  const moved='Changing it forgets the saved token.';
  const cloud=p.cloud_base?`<div><label class="field">API address<input type="url" value="${esc(p.cloud_base)}" readonly></label><p class="hint">${esc(h.cloud_say)}</p></div>`
   :`${tf('base_url','Site URL',h.cloud_url,'url',`${esc(h.cloud_say)} ${moved}`)}${tf('email','Email','name@example.com','email')}`;
- const ck=(k,l,say,x='')=>`<div class="ifw">${checkRow('ckf',`data-ik="${k}"${p[k]?' checked':''}${x||d}`,`<span>${l}<span class="hint">${say}</span></span>`)}</div>`;
+ const ck=(k,l,say,x='')=>`<div class="ifw">${Core.checkRow('ckf',`data-ik="${k}"${p[k]?' checked':''}${x||d}`,`<span>${l}<span class="hint">${say}</span></span>`)}</div>`;
  return `<div class="icard" data-int="${esc(p.kind)}">${hd}
- <div class="icard-dep">${segHtml(`${esc(p.label)} deployment`,'idep',p.deployments,dep)}</div>
+ <div class="icard-dep">${Core.segHtml(`${esc(p.label)} deployment`,'idep',p.deployments,dep)}</div>
  ${pane('cloud',cloud+tok(h.cloud_token_label,h.cloud_token))}
  ${pane('server',`${tf('base_url','Base URL',h.base_url,'url',`${esc(h.base_say)} ${moved}`)}${tok(h.token_label,h.token)}
   ${tf('ca_file','CA bundle on the server','/etc/pki/tls/certs/agency-ca.pem','text','A PEM file, for an in-house certificate authority.')}<div></div>
@@ -59,22 +59,22 @@ function intLockHtml(locked){
  :`<div class="ilock"><span class="chip ok">${icn('check')}Unlocked</span><span class="ilock-t">Until you lock it or close this tab.</span><button class="btn sm" id="ap-lock">Lock</button></div>`;
 }
 // The line under a card's buttons: a message, else the last test's result.
-const intStat=(p,m)=>m?esc(m):p.tested?`${p.tested.ok?icn('check'):icn('alert')}${esc(p.tested.message)} (${esc(ago(p.tested.ts))})`:'';
+const intStat=(p,m)=>m?esc(m):p.tested?`${p.tested.ok?icn('check'):icn('alert')}${esc(p.tested.message)} (${esc(Store.ago(p.tested.ts))})`:'';
 // Redraws one card from INTG, so what is typed in the other cards stays. Its own edits are saved or dropped by now.
 function intCardRedraw(kind){
  const c=$(`#ap-intb [data-int="${kind}"]`),p=INTG&&INTG.items.find(x=>x.kind===kind);if(!c||!p)return;
  const t=document.createElement('template');t.innerHTML=intCard(p,INTG.admin&&!INTG.admin_ok);const n=t.content.firstElementChild;
- c.className=n.className;delete c.dataset.dirty;redraw(c,n.innerHTML);
+ c.className=n.className;delete c.dataset.dirty;Core.redraw(c,n.innerHTML);
 }
 function intRender(){
  const b=$('#ap-intb');if(!b)return;
- if(Store.mode!=='server'){b.innerHTML='<p class="hint">Integrations need the Relyk Chains server, and this page is open without it. Run <code>server.py --integrations</code> and open the page from it.</p>';return}
+ if(Store.db.mode!=='server'){b.innerHTML='<p class="hint">Integrations need the Relyk Chains server, and this page is open without it. Run <code>server.py --integrations</code> and open the page from it.</p>';return}
  if(!INTG){b.innerHTML='<p class="hint">Loading…</p>';return}
  if(!INTG.enabled){b.innerHTML='<p class="hint">Off on this server, so it calls no other system. To use Jira, GitHub or GitLab, an administrator starts the server with <code>--integrations</code> (or <code>PLANNER_INTEGRATIONS=1</code>) and an admin token.</p>';return}
  const locked=INTG.admin&&!INTG.admin_ok;
  // Typed values and each card's unsaved mark survive, so locking or a refused save loses no one's edits.
  const dirty=[...b.querySelectorAll('[data-dirty]')].map(c=>c.dataset.int);
- redraw(b,`${INTG.admin?intLockHtml(locked):''}
+ Core.redraw(b,`${INTG.admin?intLockHtml(locked):''}
  <p class="hint">The server makes every call and keeps the tokens. Trackers start read only; one that is off gets no calls.</p>${INTG.items.map(p=>intCard(p,locked)).join('')}`,{keepDirty:true});
  for(const k of dirty)b.querySelector(`[data-int="${k}"]`)?.setAttribute('data-dirty','');
 }
@@ -85,7 +85,7 @@ async function intOpen(){intWarned=false;$('#ap-intb').textContent='';intRender(
 let intWarned=false;
 function intCanClose(){
  const c=$('#ap-intb [data-dirty]');
- if(c&&!intWarned){intWarned=true;apTab('int');const s=c.querySelector('[role=status]');s.textContent='Not saved. Save, or close again to drop these changes.';s.classList.add('ferr');c.querySelector('[data-ia=save]').focus();return false}
+ if(c&&!intWarned){intWarned=true;Wiring.apTab('int');const s=c.querySelector('[role=status]');s.textContent='Not saved. Save, or close again to drop these changes.';s.classList.add('ferr');c.querySelector('[data-ia=save]').focus();return false}
  intWarned=false;intOn={};intMsg={};return true;
 }
 $('#ap-intb').addEventListener('input',e=>{if(e.target.matches('[data-ik]'))e.target.closest('[data-int]').dataset.dirty=''});
@@ -106,14 +106,14 @@ $('#ap-intb').addEventListener('submit',async e=>{
 $('#ap-intb').addEventListener('click',async e=>{
  if(e.target.closest('#ap-lock')){try{sessionStorage.removeItem('planner.intadmin')}catch(x){}intOn={};await intLoad();intRender();const f=$('#ap-adm');if(f)f.focus();return}
  const g=e.target.closest('[data-idep]');
- if(g){const c=g.closest('[data-int]');c.dataset.dirty='';syncSeg(c,'idep',g.dataset.idep);for(const x of c.querySelectorAll('[data-pane]'))x.hidden=x.dataset.pane!==g.dataset.idep;return}
+ if(g){const c=g.closest('[data-int]');c.dataset.dirty='';Core.syncSeg(c,'idep',g.dataset.idep);for(const x of c.querySelectorAll('[data-pane]'))x.hidden=x.dataset.pane!==g.dataset.idep;return}
  const a=e.target.closest('[data-ia]');if(!a)return;const c=a.closest('[data-int]'),kind=c.dataset.int;
  if(a.dataset.ia==='save'){
   const b={enabled:c.querySelector('[data-ion]').checked,deployment:c.querySelector('[data-idep][aria-pressed=true]').dataset.idep};
   // Only the other deployment's pane is skipped: the card itself may sit in a hidden Settings section.
   for(const f of c.querySelectorAll('[data-ik]')){if(f.closest('[data-pane][hidden]'))continue;const k=f.dataset.ik;b[k]=f.type==='checkbox'?f.checked:k==='interval'?+f.value:f.value.trim()}
   if(!b.token)delete b.token;
-  try{await intPut(kind,b);intMsg[kind]='Saved.';intCardRedraw(kind);if(calOpen)renderDrawer()}
+  try{await intPut(kind,b);intMsg[kind]='Saved.';intCardRedraw(kind);if(Core.calOpen)Editor.renderDrawer()}
   // A refused save keeps what was typed and says why under the buttons; only a lost admin unlock redraws.
   catch(err){if(err.body&&err.body.admin){await intLoad();intMsg[kind]=err.message;intRender()}else{const s=c.querySelector('[role=status]');s.textContent=err.message;s.classList.add('ferr')}}
   delete intMsg[kind];return}
@@ -134,7 +134,7 @@ $('#ap-intb').addEventListener('change',async e=>{
   if(on&&!p.base_url&&!p.cloud_base){intOn[kind]=true;intMsg[kind]=`Fill in the settings below, then Save to turn ${p.label} on.`}
   else try{await intPut(kind,{enabled:on})}
   catch(err){if(err.body&&err.body.admin){await intLoad();intMsg[kind]=err.message;intRender();delete intMsg[kind];return}if(on)intOn[kind]=true;else delete intOn[kind];intMsg[kind]=err.message}
-  intCardRedraw(kind);delete intMsg[kind];if(calOpen)renderDrawer();return}
+  intCardRedraw(kind);delete intMsg[kind];if(Core.calOpen)Editor.renderDrawer();return}
  // Turning writing off also turns creating off; creating needs writing.
  if(e.target.dataset.ik!=='can_write')return;const k=c.querySelector('[data-ik=can_create]');k.disabled=!e.target.checked;if(!e.target.checked)k.checked=false;
 });
@@ -146,7 +146,7 @@ $('#ap-intb').addEventListener('change',async e=>{
 let syncSt=null;
 // Rows in the Jira CSV's columns, with the import's field map set directly instead of guessed.
 function syncRows(st){
- const cat={todo:'To Do',doing:'In Progress',done:'Done'},m=Object.fromEntries(IFIELDS.map(([f])=>[f,-1]));
+ const cat={todo:'To Do',doing:'In Progress',done:'Done'},m=Object.fromEntries(Import.IFIELDS.map(([f])=>[f,-1]));
  Object.assign(m,{key:0,name:1,type:2,parent:3,status:4,cat:5,owner:6,startBy:7,due:8,doneOn:9,blocks:10,labels:11,rel:12});
  const rows=st.records.map(r=>[r.key,r.title,r.type,r.parent_key,r.status,cat[r.status_category]||'',r.assignee,r.start,r.due,r.done,(r.blocks||[]).join(','),(r.labels||[]).join(','),r.release].map(v=>String(v??'')));
  return {head:['Issue key','Summary','Issue Type','Parent','Status','Status Category','Assignee','Start date','Due date','Resolved','Outward issue link (Blocks)','Labels','Fix Version/s'],rows,m,objName:'From '+st.label};
@@ -154,46 +154,46 @@ function syncRows(st){
 // Applies a pull to plan P. Matching and new items follow the import; fields the tracker owns (st.owns) then follow it
 // even when it blanked them. Plan-only things (steps, pins, link types and lag, notes, where items sit) stay as they are.
 function syncApply(P,st){
- const x=impApply(P,buildImport(syncRows(st))),by=new Map(st.records.map(r=>[r.key.toLowerCase(),r])),own=new Set(st.owns||[]);
+ const x=Import.impApply(P,Import.buildImport(syncRows(st))),by=new Map(st.records.map(r=>[r.key.toLowerCase(),r])),own=new Set(st.owns||[]);
  const rec=it=>by.get(String(it.key||'').trim().toLowerCase());
  for(const [e,it] of x.upd){if(!rec(e))continue;if(own.has('owner'))e.owner=it.owner||'';if(own.has('due'))e.due=it.due||'';if(own.has('startBy'))e.startBy=it.startBy||''}
- for(const it of [...x.upd.map(u=>u[0]),...x.add]){const r=rec(it);if(r&&okUrl(r.url)&&!it.url&&tkUrl(it)!==r.url)it.url=r.url}
+ for(const it of [...x.upd.map(u=>u[0]),...x.add]){const r=rec(it);if(r&&Core.okUrl(r.url)&&!it.url&&Core.tkUrl(it)!==r.url)it.url=r.url}
  return x;
 }
 // Items with a ticket key that the last pull didn't return: deleted, moved or outside the scope now. Reported, never removed.
 function syncGone(P,st){const ks=new Set(st.records.map(r=>r.key.toLowerCase()));return P.items.filter(i=>(i.type==='task'||i.type==='feat'||i.type==='obj')&&String(i.key||'').trim()&&!ks.has(i.key.trim().toLowerCase()))}
-const syncSeenKey=()=>'planner.syncseen.'+cur.id;
+const syncSeenKey=()=>'planner.syncseen.'+Store.cur.id;
 function syncRun(st,manual){
- syncSt=st;if(!st.records){if(calOpen)renderDrawer();return}
+ syncSt=st;if(!st.records){if(Core.calOpen)Editor.renderDrawer();return}
  const before=JSON.stringify(S),T=JSON.parse(before);syncApply(T,st);
  const gone=syncGone(T,st),gs=gone.length?` ${gone.length} ${gone.length===1?'item\'s ticket was':'items\' tickets were'} not in the pull (${gone.slice(0,4).map(i=>i.key).join(', ')}${gone.length>4?'…':''}); ${gone.length===1?'it stays':'they stay'} in the plan.`:'';
- LS.set(syncSeenKey(),String(st.ts));
- if(JSON.stringify(T)===before){if(manual)toast(`Up to date with ${st.label}.${gs}`);if(calOpen)renderDrawer();return}
+ Store.LS.set(syncSeenKey(),String(st.ts));
+ if(JSON.stringify(T)===before){if(manual)Actions.toast(`Up to date with ${st.label}.${gs}`);if(Core.calOpen)Editor.renderDrawer();return}
  const old=new Map(S.items.map(i=>[i.id,JSON.stringify(i)]));let x;
  mut(()=>{x=syncApply(S,st)});
  const upd=S.items.filter(i=>old.has(i.id)&&old.get(i.id)!==JSON.stringify(i)).length,add=x.add.filter(i=>i.key).length;
- toast(`From ${st.label}: ${add} added, ${upd} updated. Undo puts it back.${gs}`);
+ Actions.toast(`From ${st.label}: ${add} added, ${upd} updated. Undo puts it back.${gs}`);
 }
 // Background: on opening a plan and every minute, take a newer cached pull. Not while someone is typing in a field,
 // since applying changes the plan under them. Refreshing Plan settings is safe: redraw() keeps what is being typed.
-const syncOn=()=>Store.mode==='server'&&cur&&S.sync&&S.sync.int&&INTG&&INTG.enabled;
+const syncOn=()=>Store.db.mode==='server'&&Store.cur&&S.sync&&S.sync.int&&INTG&&INTG.enabled;
 // Only for a pull of the plan's current integration and scope: one fetched before the scope changed is dropped.
 const syncFor=st=>st.int===S.sync?.int&&st.scope===S.sync?.scope;
 const syncBusy=()=>document.activeElement&&document.activeElement.matches('input,textarea,select')&&!document.activeElement.closest('.ov');
 async function syncCheck(){
- if(Store.mode!=='server')return;
- if(!INTG){await intLoad();if(INTG&&calOpen)renderDrawer()}
- if(!syncOn()||conflicted||!S.sync.scope)return;
- const pid=cur.id;let st;try{st=await Store.api('GET',`api/plans/${encodeURIComponent(pid)}/sync`)}catch(e){return}
- if(!cur||cur.id!==pid||!syncFor(st))return;syncSt=st;
- if(st.ts&&String(st.ts)!==LS.get(syncSeenKey())&&!syncBusy())syncRun(st,false);else if(calOpen)renderDrawer();
+ if(Store.db.mode!=='server')return;
+ if(!INTG){await intLoad();if(INTG&&Core.calOpen)Editor.renderDrawer()}
+ if(!syncOn()||Store.conflicted||!S.sync.scope)return;
+ const pid=Store.cur.id;let st;try{st=await Store.db.api('GET',`api/plans/${encodeURIComponent(pid)}/sync`)}catch(e){return}
+ if(!Store.cur||Store.cur.id!==pid||!syncFor(st))return;syncSt=st;
+ if(st.ts&&String(st.ts)!==Store.LS.get(syncSeenKey())&&!syncBusy())syncRun(st,false);else if(Core.calOpen)Editor.renderDrawer();
 }
 function syncOpen(){syncSt=null;syncCheck()}
 setInterval(()=>{if(document.visibilityState!=='hidden')syncCheck()},60000);
 async function syncNow(){
- await flush();const pid=cur.id;
- try{const st=await Store.api('POST',`api/plans/${encodeURIComponent(pid)}/sync`,{});if(cur.id!==pid||!syncFor(st))return;if(st.running){syncSt=st;toast('A sync of these issues is already running. Its result shows when it ends.');if(calOpen)renderDrawer();return}syncRun(st,true)}
- catch(err){if(err.body&&err.body.int&&err.status!==429){syncSt=err.body;if(calOpen)renderDrawer()}toast(err.status===429?err.message:'Sync failed: '+err.message)}
+ await Store.flush();const pid=Store.cur.id;
+ try{const st=await Store.db.api('POST',`api/plans/${encodeURIComponent(pid)}/sync`,{});if(Store.cur.id!==pid||!syncFor(st))return;if(st.running){syncSt=st;Actions.toast('A sync of these issues is already running. Its result shows when it ends.');if(Core.calOpen)Editor.renderDrawer();return}syncRun(st,true)}
+ catch(err){if(err.body&&err.body.int&&err.status!==429){syncSt=err.body;if(Core.calOpen)Editor.renderDrawer()}Actions.toast(err.status===429?err.message:'Sync failed: '+err.message)}
 }
 // What Send changes would write: for each keyed task the pull returned, its status (not Blocked, which Jira has no
 // category for), owner and due date where they differ, and Blocks links for tasks that wait on it; plus keyless tasks to create.
@@ -213,32 +213,32 @@ function syncPending(st,canCreate){
 }
 let syncOut=null;
 function syncPushOpen(){
- const st=syncSt;if(!st||!st.records){toast('Sync first, so there is something to compare with.');return}
+ const st=syncSt;if(!st||!st.records){Actions.toast('Sync first, so there is something to compare with.');return}
  // The settings may have changed since this pull was fetched, so ask the loaded integration list.
  const p=INTG&&INTG.items.find(x=>x.kind===st.int);
- if(!p||!p.can_write){toast(`${st.label} is read only. An admin can allow writing in Settings > Integrations.`);return}
+ if(!p||!p.can_write){Actions.toast(`${st.label} is read only. An admin can allow writing in Settings > Integrations.`);return}
  syncOut=syncPending(st,p.can_create);
- if(!syncOut.say.length){toast(`Nothing to send: ${st.label} already matches this plan.`);return}
+ if(!syncOut.say.length){Actions.toast(`Nothing to send: ${st.label} already matches this plan.`);return}
  $('#sydh').textContent='Send changes to '+st.label;
  $('#syd-say').textContent=`${syncOut.say.length} ${syncOut.say.length===1?'change goes':'changes go'} to ${st.label}, as you. Each one is added to History.`;
  $('#syd-l').innerHTML=syncOut.say.map(s=>`<li>${esc(s)}</li>`).join('');
- dlgOpen($('#syd'),$('#syd-go'));
+ Core.dlgOpen($('#syd'),$('#syd-go'));
 }
-$('#syd-x').onclick=()=>dlgClose($('#syd'));
+$('#syd-x').onclick=()=>Core.dlgClose($('#syd'));
 $('#syd-go').onclick=async()=>{
- dlgClose($('#syd'));await flush();const pid=cur.id,o=syncOut;
- try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(pid)}/push`,{changes:o.changes,create:o.create});
-  if(cur.id===pid&&r.created.length)mut(()=>{for(const c of r.created){const it=S.items.find(i=>i.id===c.item_id);if(it){it.key=c.key;if(!it.url&&okUrl(c.url)&&tkUrl(it)!==c.url)it.url=c.url}}});
+ Core.dlgClose($('#syd'));await Store.flush();const pid=Store.cur.id,o=syncOut;
+ try{const r=await Store.db.api('POST',`api/plans/${encodeURIComponent(pid)}/push`,{changes:o.changes,create:o.create});
+  if(Store.cur.id===pid&&r.created.length)mut(()=>{for(const c of r.created){const it=S.items.find(i=>i.id===c.item_id);if(it){it.key=c.key;if(!it.url&&Core.okUrl(c.url)&&Core.tkUrl(it)!==c.url)it.url=c.url}}});
   const bad=r.results.filter(x=>!x.ok);
   // Pull again so the plan compares against what Jira now holds; the send summary is the toast that stays.
-  await syncNow();if(histOpen)loadHist();
-  toast(`Sent ${r.sent} ${r.sent===1?'change':'changes'} to ${syncSt?syncSt.label:'the tracker'}.${bad.length?` ${bad.length} failed: ${bad.slice(0,2).map(x=>`${x.key||'new issue'} ${x.field}: ${x.error}`).join('; ')}`:''}`);
- }catch(err){toast('Could not send: '+err.message)}
+  await syncNow();if(Store.histOpen)HistV.loadHist();
+  Actions.toast(`Sent ${r.sent} ${r.sent===1?'change':'changes'} to ${syncSt?syncSt.label:'the tracker'}.${bad.length?` ${bad.length} failed: ${bad.slice(0,2).map(x=>`${x.key||'new issue'} ${x.field}: ${x.error}`).join('; ')}`:''}`);
+ }catch(err){Actions.toast('Could not send: '+err.message)}
 };
 // Plan settings > Live sync.
 function syncSet(){
  const h='<h3>Live sync</h3>';
- if(Store.mode!=='server')return h+'<p class="hint">Following issues from a tracker needs the Relyk Chains server. This page is open from disk, so the plan stays as it is.</p>';
+ if(Store.db.mode!=='server')return h+'<p class="hint">Following issues from a tracker needs the Relyk Chains server. This page is open from disk, so the plan stays as it is.</p>';
  if(!INTG)return h+'<p class="hint">Loading…</p>';
  if(!INTG.enabled)return h+'<p class="hint">Integrations are off on this server. <button class="lnk inl" data-appset>Settings</button> &gt; <i>Integrations</i> says how to turn them on.</p>';
  const ln=S.sync||{},on=INTG.items.filter(p=>p.enabled||p.kind===ln.int),p=INTG.items.find(x=>x.kind===ln.int),st=syncSt&&syncSt.int===ln.int&&syncSt.scope===ln.scope?syncSt:null;
@@ -248,18 +248,24 @@ function syncSet(){
  if(!p.allow)s+=`<p class="hint"><span class="ferr">No projects are allowed for ${esc(p.label)} yet, so nothing syncs.</span> An admin picks them in <button class="lnk inl" data-appset>Settings</button> &gt; <i>Integrations</i>.</p>`;
  else s+=`<p class="hint">Only issues in ${esc(p.allow)}: the server adds that limit to what you type.</p>`;
  s+=`<label class="field">Which issues<input id="c-scope" data-sf="scope" value="${esc(ln.scope)}" placeholder="${esc(p.scope_hint)}" autocomplete="off"></label>`;
- const when=st&&st.ts?`Last pulled ${esc(ago(st.ts))}, ${st.records.length} ${st.records.length===1?'issue':'issues'}.`:'Not pulled yet.';
+ const when=st&&st.ts?`Last pulled ${esc(Store.ago(st.ts))}, ${st.records.length} ${st.records.length===1?'issue':'issues'}.`:'Not pulled yet.';
  s+=`<p class="hint">${intChip(p)} ${when}${st&&st.error?` <span class="ferr">${esc(st.error)}</span>`:''}</p>`;
  if(st&&st.records){const g=syncGone(S,st);if(g.length)s+=`<p class="hint">${g.length} ${g.length===1?'item has a ticket':'items have tickets'} the last pull didn't return: ${esc(g.slice(0,6).map(i=>i.key).join(', '))}${g.length>6?'…':''}. They stay in the plan; delete them yourself if they are gone for good.</p>`}
  s+=`<div class="btns"><button class="btn" data-sa="now"${ln.scope?'':' disabled'}>${icn('download')}Sync now</button><button class="btn" data-sa="push"${p.can_write?'':' disabled'} title="${p.can_write?'':'Read only: an admin can allow writing in Settings'}">${icn('upload')}Send changes</button></div>
  <p class="hint">${esc(p.label)} decides names, status, assignee and dates (and adds Blocks links); the plan keeps its steps, link types and lag, notes, pins and where items sit. ${p.can_write?'<i>Send changes</i> writes this plan\'s status, assignee, due dates and Blocks links back.':'Read only: nothing is written back.'}</p>`;
  return s;
 }
-dr.addEventListener('change',e=>{
+Core.dr.addEventListener('change',e=>{
  const t=e.target,f=t.dataset.sf;if(!f)return;
  if(f==='int'){const v=t.value;mut(()=>{S.sync=v?{int:v,scope:S.sync&&S.sync.scope||''}:null});if(v)setTimeout(()=>$('#c-scope')?.focus());syncSt=null}
  else if(f==='scope'){const v=t.value.trim();if(S.sync&&v!==S.sync.scope){syncSt=null;mut(()=>{S.sync.scope=v})}}
  // The server reads the link from the saved plan, so save it first.
- if(syncOn())flush().then(syncCheck);
+ if(syncOn())Store.flush().then(syncCheck);
 });
-dr.addEventListener('click',e=>{const a=e.target.closest('[data-sa]');if(!a||a.disabled)return;if(a.dataset.sa==='now')syncNow();else syncPushOpen()});
+Core.dr.addEventListener('click',e=>{const a=e.target.closest('[data-sa]');if(!a||a.disabled)return;if(a.dataset.sa==='now')syncNow();else syncPushOpen()});
+return {
+ intCanClose,intOpen,intRender,syncApply,syncCheck,syncOpen,syncSet,
+ // State: other files read and set these through the namespace.
+ get INTG(){return INTG},set INTG(v){INTG=v},get intOn(){return intOn},set intOn(v){intOn=v}
+};
+})();

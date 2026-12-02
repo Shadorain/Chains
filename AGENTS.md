@@ -49,7 +49,7 @@ checkout's root (gitignored). Read it if it exists.
    themes work. Reuse `.btn`, `.seg`, `.menu`, `.panel`, `.dlg`, `.chip`,
    `.field`; icons come from the sprite via `icn(name)`, never Unicode.
 7. **Keep `file://` working.** From disk the page stores plans in
-   localStorage (`Store.mode === 'local'`). New features degrade gracefully
+   localStorage (`Store.db.mode === 'local'`). New features degrade gracefully
    there (history is server-only).
 8. **One issue, one branch, one small PR.** No refactors inside feature PRs.
 
@@ -73,8 +73,9 @@ are gitignored.
    a window under 900px wide, a clean console. Attach a screenshot for UI
    changes.
 
-jsdom notes: top-level `let`/`const` aren't reachable from tests, so drive
-the page through the DOM. Editor fields take their undo snapshot on
+jsdom notes: the globals (below) are on `window`, so a test can read
+`w.Sync.intOn` or call `w.eval('Actions.jiraCsv()')`; prefer driving the page
+through the DOM. Editor fields take their undo snapshot on
 `focusin`: call `.focus()` before changing a value. jsdom lacks
 `CSS.escape` and `URL.revokeObjectURL`; don't rely on them.
 
@@ -83,37 +84,71 @@ the page through the DOM. Editor fields take their undo snapshot on
 `index.html` is markup plus the icon sprite; `app.css` is every style. The
 scripts are classic `<script src>` files, loaded in this order:
 
-| File | What's there |
+| File (namespace) | What's there |
 |---|---|
-| `core.js` | constants, `icn`, `panelHd`, `redraw` (re-render keeping focus and typing), date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`/`histPush`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
-| `scroll.js` | sideways scrolling of Map, Grid and Gantt; the page scrolls vertically |
-| `links.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`) |
-| `map.js` | summary (`renderStats`), feature colours (`PAL`), row helpers, timeline, map (`renderBoard`) |
-| `editor.js` | editor drawer (`renderDrawer`, `closeEditor`), `render`/`soft` |
-| `actions.js` | actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`, `placeItem`, `go`, `reveal`), CSV and Jira downloads (`csv`, `jiraCsv`) |
-| `drag.js` | map drags: bars, row reordering, drawing and nudging links, timeline bars, panning |
-| `handlers.js` | click and key handlers for the views, releases and drawer fields; toolbar toggles |
-| `sizes.js` | map zoom, resizable Work breakdown column, steps, timeline and side panels; `fullScreen` |
-| `views.js` | `renderView`, `renderGantt`, Releases tab (`openRel`, `renderRelv`, `renderRailRels`, `relSay`) |
-| `store.js` | `LS`, `Store`, autosave (`save`/`flush`), conflict dialog, plan list, `boot` |
-| `grid.js` | Grid view |
-| `history.js` | History panel |
-| `import.js` | CSV, `.xlsx` and Jira CSV import; re-import updates matched items (`impMatch`/`impApply`) |
-| `sync.js` | Settings > Integrations cards (`intRender`), a plan's Live sync (`syncSet`, `syncCheck`, `syncApply`, Send changes) |
-| `find.js` | Quick find (Ctrl/Cmd+K, `/`) and the shortcuts panel (`?`) |
-| `wiring.js` | menus (`menuSet`), filter, account menu, dialogs, rail, tabs; calls `boot()`, so it loads last |
+| `core.js` (`Core`) | the global surface (`$`, `esc`, `icn`, `S`, `C`, `map`, `kids`, `sel`, `selRel`, `view`, `mut`, `render`); constants, `panelHd`, `redraw` (re-render keeping focus and typing), date helpers, model (`mk`, `sample`, `blank`, `norm`), `undo`/`histPush`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
+| `scroll.js` (`Scroll`) | sideways scrolling of Map, Grid and Gantt; the page scrolls vertically |
+| `links.js` (`Links`) | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`) |
+| `map.js` (`MapV`) | summary (`renderStats`), feature colours (`PAL`), row helpers, timeline, map (`renderBoard`) |
+| `editor.js` (`Editor`) | editor drawer (`renderDrawer`, `closeEditor`), `soft` |
+| `actions.js` (`Actions`) | actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`, `placeItem`, `go`, `reveal`), CSV and Jira downloads (`csv`, `jiraCsv`) |
+| `drag.js` (`Drag`) | map drags: bars, row reordering, drawing and nudging links, timeline bars, panning |
+| `handlers.js` (`Handlers`) | click and key handlers for the views, releases and drawer fields; toolbar toggles |
+| `sizes.js` (`Sizes`) | map zoom, resizable Work breakdown column, steps, timeline and side panels; `fullScreen` |
+| `views.js` (`Views`) | `renderView`, `renderGantt`, Releases tab (`openRel`, `renderRelv`, `renderRailRels`, `relSay`) |
+| `store.js` (`Store`) | `LS`, `db` (storage backend), autosave (`save`/`flush`), conflict dialog, plan list, `boot` |
+| `grid.js` (`Grid`) | Grid view |
+| `history.js` (`HistV`) | History panel |
+| `import.js` (`Import`) | CSV, `.xlsx` and Jira CSV import; re-import updates matched items (`impMatch`/`impApply`) |
+| `sync.js` (`Sync`) | Settings > Integrations cards (`intRender`), a plan's Live sync (`syncSet`, `syncCheck`, `syncApply`, Send changes) |
+| `find.js` (`Find`) | Quick find (Ctrl/Cmd+K, `/`) and the shortcuts panel (`?`) |
+| `wiring.js` (`Wiring`) | menus (`menuSet`), filter, account menu, dialogs, rail, tabs; calls `boot()`, so it loads last |
 
-Every top-level name in every file is one shared global scope. Relative paths
-only. A new file needs its own `<script src>` line.
+Each file is one namespace; see *Globals* below. Relative paths only. A new
+file needs its own `<script src>` line, a namespace and a place in the
+surface list in `core.js`, `tests/ui/smoke.mjs` and here.
+
+### Globals
+
+Each file is wrapped so everything in it is private, and it exports only what
+other files use as one namespace object:
+
+```js
+// Classic script, no modules. Private to this file except the Sync namespace it returns; …
+var Sync=(()=>{
+const helper=…;            // private
+let syncSt=null;           // private state
+function syncCheck(){…}
+return {
+ intOpen,syncCheck,
+ // State: other files read and set these through the namespace.
+ get intOn(){return intOn},set intOn(v){intOn=v}
+};
+})();
+```
+
+- Other files call `Sync.syncCheck()`; inside its own file a name stays bare.
+  State another file reads or sets is exported as a getter/setter pair, so
+  `Store.relPage=null` from any file changes the one variable.
+- Namespaces are named after their file, capitalised; `map.js` is `MapV` and
+  `history.js` is `HistV` so they don't hide the built-in `Map` and `History`.
+  `var`, not `const`, so each sits on `window` where tests reach it.
+- The only globals are those 17 namespaces plus core.js's shared surface:
+  `$`, `esc`, `icn`; `S` (the plan), `C` (computed results), `map`/`kids` (id
+  lookup and children), `sel`/`selRel` (what the editor shows), `view` (the
+  open view); `mut()` and `render()`. Keep it that small: anything else goes
+  in a namespace. The smoke test fails on any other global.
+- To use a private name from another file, add it to its file's `return {…}`.
+- No `onclick=` attributes in markup strings (the CSP blocks them anyway);
+  handlers are delegated listeners on the containers.
 
 Render pipeline: `mut(fn)` → `render()` → `recalc()` (`compute`, `relStats`,
 `calc`, `fltSet` fill `C`) → `renderStats`, `renderRailRels`, `renderView`,
 `renderDrawer` → `save()` (debounced). `soft()` redraws without rebuilding
 the drawer, for use while typing. Every view renders from `rowsVisible()`.
 
-Globals worth knowing: `S` the plan, `C` computed results, `map`/`kids` id
-lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
-`flt` the status filter, `cur` the open plan's id and rev.
+State worth knowing besides the globals: `Store.relPage`, `Core.flt` the
+status filter, `Store.cur` the open plan's id and rev.
 
 ## Saving and the server
 
@@ -134,16 +169,18 @@ lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
 
 - **Short global class names collide.** Grep `app.css` and `static/js`
   before adding one (`.ms` became `.mk`; `.ghost` is the map's drag ghost).
-- **Load order matters.** Code that runs at load time can only use names
-  from its own file or an earlier one; `board`, `grid`, `views` and `dr` are
-  declared early in `core.js` for this. A `const` reused in a later file is a
-  SyntaxError that stops that file; two same-named `function`s silently
-  override.
+- **Load order matters.** A namespace exists only once its file has run, so
+  code that runs at load time can only use its own file and earlier
+  namespaces; the elements `Core.board`, `Core.grid`, `Core.views` and
+  `Core.dr` are in `core.js` for this. A file's load-time code also must not
+  call into a later file that calls back into it: its own namespace isn't
+  assigned until its `return`. Never add a top-level name outside the file's
+  wrapper; the smoke test lists the globals.
 - **Handlers on `#views` ignore `#gridv` and detached targets**
   (`if(!e.target.isConnected||e.target.closest('#gridv'))return;`):
   re-renders replace `innerHTML`.
 - **Re-rendering destroys focus.** A panel that rebuilds its markup uses
-  `redraw(el, html)` from `core.js`, never `el.innerHTML=`: it keeps focus,
+  `Core.redraw(el, html)`, never `el.innerHTML=`: it keeps focus,
   caret, a value being typed, scroll and open `<details>`. Give focusable
   controls an id or a `data-*` key so it can find them again. Still never
   call `render()` from a field's `input`/`change` while the user is in it:

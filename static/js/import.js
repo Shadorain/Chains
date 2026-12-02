@@ -1,7 +1,7 @@
 // Relyk Chains: CSV and .xlsx import.
-// Classic script, no modules. Top-level names are shared globals across static/js/*.js;
-// load order is set in index.html.
-
+// Classic script, no modules. Private to this file except the Import namespace it returns; other files use
+// Import.name. Load-time code may use only earlier files' namespaces (AGENTS.md, Globals).
+var Import=(()=>{
 // ====================================================================== import
 const IMP={rows:[],head:[],name:''};
 const IFIELDS=[
@@ -69,12 +69,12 @@ async function readXlsx(buf){
 function pdate(v){
  v=String(v??'').trim();if(!v)return '';
  if(/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);
- if(/^\d{4,5}(\.\d+)?$/.test(v)){const n=+v;if(n>20000&&n<80000)return iso(Math.floor(n)-25569)}
+ if(/^\d{4,5}(\.\d+)?$/.test(v)){const n=+v;if(n>20000&&n<80000)return Core.iso(Math.floor(n)-25569)}
  // M/D/Y unless the first part can't be a month (then D/M/Y); impossible dates are skipped, not rolled over.
  let m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;const df=+m[1]>12,mo=df?+m[2]:+m[1],d=df?+m[1]:+m[2];
-  if(mo<1||mo>12||d<1||d>new Date(Date.UTC(y,mo,0)).getUTCDate())return '';return iso(Math.round(Date.UTC(y,mo-1,d)/864e5))}
- m=v.match(/^(\d{1,2})[\/\- ]([A-Za-z]{3})[A-Za-z]*[\/\- ,]+(\d{2,4})/);if(m){const mi=MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase());let y=+m[3];if(y<100)y+=2000;if(mi>=0)return iso(Math.round(Date.UTC(y,mi,+m[1])/864e5))}
- const t=Date.parse(v);if(!isNaN(t)){const d=new Date(t);return iso(Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5))}
+  if(mo<1||mo>12||d<1||d>new Date(Date.UTC(y,mo,0)).getUTCDate())return '';return Core.iso(Math.round(Date.UTC(y,mo-1,d)/864e5))}
+ m=v.match(/^(\d{1,2})[\/\- ]([A-Za-z]{3})[A-Za-z]*[\/\- ,]+(\d{2,4})/);if(m){const mi=Core.MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase());let y=+m[3];if(y<100)y+=2000;if(mi>=0)return Core.iso(Math.round(Date.UTC(y,mi,+m[1])/864e5))}
+ const t=Date.parse(v);if(!isNaN(t)){const d=new Date(t);return Core.iso(Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5))}
  return '';
 }
 function pstatus(s){s=String(s||'').toLowerCase();if(/done|closed|resolved|complete|released|finished|accepted/.test(s))return 'done';if(/progress|doing|review|active|testing|dev|started|implement/.test(s))return 'doing';if(/block|imped|hold/.test(s))return 'blocked';return 'todo'}
@@ -101,26 +101,26 @@ function buildImport(src){
  const st=r=>{const c=val(r,'cat').toLowerCase(),p=pstatus(val(r,'status'));if(!c||p==='blocked')return m.status>=0?p:'todo';return /done|complete/.test(c)?'done':/progress/.test(c)?'doing':'todo'};
  const notes=r=>{const v=val(r,'notes'),i=v.indexOf(JMARK);return (i<0?v:v.slice(0,i)).trim()};
  const rels=[],relBy={};let multiRel=0;
- const relOf=r=>{const vs=vals(r,'rel');if(!vs.length)return '';if(vs.length>1)multiRel++;const k=vs[0].toLowerCase();if(!relBy[k]){relBy[k]={id:nid(),name:vs[0],target:'',status:'planned',notes:''};rels.push(relBy[k])}return relBy[k].id};
+ const relOf=r=>{const vs=vals(r,'rel');if(!vs.length)return '';if(vs.length>1)multiRel++;const k=vs[0].toLowerCase();if(!relBy[k]){relBy[k]={id:Core.nid(),name:vs[0],target:'',status:'planned',notes:''};rels.push(relBy[k])}return relBy[k].id};
  const items=[],objBy={},featBy={},rowItem=[];
  const keyed=(it,r)=>{it.key=val(r,'key');const id=val(r,'rid');if(id)it.rid=id;return it};
  // auto marks groups made up by the import (not rows), dropped when importing into a plan that already has all their items.
- const obj=name=>{const k=name.toLowerCase();if(!objBy[k]){const o=mk(nid(),'obj',null,name);o.auto=true;items.push(o);objBy[k]=o}return objBy[k]};
- const group=(k,o,name)=>{if(!featBy[k]){const f=mk(nid(),'feat',o.id,name);f.auto=true;items.push(f);featBy[k]=f}return featBy[k]};
+ const obj=name=>{const k=name.toLowerCase();if(!objBy[k]){const o=Core.mk(Core.nid(),'obj',null,name);o.auto=true;items.push(o);objBy[k]=o}return objBy[k]};
+ const group=(k,o,name)=>{if(!featBy[k]){const f=Core.mk(Core.nid(),'feat',o.id,name);f.auto=true;items.push(f);featBy[k]=f}return featBy[k]};
  rows.forEach((r,ri)=>{if(lvl[ri]!=='obj')return;const o=keyed(obj(val(r,'name')),r);delete o.auto;o.owner=val(r,'owner');o.notes=notes(r);rowItem[ri]=o});
  rows.forEach((r,ri)=>{if(lvl[ri]!=='feat')return;const nm=val(r,'name'),po=rowItem[pr[ri]];
-  const f=keyed(mk(nid(),'feat',(po?.type==='obj'?po:obj(val(r,'objective')||objName)).id,nm,{owner:val(r,'owner'),notes:notes(r),rel:relOf(r)}),r);items.push(f);rowItem[ri]=f;featBy[nm.toLowerCase()]=f});
+  const f=keyed(Core.mk(Core.nid(),'feat',(po?.type==='obj'?po:obj(val(r,'objective')||objName)).id,nm,{owner:val(r,'owner'),notes:notes(r),rel:relOf(r)}),r);items.push(f);rowItem[ri]=f;featBy[nm.toLowerCase()]=f});
  const featFor=(r,ri)=>{const p=rowItem[pr[ri]];
   if(p?.type==='feat')return p;if(p?.type==='task')return items.find(x=>x.id===p.parent);if(p?.type==='obj')return group('\n'+p.id,p,'Ungrouped');
   const fv=val(r,'feature'),fr=rowItem[rowBy[fv.toLowerCase()]];if(fr?.type==='feat')return fr;
   const fname=fv||'Ungrouped';return group(fname.toLowerCase(),obj(val(r,'objective')||objName),fname)};
- const task=(r,ri)=>{const t=keyed(mk(nid(),'task',featFor(r,ri).id,val(r,'name'),{owner:val(r,'owner'),status:hasSt?st(r):'todo',startBy:pdate(val(r,'startBy')),due:pdate(val(r,'due')),startedOn:pdate(val(r,'startedOn')),doneOn:pdate(val(r,'doneOn')),notes:notes(r),rel:relOf(r)}),r);items.push(t);rowItem[ri]=t};
+ const task=(r,ri)=>{const t=keyed(Core.mk(Core.nid(),'task',featFor(r,ri).id,val(r,'name'),{owner:val(r,'owner'),status:hasSt?st(r):'todo',startBy:pdate(val(r,'startBy')),due:pdate(val(r,'due')),startedOn:pdate(val(r,'startedOn')),doneOn:pdate(val(r,'doneOn')),notes:notes(r),rel:relOf(r)}),r);items.push(t);rowItem[ri]=t};
  // Sub-tasks go after the tasks they belong to and join the same feature: the plan has three levels.
  let sub=0;
  rows.forEach((r,ri)=>{if(lvl[ri]==='task'&&lvl[pr[ri]]!=='task')task(r,ri)});
  rows.forEach((r,ri)=>{if(lvl[ri]==='task'&&!rowItem[ri]){sub++;task(r,ri)}});
  rows.forEach((r,ri)=>{const l=lvl[ri];if(l!=='ms'&&l!=='ext')return;const dn=hasSt&&st(r)==='done';
-  const x=keyed(mk(nid(),l,null,val(r,'name'),{owner:val(r,'owner'),status:l==='ms'?(dn?'done':'todo'):(dn?'delivered':'pending'),due:pdate(val(r,'due')),notes:notes(r)}),r);items.push(x);rowItem[ri]=x});
+  const x=keyed(Core.mk(Core.nid(),l,null,val(r,'name'),{owner:val(r,'owner'),status:l==='ms'?(dn?'done':'todo'):(dn?'delivered':'pending'),due:pdate(val(r,'due')),notes:notes(r)}),r);items.push(x);rowItem[ri]=x});
  let nl=0,miss=0;
  // A new link "it waits on src" loops when src already (transitively) waits on it, or on a task under it if it is a feature.
  // A task also waits on what its feature waits on, as compute() does.
@@ -131,7 +131,7 @@ function buildImport(src){
   return false};
  // A whole entry that is a key in the file wins, so GitHub and GitLab references (group/project#12) work too.
  const find=s=>{const w=s.trim().toLowerCase();if(w in rowBy)return {it:rowItem[rowBy[w]],ty:'FS'};const mm=s.match(/([A-Za-z][A-Za-z0-9_]*-\d+|^\d+)\s*(FS|SS|FF|SF)?/i);if(!mm)return null;const k=mm[1].toLowerCase(),ri=k in rowBy?rowBy[k]:/^\d+$/.test(k)?+k-1:-1;return {it:rowItem[ri],ty:(mm[2]||'FS').toUpperCase()}};
- const add=(to,from,type)=>{if(!to||!from||to===from||to.type==='obj'||!['task','ms','ext'].includes(from.type)){miss++;return}if(to.deps.some(d=>d.id===from.id))return;if(loops(from,to)){miss++;return}to.deps.push(link(from.id,type));nl++};
+ const add=(to,from,type)=>{if(!to||!from||to===from||to.type==='obj'||!['task','ms','ext'].includes(from.type)){miss++;return}if(to.deps.some(d=>d.id===from.id))return;if(loops(from,to)){miss++;return}to.deps.push(Core.link(from.id,type));nl++};
  const toks=(r,f)=>val(r,f).split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
  rows.forEach((r,ri)=>{const it=rowItem[ri];if(!it)return;
   for(const s of toks(r,'deps')){const h=find(s);if(h)add(it,h.it,h.ty);else miss++}
@@ -188,7 +188,7 @@ function impShow(rows,name){
  const lh=IMP.head.map(h=>h.toLowerCase()),jira=lh.includes('issue type')&&(lh.includes('issue key')||lh.includes('issue id'));
  $('#impmap').innerHTML=`<p class="hint">${IMP.rows.length} rows in ${esc(name)}.${jira?' This looks like a Jira export: epics become features, the issues above them objectives, and other issues tasks.':''} Check that each plan field reads from the right column.</p>
  <div class="imt">${IFIELDS.map(([f,l,req])=>`<label for="im-${f}">${l}${req?' *':''}</label><select id="im-${f}" data-imf="${f}">${opts(g[f])}</select><span class="muted imex" id="ix-${f}">${ex(f)}</span>`).join('')}</div>
- <div class="two" style="margin-top:var(--s4)"><label class="field">Objective for rows that do not name one<input id="im-objname" value="${esc(name.replace(/\.[^.]+$/,''))}"></label><label class="field">Import into<select id="im-dest"><option value="new">A new plan</option>${cur?`<option value="cur">This plan (${esc(S.title)})</option>`:''}</select></label></div>
+ <div class="two" style="margin-top:var(--s4)"><label class="field">Objective for rows that do not name one<input id="im-objname" value="${esc(name.replace(/\.[^.]+$/,''))}"></label><label class="field">Import into<select id="im-dest"><option value="new">A new plan</option>${Store.cur?`<option value="cur">This plan (${esc(S.title)})</option>`:''}</select></label></div>
  <p id="impsum" class="dsay"></p><ul id="impnote" class="hint"></ul>`;
  impPreview();
 }
@@ -200,20 +200,24 @@ async function impFile(f){
 }
 // A plan file or a full backup, chosen as a file or pasted: it opens as new plans, never into the open one.
 async function impJson(j){
- if(Array.isArray(j.plans)){dlgClose($('#impd'));let n=0;for(const p of j.plans){const d=norm(p.data||p);if(d){delete d.sample;await Store.create(p.name||d.title,d);n++}}plans=await Store.list(false);renderPlans();toast(`Restored ${n} ${n===1?'plan':'plans'} from the backup.`);return}
- const d=norm(j);if(!d)throw new Error('it is not a plan file from Relyk Chains');dlgClose($('#impd'));delete d.sample;await newPlan(d,d.title);toast('Plan file imported as a new plan.');
+ if(Array.isArray(j.plans)){Core.dlgClose($('#impd'));let n=0;for(const p of j.plans){const d=Core.norm(p.data||p);if(d){delete d.sample;await Store.db.create(p.name||d.title,d);n++}}Store.plans=await Store.db.list(false);Store.renderPlans();Actions.toast(`Restored ${n} ${n===1?'plan':'plans'} from the backup.`);return}
+ const d=Core.norm(j);if(!d)throw new Error('it is not a plan file from Relyk Chains');Core.dlgClose($('#impd'));delete d.sample;await Store.newPlan(d,d.title);Actions.toast('Plan file imported as a new plan.');
 }
-function openImport(){IMP.rows=[];IMP.head=[];$('#impmap').innerHTML='';$('#impf').value='';$('#impx').value='';$('#impmsg').textContent='';$('#impgo').disabled=true;dlgOpen($('#impd'),$('#impf'))}
+function openImport(){IMP.rows=[];IMP.head=[];$('#impmap').innerHTML='';$('#impf').value='';$('#impx').value='';$('#impmsg').textContent='';$('#impgo').disabled=true;Core.dlgOpen($('#impd'),$('#impf'))}
 $('#impf').addEventListener('change',e=>{const f=e.target.files[0];if(f)impFile(f)});
 $('#impparse').onclick=async()=>{const t=$('#impx').value.trim();if(!t){$('#impmsg').textContent='Paste CSV text or a plan file first.';return}
  if(t[0]==='{'){try{await impJson(JSON.parse(t))}catch(e){$('#impmsg').textContent='Could not read that plan file: '+e.message}return}
  impShow(parseCSV(t),'pasted text')};
 $('#impmap').addEventListener('change',e=>{const f=e.target.dataset.imf;if(f){const i=+e.target.value;const v=i<0?'':IMP.rows.map(r=>r[i]).find(v=>String(v??'').trim());$('#ix-'+f).textContent=String(v??'').slice(0,60)}impPreview()});
 $('#impmap').addEventListener('input',e=>{if(e.target.id==='im-objname')impPreview()});
-$('#impclose').onclick=()=>dlgClose($('#impd'));
-$('#impd').addEventListener('click',e=>{if(e.target.id==='impd')dlgClose($('#impd'))});
+$('#impclose').onclick=()=>Core.dlgClose($('#impd'));
+$('#impd').addEventListener('click',e=>{if(e.target.id==='impd')Core.dlgClose($('#impd'))});
 $('#impgo').onclick=async()=>{
- const b=buildImport(),dest=$('#im-dest').value;dlgClose($('#impd'));
- if(dest==='cur'){let x;mut(()=>{x=impApply(S,b)});toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`)}
- else{const d=blank();d.items=[];impApply(d,b);d.title=IMP.name.replace(/\.[^.]+$/,'')||'Imported plan';await newPlan(d,d.title);toast(`Imported ${b.counts.task} tasks into a new plan.`)}
+ const b=buildImport(),dest=$('#im-dest').value;Core.dlgClose($('#impd'));
+ if(dest==='cur'){let x;mut(()=>{x=impApply(S,b)});Actions.toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`)}
+ else{const d=Core.blank();d.items=[];impApply(d,b);d.title=IMP.name.replace(/\.[^.]+$/,'')||'Imported plan';await Store.newPlan(d,d.title);Actions.toast(`Imported ${b.counts.task} tasks into a new plan.`)}
 };
+return {
+ buildImport,IFIELDS,impApply,JMARK,openImport,parseCSV
+};
+})();

@@ -1,10 +1,10 @@
-// Relyk Chains: storage (LS, Store), autosave, conflict dialog, plan list, boot().
-// Classic script, no modules. Top-level names are shared globals across static/js/*.js;
-// load order is set in index.html.
-
+// Relyk Chains: storage (LS, db), autosave, conflict dialog, plan list, boot().
+// Classic script, no modules. Private to this file except the Store namespace it returns; other files use
+// Store.name. Load-time code may use only earlier files' namespaces (AGENTS.md, Globals).
+var Store=(()=>{
 // ===================================================================== storage
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
-const Store={
+const db={
  mode:'local',
  async init(){if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api/health',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ok){this.mode='server';this.ver=j.version||''}}}catch(e){}}},
  user(){return (LS.get('planner.user')||'').trim()||'me'},
@@ -24,13 +24,13 @@ const Store={
   if(this.mode==='server')return this.api('GET','api/plans/'+encodeURIComponent(id));
   const p=this.lidx().find(p=>p.id===id);if(!p)throw new Error('Plan not found');
   let d=null;try{d=JSON.parse(LS.get('planner.plan.'+id))}catch(e){}
-  return {...p,data:d||blank()};
+  return {...p,data:d||Core.blank()};
  },
  async create(name,data,copyFrom){
   if(this.mode==='server')return this.api('POST','api/plans',{name,data,copy_from:copyFrom});
   let d=data;if(copyFrom){const src=await this.get(copyFrom);d=src.data;delete d.sample;name=name||('Copy of '+src.name)}
-  d={...(d||blank()),title:name||(d&&d.title)||'Untitled plan'};
-  const id='p'+nid(),now=Date.now()/1000,idx=this.lidx(),p={id,name:d.title,created:now,updated:now,updated_by:this.user(),rev:1,archived:false};
+  d={...(d||Core.blank()),title:name||(d&&d.title)||'Untitled plan'};
+  const id='p'+Core.nid(),now=Date.now()/1000,idx=this.lidx(),p={id,name:d.title,created:now,updated:now,updated_by:this.user(),rev:1,archived:false};
   // Straight to localStorage (not LS.set) so a full or private-mode store fails the save instead of reporting it saved.
   localStorage.setItem('planner.plan.'+id,JSON.stringify(d));idx.push(p);localStorage.setItem('planner.index',JSON.stringify(idx));return {...p,data:d};
  },
@@ -49,7 +49,7 @@ const Store={
   const all=[];for(const p of [...this.lidx()])all.push(await this.get(p.id));return {exported:Date.now()/1000,plans:all};
  }
 };
-let cur=null,plans=[],archList=[],showArch=false,lastSaved='',saveT=0,histOpen=false,histTab='changes',view='map',relPage=null,gsel=null,gedit=null,lastVW=0;
+let cur=null,plans=[],archList=[],showArch=false,lastSaved='',saveT=0,histOpen=false,histTab='changes',relPage=null,gsel=null,gedit=null,lastVW=0;
 // Autosave state. savingP: the save in flight, if any. conflicted: a 409 is waiting on the conflict dialog, so autosave
 // holds until Keep mine (flush(true)) or Load theirs (openPlan). goneId: a plan the server says no longer exists.
 let savingP=null,conflicted=false,goneId=null;
@@ -74,41 +74,41 @@ async function flush(force){
 async function saveNow(s,force){
  setSave('Saving…');const id=cur.id;let again=true;
  try{
-  const r=await Store.save(id,JSON.parse(s),cur.rev,force),ts=r.updated||Date.now()/1000;
-  const p=plans.find(p=>p.id===id);if(p){p.updated=ts;p.updated_by=Store.user()}
-  if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=ts;lastSaved=s;if(p)p.name=S.title;dlgClose($('#cfd'));
+  const r=await db.save(id,JSON.parse(s),cur.rev,force),ts=r.updated||Date.now()/1000;
+  const p=plans.find(p=>p.id===id);if(p){p.updated=ts;p.updated_by=db.user()}
+  if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=ts;lastSaved=s;if(p)p.name=S.title;Core.dlgClose($('#cfd'));
    // A save with nothing new gets back the time of the last real change, which may be another day.
    const when=new Date(ts*1000).toDateString()===new Date().toDateString()?tmFmt(ts):dtFmt(ts);
-   setSave((Store.mode==='server'?'Saved ':'Saved in this browser ')+when,'ok');if(histOpen&&!r.unchanged)loadHist()}
+   setSave((db.mode==='server'?'Saved ':'Saved in this browser ')+when,'ok');if(histOpen&&!r.unchanged)HistV.loadHist()}
   plans.sort((a,b)=>b.updated-a.updated);renderPlans();
  }catch(e){
   again=false;if(!cur||cur.id!==id)return;
   if(e.status===409){if(!conflicted){conflicted=true;conflict(e.body)}}
-  else if(e.status===404){goneId=id;setSave('Not saved: this plan no longer exists','err');toast('This plan was deleted or is no longer on the server. Export it from the menu to keep your changes.')}
+  else if(e.status===404){goneId=id;setSave('Not saved: this plan no longer exists','err');Actions.toast('This plan was deleted or is no longer on the server. Export it from the menu to keep your changes.')}
   else if(!e.status||e.status>=500){setSave('Not saved: '+(e.message||'cannot reach the server')+'. Retrying…','err');saveT=setTimeout(flush,5000)}
   else setSave('Not saved: '+e.message,'err');
  }finally{if(again&&cur&&JSON.stringify(S)!==lastSaved)save()}
 }
 window.addEventListener('beforeunload',e=>{if(cur&&JSON.stringify(S)!==lastSaved){flush();e.preventDefault();e.returnValue=''}});
 function conflict(b){
- dlgOpen($('#cfd'),$('#cf-load'));
+ Core.dlgOpen($('#cfd'),$('#cf-load'));
  $('#cft').textContent=`${b&&b.updated_by?b.updated_by:'Someone'} saved this plan${b&&b.updated?' at '+dtFmt(b.updated):''} after you opened it.`;
  setSave('Not saved: changed elsewhere','err');
 }
 async function openPlan(id){
  if(cur)await flush();
- let p;try{p=await Store.get(id)}catch(e){toast('Could not open that plan: '+e.message);return false}
- conflicted=false;S=norm(p.data)||blank();if(!S.title)S.title=p.name;
- cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';fltLoad();rowsLoad();
- hist=[];sel=null;selRel=null;relPage=null;calOpen=false;focus=null;gsel=null;gedit=null;tlReset=true;
- lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);syncOpen();
+ let p;try{p=await db.get(id)}catch(e){Actions.toast('Could not open that plan: '+e.message);return false}
+ conflicted=false;S=Core.norm(p.data)||Core.blank();if(!S.title)S.title=p.name;
+ cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';Wiring.fltLoad();Wiring.rowsLoad();
+ Core.hist=[];sel=null;selRel=null;relPage=null;Core.calOpen=false;Core.focus=null;gsel=null;gedit=null;Core.tlReset=true;
+ lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);Sync.syncOpen();
  setSave(p.updated?('Saved '+(new Date(p.updated*1000).toDateString()===new Date().toDateString()?tmFmt(p.updated):new Date(p.updated*1000).toLocaleDateString([],{month:'short',day:'numeric'}))):'','','Last saved '+(p.updated?dtFmt(p.updated):'')+(p.updated_by?' by '+p.updated_by:''));
- $('#app').classList.remove('railopen');render();renderPlans();if(histOpen)loadHist();
+ $('#app').classList.remove('railopen');render();renderPlans();if(histOpen)HistV.loadHist();
  return true;
 }
 function renderPlans(){
  const qv=$('#plan-q').value.trim().toLowerCase(),list=(showArch?archList:plans).filter(p=>!qv||String(p.name).toLowerCase().includes(qv));
- $('#plans').innerHTML=list.map(p=>railRow({tag:'div',on:cur&&p.id===cur.id,attrs:` data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"`,dot:'pdot',name:esc(p.name)||'Untitled plan',trail:esc(ago(p.updated)),extra:showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''})).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
+ $('#plans').innerHTML=list.map(p=>Core.railRow({tag:'div',on:cur&&p.id===cur.id,attrs:` data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"`,dot:'pdot',name:esc(p.name)||'Untitled plan',trail:esc(ago(p.updated)),extra:showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''})).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
  $('#plans-h').textContent=showArch?'Archived plans':'Plans';$('#plans-n').textContent=(showArch?archList:plans).length;
  {const b=$('#show-arch'),l=showArch?'Back to plans':'Show archived plans';b.setAttribute('aria-pressed',showArch);b.setAttribute('aria-label',l);b.title=l}
  connSet();
@@ -116,27 +116,27 @@ function renderPlans(){
 }
 // Where plans are kept: one line in the account menu and in Settings (every .conn), plus Settings' longer note.
 function connSet(){
- const sv=Store.mode==='server';
+ const sv=db.mode==='server';
  for(const c of document.querySelectorAll('.conn')){c.classList.toggle('off',!sv);c.innerHTML=icn(sv?'server':'alert')+(sv?'Saved on the local server':'Saved in this browser only');c.title=sv?'Plans, versions and the change log are kept in planner.db':'Run server.py to keep plans on disk with versions and history'}
- $('#ap-store').textContent=sv?`In planner.db, with every version and the change log, on the server${Store.ver?' '+Store.ver:''} at ${location.host}.`:'No versions or history, and clearing the browser\'s data deletes them. Run server.py to keep plans on disk.';
+ $('#ap-store').textContent=sv?`In planner.db, with every version and the change log, on the server${db.ver?' '+db.ver:''} at ${location.host}.`:'No versions or history, and clearing the browser\'s data deletes them. Run server.py to keep plans on disk.';
 }
 async function newPlan(data,name){
  await flush();
- try{const p=await Store.create(name||data?.title||'Untitled plan',data||blank());plans.unshift(p);await openPlan(p.id);return p}catch(e){toast('Could not create the plan: '+e.message)}
+ try{const p=await db.create(name||data?.title||'Untitled plan',data||Core.blank());plans.unshift(p);await openPlan(p.id);return p}catch(e){Actions.toast('Could not create the plan: '+e.message)}
 }
 async function boot(){
- await Store.init();
- if(!LS.get('planner.user')&&!LS.get('planner.namehint')&&Store.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');toast('Add your name at the foot of the sidebar so history shows who changed what.')},600);
- $('#me').value=LS.get('planner.user')||'';meBtn();
+ await db.init();
+ if(!LS.get('planner.user')&&!LS.get('planner.namehint')&&db.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');Actions.toast('Add your name at the foot of the sidebar so history shows who changed what.')},600);
+ $('#me').value=LS.get('planner.user')||'';Wiring.meBtn();
  // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.
- let listed=true;try{plans=await Store.list(false)}catch(e){plans=[];listed=false;toast('Could not load the plan list: '+e.message)}
+ let listed=true;try{plans=await db.list(false)}catch(e){plans=[];listed=false;Actions.toast('Could not load the plan list: '+e.message)}
  if(listed&&!plans.length){
-  let legacy=null;try{legacy=norm(JSON.parse(LS.get('depmap.v3')))}catch(e){}
+  let legacy=null;try{legacy=Core.norm(JSON.parse(LS.get('depmap.v3')))}catch(e){}
   try{
-   if(legacy&&!legacy.sample)await Store.create(legacy.title||'My plan',legacy);
-   await Store.create('Sample plan',sample());
-   plans=await Store.list(false);
-  }catch(e){toast('Could not create the first plan: '+e.message)}
+   if(legacy&&!legacy.sample)await db.create(legacy.title||'My plan',legacy);
+   await db.create('Sample plan',Core.sample());
+   plans=await db.list(false);
+  }catch(e){Actions.toast('Could not create the first plan: '+e.message)}
  }
  renderPlans();
  const last=LS.get('planner.last');
@@ -149,3 +149,15 @@ function download(name,text,type){
  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
 const fileSafe=s=>String(s||'plan').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)||'plan';
+return {
+ ago,boot,conflict,connSet,db,download,dtFmt,fileSafe,flush,LS,newPlan,openPlan,renderPlans,save,
+ // State: other files read and set these through the namespace.
+ get archList(){return archList},set archList(v){archList=v},
+ get conflicted(){return conflicted},set conflicted(v){conflicted=v},get cur(){return cur},set cur(v){cur=v},
+ get gedit(){return gedit},set gedit(v){gedit=v},get gsel(){return gsel},set gsel(v){gsel=v},
+ get histOpen(){return histOpen},set histOpen(v){histOpen=v},get histTab(){return histTab},set histTab(v){histTab=v},
+ get lastSaved(){return lastSaved},set lastSaved(v){lastSaved=v},get lastVW(){return lastVW},set lastVW(v){lastVW=v},
+ get plans(){return plans},set plans(v){plans=v},get relPage(){return relPage},set relPage(v){relPage=v},
+ get showArch(){return showArch},set showArch(v){showArch=v}
+};
+})();

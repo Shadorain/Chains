@@ -1,7 +1,7 @@
 // Relyk Chains: actions (moveTo, moveGate, addItem, addRel, del, move, placeItem, go, reveal) and the CSV and Jira downloads.
-// Classic script, no modules. Top-level names are shared globals across static/js/*.js;
-// load order is set in index.html.
-
+// Classic script, no modules. Private to this file except the Actions namespace it returns; other files use
+// Actions.name. Load-time code may use only earlier files' namespaces (AGENTS.md, Globals).
+var Actions=(()=>{
 function moveRow(it){const s=C.step[it.id],mn=C.minOf(it.id),pin=it.earliest&&it.earliest>mn;
  return `<div class="btns"><button class="btn" data-act="mvl"${s<=mn?' disabled':''}>Earlier step</button><button class="btn" data-act="mvr">Later step</button>${pin?'<button class="btn" data-act="unpin">Unpin</button>':''}<span class="muted">${pin?`Pinned. Its links allow step ${mn}.`:s<=mn&&mn>1?`Earliest its links allow: step ${mn}.`:'Or drag its bar on the board.'}</span></div>`}
 const gateTxt=g=>g>0?'the gate after step '+g:'the gate before step 1',allowTxt=mn=>mn>0?'Its links allow '+gateTxt(mn):'Without the pin it would sit at the start';
@@ -10,9 +10,9 @@ function gateRow(it){const g=C.step[it.id],mn=C.minOf(it.id),p=it.gate;
 // "Show under" for milestones and externals: their top section, or any objective or feature. It only moves the row.
 function underRow(it){
  const o=(n,pad)=>`<option value="${esc(n.id)}"${n.id===it.parent?' selected':''}>${pad}${esc(C.lbl[n.id])} ${esc(n.name)}</option>`;
- return `<label class="field">Show under<select id="f-parent" data-f="parent"><option value="">${it.type==='ms'?'Milestones':'External dependencies'} section (top)</option>${(kids.root||[]).filter(n=>n.type==='obj').map(ob=>o(ob,'')+featsOf(ob).map(f=>o(f,'&nbsp;&nbsp;&nbsp;')).join('')).join('')}</select></label><p class="hint">Only where its row is shown. It doesn't add links.</p>`;
+ return `<label class="field">Show under<select id="f-parent" data-f="parent"><option value="">${it.type==='ms'?'Milestones':'External dependencies'} section (top)</option>${(kids.root||[]).filter(n=>n.type==='obj').map(ob=>o(ob,'')+MapV.featsOf(ob).map(f=>o(f,'&nbsp;&nbsp;&nbsp;')).join('')).join('')}</select></label><p class="hint">Only where its row is shown. It doesn't add links.</p>`;
 }
-function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},4200)}
+function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(Core.toastT);Core.toastT=setTimeout(()=>{t.hidden=true},4200)}
 function moveTo(id,tgt){
  const t=map[id];if(!t||t.type!=='task')return;const mn=C.minOf(id);
  if(tgt<mn){toast(`${C.lbl[id]} can't move before step ${mn}: ${C.whyMin(id)}.`);render();return}
@@ -36,14 +36,14 @@ function moveGate(id,tgt){
  toast(tgt<mn?`${C.lbl[id]} snapped to ${gateTxt(mn)}, the earliest its links allow: ${C.whyMin(id)}.`:pin?`${C.lbl[id]} pinned to ${gateTxt(g)}. ${allowTxt(mn)}.`:`${C.lbl[id]} moved to ${gateTxt(g)}, the earliest its links allow.`);
 }
 function addItem(type,parent){
- const it=mk(nid(),type,parent||null,{obj:'New objective',feat:'New feature',task:'New task',ms:'New milestone',ext:'New external dependency'}[type]);
+ const it=Core.mk(Core.nid(),type,parent||null,{obj:'New objective',feat:'New feature',task:'New task',ms:'New milestone',ext:'New external dependency'}[type]);
  if(type==='ext')it.status='pending';
  if(view==='rel')view='map';
- mut(()=>{S.items.push(it);for(let p=map[parent];p;p=map[p.parent])p.collapsed=false;if(type==='ms')S.msCollapsed=false;if(type==='ext')S.extCollapsed=false;sel=it.id;selRel=null;q=''});
+ mut(()=>{S.items.push(it);for(let p=map[parent];p;p=map[p.parent])p.collapsed=false;if(type==='ms')S.msCollapsed=false;if(type==='ext')S.extCollapsed=false;sel=it.id;selRel=null;Core.q=''});
  const n=$('#f-name');if(n){n.focus();n.select()}
  reveal(it.id);
  // The status filter keeps the selected item visible; say so, or the new task seems to vanish once it's closed.
- const fh=it.type==='task'&&C.fs&&FST.find(f=>f[0]===C.eff[it.id]&&flt.hide.includes(f[0]));
+ const fh=it.type==='task'&&C.fs&&Core.FST.find(f=>f[0]===C.eff[it.id]&&Core.flt.hide.includes(f[0]));
  if(fh)toast(`The filter hides "${fh[1]}" tasks, so ${C.lbl[it.id]} shows only while it's open. Clear the filter to keep it in view.`);
 }
 // Where the Add menu puts a feature or task: under the selection, else the last objective or feature on the map. null: nowhere yet.
@@ -51,9 +51,9 @@ function addHome(type){
  const objs=(kids.root||[]).filter(o=>o.type==='obj'),last=a=>a[a.length-1]||null;let n=map[sel];
  if(type==='feat'){while(n&&n.type!=='obj')n=map[n.parent];return n||last(objs)}
  while(n&&n.type!=='feat'&&n.type!=='obj')n=map[n.parent];
- return (n&&n.type==='obj'?last(featsOf(n)):n)||last(objs.flatMap(featsOf));
+ return (n&&n.type==='obj'?last(MapV.featsOf(n)):n)||last(objs.flatMap(MapV.featsOf));
 }
-function addRel(){const r={id:nid(),name:'R'+(S.releases.length+1),target:'',status:'planned',notes:''};view='rel';relPage=r.id;mut(()=>{S.releases.push(r);selRel=r.id;sel=null});const n=$('#f-name');if(n){n.focus();n.select()}}
+function addRel(){const r={id:Core.nid(),name:'R'+(S.releases.length+1),target:'',status:'planned',notes:''};view='rel';Store.relPage=r.id;mut(()=>{S.releases.push(r);selRel=r.id;sel=null});const n=$('#f-name');if(n){n.focus();n.select()}}
 function del(id){
  // Milestones and externals shown under a deleted objective or feature go back to their top section.
  const gone=new Set([id]),back=new Set();let ch=true;
@@ -76,21 +76,21 @@ function move(id,dir){
 // Priority rows (#73): Move up and Move down step a task past the ranked task shown before or after it. A task not yet
 // ranked moves up to the end of the list; the last one moves down off it.
 function prioMove(id,dir){
- const vis=rowsVisible({prio:true}).filter(r=>r.type==='task'&&C.rank[r.id]).map(r=>r.id),p=S.prio.filter(x=>C.rank[x]),i=vis.indexOf(id);
+ const vis=Core.rowsVisible({prio:true}).filter(r=>r.type==='task'&&C.rank[r.id]).map(r=>r.id),p=S.prio.filter(x=>C.rank[x]),i=vis.indexOf(id);
  let at;
  if(!C.rank[id]){if(dir>0)return;at=p.length}
  else if(i<0)return;
  else if(dir<0){if(!i)return;at=p.indexOf(vis[i-1])}
  else at=i===vis.length-1?null:p.indexOf(vis[i+1]);
- mut(()=>prioPut(id,at));
+ mut(()=>Core.prioPut(id,at));
 }
 function go(id,from){
- const n=map[id],top=!n?.parent||view==='map'&&prioRows;if(!n)return;if(n.type==='ms'&&top)S.msCollapsed=false;if(n.type==='ext'&&top)S.extCollapsed=false;let p=n;while(p&&(p=map[p.parent]))p.collapsed=false;
- sel=id;selRel=null;q='';if(from)edLk.add(id+'>'+from);render();reveal(id);
+ const n=map[id],top=!n?.parent||view==='map'&&Core.prioRows;if(!n)return;if(n.type==='ms'&&top)S.msCollapsed=false;if(n.type==='ext'&&top)S.extCollapsed=false;let p=n;while(p&&(p=map[p.parent]))p.collapsed=false;
+ sel=id;selRel=null;Core.q='';if(from)Editor.edLk.add(id+'>'+from);render();reveal(id);
  if(from){const el=document.getElementById('dep-'+from);if(el){el.scrollIntoView({block:'center'});el.classList.add('flash')}}
 }
 // Brings an item into view: the page scrolls up or down (scroll-margin in app.css keeps it clear of the sticky header), the view sideways.
-function reveal(id){const k=view==='grid'||view==='gantt'?view:'map',el=k==='grid'?$('#gridv').querySelector(`td[data-id="${id}"]`):k==='gantt'?$('#ganttv').querySelector(`.tll[data-id="${id}"]`):grid.querySelector(`.b[data-id="${id}"],.mk[data-id="${id}"],.xk[data-id="${id}"]`)||grid.querySelector(`.lr[data-id="${id}"]`);if(el){el.scrollIntoView({block:'nearest'});hsReveal(k,el)}}
+function reveal(id){const k=view==='grid'||view==='gantt'?view:'map',el=k==='grid'?$('#gridv').querySelector(`td[data-id="${id}"]`):k==='gantt'?$('#ganttv').querySelector(`.tll[data-id="${id}"]`):Core.grid.querySelector(`.b[data-id="${id}"],.mk[data-id="${id}"],.xk[data-id="${id}"]`)||Core.grid.querySelector(`.lr[data-id="${id}"]`);if(el){el.scrollIntoView({block:'nearest'});Scroll.hsReveal(k,el)}}
 function arm(b,label,fn){
  if(b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.l;fn();return}
  b.dataset.l=b.textContent;b.dataset.armed='1';b.textContent=label;
@@ -102,18 +102,18 @@ const csvQ=v=>{v=String(v??'');if(/^([=+@\t\r]|-(?!\d+(\.\d+)?$|\s+[^\s\d=+@-]))
 function csv(){
  const qv=csvQ;
  const rn=id=>S.releases.find(r=>r.id===id)?.name||'';
- const dl=n=>C.links(n).map(l=>`${C.lbl[l.id]} ${tag(l)}${l.note?` (${l.note})`:''}`).join('; ');
- const ul=n=>(C.succL[n.id]||[]).map(({n:s,l})=>`${C.lbl[s.id]} ${tag(l)}`).join('; ');
- const flagT=f=>f.od?`Overdue ${days(f.od)}`:f.ls?`Late start ${days(f.ls)}`:f.their?'At risk (their call)':f.rk?`At risk: ${rkTxt(f)}`:'';
+ const dl=n=>C.links(n).map(l=>`${C.lbl[l.id]} ${Core.tag(l)}${l.note?` (${l.note})`:''}`).join('; ');
+ const ul=n=>(C.succL[n.id]||[]).map(({n:s,l})=>`${C.lbl[s.id]} ${Core.tag(l)}`).join('; ');
+ const flagT=f=>f.od?`Overdue ${Core.days(f.od)}`:f.ls?`Late start ${Core.days(f.ls)}`:f.their?'At risk (their call)':f.rk?`At risk: ${Core.rkTxt(f)}`:'';
  const dcols=n=>{const f=C.df[n.id]||{};return [n.startBy||'',n.due,n.startedOn||'',n.doneOn||'',flagT(f)]};
  const out=[[S.itemIds==='key'?'ID':'WBS','Level','Name','Owner','Release','Target','Status','State','Step','Depends on (type, lag, status)','Unlocks','External blocker','Notes','Start by','Due','Started','Done','Date flag']];
- for(const m of C.mss)out.push([C.lbl[m.id],'Milestone',m.name,m.owner,'',m.target,m.status==='done'?'Marked reached':'Automatic',LBL[C.eff[m.id]],'after '+C.step[m.id],dl(m),ul(m),'',m.notes,...dcols(m)]);
- for(const x of C.exts)out.push([C.lbl[x.id],'External',x.name,x.owner,'',x.team,XSL[x.status],LBL[C.eff[x.id]],'after '+C.step[x.id],dl(x),ul(x),x.ref,x.notes,...dcols(x)]);
+ for(const m of C.mss)out.push([C.lbl[m.id],'Milestone',m.name,m.owner,'',m.target,m.status==='done'?'Marked reached':'Automatic',Core.LBL[C.eff[m.id]],'after '+C.step[m.id],dl(m),ul(m),'',m.notes,...dcols(m)]);
+ for(const x of C.exts)out.push([C.lbl[x.id],'External',x.name,x.owner,'',x.team,Core.XSL[x.status],Core.LBL[C.eff[x.id]],'after '+C.step[x.id],dl(x),ul(x),x.ref,x.notes,...dcols(x)]);
  for(const o of (kids.root||[]).filter(x=>x.type==='obj'))for(const it of [o,...(kids[o.id]||[]).filter(f=>f.type==='feat').flatMap(f=>[f,...(kids[f.id]||[]).filter(t=>t.type==='task')])]){
-  const ts=tasksUnder(it),ss=ts.map(t=>C.step[t.id]),isT=it.type==='task';
-  out.push([C.lbl[it.id],KIND[it.type],it.name,it.owner,isT?rn(C.relOf[it.id]):it.type==='feat'?rn(it.rel):'','',isT?{todo:'Not started',doing:'In progress',done:'Done',blocked:'Blocked'}[it.status]:'',isT?LBL[C.eff[it.id]]:'',isT?C.step[it.id]:ss.length?Math.min(...ss)+'-'+Math.max(...ss):'',isT||it.type==='feat'?dl(it):'',isT?ul(it):'',it.blocker,it.notes,...(isT?dcols(it):['','','','',''])]);
+  const ts=Core.tasksUnder(it),ss=ts.map(t=>C.step[t.id]),isT=it.type==='task';
+  out.push([C.lbl[it.id],Core.KIND[it.type],it.name,it.owner,isT?rn(C.relOf[it.id]):it.type==='feat'?rn(it.rel):'','',isT?{todo:'Not started',doing:'In progress',done:'Done',blocked:'Blocked'}[it.status]:'',isT?Core.LBL[C.eff[it.id]]:'',isT?C.step[it.id]:ss.length?Math.min(...ss)+'-'+Math.max(...ss):'',isT||it.type==='feat'?dl(it):'',isT?ul(it):'',it.blocker,it.notes,...(isT?dcols(it):['','','','',''])]);
  }
- for(const x of C.rel)out.push(['','Release',x.r.name,'',x.r.name,x.r.target,RST[x.r.status],`${x.done} of ${x.ts.length} done`,x.land||'',x.up.map(d=>C.lbl[d]).join('; '),'','',x.r.notes,'',x.r.due,'','',x.od?`Overdue ${days(x.od)}`:x.rk?`At risk: ${x.rk} due after release`:'']);
+ for(const x of C.rel)out.push(['','Release',x.r.name,'',x.r.name,x.r.target,Core.RST[x.r.status],`${x.done} of ${x.ts.length} done`,x.land||'',x.up.map(d=>C.lbl[d]).join('; '),'','',x.r.notes,'',x.r.due,'','',x.od?`Overdue ${Core.days(x.od)}`:x.rk?`At risk: ${x.rk} due after release`:'']);
  return out.map(r=>r.map(qv).join(',')).join('\n');
 }
 // Jira download: a file for Jira's CSV importer, one row per item, parents first. Issue Id numbers the rows and
@@ -126,18 +126,23 @@ function jiraCsv(){
  const rows=[...tree,...C.mss,...C.exts],num={},blocks={},extra={};rows.forEach((n,i)=>num[n.id]=i+1);
  for(const n of rows)for(const l of n.deps){if(!num[l.id]||l.id===n.id)continue;
   if(l.type==='FS')(blocks[l.id]??=[]).push(num[n.id]);
-  if(l.type!=='FS'||l.lag||l.st==='blocked'||l.note)(extra[n.id]??=[]).push(`Depends on ${C.lbl[l.id]} ${map[l.id].name} (${tag(l)})${l.note?': '+l.note:''}`)}
+  if(l.type!=='FS'||l.lag||l.st==='blocked'||l.note)(extra[n.id]??=[]).push(`Depends on ${C.lbl[l.id]} ${map[l.id].name} (${Core.tag(l)})${l.note?': '+l.note:''}`)}
  const JST={todo:'To Do',doing:'In Progress',done:'Done',blocked:'Blocked'};
  const status=n=>{if(n.type==='task')return JST[n.status];if(n.type==='ms')return n.status==='done'?'Done':'To Do';if(n.type==='ext')return n.status==='delivered'?'Done':'To Do';
-  const ts=tasksUnder(n);return ts.length&&ts.every(t=>t.status==='done')?'Done':ts.some(t=>t.status!=='todo')?'In Progress':'To Do'};
+  const ts=Core.tasksUnder(n);return ts.length&&ts.every(t=>t.status==='done')?'Done':ts.some(t=>t.status!=='todo')?'In Progress':'To Do'};
  const more=n=>[...(n.type==='task'?[`Step ${C.step[n.id]}`]:n.type==='ms'?[`Milestone after step ${C.step[n.id]}`]:[]),
-  ...(n.type==='ext'?[`External dependency: ${XSL[n.status]}${n.team?', team '+n.team:''}${n.ref?', their ticket '+n.ref:''}`]:[]),
+  ...(n.type==='ext'?[`External dependency: ${Core.XSL[n.status]}${n.team?', team '+n.team:''}${n.ref?', their ticket '+n.ref:''}`]:[]),
   ...(n.blocker?.trim()?['Blocked by: '+n.blocker.trim()]:[]),...(extra[n.id]||[])];
  const lab=n=>n.type==='ms'?['relyk-milestone']:n.type==='ext'?['relyk-external']:[];
  const nl=Math.max(1,...rows.map(n=>lab(n).length)),nb=Math.max(1,...rows.map(n=>(blocks[n.id]||[]).length)),pad=(a,k)=>[...a,...Array(k-a.length).fill('')];
  const out=[['Issue Id','Parent','Issue Type','Summary','Status','Assignee','Start date','Due date','Fix Version/s',...Array(nl).fill('Labels'),...Array(nb).fill('Outward issue link (Blocks)'),'Description','Issue key','Relyk Chains id']];
  for(const n of rows){const m=more(n);
   out.push([num[n.id],(n.type==='feat'||n.type==='task')&&num[n.parent]||'',{obj:'Initiative',feat:'Epic'}[n.type]||'Task',n.name,status(n),n.owner,n.startBy||'',n.due||'',n.type==='task'?rn(C.relOf[n.id]):n.type==='feat'?rn(n.rel):'',
-   ...pad(lab(n),nl),...pad(blocks[n.id]||[],nb),[n.notes.trim(),m.length?JMARK+'\n'+m.join('\n'):''].filter(Boolean).join('\n\n'),n.key||'',n.id])}
+   ...pad(lab(n),nl),...pad(blocks[n.id]||[],nb),[n.notes.trim(),m.length?Import.JMARK+'\n'+m.join('\n'):''].filter(Boolean).join('\n\n'),n.key||'',n.id])}
  return out.map(r=>r.map(qv).join(',')).join('\r\n');
 }
+return {
+ addHome,addItem,addRel,arm,csv,del,gateRow,gateTxt,go,jiraCsv,move,moveGate,moveRelGate,moveRow,moveTo,placeItem,
+ prioMove,relGateRow,toast,underRow
+};
+})();

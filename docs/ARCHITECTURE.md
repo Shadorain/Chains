@@ -115,24 +115,31 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
 
 `index.html` is markup only, plus the SVG icon sprite (`<symbol id="i-…">`,
 drawn with `icn()`). The script is classic `<script src>` files (no modules,
-no bundler) sharing globals as if one script. Code that runs at load time can
-only use names from its own file or an earlier one.
+no bundler). Each file is wrapped as `var Ns=(()=>{ … return {…} })();`: its
+names are private, and it returns one namespace object holding only what other
+files use (state they read or set is a getter/setter pair). Other files call
+`Ns.fn()`. The only globals are those namespaces (`Core`, `Scroll`, `Links`,
+`MapV`, `Editor`, `Actions`, `Drag`, `Handlers`, `Sizes`, `Views`, `Store`,
+`Grid`, `HistV`, `Import`, `Sync`, `Find`, `Wiring`) and core.js's shared
+surface: `$`, `esc`, `icn`, `S`, `C`, `map`, `kids`, `sel`, `selRel`, `view`,
+`mut()` and `render()`. The smoke test fails on any other. Code that runs at
+load time can only use its own file and earlier namespaces.
 
 ### Files
 
 | File | What's there |
 |---|---|
-| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), `icn()`, `panelHd()`, `redraw()`, date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `histPush`/`mut`/`undo`, `compute()` (including `C.rank`, each ranked task's priority from 1), `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, the map's row mode (`prioRows`) and `prioPut()`, `selChain()`, `focusSet()`, ticket links (`tkUrl`, `okUrl`, `tkHtml`, `tkSay`) |
+| `js/core.js` | the global surface (`$`, `esc`, `icn`, `S`, `C`, `map`, `kids`, `sel`, `selRel`, `view`, `mut`, `render`), then `Core`: constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), `icn()`, `panelHd()`, `redraw()`, date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `histPush`/`undo`, `compute()` (including `C.rank`, each ranked task's priority from 1), `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, the map's row mode (`prioRows`) and `prioPut()`, `selChain()`, `focusSet()`, ticket links (`tkUrl`, `okUrl`, `tkHtml`, `tkSay`) |
 | `js/scroll.js` | sideways scrolling of Map, Grid and Gantt (`HSV`, `hsGet`/`hsSet`, `hsFit`, `hsReveal`, `.hsb` scrollbar), wheel/touch handling, `stickTops()` |
 | `js/links.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`) |
 | `js/map.js` | summary (`renderStats`), feature colours (`PAL`), row helpers, timeline, map (`renderBoard`) |
-| `js/editor.js` | editor drawer (`renderDrawer`, `closeEditor`), `render`/`soft` |
+| `js/editor.js` | editor drawer (`renderDrawer`, `closeEditor`), `soft` |
 | `js/actions.js` | actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`, `placeItem`, `go`, `reveal`), CSV and Jira downloads (`csv`, `jiraCsv`) |
 | `js/drag.js` | map drags: bars, row reordering, drawing and nudging links, timeline bars, panning |
 | `js/handlers.js` | click and key handlers for the views, releases and drawer fields; toolbar toggles |
 | `js/sizes.js` | map zoom, resizable Work breakdown column, steps, timeline and side panels; `fullScreen` |
 | `js/views.js` | `renderView`, `renderGantt`, Releases tab (`openRel`, `renderRelv`, `renderRailRels`, `relSay`) |
-| `js/store.js` | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush`, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, downloads, `boot` |
+| `js/store.js` | `LS` (safe localStorage), `db` (server or local mode: `Store.db.mode`), `save`/`flush`, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, downloads, `boot` |
 | `js/grid.js` | `GCOLS`, `GEDIT`, `cellHtml`, `renderGrid`, keyboard moves, `setCell`, `findRef`, `parseDeps` |
 | `js/history.js` | History panel: change log and versions (`loadHist`, `renderHist`) |
 | `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing (including Jira exports), `buildImport`, `impMatch`/`impApply` (re-import updates matched items). The Jira download, `jiraCsv`, sits next to `csv` in `actions.js` |
@@ -441,7 +448,7 @@ selectors) and rewrites every reference to it.
   (`#syd`). Settings cards: `intRender()`/`intCard()` in `#ap-intb`; the admin
   token lives in `sessionStorage` (`planner.intadmin`).
 
-### Storage (`Store`)
+### Storage (`Store.db`)
 
 - **`server` mode** (when `api/health` answers) saves to the API; **`local`**
   (`file://` or no server) to localStorage, without history; a full or
