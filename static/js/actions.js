@@ -13,11 +13,12 @@ function underRow(it){
  return `<label class="field">Show under<select id="f-parent" data-f="parent"><option value="">${it.type==='ms'?'Milestones':'External dependencies'} section (top)</option>${(kids.root||[]).filter(n=>n.type==='obj').map(ob=>o(ob,'')+MapV.featsOf(ob).map(f=>o(f,'&nbsp;&nbsp;&nbsp;')).join('')).join('')}</select></label><p class="hint">Only where its row is shown. It doesn't add links.</p>`;
 }
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(Core.toastT);Core.toastT=setTimeout(()=>{t.hidden=true},4200)}
-function moveTo(id,tgt){
- const t=map[id];if(!t||t.type!=='task')return;const mn=C.minOf(id);
- if(tgt<mn){toast(`${C.lbl[id]} can't move before step ${mn}: ${C.whyMin(id)}.`);render();return}
- if(tgt===C.step[id]&&(t.earliest||0)===(tgt>mn?tgt:0)){render();return}
- mut(()=>{t.earliest=tgt>mn?tgt:null});
+// also: a row change from a diagonal bar drag (#48), made in the same mut() so one Undo reverts both.
+function moveTo(id,tgt,also){
+ const t=map[id];if(!t||t.type!=='task')return;const mn=C.minOf(id),rest=()=>also?mut(also):render();
+ if(tgt<mn){toast(`${C.lbl[id]} can't move before step ${mn}: ${C.whyMin(id)}.`);rest();return}
+ if(tgt===C.step[id]&&(t.earliest||0)===(tgt>mn?tgt:0)){rest();return}
+ mut(()=>{t.earliest=tgt>mn?tgt:null;also?.()});
  toast(tgt>mn?`${C.lbl[id]} pinned to step ${tgt}. Its links allow step ${mn}.`:`${C.lbl[id]} moved to step ${tgt}, the earliest its links allow.`);
 }
 // Pins a release's map triangle to the gate after step tgt (#45), as moveGate() does for a milestone. It can't sit before
@@ -29,10 +30,10 @@ function moveRelGate(id,tgt){
 }
 function relGateRow(x){const p=x.r.gate;
  return `<div class="btns"><button class="btn" data-act="rg-l"${x.at<=x.land?' disabled':''}>Earlier gate</button><button class="btn" data-act="rg-r"${x.at>=C.N?' disabled title="Already at the last gate"':''}>Later gate</button>${p?'<button class="btn" data-act="rg-x">Reset to auto</button>':''}<span class="muted">${p?(p>=x.land?`Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.`:`Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`):`At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>`}
-function moveGate(id,tgt){
+function moveGate(id,tgt,also){
  const n=map[id];if(!n||!C.isP(id))return;const mn=C.minOf(id),g=Math.max(tgt,mn),pin=g>mn?g:null;
- if(tgt===C.step[id]&&(n.gate||null)===pin){render();return}
- if((n.gate||null)!==pin)mut(()=>{n.gate=pin});else render();
+ if(tgt===C.step[id]&&(n.gate||null)===pin){also?mut(also):render();return}
+ if((n.gate||null)!==pin||also)mut(()=>{if((n.gate||null)!==pin)n.gate=pin;also?.()});else render();
  toast(tgt<mn?`${C.lbl[id]} snapped to ${gateTxt(mn)}, the earliest its links allow: ${C.whyMin(id)}.`:pin?`${C.lbl[id]} pinned to ${gateTxt(g)}. ${allowTxt(mn)}.`:`${C.lbl[id]} moved to ${gateTxt(g)}, the earliest its links allow.`);
 }
 function addItem(type,parent){
