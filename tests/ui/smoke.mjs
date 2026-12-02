@@ -817,7 +817,8 @@ try {
     ok(pane('cloud').hidden && !pane('server').hidden && pane('server').querySelector('[data-ik=ca_file]') && !pane('server').querySelector('[data-ik=email]'), 'the Data Center/Server tab swaps in base URL, access token and certificate options');
     ok(!card().querySelector('[data-ik=can_write]').checked && card().querySelector('[data-ik=can_create]').disabled, 'Jira starts read only');
     pane('server').querySelector('[data-ik=base_url]').value = 'https://127.0.0.1:9'; pane('server').querySelector('[data-ik=token]').value = 'tok-123';
-    card().querySelector('[data-ia=save]').click(); await sleep(500);
+    card().querySelector('[data-ia=save]').click();
+    for (let i = 0; i < 50 && !(chip() === 'Read only' && /token is saved/.test(card().textContent)); i++) await sleep(100);
     ok(chip() === 'Read only' && /token is saved/.test(card().textContent) && pane('server').querySelector('[data-ik=token]').value === '' && !d.body.innerHTML.includes('tok-123'), 'saving turns Jira on, read only; the token is kept on the server and never shown again');
     await flip(false);
     ok(chip() === 'Off' && !card().querySelector('[data-ik]'), 'switching Jira off hides its settings');
