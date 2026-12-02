@@ -565,6 +565,11 @@ class Jira:
     PUSH_CAT = {"todo": "new", "doing": "indeterminate", "done": "done"}
     KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*-\d+$")
 
+    @classmethod
+    def key_ok(cls, cfg, key):
+        """The key is a Jira issue in a project the admin allows now."""
+        return bool(cls.KEY_RE.match(key or "")) and key.rsplit("-", 1)[0].upper() in {a.upper() for a in _allow(cfg)}
+
     @staticmethod
     def owns(cfg):
         """Plan fields Jira is the source of truth for: a sync overwrites them, even with a blank."""
@@ -749,6 +754,8 @@ CREATE TABLE IF NOT EXISTS integrations(
 CREATE TABLE IF NOT EXISTS int_pulls(
   int_id TEXT NOT NULL, scope TEXT NOT NULL, ts REAL, records TEXT, error TEXT, error_ts REAL,
   PRIMARY KEY(int_id, scope));
+CREATE TABLE IF NOT EXISTS int_follow(
+  int_id TEXT NOT NULL, scope TEXT NOT NULL, first_ts REAL NOT NULL, PRIMARY KEY(int_id, scope));
 """
 
 
@@ -877,7 +884,10 @@ def int_pull(kind, scope, manual=False):
 
 
 def int_links(con):
-    """kind -> the scopes open plans follow, sorted, at most INT_SCOPES each (the rest are never pulled)."""
+    """kind -> the scopes open plans follow, at most INT_SCOPES each (the rest are never pulled).
+
+    First come, first served: a scope keeps its slot (int_follow) while any plan links it, and a scope
+    first linked past the cap gets none until another is dropped by every plan."""
     out = {}
     for r in con.execute("SELECT data FROM plans WHERE archived=0"):
         try:
@@ -886,7 +896,21 @@ def int_links(con):
             continue
         if isinstance(s, dict) and s.get("int") in INT_KINDS and isinstance(s.get("scope"), str) and s["scope"].strip():
             out.setdefault(s["int"], set()).add(s["scope"])
-    return {k: sorted(v)[:INT_SCOPES] for k, v in out.items()}
+    have = {}
+    for f in con.execute("SELECT int_id,scope FROM int_follow ORDER BY first_ts, scope").fetchall():
+        if f["scope"] in out.get(f["int_id"], ()):
+            have.setdefault(f["int_id"], []).append(f["scope"])
+        else:
+            con.execute("DELETE FROM int_follow WHERE int_id=? AND scope=?", (f["int_id"], f["scope"]))
+    now = time.time()
+    for k, ss in out.items():
+        got = have.setdefault(k, [])
+        for s in sorted(ss - set(got)):
+            if len(got) >= INT_SCOPES:
+                break
+            con.execute("INSERT INTO int_follow(int_id,scope,first_ts) VALUES(?,?,?)", (k, s, now))
+            got.append(s)
+    return {k: v for k, v in have.items() if v}
 
 
 def int_prune(con, links):
@@ -1311,6 +1335,8 @@ class Api(BaseHTTPRequestHandler):
         if p[2] == "sync" and method == "GET":
             return tx(lambda con: int_state(con, kind, scope)), 200
         if p[2] == "sync" and method == "POST":
+            if not scope.strip():
+                return err(400, "Enter which issues to follow in Plan settings > Live sync.")
             def links(con):
                 ls = int_links(con)
                 int_prune(con, ls)
@@ -1344,7 +1370,8 @@ class Api(BaseHTTPRequestHandler):
             cached = tx(lambda con: int_state(con, kind, scope))["records"]
             if cached is None:
                 return err(409, "Sync this plan first, so there is something to compare with")
-            # Writes go only to issues this plan's own (allow-listed) scope returned, under the plan item's own key.
+            # Writes go only to issues this plan's own (allow-listed) scope returned, under the plan item's own key,
+            # and only while the admin still allows their project.
             was = {str(x.get("key", "")).lower(): x for x in cached}
             WAS = {"status": "status", "assignee": "assignee", "due": "due"}
             results, created, log, todo, make = [], [], [], [], []
@@ -1355,6 +1382,8 @@ class Api(BaseHTTPRequestHandler):
                 old = was.get(str(it.get("key") or "").strip().lower())
                 if not old:
                     raise ValueError("%s is not an issue this plan's last sync returned" % (str(it.get("key") or "").strip() or "That item"))
+                if not prov.key_ok(cfg, old["key"]):
+                    raise ValueError("%s is outside the projects an admin allows now" % old["key"])
                 ch = {k: v for k, v in ch.items() if k in ("status", "assignee", "due", "blocks")}
                 ch["key"] = old["key"]
                 for k in ("status", "assignee", "due"):
@@ -1365,6 +1394,8 @@ class Api(BaseHTTPRequestHandler):
                         raise ValueError("blocks must be a list of keys")
                     if any(x.strip().lower() not in was for x in ch["blocks"]):
                         raise ValueError("Blocks links can only point at issues this plan's last sync returned")
+                    if not all(prov.key_ok(cfg, was[x.strip().lower()]["key"]) for x in ch["blocks"]):
+                        raise ValueError("Blocks links can only point at projects an admin allows now")
                     ch["blocks"] = [was[x.strip().lower()]["key"] for x in ch["blocks"]]
                 todo.append((it, old, ch))
             for c in create:

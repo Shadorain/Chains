@@ -350,6 +350,30 @@ class JiraTest(Base):
         self.assertEqual(code, 409)
         self.assertIn("50", j["error"])
         self.assertEqual(self.fake.reqs, [])
+        # First come, first served: a scope sorting first but linked last doesn't push out one already followed.
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % self.new_plan(linked_plan("aaa late")))[0], 409)
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % pid)[0], 200)
+        con = sqlite3.connect(os.path.join(self.tmp, "planner.db"))
+        self.assertIn("prune = 2", {r[0] for r in con.execute("SELECT scope FROM int_pulls")})
+        con.close()
+
+    def test_an_empty_scope_asks_which_issues_before_the_cap(self):
+        self.setup_jira()
+        code, j, _ = self.call("POST", "/api/plans/%s/sync" % self.new_plan(linked_plan("   ")))
+        self.assertEqual(code, 400)
+        self.assertIn("Enter which issues to follow", j["error"])
+
+    def test_push_rechecks_the_current_allow_list(self):
+        self.setup_jira(can_write=True, api_version="2")
+        pid = self.new_plan(linked_plan("project = PLAT"))
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % pid)[0], 200)
+        self.setup_jira(can_write=True, api_version="2", allow="INI")
+        self.fake.reqs.clear()
+        code, j, _ = self.call("POST", "/api/plans/%s/push" % pid, {"changes": [{"item_id": "t1", "status": "done"}]})
+        self.assertEqual(code, 400, j)
+        self.assertIn("allows now", j["error"])
+        self.assertEqual(self.fake.writes(), [])
+        self.setup_jira(can_write=False)
 
     def check_records(self, recs):
         by = {r["key"]: r for r in recs}

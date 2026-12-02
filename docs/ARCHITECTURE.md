@@ -89,8 +89,11 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   `CFG["sync_gap"]`, gives the whole pull `CFG["pull_timeout"]` seconds
   (`cfg["_deadline"]`, checked by `_http()` between chunks), caps pages
   (`INT_PAGES`) and caches any provider failure as an error. `int_links()`
-  follows at most `INT_SCOPES` scopes per kind; `int_prune()` drops cached
-  pulls no open plan follows. Push takes each key from the plan item and
+  follows at most `INT_SCOPES` scopes per kind, first come first served
+  (`int_follow` keeps when each was first followed; a slot frees only when no
+  open plan links it); `int_prune()` drops cached pulls no open plan follows.
+  Push takes each key from the plan item and re-checks it against the current
+  allow-list (`key_ok()`), and
   refuses keys or Blocks targets the plan's last pull didn't return, checking
   everything before the first call.
 - **Static files** come from `static/` with a path-traversal guard; `.js` and
