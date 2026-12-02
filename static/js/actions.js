@@ -142,8 +142,9 @@ function jiraCsv(){
    ...pad(lab(n),nl),...pad(blocks[n.id]||[],nb),[n.notes.trim(),m.length?Import.JMARK+'\n'+m.join('\n'):''].filter(Boolean).join('\n\n'),n.key||'',n.id])}
  return out.map(r=>r.map(qv).join(',')).join('\r\n');
 }
-return {
+const ns={
  addHome,addItem,addRel,arm,csv,del,gateRow,gateTxt,go,jiraCsv,move,moveGate,moveRelGate,moveRow,moveTo,placeItem,
  prioMove,relGateRow,toast,underRow
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

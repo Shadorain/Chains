@@ -169,8 +169,8 @@ function syncRun(st,manual){
  const gone=syncGone(T,st),gs=gone.length?` ${gone.length} ${gone.length===1?'item\'s ticket was':'items\' tickets were'} not in the pull (${gone.slice(0,4).map(i=>i.key).join(', ')}${gone.length>4?'…':''}); ${gone.length===1?'it stays':'they stay'} in the plan.`:'';
  Store.LS.set(syncSeenKey(),String(st.ts));
  if(JSON.stringify(T)===before){if(manual)Actions.toast(`Up to date with ${st.label}.${gs}`);if(Core.calOpen)Editor.renderDrawer();return}
- const old=new Map(S.items.map(i=>[i.id,JSON.stringify(i)]));let x;
- mut(()=>{x=syncApply(S,st)});
+ const old=new Map(S.items.map(i=>[i.id,JSON.stringify(i)]));
+ const x=mut(()=>syncApply(S,st));
  const upd=S.items.filter(i=>old.has(i.id)&&old.get(i.id)!==JSON.stringify(i)).length,add=x.add.filter(i=>i.key).length;
  Actions.toast(`From ${st.label}: ${add} added, ${upd} updated. Undo puts it back.${gs}`);
 }
@@ -263,9 +263,10 @@ Core.dr.addEventListener('change',e=>{
  if(syncOn())Store.flush().then(syncCheck);
 });
 Core.dr.addEventListener('click',e=>{const a=e.target.closest('[data-sa]');if(!a||a.disabled)return;if(a.dataset.sa==='now')syncNow();else syncPushOpen()});
-return {
+const ns={
  intCanClose,intOpen,intRender,syncApply,syncCheck,syncOpen,syncSet,
  // State: other files read and set these through the namespace.
  get INTG(){return INTG},set INTG(v){INTG=v},get intOn(){return intOn},set intOn(v){intOn=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

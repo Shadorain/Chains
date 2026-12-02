@@ -354,16 +354,17 @@ window.addEventListener('pointercancel',panEnd);
 document.addEventListener('selectstart',e=>{if(pan||rowMv)e.preventDefault()});
 // Space is only taken over when focus is not on a field, button or row, so typing and keyboard activation still work.
 function spacePan(on){if(spaceOn!==on){spaceOn=on;Core.board.classList.toggle('spacepan',on)}}
-document.addEventListener('keydown',e=>{
+document.addEventListener('keydown',/** @param {ElEvent<KeyboardEvent>} e */e=>{
  if(e.code!=='Space'||view!=='map'||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,button,a,summary,[contenteditable],[role=button],[tabindex]'))return;
  e.preventDefault();spacePan(true);
 });
 document.addEventListener('keyup',e=>{if(e.code==='Space')spacePan(false)});
 window.addEventListener('blur',()=>spacePan(false));
-return {
+const ns={
  dragEnd,lkEnd,lnEnd,rowMvEnd,tdEnd,
  // State: other files read and set these through the namespace.
  get ld(){return ld},set ld(v){ld=v},get lnd(){return lnd},set lnd(v){lnd=v},get pan(){return pan},set pan(v){pan=v},
  get rowMv(){return rowMv},set rowMv(v){rowMv=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

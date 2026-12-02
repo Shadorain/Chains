@@ -4,6 +4,7 @@
 var Import=(()=>{
 // ====================================================================== import
 const IMP={rows:[],head:[],name:''};
+/** [field, label, required, header names it's guessed from] @type {[string,string,boolean,string[]][]} */
 const IFIELDS=[
  ['name','Name',true,['summary','task name','name','title','task','issue summary']],
  ['key','Ticket key',false,['issue key','key','ticket','ticket key','id']],
@@ -214,10 +215,11 @@ $('#impclose').onclick=()=>Core.dlgClose($('#impd'));
 $('#impd').addEventListener('click',e=>{if(e.target.id==='impd')Core.dlgClose($('#impd'))});
 $('#impgo').onclick=async()=>{
  const b=buildImport(),dest=$('#im-dest').value;Core.dlgClose($('#impd'));
- if(dest==='cur'){let x;mut(()=>{x=impApply(S,b)});Actions.toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`)}
+ if(dest==='cur'){const x=mut(()=>impApply(S,b));Actions.toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`)}
  else{const d=Core.blank();d.items=[];impApply(d,b);d.title=IMP.name.replace(/\.[^.]+$/,'')||'Imported plan';await Store.newPlan(d,d.title);Actions.toast(`Imported ${b.counts.task} tasks into a new plan.`)}
 };
-return {
+const ns={
  buildImport,IFIELDS,impApply,JMARK,openImport,parseCSV
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

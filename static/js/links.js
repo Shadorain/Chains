@@ -2,6 +2,7 @@
 // Classic script, no modules. Private to this file except the Links namespace it returns; other files use
 // Links.name. Load-time code may use only earlier files' namespaces (AGENTS.md, Globals).
 var Links=(()=>{
+/** A route's points as an SVG path with rounded corners, and the points it kept. @param {number[][]} p @returns {[string,number[][]]} */
 function poly(p){
  const pts=p.filter((q,i)=>i===0||Math.abs(q[0]-p[i-1][0])+Math.abs(q[1]-p[i-1][1])>.5);
  let d=`M${pts[0][0]},${pts[0][1]}`;
@@ -123,7 +124,8 @@ function tagAt(pts,w,RH,kinds,free,hit){
  }
  return best;
 }
-return {
+const ns={
  fanOut,laneOut,poly,route,tagAt
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

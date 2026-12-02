@@ -12,7 +12,13 @@ var $=s=>document.querySelector(s);
 var esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // An icon from the sprite in index.html (docs/DESIGN.md, Icons). Decorative: the control carries the label.
 var icn=(n,c='')=>`<svg class="ico${c?' '+c:''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
-var S=null,C=null,map={},kids={},sel=null,selRel=null,view='map';
+/** @type {Plan} */ var S=null;
+/** @type {Computed} */ var C=null;
+/** @type {Record<string,Item>} */ var map={};
+/** @type {Record<string,Item[]>} */ var kids={};
+/** @type {string|null} */ var sel=null;
+/** @type {string|null} */ var selRel=null;
+var view='map';
 
 // Other files use Core.name.
 var Core=(()=>{
@@ -68,6 +74,7 @@ function rdKey(n,root){
 }
 const rdFind=(k,root)=>k.reduce((c,x)=>c&&(x.s?c.querySelectorAll(x.s)[x.i]:c.children[x.i]),root);
 const rdVal=(n,v)=>{const p=n.type==='checkbox'||n.type==='radio'?'checked':'value';if(v===undefined)return n[p];n[p]=v};
+/** @param {HTMLElement} el @param {string} html @param {{keepDirty?:boolean}} [o] @returns {HTMLElement|null} */
 function redraw(el,html,o={}){
  const a=document.activeElement,f=a&&a!==el&&el.contains(a)?a:null,fk=f&&rdKey(f,el);
  // Number and date inputs have no caret; reading or setting one there throws in some browsers.
@@ -116,6 +123,7 @@ const NZK=['x','a','b','y','s','e'];
 const normNudge=v=>{if(!v||typeof v!=='object')return null;const o={};for(const k of NZK){const n=Math.round(+v[k]);if(Number.isFinite(n)&&n)o[k]=Math.max(-999,Math.min(999,n))}return Object.keys(o).length?o:null};
 // The same nudges give the same text; '' when there are none.
 const nzSig=n=>{const s=NZK.map(k=>n?.[k]||0).join();return /[^0,]/.test(s)?s:''};
+/** A new item with every field defaulted. @param {string} id @param {ItemType} type @param {string|null} parent @param {string} name @param {Partial<Item>} [o] @returns {Item} */
 const mk=(id,type,parent,name,o={})=>({id,type,parent,name,owner:o.owner||'',status:o.status||'todo',deps:o.deps||[],blocker:o.blocker||'',earliest:o.earliest||null,gate:o.gate||null,collapsed:false,notes:o.notes||'',rel:o.rel||'',target:o.target||'',due:o.due||'',startBy:o.startBy||'',startedOn:o.startedOn||'',doneOn:o.doneOn||'',team:o.team||'',ref:o.ref||'',color:o.color||'',key:o.key||'',url:o.url||''});
 // Ticket links. Only http(s) addresses count, so a typo or a script: address never becomes a link.
 const okUrl=v=>{v=String(v??'').trim();return /^https?:\/\/[^\s"'<>]+$/i.test(v)?v:''};
@@ -130,6 +138,7 @@ const tkHtml=(it,txt,cls='')=>{const u=tkUrl(it);return u?`<a class="tkl${cls?' 
 // thicker, so their head is larger and set forward of the line's end (under the item it points at) to keep the tip sharp.
 const DEFS=`<defs>${['FS','SS','FF','SF','bk','ok','ovd'].map(c=>`<marker id="m${c}" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path class="ah ${c}" d="M0,0L8,4L0,8z"/></marker><marker id="m${c}c" viewBox="0 0 8 8" refX="5" refY="4" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path class="ah ${c}" d="M0,0L8,4L0,8z"/></marker>`).join('')}</defs>`;
 
+/** @returns {Plan} */
 function sample(){
  const items=[],ids={},R0=nid(),R1=nid(),R2=nid(),T0=dn(todayIso()),rd=n=>iso(T0+n);
  const a=(code,type,name,o={})=>{const id=nid();ids[code]=id;const p=type==='ms'||type==='ext'?(o.under?ids[o.under]:null):code.includes('.')?ids[code.split('.').slice(0,-1).join('.')]:null;const it=mk(id,type,p,name,{...o,deps:(o.deps||[]).map(d=>Array.isArray(d)?link(ids[d[0]],d[1],d[2]||0,d[3]||'auto',d[4]||''):link(ids[d]))});if(o.earliest)it.earliest=o.earliest;items.push(it)};
@@ -186,10 +195,12 @@ function sample(){
   // Priority order (#73): the open work ranked; the rest stays under "Not prioritized".
   prio:['2.2.1','1.3.1','1.2.2','3.1.1','2.1.3','1.3.2','1.2.3','3.1.2'].map(c=>ids[c]),items};
 }
+/** @returns {Plan} */
 function blank(){const o=nid(),f=nid(),t=nid();return {title:'Untitled plan',msCollapsed:false,cal:defCal(),tl:{open:false,zoom:'weeks',only:true},releases:[],prio:[],items:[mk(o,'obj',null,'Objective 1'),mk(f,'feat',o,'Feature 1'),mk(t,'task',f,'First task')]}}
 function normLinks(ds){const seen=new Set();return (Array.isArray(ds)?ds:[]).map(l=>typeof l==='string'?{id:l}:l).filter(l=>l&&l.id&&!seen.has(String(l.id))&&seen.add(String(l.id))).map(l=>{const o=link(String(l.id),TYPES[l.type]?l.type:'FS',clampLag(l.lag||0),l.st==='blocked'?'blocked':'auto',String(l.note??'')),nz=normNudge(l.nudge);if(nz)o.nudge=nz;return o})}
 // The task box width setting (#53) stays within TWMIN and TWMAX pixels at 100% zoom.
 const TWMIN=60,TWMAX=400;
+/** A loaded or imported plan made whole and safe: unknown fields dropped, the rest defaulted. null when it isn't a plan. @returns {Plan|null} */
 function norm(s){
  if(!s||!Array.isArray(s.items))return null;
  const items=s.items.filter(i=>i&&i.id&&['obj','feat','task','ms','ext'].includes(i.type)).map(i=>({id:String(i.id),type:i.type,parent:i.parent?String(i.parent):null,name:String(i.name??''),owner:String(i.owner??''),status:(i.type==='ext'?XSV:['todo','doing','done','blocked']).includes(i.status)?i.status:i.type==='ext'?'pending':'todo',deps:normLinks(i.deps),blocker:String(i.blocker??''),earliest:+i.earliest>0?Math.floor(+i.earliest):null,gate:(i.type==='ms'||i.type==='ext')&&+i.gate>0?Math.floor(+i.gate):null,collapsed:!!i.collapsed,notes:String(i.notes??''),rel:String(i.rel??''),target:String(i.target??''),due:okd(i.due),startBy:okd(i.startBy),startedOn:okd(i.startedOn),doneOn:okd(i.doneOn),team:String(i.team??''),ref:String(i.ref??''),color:/^#[0-9a-fA-F]{6}$/.test(String(i.color??''))?String(i.color):'',key:String(i.key??''),url:String(i.url??'')}));
@@ -204,6 +215,7 @@ function norm(s){
  for(const r of releases)r.id=sid(r.id);
  const cal={asof:okd((s.cal||{}).asof)},t=s.tl||{},tl={open:!!t.open,zoom:ZO[t.zoom]?t.zoom:'weeks',only:t.only!==false};
  // Step widths (#53): pixels at 100% zoom, keyed by step number. Steps not listed use the default width.
+ /** @type {Record<string,number>} */
  const stepW={};if(s.stepW&&typeof s.stepW==='object')for(const [k,v] of Object.entries(s.stepW)){const n=Math.round(+v);if(/^[1-9]\d*$/.test(k)&&Number.isFinite(n)&&n>0)stepW[k]=n}
  // Task box width: null fills the step; a number is every task bar's width at 100% zoom.
  const tw=Math.round(+s.taskW),taskW=Number.isFinite(tw)&&tw>0?Math.min(TWMAX,Math.max(TWMIN,tw)):null;
@@ -225,6 +237,7 @@ const views=$('#views');
 function histPush(snap){hist.push(snap);while(hist.length>80)hist.shift()}
 function undo(){if(!hist.length)return;S=JSON.parse(hist.pop());render()}
 
+/** @returns {Computed} */
 function compute(){
  map={};kids={};
  for(const it of S.items){map[it.id]=it;(kids[it.parent||'root']??=[]).push(it)}
@@ -273,7 +286,8 @@ function compute(){
  const refC=new Map(),refK=new Map();
  for(const [id,c] of Object.entries(code)){const k=String(c).toLowerCase();if(map[id].type!=='obj'&&!refC.has(k))refC.set(k,map[id])}
  for(const i of S.items){if(i.type==='obj')continue;const k=String(i.key??'').trim().toLowerCase();if(k&&!refK.has(k))refK.set(k,i);const r=i.type==='ext'&&i.ref?i.ref.toLowerCase():'';if(r&&!refK.has(r))refK.set(r,i)}
- return {code,lbl,order,feats,mss,exts,step:pos,succ,succL,eff,warn,chain,N,crit,critE,isT,isM,isX,isP,isN,done,started,sat,links,own,relOf,rank,minOf,whyMin,refC,refK};
+ // Built up field by field above, so tsc can't see the whole shape: one cast.
+ return /** @type {Computed} */({code,lbl,order,feats,mss,exts,step:pos,succ,succL,eff,warn,chain,N,crit,critE,isT,isM,isX,isP,isN,done,started,sat,links,own,relOf,rank,minOf,whyMin,refC,refK});
 }
 const ids=n=>C.links(n).map(l=>l.id);
 const upOf=start=>{const s=new Set(),stk=[...start];while(stk.length){const id=stk.pop();if(!map[id])continue;for(const d of ids(map[id]))if(!s.has(d)){s.add(d);stk.push(d)}}return s};
@@ -356,6 +370,7 @@ function relHideSet(){
 // Rows for the map, Grid and Gantt. With prio (the map's Priority rows, the Grid sorted by priority: #73) there are no
 // objective or feature rows: every milestone and external sits in its top section, then the ranked tasks in priority
 // order, a "Not prioritized" divider (type 'nph') and the other tasks in outline order.
+/** @param {{prio?:boolean}} [o] @returns {(Item|HeadRow)[]} */
 function rowsVisible(o){
  // The top sections hold only milestones and externals with no parent; placed ones follow their objective's or feature's own rows.
  const P=!!o?.prio,r=[],F=C.fs,H=C.hr,ok=n=>(!F||F.has(n.id))&&(!H||H.has(n.id)),top=n=>(P||!n.parent)&&ok(n),ms=C.mss.filter(top),xs=C.exts.filter(top);
@@ -391,7 +406,7 @@ function focusSet(){
  if(focus)return new Set(C.order.filter(t=>focus==='blocked'?C.eff[t.id]==='blocked'||held(t.id):C.eff[t.id]===focus).map(t=>t.id));
  return null;
 }
-return {
+const ns={
  blank,board,checkRow,clampLag,days,DEFS,dlgClose,dlgOpen,dn,dObj,downOf,dr,fd,fltOn,focusSet,fr,FST,grid,held,histPush,
  idk,ids,iso,KIND,lagTxt,lateHeld,lateTxt,LBL,link,linkState,lvlOf,mk,MON,nid,norm,nzSig,okd,okUrl,panelHd,placedIn,
  prioPut,railRow,recalc,redraw,rkTxt,rowsVisible,RST,sample,segHtml,selChain,sepHandle,stepsShown,syncSeg,tag,
@@ -409,8 +424,11 @@ return {
  get tlGeo(){return tlGeo},set tlGeo(v){tlGeo=v},get tlReset(){return tlReset},set tlReset(v){tlReset=v},
  get toastT(){return toastT},set toastT(v){toastT=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();
 
 // The edit pipeline (rule 4 in AGENTS.md): every plan edit goes through mut(); render() redraws everything and saves.
-function mut(fn){Core.histPush(JSON.stringify(S));fn();S.sample=false;render()}
+// Returns what fn returns, for edits that report what they did.
+/** @template T @param {() => T} fn @returns {T} */
+function mut(fn){Core.histPush(JSON.stringify(S));const r=fn();S.sample=false;render();return r}
 function render(){if(sel||selRel)Core.calOpen=false;if((sel||selRel||Core.calOpen)&&Store.histOpen){Store.histOpen=false;HistV.renderHist()}S.view=view;Core.recalc();MapV.renderStats();Views.renderRailRels();Views.renderView();Editor.renderDrawer();Store.save()}

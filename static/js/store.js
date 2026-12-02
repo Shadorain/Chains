@@ -149,7 +149,7 @@ function download(name,text,type){
  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
 const fileSafe=s=>String(s||'plan').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)||'plan';
-return {
+const ns={
  ago,boot,conflict,connSet,db,download,dtFmt,fileSafe,flush,LS,newPlan,openPlan,renderPlans,save,
  // State: other files read and set these through the namespace.
  get archList(){return archList},set archList(v){archList=v},
@@ -160,4 +160,5 @@ return {
  get plans(){return plans},set plans(v){plans=v},get relPage(){return relPage},set relPage(v){relPage=v},
  get showArch(){return showArch},set showArch(v){showArch=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

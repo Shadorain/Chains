@@ -66,8 +66,12 @@ are gitignored.
 ## Check before a PR
 
 1. `python3 -m unittest discover -s tests`: server API tests.
-2. `cd tests/ui && npm install && npm test`: jsdom smoke test (Node 18+). It
-   runs its own server. Add one or two `ok(...)` lines for each new feature.
+2. `cd tests/ui && npm install && npm test`: jsdom smoke test (Node 18+), then
+   the type check (`npm run typecheck`, also on its own: tsc over static/js with
+   `checkJs`, about 2s). The smoke test runs its own server. Add one or two
+   `ok(...)` lines for each new feature. A type error means a wrong name or
+   shape: fix the code, or the declaration in `tests/types/globals.d.ts` when the
+   model gained a field.
 3. `for f in static/js/*.js; do node --check "$f" || echo "FAILED: $f"; done`
 4. In a real browser with the sample plan: all four views, light and dark,
    a window under 900px wide, a clean console. Attach a screenshot for UI
@@ -106,7 +110,8 @@ scripts are classic `<script src>` files, loaded in this order:
 
 Each file is one namespace; see *Globals* below. Relative paths only. A new
 file needs its own `<script src>` line, a namespace and a place in the
-surface list in `core.js`, `tests/ui/smoke.mjs` and here.
+surface list in `core.js`, `tests/ui/smoke.mjs` and here, its path in
+`tests/types/tsconfig.json` (load order) and a probe line in `tests/types/probe.js`.
 
 ### Globals
 
@@ -119,17 +124,20 @@ var Sync=(()=>{
 const helper=…;            // private
 let syncSt=null;           // private state
 function syncCheck(){…}
-return {
+const ns={
  intOpen,syncCheck,
  // State: other files read and set these through the namespace.
  get intOn(){return intOn},set intOn(v){intOn=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();
 ```
 
 - Other files call `Sync.syncCheck()`; inside its own file a name stays bare.
   State another file reads or sets is exported as a getter/setter pair, so
   `Store.relPage=null` from any file changes the one variable.
+- The `Closed<…>` cast is for the type check: tsc lets any property be read off
+  a plain JS object literal, so without it `Sync.syncChek()` would pass.
 - Namespaces are named after their file, capitalised; `map.js` is `MapV` and
   `history.js` is `HistV` so they don't hide the built-in `Map` and `History`.
   `var`, not `const`, so each sits on `window` where tests reach it.

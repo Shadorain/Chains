@@ -1,0 +1,37 @@
+{
+  // Dev-only. The page's scripts are classic <script src> files sharing one global scope; with no import/export, tsc
+  // treats each as a script too, so the same holds here. Order matches index.html.
+  "compilerOptions": {
+    "allowJs": true,
+    "checkJs": true,
+    "noEmit": true,
+    "target": "es2020",
+    "lib": ["dom", "dom.iterable", "es2020"],
+    "strict": false,
+    "noImplicitAny": false,
+    "strictNullChecks": false,
+    "skipLibCheck": true,
+    "types": []
+  },
+  "files": [
+    "globals.d.ts",
+    "../../static/js/core.js",
+    "../../static/js/scroll.js",
+    "../../static/js/links.js",
+    "../../static/js/map.js",
+    "../../static/js/editor.js",
+    "../../static/js/actions.js",
+    "../../static/js/drag.js",
+    "../../static/js/handlers.js",
+    "../../static/js/sizes.js",
+    "../../static/js/views.js",
+    "../../static/js/store.js",
+    "../../static/js/grid.js",
+    "../../static/js/history.js",
+    "../../static/js/import.js",
+    "../../static/js/sync.js",
+    "../../static/js/find.js",
+    "../../static/js/wiring.js",
+    "probe.js"
+  ]
+}

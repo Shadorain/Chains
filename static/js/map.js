@@ -113,11 +113,14 @@ function renderTimeline(rows,W,LW,full,flat){
    const ds=tlDates(n);if(ds.length){
     const a=Math.min(...ds),b=Math.max(...ds),ob=n.type==='obj',ts=Core.tasksUnder(n),x=X(a),wd=Math.max(6,(b-a+1)*ppd);
     const relPast=f=>{const rr=S.releases.find(r=>r.id===f.rel),rd=rr?Core.dn(rr.due):null,e=Math.max(...tlDates(f),-1e9);return rd!==null&&e>rd?rr:null};
-    let nd,tot,late,risk,past,unit;
+    // past: for an objective, how many of its features end after their release is due; for a feature, that release.
+    /** @type {number|Release} */
+    let past;
+    let nd,tot,late,risk,unit;
     if(ob){const fs=featsOf(n).filter(f=>Core.tasksUnder(f).length);unit=fs.length===1?'feature':'features';tot=fs.length;nd=fs.filter(featDone).length;late=fs.filter(featLate).length;risk=fs.filter(featRisk).length;past=fs.filter(relPast).length}
     else{unit=ts.length===1?'task':'tasks';tot=ts.length;nd=ts.filter(t=>t.status==='done').length;late=ts.filter(t=>C.df[t.id]?.od||C.df[t.id]?.ls).length;risk=ts.filter(t=>C.df[t.id]?.rk&&!C.df[t.id]?.od).length;past=relPast(n)}
     const pct=tot?Math.round(nd/tot*100):0;
-    const info=`<b>${nd} of ${tot} ${unit} done</b> · ${Core.fr(a,b)}${late?` · <span class="ltc">${late}${ob?(late===1?' feature':' features')+' with late work':' late'}</span>`:''}${risk?` · <span class="ltc">${risk}${ob?(risk===1?' feature':' features'):''} at risk</span>`:''}${past?` · <span class="ltc">${ob?`${past} ${past===1?'feature ends':'features end'} after release due`:`ends after ${esc(past.name)} due ${Core.fd(Core.dn(past.due))}`}</span>`:''}`;
+    const info=`<b>${nd} of ${tot} ${unit} done</b> · ${Core.fr(a,b)}${late?` · <span class="ltc">${late}${ob?(late===1?' feature':' features')+' with late work':' late'}</span>`:''}${risk?` · <span class="ltc">${risk}${ob?(risk===1?' feature':' features'):''} at risk</span>`:''}${past?` · <span class="ltc">${ob?`${past} ${past===1?'feature ends':'features end'} after release due`:`ends after ${esc(/** @type {Release} */(past).name)} due ${Core.fd(Core.dn(/** @type {Release} */(past).due))}`}</span>`:''}`;
     bars+=`<div class="tsum ${n.type}${late||past?' late':''}" data-id="${esc(n.id)}" role="button" tabindex="0" title="${cd} ${esc(n.name)}: ${nd} of ${tot} ${unit} done (${pct}%), ${Core.fd(a)} to ${Core.fd(b)}" style="left:${x}px;width:${wd}px;top:${y+(ob?8:10)}px"><i style="width:${pct}%"></i>${!ob&&fcol(n)?`<b class="cap" style="background:${fcol(n)}"></b>`:''}</div><span class="tsl" style="left:${x+wd+10}px;top:${y+6}px">${info}</span>`;
    }
   }
@@ -241,7 +244,10 @@ function renderBoard(){
  // on it may be nudged up or down, staying on the bar; on a task bar, m is the free space beside that edge (gap()).
  // Milestones and externals (v) attach vd above or below their marker's centre.
  const port=(id,side,row,tgt)=>{const n=map[id],y=cy(row);if(n.type==='ms'||n.type==='ext')return {x:bx(C.step[id]),y,c:y,row,v:true,vd:D,ms:n.type==='ms'};const hh=Math.round(RH-(rows[row].type==='task'?14:20)*zf)/2,o={y,c:y,row,hh,sl:Math.max(0,hh-4*zf)};if(n.type==='feat'){const ss=Core.tasksUnder(n).map(t=>C.step[t.id]),a=Math.min(...ss),z=Math.max(...ss);return side==='S'?{...o,x:bx(a-1)+P/2,d:tgt?1:-1}:{...o,x:bx(z)-P/2,d:tgt?-1:1}}const s=C.step[id],g=gap(bc[s]-(side==='S'?1:0)),m=g[1]-g[0];return side==='S'?{...o,x:bL(s),d:tgt?1:-1,m}:{...o,x:bR(s),d:tgt?-1:1,m}};
- const seen={},rts={},ls=[];
+ /** @typedef {{l:Link,n:Item,m:Item,r:number,vis:boolean,t:{a:object,b:object,ln:object},draw?:(nz:Nudge)=>[ReturnType<typeof Links.route>,string,number[][]],R?:ReturnType<typeof Links.route>,pa?:string,pts?:number[][]}} MapLine */
+ /** @type {MapLine[]} */
+ const ls=[];
+ const seen={},rts={};
  const inF=id=>!F||F.has(id)||(map[id]?.type==='feat'&&Core.tasksUnder(map[id]).some(t=>F.has(t.id)));
  // With an item selected, each link gets a chain rank: 2 a direct link of the selection, 1 further along its chain
  // (into something it waits on, or out of something that waits on it), 0 off the chain, which is hidden.
@@ -293,6 +299,7 @@ function renderBoard(){
    // How much a tag at x,y would cover: the overlap with each other tag, more for an arrowhead, less for a line's start.
    const ov=(dx,dy,hw,hh)=>Math.max(0,hw-Math.abs(dx))*Math.max(0,hh-Math.abs(dy))/100;
    const hit=(x,y)=>{let v=0;for(const t of tgs)if(t[3]!==li)v+=ov(t[0]-x,t[1]-y,(t[2]+w)/2+3,TH);for(const [px,py,a] of tips)v+=(a?6:1)*ov(px-x,py-y,w/2+(a?9:3),TH/2+(a?5:0));return v};
+   /** @returns {[number,number]} */
    tg=p=>{const [x0,y]=Links.tagAt(p,w,RH,kinds,free,hit);return [Math.max(w/2+3-X0,x0),y]};
    const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${esc(n.id)}" data-from="${esc(l.id)}"${hv?'':` role="button" tabindex="0" aria-label="Edit link: ${esc(tip)}"`} title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
    if(Core.tagsOn&&Core.linesOn||r>0){const p=tg(pts);if(!dim.includes('hid'))tgs.push([...p,w,li]);T+=span(p)}else th=()=>span(tg(pts),true)}
@@ -358,9 +365,10 @@ function dateSay(it){
  if(f.fl)l.push(`Finished ${Core.days(f.fl)} after its due date.`);
  return l.length?`<p class="dsay">${l.join('<br>')}</p>`:'';
 }
-return {
+const ns={
  dateSay,fcs,featDone,featLate,featRisk,featsOf,kindGlyph,okc,PAL,palNow,renderBoard,renderStats,renderTimeline,rowPad,
  // State: other files read and set these through the namespace.
  get smryOpen(){return smryOpen},set smryOpen(v){smryOpen=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

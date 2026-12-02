@@ -49,7 +49,8 @@ Core.dr.addEventListener('toggle',async e=>{
   el.innerHTML=cs.map(c=>`<div class="hc"><div class="hcm"><b>${esc(c.user||'')}</b> <span class="muted">${esc(Store.dtFmt(c.ts))}</span></div><div>${esc(c.field)}${(c.old||c.new)&&!['Created','Deleted','Plan created'].includes(c.field)?` <span class="hold">${esc(c.old||'empty')}</span> ${icn('chev-right','harr')} <span class="hnew">${esc(c.new||'empty')}</span>`:''}</div></div>`).join('')||'<p class="muted">No changes recorded yet.</p>'}
  catch(err){el.innerHTML=`<p class="muted">${esc(err.message)}</p>`}
 },true);
-return {
+const ns={
  loadHist,renderHist
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

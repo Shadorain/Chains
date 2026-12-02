@@ -141,7 +141,8 @@ document.addEventListener('keydown',e=>{
  const b=$(k==='t'?'#tags':'#lines');if(b.disabled)return;
  e.preventDefault();b.click();
 });
-return {
+const ns={
  linesSet
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

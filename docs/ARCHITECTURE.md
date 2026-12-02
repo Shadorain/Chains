@@ -9,7 +9,8 @@ static/app.css         All styles (tokens first; see DESIGN.md)
 static/js/             The app script as classic scripts, loaded in order (below)
 data/                  Live data (planner.db, backups/). Gitignored. Never touch.
 tests/test_server.py   API tests (unittest, stdlib)
-tests/ui/              jsdom smoke test (dev-only, npm)
+tests/ui/              jsdom smoke test and the type check (dev-only, npm)
+tests/types/           tsconfig.json and globals.d.ts for the type check (dev-only)
 docs/                  This file, DECISIONS.md, BACKLOG.md, DESIGN.md, design-gallery.html
 Dockerfile, docker-compose.yml, start.sh, start.bat
 ```
@@ -115,7 +116,7 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
 
 `index.html` is markup only, plus the SVG icon sprite (`<symbol id="i-…">`,
 drawn with `icn()`). The script is classic `<script src>` files (no modules,
-no bundler). Each file is wrapped as `var Ns=(()=>{ … return {…} })();`: its
+no bundler). Each file is wrapped as `var Ns=(()=>{ … const ns={…}; return ns })();` (the return carries a `Closed` cast, below): its
 names are private, and it returns one namespace object holding only what other
 files use (state they read or set is a getter/setter pair). Other files call
 `Ns.fn()`. The only globals are those namespaces (`Core`, `Scroll`, `Links`,
@@ -124,6 +125,21 @@ files use (state they read or set is a getter/setter pair). Other files call
 surface: `$`, `esc`, `icn`, `S`, `C`, `map`, `kids`, `sel`, `selRel`, `view`,
 `mut()` and `render()`. The smoke test fails on any other. Code that runs at
 load time can only use its own file and earlier namespaces.
+
+Type checking is dev-only: `npm run typecheck` in `tests/ui` runs `tsc` with
+`checkJs` over `static/js/*.js` in load order, as scripts sharing one global
+scope, exactly as the page loads them. The model's shapes (`Plan`, `Item`,
+`Link`, `Release`, `Computed`, `DateFlags`) live in `tests/types/globals.d.ts`,
+not under `static/`, so nothing extra is served; the scripts refer to them in
+JSDoc (`/** @type {Plan} */ var S`). Strictness is `strict: false`, so `null`
+passes anywhere and unannotated parameters are `any`; the check catches wrong
+names, missing namespace members and fields the model doesn't have. Each
+namespace is returned cast to `Closed<typeof ns>`, a mapped copy of its type:
+tsc leaves a JS object literal's type open, so reading a misspelt member would
+otherwise pass. `tests/types/probe.js` reads a bogus member of every namespace
+under `@ts-expect-error`, so if one goes open again the check fails. Element
+lookups are typed as `El` (any HTML element or field) in that file so the
+page's `querySelector` habits need no casts.
 
 ### Files
 
