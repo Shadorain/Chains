@@ -20,6 +20,7 @@ import argparse
 import base64
 import hashlib
 import hmac
+import http.client
 import ipaddress
 import json
 import mimetypes
@@ -64,7 +65,7 @@ CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(plan_id, item_id, id);
 """
 
 CFG = {"data": None, "coalesce": 120, "allowed": set(), "any_host": False, "backups": 14, "csp": None,
-       "integrations": False, "admin_token": ""}
+       "integrations": False, "admin_token": "", "pull_timeout": 120, "sync_gap": 30}
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # Plan keys that are only how one viewer looks at the plan; changing them alone is not an edit.
 VIEW_KEYS = ("view", "relOpen", "msCollapsed", "extCollapsed", "relCollapsed", "tl", "sample")
@@ -418,11 +419,18 @@ class IntError(Exception):
 
 INT_KINDS = {}
 # Settings a provider row keeps besides its token. All optional except base_url (required to turn it on).
-INT_CFG = ("base_url", "email", "api_version", "start_field", "epic_field", "project", "issue_type", "ca_file", "insecure")
+INT_CFG = ("base_url", "email", "api_version", "start_field", "epic_field", "project", "issue_type", "ca_file", "insecure",
+           "allow", "allow_http")
 INT_MAX = 2000                 # issues per pull, so one huge scope can't fill the database
+INT_PAGES = 40                 # pages per provider loop, whatever the replies say
 INT_BODY = 20 * 1024 * 1024    # largest provider reply read
 INT_INTERVALS = (0, 5, 15, 30, 60, 240, 1440)   # minutes between background pulls; 0 = off
+INT_SCOPES = 50                # distinct scopes per integration that plans may follow
 INT_POLLED = {}                # kind -> time of the last background pull
+INT_RUNNING = set()            # (kind, scope) pulls in progress: one at a time each
+INT_MANUAL = {}                # (kind, scope) -> time of the last manual sync
+INT_GUARD = threading.Lock()   # guards INT_RUNNING and INT_MANUAL
+CTRL_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
@@ -456,15 +464,24 @@ def _err_text(raw):
 
 
 def _http(cfg, method, url, headers=None, body=None):
-    """One provider call. Returns the decoded JSON reply (None when empty) or raises IntError."""
+    """One provider call. Returns the decoded JSON reply (None when empty) or raises IntError.
+
+    cfg["_deadline"] (set by int_pull) bounds the whole pull, not just each socket operation."""
     if not CFG["integrations"]:
         raise IntError("Integrations are off on this server")
+    host = urlparse(url).netloc
+    if not url.startswith("https:") and not cfg.get("allow_http"):
+        raise IntError("Only https:// addresses are allowed for %s" % host)
+    deadline = cfg.get("_deadline")
+    left = lambda: deadline - time.time() if deadline else 30
+    if left() <= 0:
+        raise IntError("%s took longer than the server allows for one sync" % host)
     handlers = [_SameHostRedirect()]
     if url.startswith("https:"):
         try:
             ctx = ssl.create_default_context(cafile=cfg.get("ca_file") or None)
-        except (OSError, ssl.SSLError) as e:
-            raise IntError("Could not read the CA bundle %s: %s" % (cfg.get("ca_file"), e))
+        except (OSError, ssl.SSLError):
+            raise IntError("Could not read the CA bundle %s" % cfg.get("ca_file"))
         if cfg.get("insecure"):
             ctx.check_hostname = False
             ctx.verify_mode = ssl.CERT_NONE
@@ -475,19 +492,34 @@ def _http(cfg, method, url, headers=None, body=None):
     if body is not None:
         data = json.dumps(body).encode("utf-8")
         h["Content-Type"] = "application/json"
-    host = urlparse(url).netloc
     req = urllib.request.Request(url, data=data, headers=h, method=method)
     try:
-        with urllib.request.build_opener(*handlers).open(req, timeout=30) as r:
-            raw = r.read(INT_BODY + 1)
+        with urllib.request.build_opener(*handlers).open(req, timeout=max(1, min(30, left()))) as r:
+            # Read in chunks so a server that trickles bytes still hits the deadline.
+            chunks, n = [], 0
+            while n <= INT_BODY:
+                if left() <= 0:
+                    raise IntError("%s took longer than the server allows for one sync" % host)
+                c = r.read(65536)
+                if not c:
+                    break
+                chunks.append(c)
+                n += len(c)
+            raw = b"".join(chunks)
     except urllib.error.HTTPError as e:
         raw = e.read(4000).decode("utf-8", "replace")
         hint = {401: " (check the token)", 403: " (the token lacks permission)", 404: " (check the base URL)"}.get(e.code, "")
         raise IntError("%s answered %d%s: %s" % (host, e.code, hint, _err_text(raw)))
     except IntError:
         raise
-    except (urllib.error.URLError, OSError, ValueError) as e:
-        raise IntError("Could not reach %s: %s" % (host, getattr(e, "reason", e)))
+    except urllib.error.URLError as e:
+        # Only the OS's own wording: exception text from header handling can quote the request.
+        why = e.reason.strerror if isinstance(e.reason, OSError) and e.reason.strerror else "connection failed"
+        raise IntError("Could not reach %s: %s" % (host, why))
+    except socket.timeout:
+        raise IntError(("%s took longer than the server allows for one sync" if left() <= 1 else "%s did not answer in time") % host)
+    except (OSError, ValueError, http.client.HTTPException):
+        raise IntError("Could not reach %s: connection or request failed" % host)
     if len(raw) > INT_BODY:
         raise IntError("%s sent a reply larger than %d MB" % (host, INT_BODY // 1048576))
     if not raw.strip():
@@ -496,6 +528,16 @@ def _http(cfg, method, url, headers=None, body=None):
         return json.loads(raw.decode("utf-8"))
     except ValueError:
         raise IntError("%s did not answer with JSON; check the base URL" % host)
+
+
+def _allow(cfg):
+    """The admin's allow-list for this integration: project keys (Jira) or owner/repo and group prefixes."""
+    return [a for a in re.split(r"[\s,]+", cfg.get("allow") or "") if a]
+
+
+def _need_allow(cfg, label):
+    if not _allow(cfg):
+        raise IntError("No projects are allowed for %s yet. An admin sets them in Settings > Integrations." % label)
 
 
 def _day(v):
@@ -546,28 +588,66 @@ class Jira:
         return "Connected as %s" % (me.get("displayName") or me.get("name") or me.get("emailAddress") or "unknown user")
 
     @classmethod
+    def jql(cls, cfg, scope):
+        """The editor's JQL inside the admin's project allow-list: project in (…) AND (<jql>) ORDER BY …"""
+        _need_allow(cfg, cls.label)
+        keys = [a.upper() for a in _allow(cfg)]
+        if not all(re.match(r"^[A-Z][A-Z0-9_]{0,49}$", k) for k in keys):
+            raise IntError("Allowed Jira projects must be project keys, like PLAT")
+        s = scope.strip()
+        m = re.search(r"\s*\border\s+by\s+[\w\s,.\-\"']+$", s, re.I)
+        order = m.group(0).strip() if m else ""
+        s = s[:m.start()].strip() if m else s
+        # Parentheses must balance outside quotes, or "x) OR (project = OTHER" would step out of the allow-list.
+        depth, quote_ch, esc_next = 0, None, False
+        for ch in s:
+            if esc_next:
+                esc_next = False
+            elif ch == "\\":
+                esc_next = True
+            elif quote_ch:
+                quote_ch = None if ch == quote_ch else quote_ch
+            elif ch in "\"'":
+                quote_ch = ch
+            elif ch == "(":
+                depth += 1
+            elif ch == ")":
+                depth -= 1
+                if depth < 0:
+                    break
+        if depth or quote_ch:
+            raise IntError("The JQL has unbalanced brackets or quotes")
+        q = "project in (%s)" % ", ".join(keys) + (" AND (%s)" % s if s else "")
+        return (q + " " + order).strip(), set(keys)
+
+    @classmethod
     def pull(cls, cfg, scope):
-        if not scope.strip():
-            raise IntError("Enter a JQL query for this plan")
+        jql, keys = cls.jql(cfg, scope)
         fields = ["summary", "issuetype", "status", "assignee", "duedate", "parent", "issuelinks", "labels",
                   "fixVersions", "resolutiondate"] + [cfg[f] for f in ("start_field", "epic_field") if cfg.get(f)]
         issues, ver = [], str(cfg.get("api_version") or "2")
-        q = {"jql": scope, "fields": ",".join(fields), "maxResults": 100}
-        while len(issues) < INT_MAX:
+        q = {"jql": jql, "fields": ",".join(fields), "maxResults": 100}
+        for _ in range(INT_PAGES):
+            if len(issues) >= INT_MAX:
+                break
             if ver == "3":
                 page = cls._call(cfg, "GET", "search/jql?" + urlencode(q)) or {}
             else:
                 page = cls._call(cfg, "GET", "search?" + urlencode(dict(q, startAt=len(issues)))) or {}
-            got = page.get("issues") or []
+            if not isinstance(page, dict):
+                raise IntError("Jira answered the search with something other than a result page")
+            got = page.get("issues") if isinstance(page.get("issues"), list) else []
             issues += got
             if ver == "3":
                 if page.get("isLast", True) or not page.get("nextPageToken") or not got:
                     break
-                q["nextPageToken"] = page["nextPageToken"]
-            elif not got or len(issues) >= int(page.get("total") or 0):
+                q["nextPageToken"] = str(page["nextPageToken"])
+            elif not got or len(issues) >= (page.get("total") if isinstance(page.get("total"), int) else 0):
                 break
         base = cfg["base_url"].rstrip("/")
-        return [cls._norm(cfg, base, i) for i in issues[:INT_MAX] if isinstance(i, dict) and i.get("key")]
+        # Only issues from allowed projects, whatever the search returned.
+        return [cls._norm(cfg, base, i) for i in issues[:INT_MAX] if isinstance(i, dict) and isinstance(i.get("key"), str)
+                and i["key"].split("-")[0].upper() in keys]
 
     @classmethod
     def _norm(cls, cfg, base, i):
@@ -647,6 +727,8 @@ class Jira:
     def create(cls, cfg, it):
         if not cfg.get("project"):
             raise IntError("Set the project key for new issues in Settings > Integrations > Jira")
+        if cfg["project"].upper() not in [a.upper() for a in _allow(cfg)]:
+            raise IntError("The project for new issues must be one of the allowed projects")
         f = {"project": {"key": cfg["project"]}, "summary": it.get("title") or "Untitled",
              "issuetype": {"name": cfg.get("issue_type") or "Task"}}
         if _day(it.get("due")):
@@ -691,30 +773,40 @@ def int_public(kind, r):
            "updated": r["updated"] if r else None, "updated_by": r["updated_by"] if r else None,
            "tested": json.loads(r["tested"]) if r and r["tested"] else None}
     for k in INT_CFG:
-        out[k] = c.get(k, False if k == "insecure" else "")
+        out[k] = c.get(k, False if k in ("insecure", "allow_http") else "")
     return out
 
 
 def int_settings(old, b):
-    """Validated settings from a PUT body, on top of the stored ones. Returns (cfg, token or None, flags)."""
+    """Validated settings from a PUT body, on top of the stored ones. Returns (cfg, new token or None, moved), where
+    moved says the base URL's scheme or host changed, so a stored token must not follow it there."""
     cfg = dict(old)
     for k in INT_CFG:
         if k in b:
             v = b[k]
-            if k == "insecure":
+            if k in ("insecure", "allow_http"):
                 cfg[k] = bool(v)
             else:
                 cfg[k] = _text(v, k).strip()[:2000] if v is not None else ""
+    cfg["allow"] = " ".join(_allow(cfg))
     u = urlparse(cfg.get("base_url", ""))
     if cfg.get("base_url") and (u.scheme not in ("http", "https") or not u.netloc or u.query or u.fragment):
-        raise ValueError("The base URL must be an http:// or https:// address, like https://jira.example.mil")
+        raise ValueError("The base URL must be an https:// address, like https://jira.example.mil")
+    if u.scheme == "http" and not cfg.get("allow_http"):
+        raise ValueError("The base URL must start with https://. An admin can allow plain http:// for a test setup.")
     if (cfg.get("api_version") or "") not in ("", "2", "3"):
         raise ValueError("API version must be 2 or 3")
     if cfg.get("ca_file") and not os.path.isfile(cfg["ca_file"]):
-        raise ValueError("No CA bundle at %s on the server" % cfg["ca_file"])
+        raise ValueError("No CA bundle at that path on the server")
+    if CTRL_RE.search(cfg.get("email") or ""):
+        raise ValueError("The email can't contain line breaks or control characters")
     tok = _text(b.get("token"), "Token")
     tok = tok.strip() if tok and tok.strip() else None
-    return cfg, tok
+    if tok and CTRL_RE.search(tok):
+        raise ValueError("The token can't contain line breaks or control characters")
+    o = urlparse(old.get("base_url", ""))
+    moved = bool(old.get("base_url")) and (o.scheme, o.netloc.lower()) != (u.scheme, u.netloc.lower())
+    return cfg, tok, moved
 
 
 def int_state(con, kind, scope):
@@ -728,49 +820,80 @@ def int_state(con, kind, scope):
             "error": c["error"] if c else None, "error_ts": c["error_ts"] if c else None}
 
 
-def int_pull(kind, scope):
-    """Pull one scope now and cache it. Network work happens outside LOCK; raises IntError after caching the error."""
-    with LOCK:
-        con = db()
-        try:
-            r = int_row(con, kind)
-        finally:
-            con.close()
-    if not r or not r["enabled"]:
-        raise IntError("%s is turned off in Settings > Integrations" % INT_KINDS[kind].label)
+def int_pull(kind, scope, manual=False):
+    """Pull one scope now and cache the result or the error. Network work happens outside LOCK.
+
+    One pull per (kind, scope) runs at a time, and a manual one waits CFG["sync_gap"] seconds after the last.
+    Returns "done", "running" (another pull is under way) or "recent" (a manual sync just ran)."""
+    key = (kind, scope)
+    with INT_GUARD:
+        if key in INT_RUNNING:
+            return "running"
+        if manual and time.time() - INT_MANUAL.get(key, 0) < CFG["sync_gap"]:
+            return "recent"
+        INT_RUNNING.add(key)
+        if manual:
+            INT_MANUAL[key] = time.time()
     try:
-        recs, err = INT_KINDS[kind].pull(int_cfg(r), scope), None
-    except IntError as e:
-        recs, err = None, str(e)
-    now = time.time()
-    with LOCK:
-        con = db()
-        try:
-            with con:
-                if recs is not None:
-                    con.execute("INSERT OR REPLACE INTO int_pulls(int_id,scope,ts,records,error,error_ts) VALUES(?,?,?,?,NULL,NULL)",
-                                (kind, scope, now, json.dumps(recs, separators=(",", ":"))))
-                else:
-                    con.execute("INSERT INTO int_pulls(int_id,scope,error,error_ts) VALUES(?,?,?,?) "
-                                "ON CONFLICT(int_id,scope) DO UPDATE SET error=excluded.error,error_ts=excluded.error_ts",
-                                (kind, scope, err, now))
-        finally:
-            con.close()
+        with LOCK:
+            con = db()
+            try:
+                r = int_row(con, kind)
+            finally:
+                con.close()
+        recs, err = None, None
+        if not r or not r["enabled"]:
+            err = "%s is turned off in Settings > Integrations" % INT_KINDS[kind].label
+        else:
+            cfg = int_cfg(r)
+            cfg["_deadline"] = time.time() + CFG["pull_timeout"]
+            try:
+                recs = INT_KINDS[kind].pull(cfg, scope)
+            except IntError as e:
+                err = str(e)
+            except Exception as e:  # a malformed reply: cache a plain message, log only its type
+                sys.stderr.write("integration %s: unexpected reply (%s)\n" % (kind, type(e).__name__))
+                err = "%s sent a reply the server could not read" % INT_KINDS[kind].label
+        now = time.time()
+        with LOCK:
+            con = db()
+            try:
+                with con:
+                    if recs is not None:
+                        con.execute("INSERT OR REPLACE INTO int_pulls(int_id,scope,ts,records,error,error_ts) VALUES(?,?,?,?,NULL,NULL)",
+                                    (kind, scope, now, json.dumps(recs, separators=(",", ":"))))
+                    else:
+                        con.execute("INSERT INTO int_pulls(int_id,scope,error,error_ts) VALUES(?,?,?,?) "
+                                    "ON CONFLICT(int_id,scope) DO UPDATE SET error=excluded.error,error_ts=excluded.error_ts",
+                                    (kind, scope, err, now))
+            finally:
+                con.close()
+    finally:
+        with INT_GUARD:
+            INT_RUNNING.discard(key)
     if err:
         raise IntError(err)
+    return "done"
 
 
 def int_links(con):
-    """(kind, scope) pairs that open plans are linked to."""
-    out = set()
+    """kind -> the scopes open plans follow, sorted, at most INT_SCOPES each (the rest are never pulled)."""
+    out = {}
     for r in con.execute("SELECT data FROM plans WHERE archived=0"):
         try:
             s = json.loads(r["data"]).get("sync")
         except ValueError:
             continue
         if isinstance(s, dict) and s.get("int") in INT_KINDS and isinstance(s.get("scope"), str) and s["scope"].strip():
-            out.add((s["int"], s["scope"]))
-    return out
+            out.setdefault(s["int"], set()).add(s["scope"])
+    return {k: sorted(v)[:INT_SCOPES] for k, v in out.items()}
+
+
+def int_prune(con, links):
+    """Drop cached pulls no open plan follows any more."""
+    keep = {(k, s) for k, ss in links.items() for s in ss}
+    gone = [(r["int_id"], r["scope"]) for r in con.execute("SELECT int_id,scope FROM int_pulls") if (r["int_id"], r["scope"]) not in keep]
+    con.executemany("DELETE FROM int_pulls WHERE int_id=? AND scope=?", gone)
 
 
 def poll_once(now=None):
@@ -779,19 +902,21 @@ def poll_once(now=None):
     with LOCK:
         con = db()
         try:
-            due = [r["id"] for r in con.execute("SELECT id,interval FROM integrations WHERE enabled=1 AND interval>0")
-                   if r["id"] in INT_KINDS and now - INT_POLLED.get(r["id"], 0) >= r["interval"] * 60]
-            links = int_links(con) if due else set()
+            with con:
+                due = [r["id"] for r in con.execute("SELECT id,interval FROM integrations WHERE enabled=1 AND interval>0")
+                       if r["id"] in INT_KINDS and now - INT_POLLED.get(r["id"], 0) >= r["interval"] * 60]
+                links = int_links(con) if due else {}
+                if due:
+                    int_prune(con, links)
         finally:
             con.close()
     for kind in due:
         INT_POLLED[kind] = now
-        for k, scope in links:
-            if k == kind:
-                try:
-                    int_pull(kind, scope)
-                except IntError as e:
-                    sys.stderr.write("integration %s: %s\n" % (kind, e))
+        for scope in links.get(kind, []):
+            try:  # one failing scope must not stop the others
+                int_pull(kind, scope)
+            except Exception as e:
+                sys.stderr.write("integration %s: %s\n" % (kind, e if isinstance(e, IntError) else type(e).__name__))
 
 
 def poll_loop():
@@ -1106,8 +1231,9 @@ class Api(BaseHTTPRequestHandler):
 
     # ------------------------------------------------------------ integrations
     def admin_ok(self):
+        # main() refuses --integrations without an admin token, so there is always one to match.
         t = CFG["admin_token"]
-        return not t or hmac.compare_digest((self.headers.get("X-Admin-Token") or "").encode("utf-8"), t.encode("utf-8"))
+        return bool(t) and hmac.compare_digest((self.headers.get("X-Admin-Token") or "").encode("utf-8"), t.encode("utf-8"))
 
     def route_int(self, method, p, q, b):
         """Integration endpoints. Returns (body, status); provider calls run without LOCK."""
@@ -1140,8 +1266,10 @@ class Api(BaseHTTPRequestHandler):
 
                 def put(con):
                     r = int_row(con, kind)
-                    cfg, tok = int_settings(json.loads(r["cfg"]) if r else {}, b)
-                    token = tok if tok is not None else ("" if b.get("clear_token") else (r["token"] if r else ""))
+                    cfg, tok, moved = int_settings(json.loads(r["cfg"]) if r else {}, b)
+                    # A stored token never follows the base URL to another scheme or host.
+                    keep = (r["token"] if r else "") if not moved and not b.get("clear_token") else ""
+                    token = tok if tok is not None else keep
                     on = bool(b["enabled"]) if "enabled" in b else bool(r and r["enabled"])
                     can_w = bool(b["can_write"]) if "can_write" in b else bool(r and r["can_write"])
                     can_c = can_w and (bool(b["can_create"]) if "can_create" in b else bool(r and r["can_create"]))
@@ -1161,7 +1289,9 @@ class Api(BaseHTTPRequestHandler):
                 if not r or not json.loads(r["cfg"]).get("base_url"):
                     return err(400, "Save a base URL first")
                 try:
-                    res = {"ok": True, "message": prov.test(int_cfg(r)), "ts": time.time()}
+                    cfg = int_cfg(r)
+                    cfg["_deadline"] = time.time() + 30
+                    res = {"ok": True, "message": prov.test(cfg), "ts": time.time()}
                 except IntError as e:
                     res = {"ok": False, "message": str(e), "ts": time.time()}
                 tx(lambda con: con.execute("UPDATE integrations SET tested=? WHERE id=?", (json.dumps(res), kind)))
@@ -1181,11 +1311,22 @@ class Api(BaseHTTPRequestHandler):
         if p[2] == "sync" and method == "GET":
             return tx(lambda con: int_state(con, kind, scope)), 200
         if p[2] == "sync" and method == "POST":
+            def links(con):
+                ls = int_links(con)
+                int_prune(con, ls)
+                return ls
+            if scope not in tx(links).get(kind, []):
+                return err(409, "Plans already follow %d different %s scopes, the most the server pulls. Reuse one of them." % (INT_SCOPES, prov.label))
             try:
-                int_pull(kind, scope)
+                how = int_pull(kind, scope, manual=True)
             except IntError as e:
                 return dict(tx(lambda con: int_state(con, kind, scope)), error=str(e)), 502
-            return tx(lambda con: int_state(con, kind, scope)), 200
+            st = tx(lambda con: int_state(con, kind, scope))
+            if how == "running":
+                return dict(st, running=True), 202
+            if how == "recent":
+                return dict(st, error="Synced moments ago. Try again in half a minute."), 429
+            return st, 200
         if p[2] == "push" and method == "POST":
             row = tx(lambda con: int_row(con, kind))
             if not row or not row["enabled"]:
@@ -1198,31 +1339,50 @@ class Api(BaseHTTPRequestHandler):
             if create and not row["can_create"]:
                 return err(403, "Creating %s issues is off. An admin can allow it in Settings > Integrations." % prov.label)
             cfg = int_cfg(row)
+            cfg["_deadline"] = time.time() + CFG["pull_timeout"]
             items = {i.get("id"): i for i in json.loads(r["data"]).get("items", []) if isinstance(i, dict)}
-            cached = tx(lambda con: int_state(con, kind, scope))["records"] or []
+            cached = tx(lambda con: int_state(con, kind, scope))["records"]
+            if cached is None:
+                return err(409, "Sync this plan first, so there is something to compare with")
+            # Writes go only to issues this plan's own (allow-listed) scope returned, under the plan item's own key.
             was = {str(x.get("key", "")).lower(): x for x in cached}
             WAS = {"status": "status", "assignee": "assignee", "due": "due"}
-            results, created, log = [], [], []
+            results, created, log, todo, make = [], [], [], [], []
             for ch in changes:
-                if not isinstance(ch, dict) or not isinstance(ch.get("key"), str) or ch.get("item_id") not in items:
-                    raise ValueError("Each change needs the item_id of an item in this plan and its key")
-                ch = {k: v for k, v in ch.items() if k in ("item_id", "key", "status", "assignee", "due", "blocks")}
+                if not isinstance(ch, dict) or ch.get("item_id") not in items:
+                    raise ValueError("Each change needs the item_id of an item in this plan")
+                it = items[ch["item_id"]]
+                old = was.get(str(it.get("key") or "").strip().lower())
+                if not old:
+                    raise ValueError("%s is not an issue this plan's last sync returned" % (str(it.get("key") or "").strip() or "That item"))
+                ch = {k: v for k, v in ch.items() if k in ("status", "assignee", "due", "blocks")}
+                ch["key"] = old["key"]
                 for k in ("status", "assignee", "due"):
                     if k in ch:
                         _text(ch[k], k)
-                if "blocks" in ch and not (isinstance(ch["blocks"], list) and all(isinstance(x, str) for x in ch["blocks"])):
-                    raise ValueError("blocks must be a list of keys")
-                it, old = items[ch["item_id"]], was.get(ch["key"].lower(), {})
+                if "blocks" in ch:
+                    if not (isinstance(ch["blocks"], list) and all(isinstance(x, str) for x in ch["blocks"])):
+                        raise ValueError("blocks must be a list of keys")
+                    if any(x.strip().lower() not in was for x in ch["blocks"]):
+                        raise ValueError("Blocks links can only point at issues this plan's last sync returned")
+                    ch["blocks"] = [was[x.strip().lower()]["key"] for x in ch["blocks"]]
+                todo.append((it, old, ch))
+            for c in create:
+                if not isinstance(c, dict) or c.get("item_id") not in items:
+                    raise ValueError("Each new issue needs the item_id of an item in this plan")
+                if str(items[c["item_id"]].get("key") or "").strip():
+                    raise ValueError("%s already has a ticket key" % items[c["item_id"]].get("name", "That item"))
+                make.append(items[c["item_id"]])
+            # Everything is checked before the first call out, so a bad request sends nothing.
+            for it, old, ch in todo:
                 for field, ok, msg in prov.push(cfg, ch):
-                    results.append({"item_id": ch["item_id"], "key": ch["key"], "field": field, "ok": ok, "error": msg})
+                    results.append({"item_id": it.get("id"), "key": ch["key"], "field": field, "ok": ok, "error": msg})
                     if ok:
                         f = field.split(" ")[0]
                         new = (STATUS.get(ch[f], ch[f]) if f == "status" else ch.get(f)) if f != "blocks" else "blocks " + field.split(" ", 1)[1]
                         log.append((it, "Sent to %s: %s" % (prov.label, f.capitalize()), _s(old.get(WAS.get(f), "")) if f != "blocks" else "", _s(new)))
-            for c in create:
-                if not isinstance(c, dict) or c.get("item_id") not in items:
-                    raise ValueError("Each new issue needs the item_id of an item in this plan")
-                it = items[c["item_id"]]
+            for it in make:
+                c = {"item_id": it.get("id")}
                 try:
                     key, url = prov.create(cfg, {"title": it.get("name", ""), "due": it.get("due", "")})
                     created.append({"item_id": c["item_id"], "key": key, "url": url})
@@ -1271,7 +1431,11 @@ def main():
     ap.add_argument("--integrations", action="store_true", default=os.environ.get("PLANNER_INTEGRATIONS") == "1",
                     help="Allow live links to Jira and other trackers. Off by default: without it the server makes no outside calls")
     ap.add_argument("--integrations-admin-token", default=os.environ.get("PLANNER_INTEGRATIONS_ADMIN_TOKEN", ""),
-                    help="When set, changing integration settings (and turning on writing) needs this token")
+                    help="Required with --integrations: changing integration settings (and turning on writing) needs this token")
+    ap.add_argument("--integrations-pull-timeout", type=int, default=int(os.environ.get("PLANNER_INTEGRATIONS_PULL_TIMEOUT", "120")),
+                    help="Seconds one sync may take in total before the server gives up on it")
+    ap.add_argument("--integrations-sync-gap", type=int, default=int(os.environ.get("PLANNER_INTEGRATIONS_SYNC_GAP", "30")),
+                    help="Seconds between two manual syncs of the same issues")
     a = ap.parse_args()
     CFG["data"] = os.path.abspath(a.data)
     CFG["coalesce"] = a.coalesce
@@ -1281,7 +1445,13 @@ def main():
     CFG["backups"] = a.backups
     CFG["csp"] = inline_script_csp()
     CFG["integrations"] = a.integrations
-    CFG["admin_token"] = a.integrations_admin_token
+    CFG["admin_token"] = a.integrations_admin_token.strip()
+    CFG["pull_timeout"] = max(5, a.integrations_pull_timeout)
+    CFG["sync_gap"] = max(0, a.integrations_sync_gap)
+    if a.integrations and len(CFG["admin_token"]) < 8:
+        sys.exit("--integrations needs --integrations-admin-token (or PLANNER_INTEGRATIONS_ADMIN_TOKEN) of at least "
+                 "8 characters: without it anyone who can open the app could point the server at another address "
+                 "or turn writing on.")
     init_db()
     if a.backups > 0:
         backup_safely()

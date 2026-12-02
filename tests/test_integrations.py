@@ -11,15 +11,17 @@ import sqlite3
 import os
 import tempfile
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from test_server import start_server, stop_server
+from test_server import ROOT, start_server, stop_server
 
 TOKEN = "s3cret-token-never-echoed"
+ADM = "adm-test-token"
 CAT = {"To Do": "new", "In Progress": "indeterminate", "Done": "done"}
 
 
@@ -31,6 +33,8 @@ def jira_issues():
                         due="2027-01-15", start="2027-01-05", blocks=["PLAT-12"], labels=["web"], resolved="2027-01-14T10:00:00.000+0000"),
         "PLAT-12": dict(summary="Profile page", type="Story", status="In Progress", parent="PLAT-10", assignee="Sam Lee"),
         "PLAT-13": dict(summary="Audit log", type="Task", status="To Do"),
+        # Outside the allow-list: the fake ignores JQL, so the server's own filter must drop it.
+        "SECRET-1": dict(summary="Not for this plan", type="Task", status="To Do"),
     }
 
 
@@ -41,6 +45,7 @@ class Fake:
         self.issues = jira_issues()
         self.reqs = []
         self.made = 0
+        self.delay = 0
         fake = self
 
         class H(BaseHTTPRequestHandler):
@@ -56,6 +61,7 @@ class Fake:
                 self.wfile.write(raw)
 
             def any(self, method):
+                time.sleep(fake.delay)
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n) or b"null") if n else None
                 fake.reqs.append((method, self.path, dict(self.headers), body))
@@ -160,7 +166,7 @@ def linked_plan(scope="project = PLAT"):
 
 
 class Base(unittest.TestCase):
-    ARGS = ("--integrations",)
+    ARGS = ("--integrations", "--integrations-admin-token", ADM, "--integrations-sync-gap", "0")
 
     @classmethod
     def setUpClass(cls):
@@ -179,7 +185,7 @@ class Base(unittest.TestCase):
         self.fake.reqs.clear()
 
     def call(self, method, path, body=None, headers=None):
-        h = {"Content-Type": "application/json", "X-User": "Tester"}
+        h = {"Content-Type": "application/json", "X-User": "Tester", "X-Admin-Token": ADM}
         h.update(headers or {})
         req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), method=method, headers=h,
                                      data=json.dumps(body).encode() if body is not None else None)
@@ -192,7 +198,8 @@ class Base(unittest.TestCase):
             return e.code, json.loads(raw), raw
 
     def setup_jira(self, **kw):
-        body = dict(enabled=True, base_url=self.fake.url, email="pm@example.mil", token=TOKEN, start_field="customfield_10015")
+        body = dict(enabled=True, base_url=self.fake.url, email="pm@example.mil", token=TOKEN, start_field="customfield_10015",
+                    allow="PLAT, INI", allow_http=True)
         body.update(kw)
         code, j, _ = self.call("PUT", "/api/integrations/jira", body)
         self.assertEqual(code, 200, j)
@@ -246,7 +253,9 @@ class JiraTest(Base):
 
     def test_settings_are_validated(self):
         for bad in ({"base_url": "ftp://jira"}, {"base_url": "jira.example"}, {"interval": 7},
-                    {"api_version": "9"}, {"ca_file": "/nope/ca.pem"}, {"enabled": True, "base_url": ""}):
+                    {"api_version": "9"}, {"ca_file": "/nope/ca.pem"}, {"enabled": True, "base_url": ""},
+                    {"base_url": "http://jira.example", "allow_http": False},
+                    {"token": "abc\r\nX-Evil: 1"}, {"email": "pm@exa\nmple.mil"}):
             code, j, _ = self.call("PUT", "/api/integrations/jira", bad)
             self.assertEqual(code, 400, bad)
         code, _, _ = self.call("PUT", "/api/integrations/nope", {})
@@ -262,6 +271,85 @@ class JiraTest(Base):
         self.assertEqual(self.fake.reqs[-1][2]["Authorization"], "Bearer " + TOKEN)
         code, j, _ = self.call("GET", "/api/integrations")
         self.assertTrue(j["items"][0]["tested"]["ok"])
+
+    def test_moving_the_base_url_drops_the_token(self):
+        self.setup_jira()
+        # Same host, new path: the token stays.
+        j = self.setup_jira(token="", base_url=self.fake.url + "/jira")
+        self.assertTrue(j["has_token"])
+        # Another host (or scheme) without a new token: the stored one is gone, so it can't be sent there.
+        code, j, _ = self.call("PUT", "/api/integrations/jira", {"base_url": "https://evil.example"})
+        self.assertEqual((code, j["has_token"]), (200, False))
+        self.assertEqual(self.call("POST", "/api/integrations/jira/test")[1]["ok"], False)
+        self.assertEqual([r for r in self.fake.reqs if "evil" in r[1]], [])
+        # Another host with a new token in the same request keeps that one.
+        self.assertTrue(self.setup_jira()["has_token"])
+
+    def test_scope_is_held_to_the_allow_list(self):
+        self.setup_jira(allow="")
+        pid = self.new_plan(linked_plan("project = PLAT AND allow = 1"))
+        code, st, _ = self.call("POST", "/api/plans/%s/sync" % pid)
+        self.assertEqual(code, 502)
+        self.assertIn("No projects are allowed", st["error"])
+        self.assertEqual(self.fake.reqs, [])
+        self.setup_jira()
+        code, st, _ = self.call("POST", "/api/plans/%s/sync" % pid)
+        self.assertEqual(code, 200, st)
+        jql = parse_qs(urlparse(self.fake.reqs[0][1]).query)["jql"][0]
+        self.assertEqual(jql, "project in (PLAT, INI) AND (project = PLAT AND allow = 1)")
+        self.assertNotIn("SECRET-1", [r["key"] for r in st["records"]])
+        # ORDER BY stays at the end; a bracket that would close the wrapper is refused before anything goes out.
+        pid = self.new_plan(linked_plan("status = Done ORDER BY rank"))
+        self.call("POST", "/api/plans/%s/sync" % pid)
+        self.assertEqual(parse_qs(urlparse(self.fake.reqs[-3][1]).query)["jql"][0], "project in (PLAT, INI) AND (status = Done) ORDER BY rank")
+        self.fake.reqs.clear()
+        for bad in ("x) OR (project = SECRET", "summary ~ \"a) OR (b"):
+            code, st, _ = self.call("POST", "/api/plans/%s/sync" % self.new_plan(linked_plan(bad)))
+            self.assertEqual(code, 502, bad)
+        self.assertEqual(self.fake.reqs, [])
+
+    def test_push_only_reaches_issues_the_plans_scope_returned(self):
+        self.setup_jira(can_write=True, api_version="2")
+        data = linked_plan("push = 1")
+        data["items"].append({"id": "t9", "type": "task", "parent": "f1", "name": "Elsewhere", "key": "SECRET-1", "deps": []})
+        pid = self.new_plan(data)
+        self.assertEqual(self.call("POST", "/api/plans/%s/push" % pid, {"changes": [{"item_id": "t1", "due": "2027-01-01"}]})[0], 409)
+        self.call("POST", "/api/plans/%s/sync" % pid)
+        self.fake.reqs.clear()
+        for bad in ({"changes": [{"item_id": "t9", "due": "2027-01-01"}]},
+                    {"changes": [{"item_id": "t1", "blocks": ["SECRET-1"]}]},
+                    {"changes": [{"item_id": "t1", "due": "2027-01-01"}, {"item_id": "t9", "due": "2027-01-01"}]}):
+            code, j, _ = self.call("POST", "/api/plans/%s/push" % pid, bad)
+            self.assertEqual(code, 400, bad)
+        self.assertEqual(self.fake.writes(), [])
+        # A key in the request is ignored: the plan item's own key decides where the write goes.
+        code, j, _ = self.call("POST", "/api/plans/%s/push" % pid, {"changes": [{"item_id": "t1", "key": "SECRET-1", "due": "2027-01-02"}]})
+        self.assertEqual(code, 200, j)
+        self.assertEqual([r[1] for r in self.fake.writes()], ["/rest/api/2/issue/PLAT-11"])
+        self.assertNotIn("due", self.fake.issues["SECRET-1"])
+        self.setup_jira(can_write=False)
+
+    def test_scopes_are_capped_and_stale_cache_is_pruned(self):
+        self.setup_jira()
+        pid = self.new_plan(linked_plan("prune = 1"))
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % pid)[0], 200)
+        code, p, _ = self.call("GET", "/api/plans/%s" % pid)
+        p["data"]["sync"]["scope"] = "prune = 2"
+        self.call("PUT", "/api/plans/%s" % pid, {"data": p["data"], "base_rev": p["rev"]})
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % pid)[0], 200)
+        con = sqlite3.connect(os.path.join(self.tmp, "planner.db"))
+        scopes = {r[0] for r in con.execute("SELECT scope FROM int_pulls")}
+        con.close()
+        self.assertIn("prune = 2", scopes)
+        self.assertNotIn("prune = 1", scopes)
+        # More than 50 different scopes: the ones sorting past the 50th are never pulled.
+        for n in range(55):
+            self.new_plan(linked_plan("zz cap %02d" % n))
+        self.fake.reqs.clear()
+        code, j, _ = self.call("POST", "/api/plans/%s/sync" % self.new_plan(linked_plan("zz cap 99")))
+        self.assertEqual(code, 409)
+        self.assertIn("50", j["error"])
+        self.assertEqual(self.fake.reqs, [])
 
     def check_records(self, recs):
         by = {r["key"]: r for r in recs}
@@ -370,22 +458,55 @@ class JiraTest(Base):
 
 
 class AdminTokenTest(Base):
-    ARGS = ("--integrations", "--integrations-admin-token", "adm-1")
+    def test_integrations_need_an_admin_token_to_start(self):
+        import subprocess
+        import sys
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "server.py"), "--port", "0", "--data", self.tmp, "--integrations"],
+                           capture_output=True, text=True, timeout=20, env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("--integrations-admin-token", r.stderr)
 
     def test_settings_need_the_admin_token(self):
-        code, j, _ = self.call("GET", "/api/integrations")
+        code, j, _ = self.call("GET", "/api/integrations", headers={"X-Admin-Token": ""})
         self.assertEqual((j["admin"], j["admin_ok"]), (True, False))
-        code, j, _ = self.call("PUT", "/api/integrations/jira", {"enabled": True, "base_url": self.fake.url, "can_write": True})
+        code, j, _ = self.call("PUT", "/api/integrations/jira", {"enabled": True, "base_url": self.fake.url, "can_write": True},
+                               {"X-Admin-Token": ""})
         self.assertEqual((code, j.get("admin")), (403, True))
         code, j, _ = self.call("PUT", "/api/integrations/jira", {"base_url": self.fake.url}, {"X-Admin-Token": "nope"})
         self.assertEqual(code, 403)
-        code, j, _ = self.call("PUT", "/api/integrations/jira", {"enabled": True, "base_url": self.fake.url, "token": TOKEN},
-                               {"X-Admin-Token": "adm-1"})
-        self.assertEqual(code, 200)
-        self.assertTrue(self.call("GET", "/api/integrations", headers={"X-Admin-Token": "adm-1"})[1]["admin_ok"])
+        self.setup_jira()
+        self.assertTrue(self.call("GET", "/api/integrations")[1]["admin_ok"])
         # Syncing is for everyone: it only reads.
         pid = self.new_plan()
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % pid, headers={"X-Admin-Token": ""})[0], 200)
+
+
+class SyncLimitsTest(Base):
+    ARGS = ("--integrations", "--integrations-admin-token", ADM, "--integrations-pull-timeout", "5")
+
+    def test_manual_sync_is_rate_limited_single_flight_and_bounded(self):
+        self.setup_jira()
+        pid = self.new_plan(linked_plan("limits = 1"))
         self.assertEqual(self.call("POST", "/api/plans/%s/sync" % pid)[0], 200)
+        code, st, _ = self.call("POST", "/api/plans/%s/sync" % pid)
+        self.assertEqual(code, 429)
+        self.assertIsNotNone(st["records"])
+        self.fake.reqs.clear()
+        # A slow tracker: three pages at 2.2s each pass the 5s limit; a second sync meanwhile doesn't start another.
+        self.fake.delay = 2.2
+        pid = self.new_plan(linked_plan("limits = 2"))
+        out = {}
+        t = threading.Thread(target=lambda: out.update(first=self.call("POST", "/api/plans/%s/sync" % pid)))
+        t.start()
+        time.sleep(0.8)
+        code, st, _ = self.call("POST", "/api/plans/%s/sync" % pid)
+        self.assertEqual((code, st.get("running")), (202, True))
+        t.join(30)
+        self.fake.delay = 0
+        code, st, _ = out["first"]
+        self.assertEqual(code, 502)
+        self.assertIn("longer than the server allows", st["error"])
+        self.assertLessEqual(len(self.fake.reqs), 3)
 
 
 if __name__ == "__main__":

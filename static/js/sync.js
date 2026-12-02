@@ -23,15 +23,17 @@ function intCard(p,locked){
  return `<div class="icard" data-int="${esc(p.kind)}">
  <div class="icard-hd"><h4>${esc(p.label)}</h4>${intChip(p)}</div>
  ${checkRow('ckf',`data-ik="enabled"${p.enabled?' checked':''}${d}`,`<span>Turn on ${esc(p.label)}<span class="hint">Lets plans follow ${esc(p.label)} issues from <i>Plan settings</i> &gt; <i>Live sync</i>.</span></span>`)}
- ${tf('base_url','Base URL','https://jira.example.mil','url')}<p class="hint">Your ${esc(p.label)}'s own address: Data Center, or Cloud if you type its cloud address. There is no default.</p>
+ ${tf('base_url','Base URL','https://jira.example.mil','url')}<p class="hint">Your ${esc(p.label)}'s own https:// address: Data Center, or Cloud if you type its cloud address. There is no default. Moving it to another host forgets the saved token.</p>
  <div class="two">${tf('email','Email (Jira Cloud only)','name@example.mil','email')}<label class="field">REST API<select data-ik="api_version"${d}><option value="2"${p.api_version==='3'?'':' selected'}>v2 (Data Center)</option><option value="3"${p.api_version==='3'?' selected':''}>v3 (Cloud)</option></select></label></div>
  <label class="field">Token<input data-ik="token" type="password" value="" placeholder="${p.has_token?'Saved. Type a new one to replace it':'Paste a token'}" autocomplete="new-password"${d}></label><p class="hint">${p.has_token?`${icn('check')}A token is saved on the server. `:''}Kept on the server, never shown again. With an email it is a Jira Cloud API token; without, a Data Center personal access token.</p>
  <label class="field">Check for changes<select data-ik="interval"${d}>${INTIV.map(([n,l])=>`<option value="${n}"${p.interval===n?' selected':''}>${l}</option>`).join('')}</select></label><p class="hint">The server checks; open plans pick up what changed within a minute.</p>
+ ${tf('allow','Projects plans may follow','PLAT, OPS')}<p class="hint">Project keys, separated by commas. Plans only see and change issues in these projects, whatever they type in <i>Live sync</i>. Empty: nothing syncs.</p>
  <details class="more"><summary>${icn('chev-right','cv')}Fields, new issues and certificates</summary>
   <div class="two">${tf('start_field','Start date field','customfield_10015')}${tf('epic_field','Epic link field (Data Center)','customfield_10014')}</div><p class="hint">Jira keeps start dates and old-style epic links in custom fields; leave blank to skip.</p>
   <div class="two">${tf('project','Project key for new issues','PLAT')}${tf('issue_type','Issue type for new issues','Task')}</div>
   ${tf('ca_file','CA bundle on the server','/etc/pki/tls/certs/agency-ca.pem')}<p class="hint">A PEM file on the server's disk, for an in-house certificate authority.</p>
   ${checkRow('ckf',`data-ik="insecure"${p.insecure?' checked':''}${d}`,'<span>Allow self-signed certificates<span class="hint">Skips certificate checks for this server. Only for test setups.</span></span>')}
+  ${checkRow('ckf',`data-ik="allow_http"${p.allow_http?' checked':''}${d}`,'<span>Allow plain http:// addresses<span class="hint">Sends the token unencrypted. Only for test setups.</span></span>')}
  </details>
  <h5>Permissions</h5>
  ${checkRow('ckf',`data-ik="can_write"${p.can_write?' checked':''}${d}`,`<span>Allow writing back to ${esc(p.label)}<span class="hint">Off: plans only read. On: <i>Send changes</i> updates status, assignee, due date and Blocks links of issues that have a key. Each send is in History with who sent it.</span></span>`)}
@@ -58,7 +60,8 @@ $('#ap-intb').addEventListener('click',async e=>{
   const b={};for(const f of c.querySelectorAll('[data-ik]')){const k=f.dataset.ik;b[k]=f.type==='checkbox'?f.checked:k==='interval'?+f.value:f.value.trim()}
   if(!b.token)delete b.token;
   try{const p=await intApi('PUT','api/integrations/'+encodeURIComponent(kind),b);INTG.items=INTG.items.map(x=>x.kind===kind?p:x);intMsg[kind]='Saved.';intRender();if(calOpen)renderDrawer()}
-  catch(err){if(err.body&&err.body.admin){await intLoad()}intMsg[kind]=err.message;intRender()}
+  // A refused save keeps what was typed and says why under the buttons; only a lost admin unlock redraws.
+  catch(err){if(err.body&&err.body.admin){await intLoad();intMsg[kind]=err.message;intRender()}else{const s=c.querySelector('[role=status]');s.textContent=err.message;s.classList.add('ferr')}}
   delete intMsg[kind];return}
  if(a.dataset.ia==='test'){
   intMsg[kind]='Testing…';intRender();
@@ -119,8 +122,8 @@ function syncOpen(){syncSt=null;syncCheck()}
 setInterval(()=>{if(document.visibilityState!=='hidden')syncCheck()},60000);
 async function syncNow(){
  await flush();const pid=cur.id;
- try{const st=await Store.api('POST',`api/plans/${encodeURIComponent(pid)}/sync`,{});if(cur.id===pid)syncRun(st,true)}
- catch(err){if(err.body&&err.body.int){syncSt=err.body;if(calOpen)renderDrawer()}toast('Sync failed: '+err.message)}
+ try{const st=await Store.api('POST',`api/plans/${encodeURIComponent(pid)}/sync`,{});if(cur.id!==pid)return;if(st.running){syncSt=st;toast('A sync of these issues is already running. Its result shows when it ends.');if(calOpen)renderDrawer();return}syncRun(st,true)}
+ catch(err){if(err.body&&err.body.int&&err.status!==429){syncSt=err.body;if(calOpen)renderDrawer()}toast(err.status===429?err.message:'Sync failed: '+err.message)}
 }
 // What Send changes would write: for each keyed task the pull returned, its status (not Blocked, which Jira has no
 // category for), owner and due date where they differ, and Blocks links for tasks that wait on it; plus keyless tasks to create.
@@ -172,6 +175,8 @@ function syncSet(){
  let s=h+`<label class="field">Follow issues from<select id="c-sync" data-sf="int"><option value="">Nothing: not linked</option>${on.map(p=>`<option value="${esc(p.kind)}"${p.kind===ln.int?' selected':''}>${esc(p.label)}${p.enabled?'':' (turned off)'}</option>`).join('')}</select></label>`;
  if(!on.length)return s+'<p class="hint">No integration is turned on yet. Set one up in <button class="lnk inl" data-appset>Settings</button> &gt; <i>Integrations</i>.</p>';
  if(!p)return s+'<p class="hint">Linking keeps this plan in step with the tracker: new issues are added, changed ones updated. Nothing in the plan is deleted.</p>';
+ if(!p.allow)s+=`<p class="hint"><span class="ferr">No projects are allowed for ${esc(p.label)} yet, so nothing syncs.</span> An admin picks them in <button class="lnk inl" data-appset>Settings</button> &gt; <i>Integrations</i>.</p>`;
+ else s+=`<p class="hint">Only issues in ${esc(p.allow)}: the server adds that limit to what you type.</p>`;
  s+=`<label class="field">Which issues<input id="c-scope" data-sf="scope" value="${esc(ln.scope)}" placeholder="${esc(p.scope_hint)}" autocomplete="off"></label>`;
  const when=st&&st.ts?`Last pulled ${esc(ago(st.ts))}, ${st.records.length} ${st.records.length===1?'issue':'issues'}.`:'Not pulled yet.';
  s+=`<p class="hint">${intChip(p)} ${when}${st&&st.error?` <span class="ferr">${esc(st.error)}</span>`:''}</p>`;

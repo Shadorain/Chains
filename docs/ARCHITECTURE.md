@@ -75,9 +75,24 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   outside `LOCK`, taking it only around its own reads and writes; `int_public()`
   never returns the token. `poll_loop()` pulls each scope an open plan links
   to every `interval` minutes. Redirects to another host are refused so the
-  token can't leak; `--integrations-admin-token` guards the settings PUT
-  (`X-Admin-Token`, compared with `hmac.compare_digest`). Each successful push
-  writes a `changes` row ("Sent to Jira: Status", "Created in Jira").
+  token can't leak; `--integrations-admin-token` is required with
+  `--integrations` and guards the settings PUT (`X-Admin-Token`, compared with
+  `hmac.compare_digest`). Each successful push writes a `changes` row ("Sent
+  to Jira: Status", "Created in Jira").
+- **Integration limits**: `int_settings()` requires `https` (unless
+  `allow_http`), rejects control characters in token and email, and the PUT
+  drops a stored token when the base URL's scheme or host changes. The
+  admin's allow-list (`cfg["allow"]`, `_allow()`) bounds every pull (Jira:
+  `Jira.jql()` wraps the plan's JQL as `project in (…) AND (…)` and refuses
+  unbalanced brackets, then filters keys). `int_pull()` runs one pull per
+  (kind, scope) at a time (`INT_RUNNING`), spaces manual syncs by
+  `CFG["sync_gap"]`, gives the whole pull `CFG["pull_timeout"]` seconds
+  (`cfg["_deadline"]`, checked by `_http()` between chunks), caps pages
+  (`INT_PAGES`) and caches any provider failure as an error. `int_links()`
+  follows at most `INT_SCOPES` scopes per kind; `int_prune()` drops cached
+  pulls no open plan follows. Push takes each key from the plan item and
+  refuses keys or Blocks targets the plan's last pull didn't return, checking
+  everything before the first call.
 - **Static files** come from `static/` with a path-traversal guard; `.js` and
   `.css` types are pinned in `main()`; extensionless unknown paths fall back
   to `index.html`. Routes and options are listed in README.md.

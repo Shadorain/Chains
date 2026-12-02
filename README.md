@@ -45,7 +45,9 @@ To keep it running in the background, starting by itself:
 | `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
 | `--open` | | off | Open the app in the default browser (the start scripts turn it on when there is a desktop) |
 | `--integrations` | `PLANNER_INTEGRATIONS=1` | off | Allow live links to Jira (see *Integrations*). Without it the server never calls another system |
-| `--integrations-admin-token` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN` | *(none)* | When set, changing integration settings, including turning writing on, needs this token |
+| `--integrations-admin-token` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN` | *(none)* | Required with `--integrations` (8+ characters; the server won't start without it). Changing integration settings, including turning writing on, needs this token |
+| `--integrations-pull-timeout` | `PLANNER_INTEGRATIONS_PULL_TIMEOUT` | `120` | Seconds one sync may take in total before the server gives up on it |
+| `--integrations-sync-gap` | `PLANNER_INTEGRATIONS_SYNC_GAP` | `30` | Seconds between two *Sync now* presses for the same issues |
 
 Opening `static/index.html` straight from disk also works, but then plans are
 kept only in that browser and there is no version history.
@@ -177,23 +179,34 @@ python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
 - **The server makes every call, never the browser.** Without `--integrations`
   it makes none; *Settings* > *Integrations* says how to turn them on (and,
   opened from disk, that they need the server).
-- **Set it up in *Settings* > *Integrations* > *Jira*:** turn it on, type your
-  Jira's base URL (there is no default: Data Center, or Cloud if you type the
-  cloud address), and a token. With an email it is a Jira Cloud API token;
-  without, a Data Center personal access token. The token is kept in
-  `planner.db` on the server and never sent back to a browser (the field only
-  says one is saved). For an in-house certificate authority give a CA bundle
-  path on the server; *Allow self-signed certificates* is for test setups only.
-  *Test connection* checks it.
+- **Set it up in *Settings* > *Integrations* > *Jira*** (unlock with the admin
+  token first): turn it on, type your Jira's `https://` base URL (there is no
+  default: Data Center, or Cloud if you type the cloud address), and a token.
+  With an email it is a Jira Cloud API token; without, a Data Center personal
+  access token. The token is kept in `planner.db` on the server and never sent
+  back to a browser (the field only says one is saved). Moving the base URL to
+  another host or scheme forgets the saved token unless a new one is typed at
+  the same time. For an in-house certificate authority give a CA bundle path on
+  the server; *Allow self-signed certificates* and *Allow plain http://* are for
+  test setups only. *Test connection* checks it.
+- **Projects plans may follow** is the admin's allow-list (project keys for
+  Jira). Plans only see and change issues in those projects: the server wraps
+  each plan's JQL as `project in (…) AND (…)`, refuses unbalanced brackets, and
+  drops anything else a search returns. Empty means nothing syncs.
 - **Read only by default.** *Allow writing back to Jira* lets *Send changes*
   update status, assignee, due date and Blocks links of issues that have a key;
   *Also create issues for new tasks* (needs writing) makes new issues for tasks
   without a key. The card shows **Read only** or **Can write**.
 - **Link a plan** in *More* > *Plan settings* > *Live sync*: pick Jira and type
-  a JQL query. *Sync now* pulls at once; *Check for changes* (off by default)
-  lets the server pull every few minutes, and open plans pick up what changed
-  within a minute. What a sync changes goes through Undo and History like any
-  edit, with a short summary.
+  a JQL query. *Sync now* pulls at once (at most every 30 seconds per query; a
+  second press while one runs waits for it); *Check for changes* (off by
+  default) lets the server pull every few minutes, and open plans pick up what
+  changed within a minute. What a sync changes goes through Undo and History
+  like any edit, with a short summary. One sync stops after two minutes, the
+  server follows at most 50 different queries per tracker, and it forgets
+  cached results no open plan uses.
+- **Sending** only reaches issues the plan's own last sync returned, under each
+  plan item's own key, and Blocks links only between those issues.
 - **Who wins:** Jira decides names, status, assignee, due date (and start
   date when a start date field is set), and adds Blocks links. The plan keeps
   what Jira can't hold: steps, link types and lag, notes, pins and where items
@@ -205,12 +218,15 @@ python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
   epics features, other issues tasks (sub-tasks join their parent's feature),
   Fix Version the release, *Blocks* an FS link.
 
-**Who can change it.** There are no logins. Anyone who can reach the server
-could otherwise point it at another address or turn writing on, so set
-`--integrations-admin-token` on any shared server: changing integration
-settings then needs that token, entered once per browser tab. Syncing (reading)
-and sending, once an admin allowed writing, stay open to everyone using the
-plan, and every send is in History under the sender's name.
+**Who can change it.** There are no logins, so integrations require an admin
+token: `--integrations` without `--integrations-admin-token` won't start.
+Changing integration settings (address, token, allowed projects, certificates,
+writing) needs that token, entered once per browser tab. Everyone who can open
+the app can sync (read) the allowed projects, and, once an admin allowed
+writing, send changes to issues their plan synced; every send is in History
+under the name they gave, which nothing checks. Anyone with the admin token, or
+with access to the server's disk (`planner.db` and its backups hold the
+tracker tokens), controls the integration.
 
 ## Backups
 

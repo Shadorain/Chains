@@ -16,7 +16,7 @@ const port = await new Promise(r => {const s = net.createServer().listen(0, () =
 const data = mkdtempSync(join(tmpdir(), 'planner-ui-'));
 const py = process.platform === 'win32' ? 'python' : 'python3';
 // --integrations only allows outside calls; the checks below never make one (the base URL they save is never synced).
-const srv = spawn(py, [join(ROOT, 'server.py'), '--port', String(port), '--data', data, '--integrations'], {env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
+const srv = spawn(py, [join(ROOT, 'server.py'), '--port', String(port), '--data', data, '--integrations', '--integrations-admin-token', 'smoke-admin-token'], {env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
 const base = `http://127.0.0.1:${port}/`;
 let fails = 0, errors = [];
 const ok = (cond, msg) => {console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) fails++};
@@ -31,6 +31,7 @@ try {
     w.revealed = []; w.scrolls = []; w.scrollTo = (x, y) => w.scrolls.push([x, y]); w.scrollBy = () => {};
     w.fetch = (u, o) => fetch(new URL(u, base), o);
     w.localStorage.setItem('planner.user', 'Smoke test');
+    w.sessionStorage.setItem('planner.intadmin', 'smoke-admin-token');
     w.localStorage.setItem('planner.theme', 'dark');
     w.addEventListener('error', e => errors.push(e.message));
     w.onunhandledrejection = e => errors.push(String(e.reason && e.reason.stack || e.reason));
@@ -800,14 +801,14 @@ try {
   {$('#app-set').click(); await sleep(400);
     const card = () => $('#ap-intb [data-int=jira]'), chip = () => card().querySelector('.chip').textContent;
     ok(card() && chip() === 'Off' && card().querySelector('[data-ik=token]').type === 'password' && !card().querySelector('[data-ik=can_write]').checked && card().querySelector('[data-ik=can_create]').disabled, 'Settings > Integrations shows a Jira card: off, read only, with a masked token field');
-    card().querySelector('[data-ik=enabled]').checked = true; card().querySelector('[data-ik=base_url]').value = 'http://127.0.0.1:9'; card().querySelector('[data-ik=token]').value = 'tok-123';
+    card().querySelector('[data-ik=enabled]').checked = true; card().querySelector('[data-ik=base_url]').value = 'https://127.0.0.1:9'; card().querySelector('[data-ik=token]').value = 'tok-123';
     card().querySelector('[data-ia=save]').click(); await sleep(500);
     ok(chip() === 'Read only' && /token is saved/.test(card().textContent) && card().querySelector('[data-ik=token]').value === '' && !d.body.innerHTML.includes('tok-123'), 'saving turns Jira on, read only; the token is kept on the server and never shown again');
     $('#ap-done').click(); await sleep(20);
     planSet(); await sleep(300);
     ok([...$('#c-sync').options].some(o => o.value === 'jira'), 'Plan settings > Live sync offers Jira once it is on');
     $('#c-sync').value = 'jira'; $('#c-sync').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);
-    ok($('#c-scope') && $('#dr [data-sa=push]').disabled && /Read only/.test($('#dr').textContent), 'linking the plan asks which issues; Send changes stays off while Jira is read only');
+    ok($('#c-scope') && $('#dr [data-sa=push]').disabled && /Read only/.test($('#dr').textContent) && /No projects are allowed/.test($('#dr').textContent), 'linking the plan asks which issues; Send changes stays off while Jira is read only, and it says nothing syncs until an admin allows projects');
     $('#dr [data-act=close]').click(); await sleep(30);
     // A pull goes through the import's matcher: epics become features, Blocks become links; the same pull again changes nothing.
     const rec = (key, title, type, cat, o = {}) => ({key, title, type, status: '', status_category: cat, assignee: '', due: '', start: '', done: '', parent_key: '', blocks: [], labels: [], release: '', url: 'http://jira.example/browse/' + key, ...o});
