@@ -204,7 +204,9 @@ function renderTimeline(rows,W,LW,full,flat){
  while((hi-lo)*ppd<W-LW-6)hi=uNext(hi,z.bot);
  const span=Math.round((hi-lo)*ppd),X=d=>(d-lo)*ppd,RH2=30,H2=Math.max(list.length,1)*RH2;
  let ax='',gl='',bars='',lab='';
- for(const [u,cls] of [[z.top,'up'],[z.bot,'lo']]){for(let n=uStart(lo,u);n<hi;n=uNext(n,u)){const a=Math.max(n,lo),b=Math.min(uNext(n,u),hi),now=cls==='lo'&&T>=n&&T<uNext(n,u);const txt=cls==='up'?(u==='month'?mY(n):uLabel(n,u)):uLabel(n,u);ax+=`<span class="tlu ${cls}${now?' now':''}" style="left:${X(a)}px;width:${(b-a)*ppd}px">${txt}</span>`;if(cls==='lo')gl+=`<i class="tlg" style="left:${X(n)}px"></i>`}}
+ // A month cutting into the range's start can be too narrow for "Oct 2026": it says "Oct '26", or nothing when narrower still.
+ const mYfit=(n,w)=>w>=76?mY(n):w>=46?`${MON[dObj(n).getUTCMonth()]} '${String(dObj(n).getUTCFullYear()).slice(2)}`:'';
+ for(const [u,cls] of [[z.top,'up'],[z.bot,'lo']]){for(let n=uStart(lo,u);n<hi;n=uNext(n,u)){const a=Math.max(n,lo),b=Math.min(uNext(n,u),hi),now=cls==='lo'&&T>=n&&T<uNext(n,u);const txt=cls==='up'?(u==='month'?mYfit(n,(b-a)*ppd):uLabel(n,u)):uLabel(n,u);ax+=`<span class="tlu ${cls}${now?' now':''}" style="left:${X(a)}px;width:${(b-a)*ppd}px">${txt}</span>`;if(cls==='lo')gl+=`<i class="tlg" style="left:${X(n)}px"></i>`}}
  if(z.bot==='day')for(let n=lo;n<hi;n++){const w=dObj(n).getUTCDay();if(w===0||w===6)gl+=`<i class="tlw" style="left:${X(n)}px;width:${ppd}px"></i>`}
  S.releases.forEach(r=>{const d=dn(r.due);if(d!==null&&d>=lo&&d<hi)gl+=`<i class="tlr" style="left:${X(d)+ppd/2}px" title="${esc(r.name)} due ${fd(d)}"></i>`});
  const tx=X(T)+ppd/2;gl+=`<i class="tlt" style="left:${tx-1}px" title="Today, ${fd(T)}"></i>`;
@@ -482,13 +484,13 @@ function dateSay(it){
 let edSec=null,edLk=new Set(),edPick=null;
 const edSecs=()=>{if(!edSec){try{edSec=JSON.parse(LS.get('planner.edsec')||'{}')||{}}catch(e){edSec={}}}return edSec};
 const edOpen=k=>k==='more'?LS.get('planner.edmore')==='1':!!edSecs()[k];
-const edBox=(k,title,body,say)=>`<details class="more" data-sec="${k}"${k==='more'?' id="ed-more"':''}${edOpen(k)?' open':''}><summary>${icn('chev-right','cv')}${title}${say?` <span class="muted">· ${say}</span>`:''}</summary>${body}</details>`;
+const edBox=(k,title,body,say)=>`<details class="more" data-sec="${k}"${k==='more'?' id="ed-more"':''}${edOpen(k)?' open':''}><summary>${icn('chev-right','cv')}<span class="edl">${title}</span>${say?` <span class="muted">· ${say}</span>`:''}</summary>${body}</details>`;
 function calForm(){
  const k=S.itemIds==='key',a=okUrl(S.ticketUrl),ex=S.items.map(tkKey).find(x=>x&&!okUrl(x))||'UDM-123';
  return `${panelHd('Plan settings','data-act="close"','Close plan settings')}
  <p class="dsay scope">${icn('info')}<span>For everyone on this plan. Your own name, theme and map preferences are in <button class="lnk inl" data-appset>Settings</button> at the foot of the sidebar.</span></p>
  <p class="dsay">Late starts, overdue work and risks are worked out as of the status date.</p>
- <label class="field">Status date<input id="c-asof" data-cf="asof" type="date" value="${esc(S.cal.asof)}"></label><p class="hint">Leave it blank to use today, ${fd(dn(todayIso()))}.</p>
+ <label class="field">Status date${S.cal.asof?'':`<span class="muted"> · blank, so today (${fd(dn(todayIso()))})</span>`}<input id="c-asof" data-cf="asof" type="date" value="${esc(S.cal.asof)}"></label><p class="hint">${S.cal.asof?'<button class="lnk" data-act="asof-today">Use today instead</button>':'Leave it blank to follow today\'s date.'}</p>
  <label class="field">Item IDs<select id="c-ids" data-pf="itemIds"><option value="outline"${k?'':' selected'}>Outline numbers (1.2.3)</option><option value="key"${k?' selected':''}>Ticket keys (UDM-123)</option></select></label><p class="hint">With ticket keys, features and tasks show their ticket key in place of the outline number. Ones without a key keep their number. Objectives, milestones and external items always keep theirs.</p>
  <label class="field">Ticket link address<input id="c-tku" data-pf="ticketUrl" type="url" value="${esc(S.ticketUrl)}"${S.ticketUrl&&!a?' aria-invalid="true"':''} placeholder="e.g. https://jira.example/browse/" autocomplete="off"></label><p class="hint">${a?`Ticket keys open in a new tab. ${esc(ex)} opens ${esc(a+encodeURIComponent(ex))}`:S.ticketUrl?'<span class="ferr">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed':'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text'}. An item\'s link override always wins.</p>
  ${mapSet()}${syncSet()}`;
@@ -514,6 +516,8 @@ const nameOf=d=>`${esc(C.lbl[d])} ${esc(map[d].name)}`;
 // An item as a chip (docs/DESIGN.md, Item chip): its status shape (for milestones and externals, or every kind with all;
 // pre replaces it), its ID and name opening it, then an optional link tag for link l and trailing html meta.
 const ltag=l=>`<i class="tp ${l.type}${l.st==='blocked'?' bk':''}" title="${TYPES[l.type]}">${esc(tag(l))}</i>`;
+// A feature's state as a status dot, so feature rows line up with task rows in item lists.
+const featDot=f=>`<span class="dot ${featDone(f)?'done':featLate(f)?'blocked':tasksUnder(f).some(t=>t.status==='doing'||t.status==='done')?'doing':''}"></span>`;
 const itemChip=(d,o={})=>`<span class="irow">${o.pre??(o.all||C.isP(d)?icon(d):'')}<button class="lnk" data-go="${esc(d)}">${nameOf(d)}</button>${o.l?ltag(o.l):''}${o.meta||''}</span>`;
 const relOpts=(cur,first)=>first+S.releases.map(r=>`<option value="${esc(r.id)}"${cur===r.id?' selected':''}>${esc(r.name)||'Untitled release'}</option>`).join('');
 function sayLink(n,l){
@@ -565,8 +569,8 @@ function renderDrawer(){
   <label class="field">Name<input id="f-name" data-rf="name" value="${esc(r.name)}"></label>
   <div class="two"><label class="field">Target<input id="f-target" data-rf="target" value="${esc(r.target)}" placeholder="e.g. end of PI or a date"></label><label class="field">Status<select id="f-rstatus" data-rf="status">${Object.entries(RST).map(([v,l])=>`<option value="${v}"${r.status===v?' selected':''}>${l}</option>`).join('')}</select></label></div>
   <label class="field">Due date<input id="f-rdue" data-rf="due" type="date" value="${esc(r.due)}"></label>${rx.land?relGateRow(rx):''}${relSay(rx)}
-  <div class="info${rx.blk?' blocked':''}"><b>${rx.done} of ${rx.ts.length} tasks done (${pct}%)</b>${rx.land?`. Last task lands after step ${rx.land}.`:''}${rx.blk?`<br>${rx.blk} blocked or held up by a blocker.`:''}</div>
-  <h3>Features <span>${rx.feats.length}</span></h3><div class="ilist">${rx.feats.map(f=>itemChip(f)).join('')||'<p class="muted">Assign a feature from its editor.</p>'}</div>
+  <div class="info"><b>${rx.done} of ${rx.ts.length} tasks done (${pct}%)</b>${rx.land?`<br>Last task lands after step ${rx.land}.`:''}${rx.blk?`<br>${rx.blk} blocked or held up by a blocker.`:''}</div>
+  <h3>Features <span>${rx.feats.length}</span></h3><div class="ilist">${rx.feats.map(d=>itemChip(d,{pre:featDot(map[d])})).join('')||'<p class="muted">Assign a feature from its editor.</p>'}</div>
   <h3>Tasks <span>${rx.ts.length}</span></h3><div class="ilist">${rx.ts.map(t=>lc(t.id)).join('')||'<p class="muted">No tasks yet.</p>'}</div>
   <h3>Needed from outside <span>${rx.up.length}</span></h3><div class="ilist">${rx.up.map(lc).join('')||'<p class="muted">This release depends only on its own work.</p>'}</div>${rx.xt.length?`<h3>Waiting on external teams <span>${rx.xt.length}</span></h3><div class="ilist">${rx.xt.map(d=>itemChip(d)).join('')}</div>`:''}
   <label class="field">Notes<textarea id="f-notes" data-rf="notes" placeholder="Scope, release criteria, links">${esc(r.notes)}</textarea></label>
@@ -636,7 +640,7 @@ function renderDrawer(){
    const fs=(kids[it.id]||[]).filter(f=>f.type==='feat');
    const fdn=fs.filter(featDone).length,fl=fs.filter(featLate).length,frk=fs.filter(featRisk).length;
    h+=`${owner}<div class="info"><b>${fdn} of ${fs.length} ${fs.length===1?'feature':'features'} done</b>${fl?`<br><span class="ltc">${fl} ${fl===1?'feature has':'features have'} late work</span>`:''}${frk?`<br><span class="ltc">${frk} ${frk===1?'feature is':'features are'} at risk</span>`:''}</div>
-   <h3>Features <span>${fs.length}</span></h3><div class="ilist">${fs.map(f=>itemChip(f.id,{pre:`<span class="dot ${featDone(f)?'done':featLate(f)?'blocked':tasksUnder(f).some(t=>t.status==='doing'||t.status==='done')?'doing':''}"></span>`,meta:`<span class="muted">${tasksUnder(f).filter(t=>t.status==='done').length}/${tasksUnder(f).length} tasks</span>`})).join('')||'<p class="muted">No features yet.</p>'}</div>
+   <h3>Features <span>${fs.length}</span></h3><div class="ilist">${fs.map(f=>itemChip(f.id,{pre:featDot(f),meta:`<span class="muted">${tasksUnder(f).filter(t=>t.status==='done').length}/${tasksUnder(f).length} tasks</span>`})).join('')||'<p class="muted">No features yet.</p>'}</div>
    <div class="btns"><button class="btn sm" data-act="add-feat">${icn('plus')}Add feature</button></div>`;
    side.push(edBox('det','Details',key,kk&&esc(kk)));
   }
@@ -1237,6 +1241,7 @@ dr.addEventListener('click',e=>{
  const a=b.dataset.act;
  if(a==='close')closeEditor();
  else if(a==='st-reset')mut(()=>{S.stepW={}});
+ else if(a==='asof-today'){mut(()=>{S.cal.asof=''});$('#c-asof')?.focus()}
  else if(a==='mvl'||a==='mvr'||a==='unpin')(C.isP(sel)?moveGate:moveTo)(sel,a==='unpin'?C.minOf(sel):C.step[sel]+(a==='mvl'?-1:1));
  else if(a==='rg-l'||a==='rg-r'||a==='rg-x'){const x=C.rel.find(x=>x.r.id===selRel);if(x)moveRelGate(x.r.id,a==='rg-x'?x.land:x.at+(a==='rg-l'?-1:1))}
  else if(a==='add-task')addItem('task',sel);
@@ -1540,7 +1545,7 @@ function renderView(){
  board.hidden=view!=='map';$('#gridv').hidden=view!=='grid';$('#ganttv').hidden=view!=='gantt';$('#relv').hidden=view!=='rel';
  // View tabs (APG tabs): the chosen one is the only tab stop; arrow keys move between them (wiring.js).
  document.querySelectorAll('.tabs [data-view]').forEach(b=>{const on=b.dataset.view===view;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});
- const rv=view==='rel';for(const s of ['#flt-btn','#vw-btn','#exp','#col','#crit','#tags','#unnudge'])$(s).disabled=rv;if(rv&&(menuOn==='flt'||menuOn==='vwl'))menuSet(menuOn,false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
+ const rv=view==='rel';for(const s of ['#flt-btn','#vw-btn','#exp','#col','#crit','#tags','#unnudge'])$(s).disabled=rv;for(const s of ['#flt-btn','#vw-btn','#flt-sep'])$(s).hidden=rv;if(rv&&(menuOn==='flt'||menuOn==='vwl'))menuSet(menuOn,false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
  // The map's Rows switch (#73) shows only on the map. Priority rows have no objective or feature rows to expand or collapse.
  const pr=view==='map'&&prioRows;$('#rows-sw').hidden=$('#rows-sep').hidden=view!=='map';
  syncSeg($('#rows-sw'),'rows',prioRows?'prio':'tree');
@@ -1578,12 +1583,12 @@ function relPageHtml(x){
  const chips=(ids,none)=>`<div class="ilist">${ids.map(d=>itemChip(d,{all:true})).join('')||`<p class="muted">${none}</p>`}</div>`;
  const rows=x.ts.map(t=>`<tr><td class="gcd">${esc(C.lbl[t.id])}</td><td><button class="lnk" data-go="${esc(t.id)}" title="${esc(t.name)}">${esc(t.name)}</button></td><td>${esc(t.owner)}</td><td>${cellHtml(t,'status')}</td><td>${C.step[t.id]}</td><td>${t.due?fd(dn(t.due)):''}</td><td>${flagsHtml(t)}</td></tr>`).join('');
  return `<div class="relp"><button class="btn quiet" data-act="rel-back">${icn('chev-left')}All releases</button>
- <div class="relp-h"><h2>${esc(r.name)||'Untitled release'}</h2><span class="chip st ${r.status}">${RST[r.status]}</span>${relFlag(x)}<span class="grow"></span><button class="btn" data-act="rel-map"${x.ts.length?'':' disabled'}>Show on map</button><button class="btn pri" data-act="rel-edit">Edit release</button></div>
+ <div class="relp-h"><h2>${esc(r.name)||'Untitled release'}</h2><span class="chip st ${r.status}">${RST[r.status]}</span>${relFlag(x)}<span class="grow"></span><span class="relp-a"><button class="btn" data-act="rel-map"${x.ts.length?'':' disabled'}>Show on map</button><button class="btn pri" data-act="rel-edit">Edit release</button></span></div>
  <p class="muted">${esc(r.target)||'No target set'}${x.due!==null?` · due ${fd(x.due)}`:''}</p>
  <div class="kpis relp-k">${k(`${x.done}/${x.ts.length}`,'tasks done')}${k(pct+'%','complete')}${x.land?k('Step '+x.land,'last task lands'):''}${k(x.blk,'blocked or held up',x.blk?'bad':'')}${k(x.up.length,'needed from outside')}${x.xt.length?k(x.xt.length,'external, not delivered'):''}</div>
  <div class="pg" title="${pct}% of tasks done"><i style="width:${pct}%"></i></div>${relSay(x)}
  <h3>Tasks <span>${x.ts.length}</span></h3>${rows?`<div class="relp-tw"><table class="relp-t"><thead><tr><th>Code</th><th>Task</th><th>Owner</th><th>Status</th><th>Step</th><th>Due</th><th>Flags</th></tr></thead><tbody>${rows}</tbody></table></div>`:'<p class="muted">No tasks yet. Assign a feature or task to this release from its editor.</p>'}
- <div class="relp-g"><section><h3>Features <span>${x.feats.length}</span></h3>${chips(x.feats,'Assign a feature from its editor.')}</section>
+ <div class="relp-g"><section><h3>Features <span>${x.feats.length}</span></h3><div class="ilist">${x.feats.map(d=>itemChip(d,{pre:featDot(map[d])})).join('')||'<p class="muted">Assign a feature from its editor.</p>'}</div></section>
  <section><h3>Needed from outside <span>${x.up.length}</span></h3>${chips(x.up,'This release depends only on its own work.')}${x.xt.length?`<h3>Waiting on external teams <span>${x.xt.length}</span></h3>${chips(x.xt,'')}`:''}</section>
  <section><h3>Notes</h3>${r.notes.trim()?`<p class="relp-nt">${esc(r.notes)}</p>`:'<p class="muted">No notes. Add scope or release criteria with Edit release.</p>'}</section></div></div>`;
 }

@@ -16,7 +16,7 @@ async function intLoad(){
  try{INTG=await intApi('GET','api/integrations')}catch(e){INTG=null}
  return INTG;
 }
-const INTIV=[[0,'Off: only when you press Sync now'],[5,'Every 5 minutes'],[15,'Every 15 minutes'],[30,'Every 30 minutes'],[60,'Every hour'],[240,'Every 4 hours'],[1440,'Once a day']];
+const INTIV=[[0,'Off: Sync now only'],[5,'Every 5 minutes'],[15,'Every 15 minutes'],[30,'Every 30 minutes'],[60,'Every hour'],[240,'Every 4 hours'],[1440,'Once a day']];
 // A module's state as one chip: Off, Not saved yet (switched on, settings still to save), Read only or Can write.
 const intChip=p=>!p.enabled?(intOn[p.kind]?'<span class="chip">Not saved yet</span>':'<span class="chip">Off</span>'):p.can_write?`<span class="chip late">${icn('alert')}Can write</span>`:`<span class="chip ok">${icn('check')}Read only</span>`;
 // A card: one head row (name, chip, switch); while off, nothing else, though every value stays saved on the server.
@@ -55,7 +55,7 @@ function intCard(p,locked){
 }
 // Locked or unlocked as one slim bar: the state, why, and the token field or the button to lock again.
 function intLockHtml(locked){
- return locked?`<form class="ilock" id="ap-admf"><span class="chip">Locked</span><span class="ilock-t" id="ap-admwhy">Only the server's admin can change these. The token is in its start command or environment.</span><input id="ap-adm" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token" aria-describedby="ap-admwhy ap-admmsg"><button class="btn pri sm" id="ap-admgo">Unlock</button></form><p class="hint ilock-m" id="ap-admmsg" role="alert"></p>`
+ return locked?`<form class="ilock" id="ap-admf"><span class="chip">Locked</span><span class="ilock-t" id="ap-admwhy">Only the server's admin can change these. The token is in its start command or environment.</span><span class="ilock-f"><input id="ap-adm" type="password" autocomplete="off" placeholder="Admin token" aria-label="Admin token" aria-describedby="ap-admwhy ap-admmsg"><button class="btn pri sm" id="ap-admgo">Unlock</button></span></form><p class="hint ilock-m" id="ap-admmsg" role="alert"></p>`
  :`<div class="ilock"><span class="chip ok">${icn('check')}Unlocked</span><span class="ilock-t">Until you lock it or close this tab.</span><button class="btn sm" id="ap-lock">Lock</button></div>`;
 }
 // The line under a card's buttons: a message, else the last test's result.

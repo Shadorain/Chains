@@ -81,6 +81,10 @@ try {
     ok(pressed() === '' && !$('#grid .b.dim'), 'clicking it again clears the highlight');
     $('#asof-btn').click(); await sleep(30);
     ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent) && $('#dr').classList.contains('open') && $('#c-asof'), 'As of in the header opens the status date in Plan settings');
+    {const f = $('#c-asof'); f.focus(); f.value = '2026-01-15'; f.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
+      const set = !/blank, so today/.test($('#dr').textContent) && $('#dr [data-act=asof-today]');
+      $('#dr [data-act=asof-today]').click(); await sleep(50);
+      ok(set && $('#c-asof').value === '' && /blank, so today/.test($('#dr').textContent) && !$('#dr [data-act=asof-today]'), 'a set status date offers Use today, which clears it; blank says it follows today')}
     $('#dr [data-act=close]').click(); await sleep(30)}
 
   // editor
@@ -375,7 +379,10 @@ try {
     $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))}
   $('[data-view=gantt]').click(); await sleep(50);
   ok($('#ganttv').innerHTML.length > 1000, 'gantt view renders');
+  $('[data-view=rel]').click(); await sleep(50);
+  ok($('#flt-btn').hidden && $('#vw-btn').hidden && $('#flt-sep').hidden, 'Filter and View are hidden on Releases, where they do not apply');
   $('[data-view=map]').click(); await sleep(50);
+  ok(!$('#flt-btn').hidden && !$('#vw-btn').hidden, 'and come back on the map');
 
   // Item IDs: ticket keys in place of outline numbers for features and tasks
   {const bar = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c), row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c);

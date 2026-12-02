@@ -106,7 +106,7 @@ component grounds and hover, 6-8 borders, 9-10 solid fills, 11-12 text.
 | `--late` overdue, late | Brown / Orange | Brown 11 | Orange 11 |
 | `--yel` ready, critical | Yellow | 9 | 9 |
 | `--ok` done | Grass | 11 | 11 |
-| `--FF` | Teal | 11 | 11 |
+| `--FF` | Teal | 11 mixed with 20% of 12 (4.5:1 on any ground) | 11 |
 | `--SF` | Violet | 11 | 11 |
 | `--rail` / `--railhi` / `--railon` | Indigo (dark) | 2 / 3 / 4 | same |
 | `--railline` / `--railmute` / `--railink` | Slate (dark) | 9 / 11 / 12 | same |
@@ -165,6 +165,15 @@ real tab list (`role="tablist"`, `aria-selected`, arrow keys; see wiring.js).
 ```html
 <div class="seg" role="group" aria-label="Theme"><button aria-pressed="true">System</button><button>Light</button><button>Dark</button></div>
 ```
+
+### Toolbar `.toolbar`
+The one row of plan tools above the view (decision 16): view tabs, the map's
+Rows switch, Filter, View, Add, Undo, then zoom, Legend and Full screen pinned
+right (`.zm`). Above 600px it scrolls sideways rather than wrap. On phones it
+wraps onto two rows (decision 42): the chosen view tab keeps its name, every
+other control is icon-only (its words stay in a `.tbl` span for screen readers),
+and the `.tsep` separators drop out. A control that does nothing on the current
+view is hidden, not disabled (Filter and View on Releases).
 
 ### Menu `.menu`
 A popover under its button. The button names it with `aria-haspopup` and
@@ -269,7 +278,8 @@ One control system for every text, number, date, URL and search input, select
 and textarea, styled by element with zero specificity so JS-built markup needs
 no class. `--ctl` tall with `--edge` border, `--r-md` radius and the ground
 fill; compact `--ctl-sm` inside a `.panel` and the Grid. Hover darkens the
-border, focus draws `--focus`, disabled sits on `--pane`, `:user-invalid` or
+border, focus draws `--focus`, disabled sits on `--pane`, a `readonly` value
+(a fixed address) sits on `--pane` with no border, `:user-invalid` or
 `aria-invalid="true"` turns it red. Selects draw the sprite's chevron
 (`--chev`), date pickers and spinners are themed, checkboxes and radios are
 drawn (accent fill, `--chk` check), a file input's button is a `.btn`.
@@ -307,11 +317,13 @@ behind *Add link* and *Hide the rest* (`.pk`).
 A collapsed section (`details.more > summary`): the editor's sections
 (`edBox`) and *Change history*; `.impp` is the import dialog's paste box. The summary
 starts with `icn('chev-right','cv')`, turned down while open; the browser's
-marker is hidden.
+marker is hidden. In the editor's sections the title is a `.edl` span that never
+wraps; only the muted summary after it is cut short.
 
 ### Integration card `.icard` / lock bar `.ilock`
 *Settings* > *Integrations* (`sync.js`, decision 41). The admin lock is one
-`.ilock` bar: a state chip, one muted line, then the token field and Unlock, or
+`.ilock` bar: a state chip, one muted line, then the token field and Unlock
+(one `.ilock-f` group that wraps as a unit), or
 Lock. Each tracker is an `.icard` whose head row is its name, state chip (Off,
 Not saved yet, Read only, Can write) and a switch (`input.tgl` with
 `role="switch"`). Off, the card is only that row. On, its fields sit two to a
@@ -321,7 +333,9 @@ both columns, and phones get one column. The section is
 as its own entry.
 
 ### KPI tiles `.kpis` / `.kpi`
-A number and what it counts (`.bad` turns it red).
+A number and what it counts (`.bad` turns it red). On the release page
+(`.relp-k`) phones lay them out two to a row, the number above its label; the
+page's actions (`.relp-a`) get their own row there, Edit release first.
 
 ### Icons `.ico`
 One inline SVG sprite at the top of `<body>` in `index.html` (`<symbol id="i-NAME">`,

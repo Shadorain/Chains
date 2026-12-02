@@ -60,7 +60,7 @@ $('#note-x').onclick=()=>{if(cur)LS.set('planner.notex.'+cur.id,'1');$('#note').
 function renderFlt(){
  const on=fltOn(),c={};C.order.forEach(t=>{c[C.eff[t.id]]=(c[C.eff[t.id]]||0)+1});
  const shown=on?C.order.filter(t=>C.fs.has(t.id)).length:C.order.length,b=$('#flt-btn');
- b.setAttribute('aria-pressed',String(on));b.innerHTML=icn('filter')+(on?`Filter (${flt.hide.length})`:'Filter')+icn('chev-down','cv');
+ b.setAttribute('aria-pressed',String(on));b.innerHTML=icn('filter')+`<span class="tbl">${on?`Filter (${flt.hide.length})`:'Filter'}</span>`+icn('chev-down','cv');
  const m=$('#flt'),ae=document.activeElement,af=ae&&m.contains(ae)?(ae.dataset.fs||(ae.hasAttribute('data-fc')?'*':ae.dataset.fp?'p'+ae.dataset.fp:'')):'';
  m.innerHTML=`<p class="fh">Show tasks that are</p>${FST.map(([k,l])=>checkRow('fo',`data-fs="${k}"${flt.hide.includes(k)?'':' checked'}`,`<span class="dot ${k}"></span><span class="fl1">${l}</span><span class="fc">${c[k]||0}</span>`)).join('')}<div class="fq" role="group" aria-label="Quick picks"><button class="btn sm" data-fp="done">Hide done</button><button class="btn sm" data-fp="stuck">Blocked and waiting</button><button class="btn sm" data-fp="all"${on?'':' disabled'}>Show all</button></div><p class="fn">Done also hides reached milestones and delivered externals. The open item always shows.</p><p class="fh">On the map</p>${checkRow('fo',`data-fc${flt.compact?' checked':''}`,'<span class="fl1">Close up empty steps</span>')}`;
  if(af){const t=af==='*'?m.querySelector('[data-fc]'):af[0]==='p'?m.querySelector(`[data-fp="${af.slice(1)}"]`):m.querySelector(`[data-fs="${af}"]`);if(t&&!t.disabled)t.focus()}

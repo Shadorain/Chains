@@ -20,7 +20,7 @@
  --indigo-d2:#141726;--indigo-d3:#182449;--indigo-d4:#1d2e62;--indigo-d10:#5472e4;--indigo-d11:#9eb1ff;
  --red-3:#feebec;--red-11:#ce2c31;--red-d3:#3b1219;--red-d11:#ff9592;
  --brown-11:#815e46;--orange-d11:#ffa057;--grass-11:#2a7e3b;--grass-d11:#71d083;--yellow-9:#ffe629;
- --teal-11:#008573;--teal-d11:#0bd8b6;--violet-11:#6550b9;--violet-d11:#baa7ff;
+ --teal-11:#008573;--teal-12:#0d3d38;--teal-d11:#0bd8b6;--violet-11:#6550b9;--violet-d11:#baa7ff;
  /* Palette (docs/DESIGN.md, Colour): every token is a Radix step. Neutrals are Slate; the accent, brand and SS link
     Indigo; states Red (blocked), Brown/Orange (late), Yellow (ready, critical), Grass (done); link types ink, Indigo,
     Teal and Violet, all cool, so a line never reads as a state. Text-strength colours are step 11, which Radix
@@ -43,7 +43,7 @@
  --yel:var(--yellow-9);--onyel:var(--slate-12);--onfill:light-dark(#fff,var(--slate-d1));
  --red:light-dark(var(--red-11),var(--red-d11));--redbg:light-dark(var(--red-3),var(--red-d3));
  --ok:light-dark(var(--grass-11),var(--grass-d11));--late:light-dark(var(--brown-11),var(--orange-d11));
- --FS:var(--ink);--SS:var(--accent);--FF:light-dark(var(--teal-11),var(--teal-d11));--SF:light-dark(var(--violet-11),var(--violet-d11));
+ --FS:var(--ink);--SS:var(--accent);--FF:light-dark(color-mix(in srgb,var(--teal-11) 80%,var(--teal-12)),var(--teal-d11));--SF:light-dark(var(--violet-11),var(--violet-d11));
  /* Roles. --plan/--planb: timeline plan bars. --hover: Slate's alpha step 4, so it shows on any ground. */
  --plan:light-dark(var(--slate-4),var(--slate-d4));--planb:light-dark(var(--slate-8),var(--slate-d8));
  --hover:light-dark(var(--slate-a4),var(--slate-da4));
@@ -256,6 +256,9 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea):hover{border-color:var(--mute)}
 :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea):focus{border-color:var(--accent);outline:var(--focus);outline-offset:-1px}
 :where(input,select,textarea):disabled{border-color:var(--hair);background:var(--pane);color:var(--mute);cursor:not-allowed}
+/* A fixed value (GitHub.com's API address): plain text on the pane, no field border, so it doesn't read as editable. */
+:where(input,textarea)[readonly]{border-color:transparent;background:var(--pane);color:var(--mute);cursor:default}
+:where(input,textarea)[readonly]:hover{border-color:transparent}
 :where(input,select,textarea):is(:user-invalid,[aria-invalid=true]){border-color:var(--red)}
 :where(input,select,textarea):is(:user-invalid,[aria-invalid=true]):focus{outline-color:var(--red)}
 :where(select){-webkit-appearance:none;appearance:none;padding-right:calc(var(--s3) + var(--ico-md) + var(--s2));background:var(--chev) no-repeat right var(--s3) center/var(--ico-md) var(--bg);text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
@@ -495,7 +498,9 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .icard .btns>.hint{margin:0}
 .ilock{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s3);padding:var(--s2) var(--s3);background:var(--pane);border-radius:var(--r-md)}
 .ilock-t{flex:1 1 220px;font-size:var(--t-sm);color:var(--mute)}
-.ilock>input{flex:0 1 180px;width:auto;min-height:var(--ctl-sm)}
+/* The token field and Unlock never wrap apart; only the explanation does. */
+.ilock-f{display:flex;flex:0 1 auto;gap:var(--s2);margin-left:auto}
+.ilock-f>input{width:180px;min-height:var(--ctl-sm)}
 .ilock-m{margin:calc(-1*var(--s2)) 0 var(--s3)}
 .ilock-m:empty{margin:0}
 /* A switch: a checkbox with role=switch, a pill with a knob that slides over when on. */
@@ -509,7 +514,8 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .field>.srch{margin-top:var(--s2)}
 
 /* Toolbar: one row directly above the view (decision 16), sticky under the app bar; it scrolls sideways rather than wrap.
-   Labelled controls (view tabs, Filter, Add, View) keep their words; Undo, zoom, Legend and Full screen are icon-only. */
+   Labelled controls (view tabs, Filter, Add, View) keep their words; Undo, zoom, Legend and Full screen are icon-only.
+   Phones wrap it onto two rows instead, with Filter, View and Add icon-only (decision 42). */
 .toolbar{position:sticky;top:var(--ab,0px);z-index:var(--z-toolbar);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s1);padding:var(--s1) var(--s2);overflow-x:auto;scrollbar-width:thin;background:var(--chrome);border:1px solid var(--hair);border-radius:var(--r-lg)}
 .toolbar>*{flex:none}
 .toolbar .btn{min-height:var(--ctl-sm);font-size:var(--t-sm)}
@@ -518,7 +524,7 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .toolbar .tabs{border:0;background:none;padding:0}
 .toolbar .tabs>button{min-height:var(--ctl-sm)}
 .tsep{width:1px;height:20px;margin:0 var(--s2);background:var(--hair)}
-.seg[hidden],.tsep[hidden]{display:none}
+.seg[hidden],.tsep[hidden],.toolbar>.btn[hidden]{display:none}
 /* Zoom, Legend and Full screen stay pinned to the right end of the toolbar while the rest scrolls under them. */
 .zm{position:sticky;right:calc(-1*var(--s2));z-index:1;display:flex;align-items:center;gap:var(--s1);margin-left:auto;padding-left:var(--s2);background:var(--chrome);box-shadow:-1px 0 0 var(--hair)}
 .zm .seg{border:0;background:none;padding:0}
@@ -957,6 +963,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .edsecs>.more{margin-top:0;padding:var(--s1) 0}
 .edsecs>.more[open]{padding-bottom:var(--s4)}
 .edsecs>.more>summary .muted{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edsecs>.more>summary>.edl{flex:none;white-space:nowrap}
 .edsecs>.more>.btns:first-of-type,.edsecs>.more>:is(.field,.two):nth-child(2){margin-top:var(--s2)}
 .dep.bk{border-color:var(--red);background:var(--redbg)}
 .dep.flash{animation:fl 1.2s}
@@ -1053,6 +1060,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .rn .chip.late{align-self:flex-start;margin-top:var(--s1)}
 .relp{padding:var(--s3) var(--s5) var(--s5)}
 .relp-h{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3) var(--s4);margin-top:var(--s3)}
+.relp-a{display:flex;gap:var(--s3)}
 .relp-h h2{margin:0;font-size:var(--t-xl);line-height:1.2}
 .relp-k{margin-top:var(--s4)}
 .relp>.pg{margin-top:var(--s4)}
@@ -1153,7 +1161,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
  .ttl{order:9;flex:1 0 100%;font-size:var(--t-lg)}
  .save,.pmeta,.appbar .asof,.imex{display:none}
  .icard-f{grid-template-columns:minmax(0,1fr)}
- .zm{position:static;margin-left:var(--s2);box-shadow:none}
+ .zm{position:static;margin-left:auto;box-shadow:none}
  .lr .ow{display:none}
  .imt{grid-template-columns:minmax(0,1fr)}
  .drow{grid-template-columns:repeat(2,minmax(0,1fr))}.drow>:first-child{grid-column:1/-1}
@@ -1162,7 +1170,8 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
  .aps-hd h2{flex:1}
  .aps-say{order:3;flex-basis:100%}
  .aps-bd{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
- .aps-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));padding:var(--s2) var(--s3);border-right:0;border-bottom:1px solid var(--line)}
+ .aps-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px var(--s2);padding:var(--s2) var(--s3);border-right:0;border-bottom:1px solid var(--line)}
+ .aps-nav>button{gap:var(--s2);padding:0 var(--s2);font-size:var(--t-sm)}
  .aps-pn{padding:var(--s3) var(--s4) var(--s5)}
  .aprow{grid-template-columns:minmax(0,1fr);gap:var(--s2)}
  .aps-ft{padding:var(--s3) var(--s4)}
@@ -1174,8 +1183,15 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
  .chip.amore{display:inline-flex}
  .smry:not(.open) .att.has{display:none}
  .smry.open .att{flex-basis:100%}
- .toolbar .tabs>button:not([aria-selected=true]) .tbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
- .toolbar .tabs>button:not([aria-selected=true]){width:var(--ctl-sm);justify-content:center;padding:0}
+ .toolbar .tabs>button:not([aria-selected=true]) .tbl,.toolbar>.btn.quiet .tbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ .toolbar .tabs>button:not([aria-selected=true]),.toolbar>.btn.quiet:has(.tbl){width:var(--ctl-sm);justify-content:center;padding:0}
+ .toolbar{flex-wrap:wrap;overflow:visible}
+ .toolbar .tsep,.toolbar>.btn.quiet .cv{display:none}
+ .relp-a{flex-basis:100%;flex-direction:row-reverse;justify-content:flex-end}
+ .relp-k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+ .relp-k .kpi{min-width:0;flex-direction:column;align-items:flex-start;gap:var(--s1)}.relp-k .kpi span{white-space:normal}
+ .lr .chip.late{flex:none;width:10px;height:10px;min-height:0;padding:0;border-radius:50%;font-size:0;background:currentColor}
+ .qf-st,.qf-fk{display:none}
  .appbar .bl{display:none}
  .appbar>.btn:has(.bl){width:var(--ctl-sm);padding:0}
 }

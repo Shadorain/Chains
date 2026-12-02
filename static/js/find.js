@@ -19,7 +19,7 @@ function qfOpen(){
  if(qfKeys&&!qfKeys.hidden)dlgClose(qfKeys);
  if(!qfEl){
   qfEl=qfMake('qf','Quick find',`<input id="qf-q" class="qf-q" type="text" role="combobox" aria-expanded="true" aria-controls="qf-list" aria-autocomplete="list" aria-label="Find an item or release by name, ID, ticket key or owner" autocomplete="off" spellcheck="false" placeholder="Name, ID, ticket key or owner">
-<ul id="qf-list" class="qf-list" role="listbox" aria-label="Matches"></ul><p class="qf-foot"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close · <kbd>?</kbd> all shortcuts</p>`);
+<ul id="qf-list" class="qf-list" role="listbox" aria-label="Matches"></ul><p class="qf-foot"><span class="qf-fk"><kbd>↑</kbd><kbd>↓</kbd> choose · </span><kbd>Enter</kbd> open · <kbd>Esc</kbd> close · <kbd>?</kbd> all shortcuts</p>`);
   const q=$('#qf-q');q.addEventListener('input',qfRun);
   const ls=$('#qf-list');
   ls.addEventListener('mousedown',e=>e.preventDefault());
