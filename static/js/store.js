@@ -83,7 +83,7 @@ async function openPlan(id){
  if(cur&&JSON.stringify(S)!==lastSaved)await flush();
  let p;try{p=await Store.get(id)}catch(e){toast('Could not open that plan: '+e.message);return}
  S=norm(p.data)||blank();if(!S.title)S.title=p.name;
- cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';fltLoad();
+ cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';fltLoad();rowsLoad();
  hist=[];sel=null;selRel=null;relPage=null;calOpen=false;focus=null;gsel=null;gedit=null;tlReset=true;
  lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);
  setSave(p.updated?('Last saved '+dtFmt(p.updated)+(p.updated_by?' by '+p.updated_by:'')):'');

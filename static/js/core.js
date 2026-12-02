@@ -105,9 +105,11 @@ function sample(){
  a('3.2.2','task','Submit package',{owner:'Alex',startBy:rd(69),due:rd(74),deps:['3.2.1','3.1.3']});
  a('M6','ms','Accreditation package submitted',{owner:'Alex',due:rd(78),deps:['3.2.2'],target:'End of PI'});
  return {title:'PI dependency map',sample:true,msCollapsed:false,extCollapsed:false,cal:{asof:''},tl:{open:false,zoom:'weeks',only:true},
-  releases:[{id:R0,name:'R0 Foundations',target:'Sprint 1',status:'released',notes:'Shipped.',due:rd(-8)},{id:R1,name:'R1 Ingest MVP',target:'End of sprint 3',status:'active',notes:'',due:rd(30)},{id:R2,name:'R2 Query API',target:'End of PI',status:'planned',notes:'',due:rd(76)}],items};
+  releases:[{id:R0,name:'R0 Foundations',target:'Sprint 1',status:'released',notes:'Shipped.',due:rd(-8)},{id:R1,name:'R1 Ingest MVP',target:'End of sprint 3',status:'active',notes:'',due:rd(30)},{id:R2,name:'R2 Query API',target:'End of PI',status:'planned',notes:'',due:rd(76)}],
+  // Priority order (#73): the open work ranked; the rest stays under "Not prioritized".
+  prio:['2.2.1','1.3.1','1.2.2','3.1.1','2.1.3','1.3.2','1.2.3','3.1.2'].map(c=>ids[c]),items};
 }
-function blank(){const o=nid(),f=nid(),t=nid();return {title:'Untitled plan',msCollapsed:false,cal:defCal(),tl:{open:false,zoom:'weeks',only:true},releases:[],items:[mk(o,'obj',null,'Objective 1'),mk(f,'feat',o,'Feature 1'),mk(t,'task',f,'First task')]}}
+function blank(){const o=nid(),f=nid(),t=nid();return {title:'Untitled plan',msCollapsed:false,cal:defCal(),tl:{open:false,zoom:'weeks',only:true},releases:[],prio:[],items:[mk(o,'obj',null,'Objective 1'),mk(f,'feat',o,'Feature 1'),mk(t,'task',f,'First task')]}}
 function normLinks(ds){const seen=new Set();return (Array.isArray(ds)?ds:[]).map(l=>typeof l==='string'?{id:l}:l).filter(l=>l&&l.id&&!seen.has(String(l.id))&&seen.add(String(l.id))).map(l=>{const o=link(String(l.id),TYPES[l.type]?l.type:'FS',clampLag(l.lag||0),l.st==='blocked'?'blocked':'auto',String(l.note??'')),nz=normNudge(l.nudge);if(nz)o.nudge=nz;return o})}
 // The task box width setting (#53) stays within TWMIN and TWMAX pixels at 100% zoom.
 const TWMIN=60,TWMAX=400;
@@ -124,7 +126,9 @@ function norm(s){
  const stepW={};if(s.stepW&&typeof s.stepW==='object')for(const [k,v] of Object.entries(s.stepW)){const n=Math.round(+v);if(/^[1-9]\d*$/.test(k)&&Number.isFinite(n)&&n>0)stepW[k]=n}
  // Task box width: null fills the step; a number is every task bar's width at 100% zoom.
  const tw=Math.round(+s.taskW),taskW=Number.isFinite(tw)&&tw>0?Math.min(TWMAX,Math.max(TWMIN,tw)):null;
- return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,items};
+ // Priority order (#73): task ids, highest priority first, each once. Tasks not listed are not prioritized.
+ const prio=[...new Set((Array.isArray(s.prio)?s.prio:[]).map(String))].filter(id=>ty[id]==='task');
+ return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,prio,items};
 }
 
 let S=blank();
@@ -154,6 +158,8 @@ function compute(){
  const links=n=>{const o=own(n);if(n.type!=='task')return o;const f=map[n.parent];if(!f||!f.deps.length)return o;const have=new Set(o.map(l=>l.id));return o.concat(own(f).filter(l=>!have.has(l.id)&&l.id!==n.id))};
  const rids=new Set(S.releases.map(r=>r.id)),relOf={};
  order.forEach(t=>{const r=t.rel==='-'?'':(t.rel||map[t.parent]?.rel||'');relOf[t.id]=rids.has(r)?r:''});
+ // Priority (#73): each ranked task's place in S.prio, from 1. Unranked tasks have none.
+ const rank={};let rk=0;for(const id of S.prio||[])if(tset.has(id)&&!(id in rank))rank[id]=++rk;
  const pos={},vis=new Set();
  const at=(id,side)=>{const p=fin(id);return map[id].type==='task'&&side==='S'?p-1:p};
  const bound=(n,l)=>{const pa=at(l.id,l.type[0])+l.lag;return n.type==='task'&&l.type[1]==='S'?pa+1:pa};
@@ -180,7 +186,7 @@ function compute(){
  while(cur&&!crit.has(cur.id)){crit.add(cur.id);const c=cur,l=links(c).find(l=>bound(c,l)===pos[c.id]),nx=l&&map[l.id];if(nx)critE.add(nx.id+'>'+c.id);cur=nx}
  const minOf=id=>{const n=map[id];let m=n.type==='task'?1:0;for(const l of links(n))m=Math.max(m,bound(n,l));return m};
  const whyMin=id=>{const n=map[id];let best=null,bv=n.type==='task'?1:0;for(const l of links(n)){const b=bound(n,l);if(b>bv){bv=b;best=l}}return best?`it waits on ${lbl[best.id]} (${best.type}${best.lag?(best.lag>0?'+':'−')+Math.abs(best.lag):''})`:''};
- return {code,lbl,order,feats,mss,exts,step:pos,succ,succL,eff,warn,chain,N,crit,critE,isT,isM,isX,isP,isN,done,started,sat,links,own,relOf,minOf,whyMin};
+ return {code,lbl,order,feats,mss,exts,step:pos,succ,succL,eff,warn,chain,N,crit,critE,isT,isM,isX,isP,isN,done,started,sat,links,own,relOf,rank,minOf,whyMin};
 }
 const ids=n=>C.links(n).map(l=>l.id);
 const upOf=start=>{const s=new Set(),stk=[...start];while(stk.length){const id=stk.pop();if(!map[id])continue;for(const d of ids(map[id]))if(!s.has(d)){s.add(d);stk.push(d)}}return s};
@@ -260,15 +266,24 @@ function relHideSet(){
  for(const it of S.items)if((it.type==='feat'||it.type==='obj')&&(tasksUnder(it).some(t=>F.has(t.id))||placedIn(it).some(n=>F.has(n.id))))s.add(it.id);
  return s;
 }
-function rowsVisible(){
+// Rows for the map, Grid and Gantt. With prio (the map's Priority rows, the Grid sorted by priority: #73) there are no
+// objective or feature rows: every milestone and external sits in its top section, then the ranked tasks in priority
+// order, a "Not prioritized" divider (type 'nph') and the other tasks in outline order.
+function rowsVisible(o){
  // The top sections hold only milestones and externals with no parent; placed ones follow their objective's or feature's own rows.
- const r=[],F=C.fs,H=C.hr,ok=n=>(!F||F.has(n.id))&&(!H||H.has(n.id)),top=n=>!n.parent&&ok(n),ms=C.mss.filter(top),xs=C.exts.filter(top);
+ const P=!!o?.prio,r=[],F=C.fs,H=C.hr,ok=n=>(!F||F.has(n.id))&&(!H||H.has(n.id)),top=n=>(P||!n.parent)&&ok(n),ms=C.mss.filter(top),xs=C.exts.filter(top);
  const pl=p=>{for(const n of kids[p.id]||[])if((n.type==='ms'||n.type==='ext')&&ok(n))r.push(n)};
  if(ms.length){r.push({id:'__ms',type:'msh'});if(!S.msCollapsed)r.push(...ms)}
  if(xs.length){r.push({id:'__ext',type:'exth'});if(!S.extCollapsed)r.push(...xs)}
+ if(P){const ts=C.order.filter(ok);if(ts.length)r.push(...ts.filter(t=>C.rank[t.id]).sort((a,b)=>C.rank[a.id]-C.rank[b.id]),{id:'__np',type:'nph'},...ts.filter(t=>!C.rank[t.id]));return r}
  for(const o of kids.root||[]){if(o.type!=='obj'||!ok(o))continue;r.push(o);if(o.collapsed)continue;for(const f of kids[o.id]||[]){if(f.type!=='feat'||!ok(f))continue;r.push(f);if(f.collapsed)continue;for(const t of kids[f.id]||[])if(t.type==='task'&&ok(t))r.push(t);pl(f)}pl(o)}
  return r;
 }
+// The map's row order (#73): false Breakdown (the outline), true Priority. A per-viewer, per-plan preference
+// (localStorage 'planner.rows.<plan id>', rowsLoad() in wiring.js), so it never goes through mut().
+let prioRows=false;
+// Puts task id at index i (from 0) of the priority list, or takes it off the list with i null. Call inside mut().
+function prioPut(id,i){const p=S.prio.filter(x=>x!==id&&C.rank[x]);if(i!==null)p.splice(Math.max(0,Math.min(p.length,i)),0,id);S.prio=p}
 // The selected item's dependency chain: base (the item, or every task under a feature or objective),
 // up (everything it waits on, however far back) and down (everything that waits on it). null with
 // nothing selected, or a selected feature or objective with no tasks.

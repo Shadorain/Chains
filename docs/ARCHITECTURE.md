@@ -32,7 +32,12 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   - Otherwise `diff(old, new)` compares items (`ITEM_FIELDS`), links (added,
     changed or removed), releases (`REL_FIELDS`), the title and the map layout
     settings (`stepW` per step, `taskW`, `taskLabel`; item id `plan`). Each
-    difference becomes a `changes` row.
+    difference becomes a `changes` row. A changed priority order (`prio`,
+    #73) is one row per save: when one task's move explains it, a
+    "Priority" row on that task (old and new rank, or "Not prioritized"),
+    else a "Priority order" row on `plan` listing the old and new order.
+    Tasks deleted in the same save are left out, so a delete logs only
+    "Deleted".
   - Versions coalesce: autosaves from the same user within
     `--coalesce` seconds (default 120), with no note, update the latest
     version instead of adding one.
@@ -54,7 +59,7 @@ time can only use names from its own file or an earlier one.
 
 | File (banner) | What's there |
 |---|---|
-| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `mut`/`undo`, `compute()`, `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, `selChain()`, `focusSet()` |
+| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `mut`/`undo`, `compute()` (including `C.rank`, each ranked task's priority from 1), `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, the map's row mode (`prioRows`) and `prioPut()`, `selChain()`, `focusSet()` |
 | `js/scroll.js` | scrolling for the Map, Grid and Gantt (decision 23): each view's sideways offset (`HSV`, `hsGet`/`hsSet`, `hsFit` after a render, `hsReveal`), its sticky scrollbar (`.hsb`, `HSB`), wheel and touch-swipe handling, and the sticky stack's measured heights (`stickTops()`: `--ab`, `--stk`) |
 | `js/board.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, drawer (`renderDrawer`, `depBlock`, `depCard`, `moveRow`, `gateRow`), `render`, `soft`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`), board drag (`dragMove`/`dragEnd`), drawing links on the map (`lkShow`, `lkHit`, `lkMove`/`lkEnd`), nudging lines (`lnDraw`, `lnSet`, `lnMove`/`lnEnd`), timeline drag (`tdMove`/`tdEnd`), map/drawer/toolbar handlers; `// ===== views`: `renderView`, `renderGantt`; `// ----- releases`: `openRel`, release list and release page (`relListHtml`, `relPageHtml`, `renderRelv`), the sidebar release list (`renderRailRels`), `relSay` (overdue/at-risk text shared with the drawer) |
 | `js/store.js` (`// ===== storage`) | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush` autosave, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, `boot` |
@@ -77,6 +82,8 @@ time can only use names from its own file or an earlier one.
   tl:  { open, zoom: 'days'|'weeks'|'months'|'quarters', only },
   releases: [{ id, name, target, status: 'planned'|'active'|'released', notes, due,
                gate }],   // gate: release triangle pinned to a later gate on the map (null = auto)
+  prio: [taskId, …],                         // priority order (#73), first = 1; tasks not listed are not prioritized. Separate from the
+                                             // outline order (S.items); norm() keeps only existing task ids, once each; [] by default
   items: [{
     id, type: 'obj'|'feat'|'task'|'ms'|'ext', parent,   // ms/ext: null (top section) or an obj/feat id ("Show under", display only)
     name, key, owner, status, notes, collapsed,
@@ -385,6 +392,21 @@ Releases get `od`/`rk` from their tasks and externals.
     only among siblings with the same `parent`. The drop calls `placeItem`,
     which only moves the item in `S.items` and sets `parent`; the editor's
     *Move up*/*Move down* (`move`) and task *Feature* field use it too.
+  - **Priority rows** (#73, `prioRows`, toolbar *Rows: Breakdown | Priority*):
+    `renderBoard()` takes `rowsVisible({prio:true})` instead, and nothing
+    else about the map changes: steps, bars, links, nudges, critical path,
+    flags, chain and release focus are computed as before. Rows have no
+    indent; a task row shows its rank (`.prk`) and a feature pill (`.fpl`,
+    in the feature's colour), the divider is a `.lr.nph` row. A link drawn
+    on a feature (its `deps`) draws to each of its tasks shown, since there
+    are no feature rows (`m` in the link loop is the row end; `n` stays the
+    link's owner for nudges and tags). Milestones and externals all sit in
+    their top section (`anc()` sends a collapsed one there too). Only task
+    rows drag: `prSlots` gives the drop spots (before each ranked task shown,
+    after the last, and under the divider, which unranks it) and the drop
+    calls `prioPut()`. The editor's *Move up*/*Move down* call `prioMove()`
+    while Priority rows are on. *Expand all* and *Collapse features* are
+    disabled.
   - Objective and feature rows end in a "+" (`.lra`, `data-addto`) that
     adds a feature or task under that row through `addItem()`. With a mouse
     it shows on hover or focus, over the owner and release pill
@@ -394,6 +416,10 @@ Releases get `od`/`rk` from their tasks and externals.
     `GEDIT`.
   - Keyboard navigation works as in a spreadsheet.
   - "Depends on" accepts text like `1.2.3 SS+1, M2`.
+  - *Priority* (#73) edits a task's rank like the editor's Priority field
+    (`setCell` → `prioPut()`). Its header (`.gsb`, `gsort`) sorts the Grid
+    by priority: `gridRows()` then returns `rowsVisible({prio:true})`, with
+    no "+ Add" rows. View only and not remembered.
 - **Gantt** (`renderGantt` → `renderTimeline(...,true)`): dates only. Bars
   can be dragged or resized to change `startBy`/`due`. The date header
   (`.tla`) sticks under the toolbar; opening the view (`tlReset`) puts today
@@ -406,7 +432,12 @@ Releases get `od`/`rk` from their tasks and externals.
   the plans (`renderRailRels`).
 - Map, Grid and Gantt take their rows from `rowsVisible()`, which applies
   collapse state, the status filter and, on the map, a release's *Hide the
-  rest*.
+  rest*. `rowsVisible({prio:true})` (the map's Priority rows, the Grid sorted
+  by priority) leaves out objective and feature rows: the top sections
+  (every milestone and external), then the ranked tasks by `C.rank`, a
+  "Not prioritized" divider (`{id:'__np', type:'nph'}`) and the unranked
+  tasks in `C.order` order. Collapse state doesn't apply; the filter and
+  *Hide the rest* do.
   - The *Milestones* and *External dependencies* sections hold only the
     milestones and externals with no `parent`, and disappear when empty.
     One with a `parent` ("Show under" in its editor) is listed right after
@@ -423,7 +454,8 @@ Releases get `od`/`rk` from their tasks and externals.
 
 ### Toolbar
 
-- One row directly above the active view, sticky under the app bar (`top: var(--ab)`): view tabs, Filter,
+- One row directly above the active view, sticky under the app bar (`top: var(--ab)`): view tabs, on the map only the
+  *Rows: Breakdown | Priority* switch (`#rows-sw`, #73), Filter,
   **Add ▾** (objective, feature, task, milestone, external, release), Undo, Expand all,
   Collapse features, Critical path, Link tags, then map zoom (`−`, level,
   `+`), Legend and Full screen pinned to the right end (`position: sticky`).
@@ -476,7 +508,8 @@ Releases get `od`/`rk` from their tasks and externals.
 - Autosave is debounced in `save()` and done in `flush()`. On a 409 the
   conflict dialog offers "load theirs" or "keep mine".
 - Per-viewer preferences use `LS` keys (`planner.user`, `planner.last`,
-  `planner.flt.<planId>`, `planner.mapzoom` for the map zoom, `planner.tags`
+  `planner.flt.<planId>`, `planner.rows.<planId>` for the map's Rows switch
+  (`prio` Priority, else Breakdown), `planner.mapzoom` for the map zoom, `planner.tags`
   for Link tags (`1` on; missing or empty is off), `planner.lbw`
   for the map's Work breakdown column width, `planner.stepw` for its default
   step width (empty is automatic; steps' own widths are in the plan),
