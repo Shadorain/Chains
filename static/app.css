@@ -140,9 +140,13 @@ button,input,select,textarea{font:inherit;color:inherit}
 .drh{display:none;position:fixed;top:0;bottom:0;right:calc(var(--pw) - 6px);width:12px;z-index:22;cursor:col-resize;touch-action:none}
 .panel.open+.drh{display:block}
 .panel.aux+.drh{z-index:23}
-.drh::after{content:'';position:absolute;top:0;bottom:0;left:4px;width:4px}
-.drh:focus{outline:none}
-.drh:hover::after,.drh:focus-visible::after,html.drdrag .drh::after{background:var(--accent)}
+/* Resize edge (.sep, sepHandle() in core.js): a 12px grab strip, placed by its own class, whose middle 4px lights up on
+   hover, keyboard focus or while it's dragged. .sep-v drags sideways, .sep-h up and down. */
+.sep::after{content:'';position:absolute}
+.sep-v::after{top:0;bottom:0;left:4px;width:4px}
+.sep-h::after{left:0;right:0;top:2px;height:4px}
+.sep:focus{outline:none}
+.sep:is(:hover,:focus-visible)::after,.grid:has(.lbw:hover) .lbw::after,html.drdrag .drh::after,html.lbdrag .lbw::after,html.stdrag .stw::after,html.tzdrag .tlrz::after{background:var(--accent)}
 html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 /* Under 629px (440 / 70%) there's no room to widen a panel, so no edge. */
 @media(max-width:629px){.panel.open+.drh{display:none}}
@@ -459,14 +463,8 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 }
 /* Drag handle on the Work breakdown column's right edge (one in the corner, one along the labels). */
 .lbw{position:absolute;top:0;bottom:0;right:-7px;width:12px;z-index:3;cursor:col-resize;touch-action:none}
-.lbw::after{content:'';position:absolute;top:0;bottom:0;left:4px;width:4px}
-.lbw:focus{outline:none}
-.grid:has(.lbw:hover) .lbw::after,.lbw:focus-visible::after,html.lbdrag .lbw::after{background:var(--accent)}
 html.lbdrag,html.lbdrag *{cursor:col-resize!important;user-select:none}
 .stw{position:absolute;top:0;bottom:0;width:12px;z-index:3;cursor:col-resize;touch-action:none}
-.stw::after{content:'';position:absolute;top:0;bottom:0;left:4px;width:4px}
-.stw:focus{outline:none}
-.stw:hover::after,.stw:focus-visible::after,html.stdrag .stw::after{background:var(--accent)}
 html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
 /* The map's timeline sits in the sticky header between the step row and the Releases row (#52). Its bottom edge (.tlrz)
    drags to resize it; the handle runs 6px into the row below and a few pixels up into the timeline. */
@@ -474,9 +472,6 @@ html.stdrag,html.stdrag *{cursor:col-resize!important;user-select:none}
 .hdr>.tl:last-child{border-bottom:0}
 .tl+.hrl{border-top:0}
 .tlrz{position:absolute;left:0;right:0;bottom:-6px;height:10px;z-index:6;cursor:row-resize;touch-action:none}
-.tlrz::after{content:'';position:absolute;left:0;right:0;top:2px;height:4px}
-.tlrz:focus{outline:none}
-.tlrz:hover::after,.tlrz:focus-visible::after,html.tzdrag .tlrz::after{background:var(--accent)}
 html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .grid.lbn .lr{overflow:hidden}
 .grid.lbn .lr .ow{display:none}

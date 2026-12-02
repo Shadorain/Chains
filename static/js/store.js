@@ -76,7 +76,7 @@ async function saveNow(s,force){
  try{
   const r=await Store.save(id,JSON.parse(s),cur.rev,force),ts=r.updated||Date.now()/1000;
   const p=plans.find(p=>p.id===id);if(p){p.updated=ts;p.updated_by=Store.user()}
-  if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=ts;lastSaved=s;if(p)p.name=S.title;$('#cfd').hidden=true;
+  if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=ts;lastSaved=s;if(p)p.name=S.title;dlgClose($('#cfd'));
    setSave((Store.mode==='server'?'Saved ':'Saved in this browser ')+tmFmt(ts),'ok');if(histOpen&&!r.unchanged)loadHist()}
   plans.sort((a,b)=>b.updated-a.updated);renderPlans();
  }catch(e){
@@ -89,7 +89,7 @@ async function saveNow(s,force){
 }
 window.addEventListener('beforeunload',e=>{if(cur&&JSON.stringify(S)!==lastSaved){flush();e.preventDefault();e.returnValue=''}});
 function conflict(b){
- const d=$('#cfd');d.hidden=false;
+ dlgOpen($('#cfd'),$('#cf-load'));
  $('#cft').textContent=`${b&&b.updated_by?b.updated_by:'Someone'} saved this plan${b&&b.updated?' at '+dtFmt(b.updated):''} after you opened it.`;
  setSave('Not saved: changed elsewhere','err');
 }

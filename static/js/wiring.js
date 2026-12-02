@@ -58,7 +58,7 @@ function renderFlt(){
  const shown=on?C.order.filter(t=>C.fs.has(t.id)).length:C.order.length,b=$('#flt-btn');
  b.setAttribute('aria-pressed',String(on));b.innerHTML=icn('filter')+(on?`Filter (${flt.hide.length})`:'Filter')+icn('chev-down','cv');
  const m=$('#flt'),ae=document.activeElement,af=ae&&m.contains(ae)?(ae.dataset.fs||(ae.hasAttribute('data-fc')?'*':ae.dataset.fp?'p'+ae.dataset.fp:'')):'';
- m.innerHTML=`<p class="fh">Show tasks that are</p>${FST.map(([k,l])=>`<label class="fo"><input type="checkbox" data-fs="${k}"${flt.hide.includes(k)?'':' checked'}><span class="dot ${k}"></span><span class="fl1">${l}</span><span class="fc">${c[k]||0}</span></label>`).join('')}<hr><label class="fo"><input type="checkbox" data-fc${flt.compact?' checked':''}><span class="fl1">Close up empty steps on the map</span></label><hr><div class="fq"><button class="btn sm" data-fp="done">Hide done</button><button class="btn sm" data-fp="stuck">Only blocked and waiting</button><button class="btn sm" data-fp="all"${on?'':' disabled'}>Show all</button></div><p class="fn">Applies to the map, grid and Gantt. Milestones and external items hide with Done once reached or delivered. The item you have open always stays visible.</p>`;
+ m.innerHTML=`<p class="fh">Show tasks that are</p>${FST.map(([k,l])=>checkRow('fo',`data-fs="${k}"${flt.hide.includes(k)?'':' checked'}`,`<span class="dot ${k}"></span><span class="fl1">${l}</span><span class="fc">${c[k]||0}</span>`)).join('')}<hr>${checkRow('fo',`data-fc${flt.compact?' checked':''}`,'<span class="fl1">Close up empty steps on the map</span>')}<hr><div class="fq"><button class="btn sm" data-fp="done">Hide done</button><button class="btn sm" data-fp="stuck">Only blocked and waiting</button><button class="btn sm" data-fp="all"${on?'':' disabled'}>Show all</button></div><p class="fn">Applies to the map, grid and Gantt. Milestones and external items hide with Done once reached or delivered. The item you have open always stays visible.</p>`;
  if(af){const t=af==='*'?m.querySelector('[data-fc]'):af[0]==='p'?m.querySelector(`[data-fp="${af.slice(1)}"]`):m.querySelector(`[data-fs="${af}"]`);if(t&&!t.disabled)t.focus()}
  const sm=$('#fltsum');sm.hidden=!on;
  sm.innerHTML=on?`Showing <b>${shown}</b> of ${C.order.length} tasks<button data-fp="all">Clear</button>`:'';
@@ -139,23 +139,23 @@ for(const k in pnW){const v=parseFloat(LS.get('planner.'+k));pnW[k]=Number.isFin
 function setTheme(t){
  if(t!=='light'&&t!=='dark')t='system';const r=document.documentElement;
  if(t==='system')delete r.dataset.theme;else r.dataset.theme=t;
- for(const b of document.querySelectorAll('[data-thm]'))b.setAttribute('aria-pressed',String(b.dataset.thm===t));
+ syncSeg($('#acct'),'thm',t);
 }
 setTheme(LS.get('planner.theme'));
 $('#acct').addEventListener('click',e=>{const b=e.target.closest('[data-thm]');if(b){setTheme(b.dataset.thm);LS.set('planner.theme',b.dataset.thm)}});
 $('#hist-btn').onclick=()=>{histOpen=!histOpen;if(histOpen&&(sel||selRel||calOpen))closeEditor();renderHist()};
 // Save version lives at the top of the History panel; versions need the server.
-function verOpen(){if(Store.mode!=='server'){toast('Named versions need the local server.');return}$('#vdn').value='';$('#vdl').hidden=false;$('#vdn').focus()}
-$('#vd-close').onclick=()=>{$('#vdl').hidden=true};
+function verOpen(){if(Store.mode!=='server'){toast('Named versions need the local server.');return}$('#vdn').value='';dlgOpen($('#vdl'),$('#vdn'))}
+$('#vd-close').onclick=()=>dlgClose($('#vdl'));
 $('#vd-save').onclick=async()=>{
- const note=$('#vdn').value.trim()||'Saved version';$('#vdl').hidden=true;await flush();
+ const note=$('#vdn').value.trim()||'Saved version';dlgClose($('#vdl'));await flush();
  // Take the new rev only if nothing else saved in between; otherwise the stale rev makes the next autosave hit the conflict dialog.
  try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/versions`,{note,base_rev:cur.rev});if(r.rev===cur.rev+1)cur.rev=r.rev;toast('Version saved: '+note);if(histOpen){histTab='versions';renderHist()}}
  catch(err){if(err.status===409){conflicted=true;conflict(err.body)}else toast('Could not save the version: '+err.message)}
 };
 $('#vdn').addEventListener('keydown',e=>{if(e.key==='Enter')$('#vd-save').click()});
-$('#cf-load').onclick=async()=>{$('#cfd').hidden=true;if(!await openPlan(cur.id))$('#cfd').hidden=false};
-$('#cf-keep').onclick=async()=>{$('#cfd').hidden=true;await flush(true)};
+$('#cf-load').onclick=async()=>{dlgClose($('#cfd'));if(!await openPlan(cur.id))dlgOpen($('#cfd'),$('#cf-load'))};
+$('#cf-keep').onclick=async()=>{dlgClose($('#cfd'));await flush(true)};
 const ro=new ResizeObserver(()=>{if(C&&Math.abs(views.clientWidth-lastVW)>2)renderView()});
 ro.observe(views);
 boot();

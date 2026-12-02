@@ -127,21 +127,21 @@ function impShow(rows,name){
 }
 async function impFile(f){
  $('#impmsg').textContent='Reading '+f.name+'…';
- try{if(/\.json$/i.test(f.name)){const j=JSON.parse(await f.text());$('#impd').hidden=true;
+ try{if(/\.json$/i.test(f.name)){const j=JSON.parse(await f.text());dlgClose($('#impd'));
    if(Array.isArray(j.plans)){let n=0;for(const p of j.plans){const d=norm(p.data||p);if(d){delete d.sample;await Store.create(p.name||d.title,d);n++}}plans=await Store.list(false);renderPlans();toast(`Restored ${n} ${n===1?'plan':'plans'} from the backup.`);return}
    const d=norm(j);if(!d)throw new Error('it is not a plan file from Relyk Chains');delete d.sample;await newPlan(d,d.title);toast('Plan file imported as a new plan.');return}
   let rows;if(/\.xlsx$/i.test(f.name))rows=await readXlsx(await f.arrayBuffer());else rows=parseCSV(await f.text());$('#impmsg').textContent='';impShow(rows,f.name)}
  catch(e){$('#impmsg').textContent='Could not read that file: '+e.message}
 }
-function openImport(){IMP.rows=[];IMP.head=[];$('#impmap').innerHTML='';$('#impf').value='';$('#impx').value='';$('#impmsg').textContent='';$('#impgo').disabled=true;$('#impd').hidden=false}
+function openImport(){IMP.rows=[];IMP.head=[];$('#impmap').innerHTML='';$('#impf').value='';$('#impx').value='';$('#impmsg').textContent='';$('#impgo').disabled=true;dlgOpen($('#impd'),$('#impf'))}
 $('#impf').addEventListener('change',e=>{const f=e.target.files[0];if(f)impFile(f)});
 $('#impparse').onclick=()=>{const t=$('#impx').value;if(!t.trim()){$('#impmsg').textContent='Paste CSV text first.';return}impShow(parseCSV(t),'pasted text')};
 $('#impmap').addEventListener('change',e=>{const f=e.target.dataset.imf;if(f){const i=+e.target.value;const v=i<0?'':IMP.rows.map(r=>r[i]).find(v=>String(v??'').trim());$('#ix-'+f).textContent=String(v??'').slice(0,60)}impPreview()});
 $('#impmap').addEventListener('input',e=>{if(e.target.id==='im-objname')impPreview()});
-$('#impclose').onclick=()=>{$('#impd').hidden=true};
-$('#impd').addEventListener('click',e=>{if(e.target.id==='impd')$('#impd').hidden=true});
+$('#impclose').onclick=()=>dlgClose($('#impd'));
+$('#impd').addEventListener('click',e=>{if(e.target.id==='impd')dlgClose($('#impd'))});
 $('#impgo').onclick=async()=>{
- const b=buildImport(),dest=$('#im-dest').value;$('#impd').hidden=true;
+ const b=buildImport(),dest=$('#im-dest').value;dlgClose($('#impd'));
  if(dest==='cur'){mut(()=>{S.items.push(...b.items)});toast(`Imported ${b.counts.task} tasks into this plan.`)}
  else{const d=blank();d.items=b.items;d.title=IMP.name.replace(/\.[^.]+$/,'')||'Imported plan';await newPlan(d,d.title);toast(`Imported ${b.counts.task} tasks into a new plan.`)}
 };

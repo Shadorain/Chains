@@ -10,6 +10,27 @@ const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const icn=(n,c='')=>`<svg class="ico${c?' '+c:''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 // A side panel's header (docs/DESIGN.md, Panel): its title, escaped by the caller, and a close button carrying the panel's own data attribute.
 const panelHd=(title,close,label)=>`<div class="panel-hd"><h2>${title}</h2><button class="btn icon" ${close} aria-label="${label}" title="Close">${icn('x')}</button></div>`;
+// A resize edge (docs/DESIGN.md, Resize edge): cls places it, o is 'v' (drags sideways) or 'h' (up and down). With a
+// (label, min, max, now) it's a focusable separator; without, a pointer-only twin of one. extra: raw attributes.
+const sepHandle=(cls,o,title,a,extra='')=>`<div class="${cls} sep sep-${o}"${a?` role="separator" tabindex="0" aria-orientation="${o==='v'?'vertical':'horizontal'}" aria-label="${a.label}"${a.min!=null?` aria-valuemin="${a.min}"`:''}${a.max!=null?` aria-valuemax="${a.max}"`:''} aria-valuenow="${a.now}"`:' aria-hidden="true"'}${extra} title="${title}"></div>`;
+// A segmented control (docs/DESIGN.md, Segmented control): one aria-pressed button per [value, label] in opts, each
+// carrying data-<key>=value. syncSeg() presses the right one in a control that's built once and kept.
+const segHtml=(label,key,opts,cur)=>`<span class="seg" role="group" aria-label="${label}">${opts.map(([v,l])=>`<button data-${key}="${v}" aria-pressed="${v===cur}">${l}</button>`).join('')}</span>`;
+const syncSeg=(root,key,v)=>{for(const b of root.querySelectorAll(`[data-${key}]`))b.setAttribute('aria-pressed',String(b.dataset[key]===v))};
+// A checkbox row (docs/DESIGN.md, Check row): the whole row is the label. attrs go on the input; inner is escaped by the caller.
+const checkRow=(cls,attrs,inner)=>`<label class="${cls}"><input type="checkbox" ${attrs}>${inner}</label>`;
+// Dialogs (docs/DESIGN.md, Dialog): every .ov opens and closes through these. Opening one remembers where focus was and
+// focuses f; closing puts focus back (unless back is false, when the caller moves it). While one is open, Tab and
+// Shift+Tab cycle inside it.
+const dlgBack=new Map();
+function dlgOpen(w,f){if(w.hidden)dlgBack.set(w,document.activeElement);w.hidden=false;if(f)f.focus()}
+function dlgClose(w,back=true){if(w.hidden)return;w.hidden=true;const b=dlgBack.get(w);dlgBack.delete(w);if(back&&b&&b.isConnected&&b.focus)b.focus()}
+document.addEventListener('keydown',e=>{
+ if(e.key!=='Tab')return;const w=[...document.querySelectorAll('.ov:not([hidden])')].pop();if(!w)return;
+ const fs=[...w.querySelectorAll('a[href],button,input,select,textarea,summary,[tabindex]:not([tabindex="-1"])')].filter(el=>!el.disabled&&!el.closest('[hidden]')&&!(el.closest('details:not([open])')&&el.tagName!=='SUMMARY'));
+ if(!fs.length)return;const a=document.activeElement,i=fs.indexOf(a);
+ if(!w.contains(a)||(e.shiftKey?i<=0:i===fs.length-1)){e.preventDefault();fs[e.shiftKey?fs.length-1:0].focus()}
+});
 let uid=Date.now()%1e6;
 const nid=()=>'i'+(uid++).toString(36)+Math.random().toString(36).slice(2,5);
 const TYPES={FS:'Finish to start',SS:'Start to start',FF:'Finish to finish',SF:'Start to finish'};

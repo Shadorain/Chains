@@ -2,7 +2,7 @@
 // While one is open, a capture-phase keydown handler takes every key, so board.js's Esc, T, Space and Ctrl+Z don't
 // act on the page underneath.
 const QF_MAX=50;
-let qfEl=null,qfKeys=null,qfHits=[],qfAt=0,qfBack=null;
+let qfEl=null,qfKeys=null,qfHits=[],qfAt=0;
 const qfTyping=()=>{const a=document.activeElement;return !!a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable)};
 const qfOpenDlg=()=>qfEl&&!qfEl.hidden?qfEl:qfKeys&&!qfKeys.hidden?qfKeys:null;
 
@@ -12,12 +12,11 @@ function qfMake(id,label,inner){
  w.addEventListener('mousedown',e=>{if(e.target===w)qfClose()});
  document.body.appendChild(w);return w;
 }
-function qfShow(w,focusEl){qfBack=document.activeElement;w.hidden=false;focusEl.focus()}
-function qfClose(){const w=qfOpenDlg();if(!w)return;w.hidden=true;const b=qfBack;qfBack=null;if(b&&b.isConnected&&b.focus)b.focus()}
+function qfClose(){const w=qfOpenDlg();if(w)dlgClose(w)}
 
 // ----------------------------------------------------------------------- quick find
 function qfOpen(){
- if(qfKeys&&!qfKeys.hidden)qfKeys.hidden=true;
+ if(qfKeys&&!qfKeys.hidden)dlgClose(qfKeys);
  if(!qfEl){
   qfEl=qfMake('qf','Quick find',`<input id="qf-q" class="qf-q" type="text" role="combobox" aria-expanded="true" aria-controls="qf-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Find an item or release by name, ID, ticket key or owner">
 <ul id="qf-list" class="qf-list" role="listbox" aria-label="Matches"></ul><p class="qf-foot"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close · <kbd>?</kbd> all shortcuts</p>`);
@@ -27,7 +26,7 @@ function qfOpen(){
   ls.addEventListener('click',e=>{const li=e.target.closest('[data-qi]');if(li)qfPick(+li.dataset.qi)});
   ls.addEventListener('mousemove',e=>{const li=e.target.closest('[data-qi]');if(li&&+li.dataset.qi!==qfAt){qfAt=+li.dataset.qi;qfMark()}});
  }
- const q=$('#qf-q');q.value='';qfShow(qfEl,q);qfRun();
+ const q=$('#qf-q');q.value='';dlgOpen(qfEl,q);qfRun();
 }
 // Everything findable in the open plan: items in outline order, then releases.
 function qfPool(){
@@ -77,7 +76,7 @@ function qfMark(){
 }
 function qfPick(i){
  const h=qfHits[i];if(!h)return;
- qfEl.hidden=true;qfBack=null;
+ dlgClose(qfEl,false);
  if(h.kind==='rel'){openRel(h.id);selRel=h.id;render();return}
  // Releases page shows no items: go back to the map, as the tab does.
  if(view==='rel'){view='map';tlReset=true;gsel=null}
@@ -100,13 +99,13 @@ const QF_KEYS=[
  ['↑ ↓ on the Add button','Open the Add menu'],
 ];
 function qfShortcuts(){
- if(qfEl&&!qfEl.hidden)qfEl.hidden=true;
+ if(qfEl&&!qfEl.hidden)dlgClose(qfEl);
  if(!qfKeys){
   qfKeys=qfMake('qf-keys','Keyboard shortcuts',`${panelHd('Keyboard shortcuts','data-qfx','Close')}
 <dl class="qf-kl">${QF_KEYS.map(([k,d])=>`<dt>${k.split(/(, or |, | \+ )/).map((p,i)=>i%2?esc(p):`<kbd>${esc(p)}</kbd>`).join('')}</dt><dd>${esc(d)}</dd>`).join('')}</dl>`);
   qfKeys.querySelector('[data-qfx]').addEventListener('click',qfClose);
  }
- qfShow(qfKeys,qfKeys.querySelector('[data-qfx]'));
+ dlgOpen(qfKeys,qfKeys.querySelector('[data-qfx]'));
 }
 
 document.addEventListener('keydown',e=>{

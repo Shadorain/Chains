@@ -24,7 +24,7 @@ function renderHist(){
  const hp=$('#hp');hp.classList.toggle('open',histOpen);$('#hist-btn').setAttribute('aria-pressed',String(histOpen));if(!histOpen){hp.innerHTML='';return}
  hp.innerHTML=`${panelHd('History','data-hp="close"','Close history')}
  <p class="dsay">Every save is recorded. Autosaves from one person within two minutes are grouped into one version.</p>
- <div class="btns"><div class="seg" role="group" aria-label="Show"><button data-ht="changes" aria-pressed="${histTab==='changes'}">Change log</button><button data-ht="versions" aria-pressed="${histTab==='versions'}">Versions</button></div><span class="grow"></span><button class="btn" id="ver-btn" title="Name this point so you can find it here and restore it later"${Store.mode==='server'?'':' disabled'}>Save version</button></div>
+ <div class="btns">${segHtml('Show','ht',[['changes','Change log'],['versions','Versions']],histTab)}<span class="grow"></span><button class="btn" id="ver-btn" title="Name this point so you can find it here and restore it later"${Store.mode==='server'?'':' disabled'}>Save version</button></div>
  <div id="hpl"><p class="muted">Loading…</p></div>`;
  loadHist();
 }

@@ -69,9 +69,12 @@ A **link button** `.lnk` reads as text (item names in lists); `.lnk.inl` sits
 inside a sentence, `.bad`/`.late` colour it.
 
 ### Segmented control `.seg`
-One choice of a few: view tabs, map zoom, Gantt scale, theme, History's
-Change log / Versions. The chosen button has `aria-pressed="true"` (tabs use
-`aria-selected="true"`).
+One choice of a few: map zoom, Rows, Gantt scale, theme, History's
+Change log / Versions. The chosen button has `aria-pressed="true"`. Build one
+with `segHtml(label, key, [[value, text]…], current)` in `core.js` (each button
+gets `data-<key>`); a control written once in `index.html` keeps its pressed
+state with `syncSeg(root, key, value)`. The view tabs share the look but are a
+real tab list (`role="tablist"`, `aria-selected`, arrow keys; see wiring.js).
 
 ```html
 <div class="seg" role="group" aria-label="Theme"><button aria-pressed="true">System</button><button>Light</button><button>Dark</button></div>
@@ -101,13 +104,24 @@ Release) and `.panel.aux` (History). Open with the `open`
 class. The header comes from `panelHd(title, closeAttr, label)` in `core.js`
 and stays in view while the panel scrolls. Section headings are `h3` (a count
 in a `span`), the footer actions an `.acts` row. Esc or a click outside closes
-it. Width is dragged on its left edge (`.drh`).
+it, and focus goes back to the row it was opened from. Width is dragged on its
+left edge (`.drh`, a Resize edge).
+
+### Resize edge `.sep`
+A 12px strip on an edge that drags to resize (panel widths, the Work breakdown
+column, steps, the timeline height). `sepHandle(cls, 'v'|'h', title, {label,
+min, max, now})` in `core.js` writes it as a focusable `role="separator"` with
+its values; without the object it's a pointer-only twin (`aria-hidden`). Its
+own class places it; `.sep` draws the 4px accent line on hover, focus and drag.
+Arrow keys resize it (Shift for bigger steps), double-click resets it.
 
 ### Dialog `.ov` + `.dlg`
 `.ov` is the backdrop (`.top` puts the box high, as Quick find does), `.dlg`
 the box (`.wide`, `.flush` for no padding). Heading `h2`, text `p`, buttons in
-a `.btns` row. Esc closes the top dialog, except the conflict dialog, which
-needs an answer.
+a `.btns` row. Open and close it only with `dlgOpen(ov, focusEl)` and
+`dlgClose(ov)` in `core.js`: they remember and restore focus, and Tab stays
+inside the open dialog. Esc closes the top dialog, except the conflict dialog,
+which needs an answer.
 
 ### Button rows `.btns` and `.acts`
 `.btns`: buttons (and a short `.muted` note) in a wrapping row. `.acts`: the
@@ -142,7 +156,15 @@ A state summary box: `.blocked` red, `.ready` yellow, `.warn` a red-ruled
 warning.
 
 ### Item list `.ilist` / `.irow`
-Rows naming linked items: a status glyph, a `.lnk` name, a link tag or count.
+Rows naming linked items, from `itemChip(id, {all, l, pre, meta})` in
+`board.js`: a status glyph (milestones and externals always, every kind with
+`all`), a `.lnk` name that opens the item, then a link tag for link `l` or a
+count in `meta`.
+
+### Check row `.fo` / `.pk`
+A checkbox whose whole row is its label, from `checkRow(cls, inputAttrs,
+innerHtml)` in `core.js`: the Filter menu (`.fo`), the editor's link picker
+and *Hide the rest* (`.pk`).
 
 ### Disclosure `.more`
 A collapsed section in a panel (`details.more > summary`): the editor's *More
