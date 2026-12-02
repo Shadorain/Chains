@@ -64,7 +64,10 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   name.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG["integrations"]`; `_http()` checks it on every
-  call). `INT_KINDS` maps a kind to a provider class with `test(cfg)`,
+  call). `INT_KINDS` maps a kind to a provider class with `deployments`
+  (its cloud and on-premises tabs), `cloud_base` (a fixed cloud API address,
+  or None when typed), `cloud_hosts` (to guess the tab for older settings),
+  `test(cfg)`,
   `pull(cfg, scope)` returning normalized records `{key, url, title, type,
   status, status_category, assignee, due, start, done, parent_key, blocks,
   labels, release}`, `owns(cfg)` (plan fields the tracker decides), and
@@ -73,7 +76,10 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   `int_pulls(int_id, scope, ts, records, error, error_ts)`, the cached pull.
   `route_int()` handles `/api/integrations…` and `/api/plans/{id}/sync|push`
   outside `LOCK`, taking it only around its own reads and writes; `int_public()`
-  never returns the token. `poll_loop()` pulls each scope an open plan links
+  never returns the token. The stored `cfg` keeps both tabs' values;
+  `int_effective()` (via `int_cfg()`) gives calls only the chosen deployment's,
+  so a cloud never gets a CA bundle, self-signed or http option. Nothing calls
+  out for a disabled row. `poll_loop()` pulls each scope an open plan links
   to every `interval` minutes. Redirects to another host are refused so the
   token can't leak; `--integrations-admin-token` is required with
   `--integrations` and guards the settings PUT (`X-Admin-Token`, compared with
