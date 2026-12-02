@@ -144,10 +144,12 @@ $('#ver-btn').onclick=()=>{if(Store.mode!=='server'){toast('Named versions need 
 $('#vd-close').onclick=()=>{$('#vdl').hidden=true};
 $('#vd-save').onclick=async()=>{
  const note=$('#vdn').value.trim()||'Saved version';$('#vdl').hidden=true;await flush();
- try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/versions`,{note});cur.rev=r.rev;toast('Version saved: '+note);if(histOpen){histTab='versions';renderHist()}}catch(err){toast('Could not save the version: '+err.message)}
+ // Take the new rev only if nothing else saved in between; otherwise the stale rev makes the next autosave hit the conflict dialog.
+ try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/versions`,{note,base_rev:cur.rev});if(r.rev===cur.rev+1)cur.rev=r.rev;toast('Version saved: '+note);if(histOpen){histTab='versions';renderHist()}}
+ catch(err){if(err.status===409){conflicted=true;conflict(err.body)}else toast('Could not save the version: '+err.message)}
 };
 $('#vdn').addEventListener('keydown',e=>{if(e.key==='Enter')$('#vd-save').click()});
-$('#cf-load').onclick=async()=>{$('#cfd').hidden=true;const id=cur.id;lastSaved=JSON.stringify(S);await openPlan(id)};
+$('#cf-load').onclick=async()=>{$('#cfd').hidden=true;if(!await openPlan(cur.id))$('#cfd').hidden=false};
 $('#cf-keep').onclick=async()=>{$('#cfd').hidden=true;await flush(true)};
 const ro=new ResizeObserver(()=>{if(C&&Math.abs(views.clientWidth-lastVW)>2)renderView()});
 ro.observe(views);

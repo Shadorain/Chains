@@ -602,6 +602,33 @@ try {
   $('#undo').click(); await sleep(50);
   ok($('#grid .lr.task .nm').textContent === name0, 'undo restores it');
 
+  // CSV export neutralises spreadsheet formulas but leaves "- note" style text alone
+  {const rename = async (row, v) => {row.click(); await sleep(30); const f = $('#f-name'); f.focus(); f.value = v; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true})); $('#dr [data-act=close]').click(); await sleep(30)};
+    const rows = $$('#grid .lr.task'); await rename(rows[0], '=1+1'); await rename($$('#grid .lr.task')[1], '- note');
+    let blob; const co = w.URL.createObjectURL, click = w.HTMLAnchorElement.prototype.click;
+    w.URL.createObjectURL = b => {blob = b; return 'blob:smoke'}; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
+    $('[data-m=csv]').click(); await sleep(50);
+    w.URL.createObjectURL = co; w.HTMLAnchorElement.prototype.click = click;
+    const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob)});
+    const cells = text.split(/\r?\n/).flatMap(l => l.split(','));
+    ok(cells.includes("'=1+1") && cells.includes('- note') && !cells.includes('=1+1'), 'CSV export prefixes =1+1 with a quote and leaves "- note" as is')}
+
+  // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
+  {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
+    await sleep(1500); const sv = await (await fetch(url)).json();
+    await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: {...sv.data, title: sv.data.title + ' (theirs)'}, base_rev: sv.rev})});
+    let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT' && String(u).includes('api/plans/')) puts++; return f0(u, o)};
+    $('#grid .lr.task').click(); await sleep(30);
+    const f = $('#f-name'); f.focus(); f.value = 'Conflict edit'; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true}));
+    $('#dr [data-act=close]').click(); await sleep(1500);
+    ok(!$('#cfd').hidden && puts === 1, `a save over someone else's change opens the conflict dialog (${puts} PUT)`);
+    $('#undo').click(); await sleep(3000);
+    ok(puts === 1 && !$('#cfd').hidden, `autosave holds while the conflict dialog is open (${puts} PUT)`);
+    $('#cf-keep').click(); await sleep(500);
+    const after = await (await fetch(url)).json();
+    ok($('#cfd').hidden && puts === 2 && after.rev === sv.rev + 2, `Keep mine saves over it and closes the dialog (${puts} PUT, rev ${sv.rev}→${after.rev})`);
+    w.fetch = f0}
+
   // System settings: theme is per browser, outside the plan
   const thm = () => [d.documentElement.dataset.theme || 'system', $('#sysp [aria-pressed=true]')?.dataset.thm, w.localStorage.getItem('planner.theme')].join();
   ok(d.documentElement.dataset.theme === 'dark', 'saved Dark theme is applied on load');

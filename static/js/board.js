@@ -183,7 +183,8 @@ function renderTimeline(rows,W,LW,full,flat){
  const tl=S.tl,z=ZO[tl.zoom],T=C.T;
  const list=rows.filter(r=>r.type!=='msh'&&r.type!=='exth'&&r.type!=='nph'&&(!tl.only||tlDates(r).length));
  const all=[...list.flatMap(tlDates),...S.releases.map(r=>dn(r.due)).filter(v=>v!==null),T];
- const lo0=Math.min(...all),hi0=Math.max(...all);
+ // ±10 years around the status date: one stray date (year 0002, 9999) would otherwise build millions of cells.
+ const lo0=Math.max(T-3653,Math.min(...all)),hi0=Math.min(T+3653,Math.max(...all));
  const mY=n=>{const d=dObj(n);return MON[d.getUTCMonth()]+' '+d.getUTCFullYear()};
  const rangeTxt=list.length?`${mY(lo0)} to ${mY(hi0)}`:'No dates yet';
  const open=full||tl.open;
@@ -201,7 +202,7 @@ function renderTimeline(rows,W,LW,full,flat){
  list.forEach((n,i)=>{
   const y=i*RH2,lvl=flat?0:lvlOf(n),cd=esc(C.lbl[n.id]);
   const ic=n.type==='task'?`<span class="dot ${C.eff[n.id]}" style="margin:0 2px 0 6px;width:9px;height:9px"></span>`:n.type==='ms'?`<span class="dia ${C.eff[n.id]}" style="margin:0 4px 0 8px;width:8px;height:8px"></span>`:n.type==='ext'?`<span class="xq ${C.eff[n.id]}" style="margin:0 4px 0 6px;width:10px;height:10px"></span>`:'';
-  lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${n.id}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${ic}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
+  lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${esc(n.id)}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${ic}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
   const f=C.df[n.id]||{};
   if(n.type==='task'){
    const sb=dn(n.startBy),du=dn(n.due),st=dn(n.startedOn),dd=dn(n.doneOn),done=n.status==='done',started=done||n.status==='doing'||st!==null;
@@ -212,14 +213,14 @@ function renderTimeline(rows,W,LW,full,flat){
    const what=done?'Done':n.status==='doing'?'In progress':n.status==='blocked'?'Blocked':'Not started';
    const tip=esc(`${C.lbl[n.id]} ${n.name}. ${what}. `+[tipD('Start by',n.startBy),tipD('due',n.due),tipD('started',n.startedOn),tipD('done',n.doneOn)].filter(Boolean).join(', ')+(f.od?`. ${days(f.od)} past due`:'')+(f.ls?`. Should have started ${days(f.ls)} ago`:''));
    const seg=(base)=>segs.map(([a,b,c])=>`<i class="sg ${c}" style="left:${X(a)-base}px;width:${Math.max(4,(b-a+1)*ppd)}px"></i>`).join('');
-   if(s0!==null)bars+=`<div class="tk${n.status==='blocked'||C.eff[n.id]==='blocked'?' blk':''}" data-id="${n.id}" data-tdrag="${n.id}" title="${tip}" style="left:${X(s0)}px;width:${Math.max(6,(e0-s0+1)*ppd)}px;top:${y+6}px">${seg(X(s0))}<i class="th l" data-h="s"></i><i class="th r" data-h="e"></i></div>`;
-   else if(segs.length)bars+=`<div class="tko" data-id="${n.id}" title="${tip}" style="left:0;top:${y+6}px">${seg(0)}</div>`;
+   if(s0!==null)bars+=`<div class="tk${n.status==='blocked'||C.eff[n.id]==='blocked'?' blk':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" title="${tip}" style="left:${X(s0)}px;width:${Math.max(6,(e0-s0+1)*ppd)}px;top:${y+6}px">${seg(X(s0))}<i class="th l" data-h="s"></i><i class="th r" data-h="e"></i></div>`;
+   else if(segs.length)bars+=`<div class="tko" data-id="${esc(n.id)}" title="${tip}" style="left:0;top:${y+6}px">${seg(0)}</div>`;
   }else if(n.type==='ms'||n.type==='ext'){
    const d=dn(n.due),dd=n.type==='ext'&&n.status==='delivered'?dn(n.doneOn):null,cls=n.type==='ms'?'dia':'xq';
    const tip=esc(`${C.lbl[n.id]} ${n.name}. ${LBL[C.eff[n.id]]}. ${[tipD(n.type==='ms'?'Due':'Expected',n.due),tipD('delivered',dd!==null?n.doneOn:'')].filter(Boolean).join(', ')}${f.od?`. ${days(f.od)} past due`:''}`);
    if(d!==null&&dd!==null&&d!==dd)bars+=`<i class="tln" style="left:${X(Math.min(d,dd))+ppd/2}px;width:${Math.abs(dd-d)*ppd}px;top:${y+14}px"></i>`;
-   if(d!==null)bars+=`<span class="tmk${f.od?' od':''}" data-id="${n.id}" data-tdrag="${n.id}" title="${tip}. Drag to change the date" style="left:${X(d)+ppd/2-8}px;top:${y+7}px"><span class="${cls} ${dd!==null?'':C.eff[n.id]}"></span></span>`;
-   if(dd!==null)bars+=`<span class="tmk" data-id="${n.id}" title="${tip}" style="left:${X(dd)+ppd/2-8}px;top:${y+7}px"><span class="${cls} delivered"></span></span>`;
+   if(d!==null)bars+=`<span class="tmk${f.od?' od':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" title="${tip}. Drag to change the date" style="left:${X(d)+ppd/2-8}px;top:${y+7}px"><span class="${cls} ${dd!==null?'':C.eff[n.id]}"></span></span>`;
+   if(dd!==null)bars+=`<span class="tmk" data-id="${esc(n.id)}" title="${tip}" style="left:${X(dd)+ppd/2-8}px;top:${y+7}px"><span class="${cls} delivered"></span></span>`;
   }else{
    const ds=tlDates(n);if(ds.length){
     const a=Math.min(...ds),b=Math.max(...ds),ob=n.type==='obj',ts=tasksUnder(n),x=X(a),wd=Math.max(6,(b-a+1)*ppd);
@@ -229,7 +230,7 @@ function renderTimeline(rows,W,LW,full,flat){
     else{unit=ts.length===1?'task':'tasks';tot=ts.length;nd=ts.filter(t=>t.status==='done').length;late=ts.filter(t=>C.df[t.id]?.od||C.df[t.id]?.ls).length;risk=ts.filter(t=>C.df[t.id]?.rk&&!C.df[t.id]?.od).length;past=relPast(n)}
     const pct=tot?Math.round(nd/tot*100):0;
     const info=`<b>${nd} of ${tot} ${unit} done</b> · ${fr(a,b)}${late?` · <span class="ltc">${late}${ob?(late===1?' feature':' features')+' with late work':' late'}</span>`:''}${risk?` · <span class="ltc">${risk}${ob?(risk===1?' feature':' features'):''} at risk</span>`:''}${past?` · <span class="ltc">${ob?`${past} ${past===1?'feature ends':'features end'} after release due`:`ends after ${esc(past.name)} due ${fd(dn(past.due))}`}</span>`:''}`;
-    bars+=`<div class="tsum ${n.type}${late||past?' late':''}" data-id="${n.id}" title="${cd} ${esc(n.name)}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}" style="left:${x}px;width:${wd}px;top:${y+(ob?8:10)}px"><i style="width:${pct}%"></i>${!ob&&fcol(n)?`<b class="cap" style="background:${fcol(n)}"></b>`:''}</div><span class="tsl" style="left:${x+wd+10}px;top:${y+6}px">${info}</span>`;
+    bars+=`<div class="tsum ${n.type}${late||past?' late':''}" data-id="${esc(n.id)}" title="${cd} ${esc(n.name)}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}" style="left:${x}px;width:${wd}px;top:${y+(ob?8:10)}px"><i style="width:${pct}%"></i>${!ob&&fcol(n)?`<b class="cap" style="background:${fcol(n)}"></b>`:''}</div><span class="tsl" style="left:${x+wd+10}px;top:${y+6}px">${info}</span>`;
    }
   }
  });
@@ -299,9 +300,9 @@ function renderBoard(){
  let L='',B='',BG='',E='',G='',T='';
  // Edge points per task, milestone and external, for the link handles (lkShow) and drop targets (lkHit).
  const pt={},ptM=(id,i)=>{const x=bx(C.step[id]);pt[id]={l:x-16*zf,r:x+16*zf,y:cy(i),h:20*zf,row:i}};
- const msMark=(m,i)=>{ptM(m.id,i);const g=C.step[m.id],ef=C.eff[m.id],cls=[ef,lateHeld(m.id)?'lchain':'',held(m.id)?'chain':'',C.df[m.id]?.od?'late':C.df[m.id]?.rk?'risk':'',critOn&&C.crit.has(m.id)?'crit':'',sel===m.id?'on':'',cdir(m.id),F&&!F.has(m.id)?'dim':''].join(' ');return `<div class="mk ${cls}" data-id="${m.id}" title="${esc(C.lbl[m.id])} ${esc(m.name)}: ${LBL[ef]}, gate after step ${g}${m.gate?' (pinned)':''}${dirTip(m.id)}${preTip(m.id)}. Drag to move" style="left:${bx(g)-7.5*zf}px;top:${cy(i)-7.5*zf}px"></div>`};
+ const msMark=(m,i)=>{ptM(m.id,i);const g=C.step[m.id],ef=C.eff[m.id],cls=[ef,lateHeld(m.id)?'lchain':'',held(m.id)?'chain':'',C.df[m.id]?.od?'late':C.df[m.id]?.rk?'risk':'',critOn&&C.crit.has(m.id)?'crit':'',sel===m.id?'on':'',cdir(m.id),F&&!F.has(m.id)?'dim':''].join(' ');return `<div class="mk ${cls}" data-id="${esc(m.id)}" title="${esc(C.lbl[m.id])} ${esc(m.name)}: ${LBL[ef]}, gate after step ${g}${m.gate?' (pinned)':''}${dirTip(m.id)}${preTip(m.id)}. Drag to move" style="left:${bx(g)-7.5*zf}px;top:${cy(i)-7.5*zf}px"></div>`};
  const dueTag=(n,i,x)=>{const f=C.df[n.id]||{},dl=n.type==='ext'&&n.status==='delivered'?(n.doneOn?'Delivered '+fd(dn(n.doneOn)):''):n.due?(n.type==='ext'?'Expected ':'Due ')+fd(dn(n.due)):'';return dl?`<span class="xd${f.od?' late':''}${F&&!F.has(n.id)?' dim':''}" style="left:${x}px;top:${cy(i)-9*zf}px">${dl}</span>`:''};
- const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}${preTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${x.id}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${x.id}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-9*zf}px;top:${cy(i)-9*zf}px"></div>`};
+ const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}${preTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${esc(x.id)}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${esc(x.id)}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-9*zf}px;top:${cy(i)-9*zf}px"></div>`};
  rows.forEach((it,i)=>{
   const y=i*RH;
   // Section headers count and, when collapsed, mark only the items in their section (not those shown under an objective or feature).
@@ -319,17 +320,17 @@ function renderBoard(){
   const dim=(it.type==='task'||it.type==='ms'||it.type==='ext'?F&&!F.has(it.id):!grpIn(it))?' dim':'',on=sel===it.id?' on':'';
   const ef=C.eff[it.id],chn=(it.type==='task'||it.type==='ms'||it.type==='ext')&&held(it.id)?' chain':'';
   const relN=it.type==='task'?S.releases.find(r=>r.id===C.relOf[it.id])?.name:it.type==='feat'?S.releases.find(r=>r.id===it.rel)?.name:'';
-  const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${it.id}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${it.collapsed?'▸':'▾'}</button>`;
+  const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${esc(it.id)}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${it.collapsed?'▸':'▾'}</button>`;
   // "+" at the end of objective and feature rows adds a feature or task under it (styled in app.css: hover/focus on mouse, always on touch).
-  const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${it.id}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
+  const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
   // Priority rows (#73): a task shows its rank and its feature (pill), as there are no feature rows. Only tasks drag there.
   const rk=PM&&C.rank[it.id],fp=PM&&it.type==='task'&&map[it.parent],fpl=fp?`<i class="fpl" title="Feature: ${esc(C.lbl[fp.id])} ${esc(fp.name)}"${fcol(it)?` style="--fpc:${fcol(it)}"`:''}><b>${esc(C.lbl[fp.id])}</b><span>${esc(fp.name)||'Untitled'}</span></i>`:'';
-  L+=`<div class="lr ${it.type}${PM?' pm':''}${on}${dim}${rdn(it.id)}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}${PM&&it.type!=='task'?'':`<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to ${PM?'change its priority':'reorder'}" aria-hidden="true">⋮⋮</span>`}${rk?`<span class="prk" title="Priority ${rk}">${rk} ·</span>`:''}${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${fpl}${dirPill(it.id)}${prePill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
+  L+=`<div class="lr ${it.type}${PM?' pm':''}${on}${dim}${rdn(it.id)}" data-id="${esc(it.id)}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}${PM&&it.type!=='task'?'':`<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to ${PM?'change its priority':'reorder'}" aria-hidden="true">⋮⋮</span>`}${rk?`<span class="prk" title="Priority ${rk}">${rk} ·</span>`:''}${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${fpl}${dirPill(it.id)}${prePill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
   if(it.type==='task'){
    const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bL(s),bR(s)];pt[it.id]={l:bL(s),r:bR(s),y:cy(i),h,row:i};
    const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',rxP.has(it.id)?'rpre':'',rdn(it.id),cdir(it.id),on,dim].join(' ');
    // With Task box shows set to the ticket key (#53) the bar shows only its key, or its ID when it has none; the name stays in the tooltip.
-   B+=`<div class="b ${cls}" data-id="${it.id}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}${dirTip(it.id)}${preTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bL(s)}px;top:${y+7*zf}px;width:${TW||bx(s)-bx(s-1)-2*P}px;height:${h}px;line-height:${h-3}px">${S.taskLabel==='key'?`<span class="cd">${esc(tkKey(it))||cd}</span>`:`<span class="cd">${cd}</span>${esc(it.name)}`}</div>`;
+   B+=`<div class="b ${cls}" data-id="${esc(it.id)}" title="${cd} ${esc(it.name)}: ${LBL[ef]}${relN?', '+esc(relN):''}${C.warn[it.id]?'. Status breaks a link':''}${dateTip(it.id)}${dirTip(it.id)}${preTip(it.id)}" style="${fcol(it)?`--fc:inset 0 4px 0 ${fcol(it)};`:''}left:${bL(s)}px;top:${y+7*zf}px;width:${TW||bx(s)-bx(s-1)-2*P}px;height:${h}px;line-height:${h-3}px">${S.taskLabel==='key'?`<span class="cd">${esc(tkKey(it))||cd}</span>`:`<span class="cd">${cd}</span>${esc(it.name)}`}</div>`;
   }else if(it.type==='ext'){
    B+=xMark(it,i,true)+dueTag(it,i,bx(C.step[it.id])+16*zf);occ[i]=[0,bx(C.step[it.id])+150*zf];
   }else if(it.type==='ms'){
@@ -343,8 +344,8 @@ function renderBoard(){
    if(it.type==='obj'){
     // A thin summary bracket in a transparent hit area that fills most of the row, so clicks and selection still cover the row. --p fills the bar by the share of features done.
     const oc=objCount(it),ct=`${oc.d} of ${oc.n} ${oc.n===1?'feature':'features'} done`;
-    B+=`<div class="sp obj${on}${dim}" data-id="${it.id}" title="${cd} spans steps ${a} to ${z}. ${ct}" style="--p:${oc.n?Math.round(oc.d/oc.n*100):0}%;left:${l}px;top:${y+4*zf}px;width:${w}px;height:${RH-8*zf}px"><span>${ct}</span></div>`;
-   }else B+=`<div class="sp feat${on}${dim}" data-id="${it.id}" title="${cd} spans steps ${a} to ${z}" style="${fcol(it)?`background:color-mix(in srgb,${fcol(it)} 30%,var(--bg));box-shadow:inset 6px 0 0 ${fcol(it)};`:''}left:${l}px;top:${y+10*zf}px;width:${w}px;height:${h}px;line-height:${h}px">${d} of ${ts.length} done</div>`;
+    B+=`<div class="sp obj${on}${dim}" data-id="${esc(it.id)}" title="${cd} spans steps ${a} to ${z}. ${ct}" style="--p:${oc.n?Math.round(oc.d/oc.n*100):0}%;left:${l}px;top:${y+4*zf}px;width:${w}px;height:${RH-8*zf}px"><span>${ct}</span></div>`;
+   }else B+=`<div class="sp feat${on}${dim}" data-id="${esc(it.id)}" title="${cd} spans steps ${a} to ${z}" style="${fcol(it)?`background:color-mix(in srgb,${fcol(it)} 30%,var(--bg));box-shadow:inset 6px 0 0 ${fcol(it)};`:''}left:${l}px;top:${y+10*zf}px;width:${w}px;height:${h}px;line-height:${h}px">${d} of ${ts.length} done</div>`;
   }
  });
  // A port is where a line attaches: x on the item's edge, y its row centre c until fanOut() spreads the lines on
@@ -402,7 +403,7 @@ function renderBoard(){
    const ov=(dx,dy,hw,hh)=>Math.max(0,hw-Math.abs(dx))*Math.max(0,hh-Math.abs(dy))/100;
    const hit=(x,y)=>{let v=0;for(const t of tgs)if(t[3]!==li)v+=ov(t[0]-x,t[1]-y,(t[2]+w)/2+3,TH);for(const [px,py,a] of tips)v+=(a?6:1)*ov(px-x,py-y,w/2+(a?9:3),TH/2+(a?5:0));return v};
    tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free,hit);return [Math.max(w/2+3-X0,x0),y]};
-   const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${n.id}" data-from="${l.id}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
+   const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${esc(n.id)}" data-from="${esc(l.id)}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
    if(tagsOn||r>0){const p=tg(pts);if(!dim.includes('hid'))tgs.push([...p,w,li]);T+=span(p)}else th=()=>span(tg(pts),true)}
   lines.push({l,n,draw,R,tg,th,i:li});
   if(hd)continue;
@@ -496,8 +497,8 @@ const tkField=it=>`<label class="f">Link override<input id="f-url" data-f="url" 
 function openCal(k){sel=null;selRel=null;calOpen=true;calStep=k||null;render();if(k){const el=document.getElementById('srow-'+k);if(el)el.scrollIntoView({block:'nearest'})}}
 const icon=d=>map[d].type==='feat'||map[d].type==='obj'?'':map[d].type==='ext'?`<span class="xq ${C.eff[d]}"></span>`:map[d].type==='ms'?`<span class="dia ${C.eff[d]}"></span>`:`<span class="dot ${C.eff[d]}"></span>`;
 const nameOf=d=>`${esc(C.lbl[d])} ${esc(map[d].name)}`;
-const fchip=f=>`<span class="chip">${map[f].type==='ms'||map[f].type==='ext'?icon(f):''}<button class="lnk" data-go="${f}">${nameOf(f)}</button></span>`;
-const relOpts=(cur,first)=>first+S.releases.map(r=>`<option value="${r.id}"${cur===r.id?' selected':''}>${esc(r.name)||'Untitled release'}</option>`).join('');
+const fchip=f=>`<span class="chip">${map[f].type==='ms'||map[f].type==='ext'?icon(f):''}<button class="lnk" data-go="${esc(f)}">${nameOf(f)}</button></span>`;
+const relOpts=(cur,first)=>first+S.releases.map(r=>`<option value="${esc(r.id)}"${cur===r.id?' selected':''}>${esc(r.name)||'Untitled release'}</option>`).join('');
 function sayLink(n,l){
  const me=esc(C.lbl[n.id]),it=esc(C.lbl[l.id]),lg=l.lag?`, ${l.lag>0?'plus':'minus'} ${Math.abs(l.lag)} ${Math.abs(l.lag)===1?'step':'steps'}`:'',pv=C.isX(l.id)?'is delivered':l.type[0]==='S'?'has started':'finishes';
  if(n.type==='ms')return `${me} is reached only after ${it} ${pv}${lg}.`;
@@ -507,25 +508,25 @@ function sayLink(n,l){
 }
 function depCard(n,l){
  const s=linkState(l),bk=l.st==='blocked';
- return `<div class="dep ${l.type}${bk?' bk':''}" id="dep-${l.id}"><div class="dtop">${icon(l.id)}<button class="lnk" data-go="${l.id}">${nameOf(l.id)}</button><i class="tp ${l.type}${bk?' bk':''}">${esc(l.type+lagTxt(l))}</i><span class="dst ${s.toLowerCase()}">${s}</span><button class="rm" data-rmdep="${l.id}" aria-label="Remove link to ${esc(C.lbl[l.id])}">×</button></div>
- <div class="drow"><label>Type<select id="lt-${l.id}" data-lk="${l.id}" data-lf="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${l.type===k?' selected':''}>${k}: ${v}</option>`).join('')}</select></label><label>Lag<input id="lg-${l.id}" data-lk="${l.id}" data-lf="lag" type="number" min="-9" max="9" step="1" inputmode="numeric" value="${l.lag}"></label><label>Link status<select id="ls-${l.id}" data-lk="${l.id}" data-lf="st"><option value="auto"${bk?'':' selected'}>Automatic</option><option value="blocked"${bk?' selected':''}>Blocked</option></select></label></div>
+ return `<div class="dep ${l.type}${bk?' bk':''}" id="dep-${esc(l.id)}"><div class="dtop">${icon(l.id)}<button class="lnk" data-go="${esc(l.id)}">${nameOf(l.id)}</button><i class="tp ${l.type}${bk?' bk':''}">${esc(l.type+lagTxt(l))}</i><span class="dst ${s.toLowerCase()}">${s}</span><button class="rm" data-rmdep="${esc(l.id)}" aria-label="Remove link to ${esc(C.lbl[l.id])}">×</button></div>
+ <div class="drow"><label>Type<select id="lt-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${l.type===k?' selected':''}>${k}: ${v}</option>`).join('')}</select></label><label>Lag<input id="lg-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="lag" type="number" min="-9" max="9" step="1" inputmode="numeric" value="${l.lag}"></label><label>Link status<select id="ls-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="st"><option value="auto"${bk?'':' selected'}>Automatic</option><option value="blocked"${bk?' selected':''}>Blocked</option></select></label></div>
  <p class="dsay">${sayLink(n,l)}</p>
- <label class="dnote" style="display:block;font-size:13px;font-weight:600">Note<input id="ln-${l.id}" data-lk="${l.id}" data-lf="note" value="${esc(l.note)}" placeholder="${bk?'What is blocking this handoff?':'Handoff details, ticket link'}"></label>${l.nudge?`<p class="none" style="margin:6px 0 0">Line position: adjusted · <button class="lnk" data-unnudge="${l.id}" style="display:inline;padding:0;font-size:inherit;text-decoration:underline" aria-label="Reset the line position of the link to ${esc(C.lbl[l.id])}">Reset</button></p>`:''}</div>`;
+ <label class="dnote" style="display:block;font-size:13px;font-weight:600">Note<input id="ln-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="note" value="${esc(l.note)}" placeholder="${bk?'What is blocking this handoff?':'Handoff details, ticket link'}"></label>${l.nudge?`<p class="none" style="margin:6px 0 0">Line position: adjusted · <button class="lnk" data-unnudge="${esc(l.id)}" style="display:inline;padding:0;font-size:inherit;text-decoration:underline" aria-label="Reset the line position of the link to ${esc(C.lbl[l.id])}">Reset</button></p>`:''}</div>`;
 }
 function pickList(it){
  const base=it.type==='feat'?tasksUnder(it).map(t=>t.id):[it.id],bs=new Set(base),down=downOf(base),ql=q.trim().toLowerCase();
  const list=[...C.mss,...C.exts,...C.order].filter(t=>t.id!==it.id&&!bs.has(t.id)&&(!ql||(C.lbl[t.id]+' '+C.code[t.id]+' '+t.name).toLowerCase().includes(ql)));
  if(!list.length)return '<p class="none" style="padding:8px 10px">Nothing matches.</p>';
- return list.map(t=>{const loop=down.has(t.id);return `<label class="pk${loop?' off':''}"><input type="checkbox" data-dep="${t.id}"${it.deps.some(l=>l.id===t.id)?' checked':''}${loop?' disabled':''}><span class="cd">${esc(C.lbl[t.id])}</span><span class="nm">${esc(t.name)}</span>${loop?'<em>would loop</em>':''}</label>`}).join('');
+ return list.map(t=>{const loop=down.has(t.id);return `<label class="pk${loop?' off':''}"><input type="checkbox" data-dep="${esc(t.id)}"${it.deps.some(l=>l.id===t.id)?' checked':''}${loop?' disabled':''}><span class="cd">${esc(C.lbl[t.id])}</span><span class="nm">${esc(t.name)}</span>${loop?'<em>would loop</em>':''}</label>`}).join('');
 }
 function depBlock(it,title){
  const ls=C.own(it),inh=it.type==='task'?C.links(it).filter(l=>!it.deps.includes(l)):[],out=C.succL[it.id]||[];
- return `<h3>${title} <span>${ls.length}</span></h3><div class="chips">${ls.map(l=>depCard(it,l)).join('')||(inh.length?'':'<p class="none">No dependencies.</p>')}</div>${inh.length?`<p class="none" style="margin-top:8px">From feature ${esc(C.lbl[it.parent])} (edit there):</p><div class="chips">${inh.map(l=>`<span class="chip">${icon(l.id)}<button class="lnk" data-go="${l.id}">${nameOf(l.id)}</button><i class="tp ${l.type}${l.st==='blocked'?' bk':''}">${esc(tag(l))}</i></span>`).join('')}</div>`:''}
+ return `<h3>${title} <span>${ls.length}</span></h3><div class="chips">${ls.map(l=>depCard(it,l)).join('')||(inh.length?'':'<p class="none">No dependencies.</p>')}</div>${inh.length?`<p class="none" style="margin-top:8px">From feature ${esc(C.lbl[it.parent])} (edit there):</p><div class="chips">${inh.map(l=>`<span class="chip">${icon(l.id)}<button class="lnk" data-go="${esc(l.id)}">${nameOf(l.id)}</button><i class="tp ${l.type}${l.st==='blocked'?' bk':''}">${esc(tag(l))}</i></span>`).join('')}</div>`:''}
  <label class="f">Add or remove links<input id="f-q" type="search" placeholder="Search tasks, milestones, external" value="${esc(q)}" autocomplete="off"></label><div id="pick" class="pick">${pickList(it)}</div><p class="none" style="margin-top:4px">New links start as FS. Change the type above.</p>
- ${it.type==='feat'?'':`<h3>Unlocks <span>${out.length}</span></h3>`}<div class="chips">${it.type==='feat'?'':out.map(({n,l})=>`<span class="chip">${icon(n.id)}<button class="lnk" data-go="${n.id}">${nameOf(n.id)}</button><i class="tp ${l.type}${l.st==='blocked'?' bk':''}" title="${TYPES[l.type]}">${esc(tag(l))}</i></span>`).join('')||(it.type==='feat'?'':'<p class="none">Nothing waits on this yet.</p>')}</div>`;
+ ${it.type==='feat'?'':`<h3>Unlocks <span>${out.length}</span></h3>`}<div class="chips">${it.type==='feat'?'':out.map(({n,l})=>`<span class="chip">${icon(n.id)}<button class="lnk" data-go="${esc(n.id)}">${nameOf(n.id)}</button><i class="tp ${l.type}${l.st==='blocked'?' bk':''}" title="${TYPES[l.type]}">${esc(tag(l))}</i></span>`).join('')||(it.type==='feat'?'':'<p class="none">Nothing waits on this yet.</p>')}</div>`;
 }
 const heldBy=id=>[...upOf([id])].filter(d=>C.eff[d]==='blocked');
-const heldTxt=list=>list.length?`<br>Held up by: ${list.map(d=>`<button class="lnk" style="display:inline;padding:0;color:var(--red)" data-go="${d}">${nameOf(d)}</button>`).join(', ')}`:'';
+const heldTxt=list=>list.length?`<br>Held up by: ${list.map(d=>`<button class="lnk" style="display:inline;padding:0;color:var(--red)" data-go="${esc(d)}">${nameOf(d)}</button>`).join(', ')}`:'';
 function renderDrawer(){
  const it=sel&&map[sel],rx=selRel&&C.rel.find(x=>x.r.id===selRel);
  if(!it&&!rx&&!calOpen){dr.classList.remove('open');dr.innerHTML='';return}
@@ -559,7 +560,7 @@ function renderDrawer(){
   if(it.type==='task'){
    const s=C.step[it.id],ef=C.eff[it.id],ls=C.links(it);
    const sw=ls.filter(l=>l.type[1]==='S'&&!C.sat(l)),fw=ls.filter(l=>l.type[1]==='F'&&!C.sat(l)),bl=ls.filter(l=>l.st==='blocked');
-   const feats=S.items.filter(f=>f.type==='feat'&&C.lbl[f.id]).map(f=>`<option value="${f.id}"${f.id===it.parent?' selected':''}>${esc(C.lbl[f.id])} ${esc(f.name)}</option>`).join('');
+   const feats=S.items.filter(f=>f.type==='feat'&&C.lbl[f.id]).map(f=>`<option value="${esc(f.id)}"${f.id===it.parent?' selected':''}>${esc(C.lbl[f.id])} ${esc(f.name)}</option>`).join('');
    const frn=S.releases.find(r=>r.id===map[it.parent]?.rel)?.name;
    const w=C.warn[it.id]||[];
    h+=`<div class="info ${ef}"><b>Step ${s} of ${C.N}</b>. ${LBL[ef]}${ef==='blocked'&&it.blocker.trim()?`: ${esc(it.blocker)}`:''}${bl.length?`<br>Blocked link${bl.length>1?'s':''}: ${bl.map(l=>`${esc(C.lbl[l.id])}${l.note?` (${esc(l.note)})`:''}`).join(', ')}`:''}${sw.length&&it.status!=='done'?`<br>Can't start until: ${sw.map(l=>esc(C.lbl[l.id])+' '+(C.isX(l.id)?'is delivered':l.type[0]==='S'?'starts':'finishes')).join(', ')}`:''}${fw.length&&it.status!=='done'?`<br>Can't finish until: ${fw.map(l=>esc(C.lbl[l.id])+' '+(C.isX(l.id)?'is delivered':l.type[0]==='S'?'starts':'finishes')).join(', ')}`:''}${ef==='done'?'':heldTxt(heldBy(it.id))+lateTxt(it.id)}${C.crit.has(it.id)?'<br>On the critical path.':''}</div>
@@ -569,7 +570,7 @@ function renderDrawer(){
    <label class="f">External blocker<input id="f-blocker" data-f="blocker" value="${esc(it.blocker)}" placeholder="Something outside this plan"></label></div>
    <label class="f">Feature<select id="f-parent" data-f="parent">${feats}</select></label>
    <div class="two"><label class="f">Priority<input id="f-prio" type="number" min="1" step="1" inputmode="numeric" value="${C.rank[it.id]||''}" placeholder="Not prioritized"></label><p class="none" style="align-self:end">${C.rank[it.id]?`${C.rank[it.id]} of ${Object.keys(C.rank).length} prioritized.`:'Not prioritized.'} 1 comes first; blank takes it off the list.</p></div>
-   <div class="two"><label class="f">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,`<option value="">Same as feature (${frn?esc(frn):'none'})</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`)}</select></label><label class="f">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputmode="numeric" value="${it.earliest||''}" placeholder="Auto"></label></div>${taskDates(it)}`+depBlock(it,'Depends on');
+   <div class="two"><label class="f">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,`<option value="">Same as feature (${frn?esc(frn):'none'})</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`)}</select></label><label class="f">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputmode="numeric" value="${esc(it.earliest||'')}" placeholder="Auto"></label></div>${taskDates(it)}`+depBlock(it,'Depends on');
   }else if(it.type==='ms'){
    const ls=C.links(it),dd=ls.filter(C.sat).length,ef=C.eff[it.id];
    h+=`<div class="info${held(it.id)?' blocked':''}"><b>Gate after step ${C.step[it.id]}</b>. ${ef==='reached'?(it.status==='done'?'Marked as reached':'Reached: every link is satisfied'):ls.length?`Open: ${dd} of ${ls.length} links satisfied`:'Open: add what it requires, or mark it reached'}.${ef==='reached'?'':heldTxt(heldBy(it.id))+lateTxt(it.id)}${C.crit.has(it.id)?'<br>On the critical path.':''}</div>
@@ -597,11 +598,11 @@ function renderDrawer(){
    const fs=(kids[it.id]||[]).filter(f=>f.type==='feat'),ts=tasksUnder(it);
    const fdn=fs.filter(featDone).length,fl=fs.filter(featLate).length,frk=fs.filter(featRisk).length;
    h+=`<div class="info"><b>${fdn} of ${fs.length} ${fs.length===1?'feature':'features'} done</b>${fl?`<br><span class="ltc">${fl} ${fl===1?'feature has':'features have'} late work</span>`:''}${frk?`<br><span class="ltc">${frk} ${frk===1?'feature is':'features are'} at risk</span>`:''}</div>
-   <h3>Features <span>${fs.length}</span></h3><div class="chips">${fs.map(f=>`<span class="chip"><span class="dot ${featDone(f)?'done':featLate(f)?'blocked':tasksUnder(f).some(t=>t.status==='doing'||t.status==='done')?'doing':''}" style="margin:0 4px 0 10px"></span><button class="lnk" data-go="${f.id}">${nameOf(f.id)}</button><span class="none" style="white-space:nowrap">${tasksUnder(f).filter(t=>t.status==='done').length}/${tasksUnder(f).length} tasks</span></span>`).join('')||'<p class="none">No features yet.</p>'}</div>
+   <h3>Features <span>${fs.length}</span></h3><div class="chips">${fs.map(f=>`<span class="chip"><span class="dot ${featDone(f)?'done':featLate(f)?'blocked':tasksUnder(f).some(t=>t.status==='doing'||t.status==='done')?'doing':''}" style="margin:0 4px 0 10px"></span><button class="lnk" data-go="${esc(f.id)}">${nameOf(f.id)}</button><span class="none" style="white-space:nowrap">${tasksUnder(f).filter(t=>t.status==='done').length}/${tasksUnder(f).length} tasks</span></span>`).join('')||'<p class="none">No features yet.</p>'}</div>
    <div class="acts" style="border:0;margin-top:14px;padding:0"><button class="btn pri" data-act="add-feat">Add feature</button></div>`;
   }
   h+=`<label class="f">Notes<textarea id="f-notes" data-f="notes" placeholder="Acceptance criteria, links, ticket numbers">${esc(it.notes)}</textarea></label>
-  <details class="ih" data-ih="${it.id}"><summary>Change history</summary><div class="ihl"><p class="none">Loading…</p></div></details>
+  <details class="ih" data-ih="${esc(it.id)}"><summary>Change history</summary><div class="ihl"><p class="none">Loading…</p></div></details>
   <div class="acts">${pm?`<button class="btn" data-act="up" title="Move up the priority order"${C.rank[it.id]===1?' disabled':''}>Move up</button><button class="btn" data-act="down" title="Move down the priority order"${C.rank[it.id]?'':' disabled'}>Move down</button>`:'<button class="btn" data-act="up">Move up</button><button class="btn" data-act="down">Move down</button>'}<button class="btn" data-act="del">Delete ${kind.toLowerCase()}</button></div>`;
  }
  dr.innerHTML=h;dr.classList.add('open');dr.scrollTop=sc;
@@ -620,7 +621,7 @@ function gateRow(it){const g=C.step[it.id],mn=C.minOf(it.id),p=it.gate;
  return `<div class="acts" style="border:0;margin-top:8px;padding:0;align-items:center"><button class="btn" data-act="mvl"${g<=mn?' disabled':''}>Earlier gate</button><button class="btn" data-act="mvr">Later gate</button>${p?'<button class="btn" data-act="unpin">Reset to auto</button>':''}<span class="none">${p?(p>=mn?`Pinned to ${gateTxt(p)}. ${allowTxt(mn)}.`:`Pinned to ${gateTxt(p)}, but its links push it to ${gateTxt(mn)}.`):`At ${gateTxt(g)}, the earliest its links allow. Drag its marker on the map to pin it.`}</span></div>`}
 // "Show under" for milestones and externals: their top section, or any objective or feature. It only moves the row.
 function underRow(it){
- const o=(n,pad)=>`<option value="${n.id}"${n.id===it.parent?' selected':''}>${pad}${esc(C.lbl[n.id])} ${esc(n.name)}</option>`;
+ const o=(n,pad)=>`<option value="${esc(n.id)}"${n.id===it.parent?' selected':''}>${pad}${esc(C.lbl[n.id])} ${esc(n.name)}</option>`;
  return `<label class="f">Show under<select id="f-parent" data-f="parent"><option value="">${it.type==='ms'?'Milestones':'External dependencies'} section (top)</option>${(kids.root||[]).filter(n=>n.type==='obj').map(ob=>o(ob,'')+featsOf(ob).map(f=>o(f,'&nbsp;&nbsp;&nbsp;')).join('')).join('')}</select></label><p class="none" style="margin-top:4px">Only where its row is shown. It doesn't add links.</p>`;
 }
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},4200)}
@@ -634,12 +635,12 @@ function moveTo(id,tgt){
 // Pins a release's map triangle to the gate after step tgt (#45), as moveGate() does for a milestone. It can't sit before
 // the step its last task lands in: an earlier target snaps there, which also clears the pin.
 function moveRelGate(id,tgt){
- const x=C.rel.find(x=>x.r.id===id);if(!x||!x.land)return;const mn=x.land,g=Math.max(tgt,mn),pin=g>mn?g:null,nm=x.r.name||'The release';
+ const x=C.rel.find(x=>x.r.id===id);if(!x||!x.land)return;const mn=x.land,g=Math.max(Math.min(tgt,C.N),mn),pin=g>mn?g:null,nm=x.r.name||'The release';
  if((x.r.gate||null)!==pin)mut(()=>{x.r.gate=pin});else render();
  toast(tgt<mn?`${nm} snapped to ${gateTxt(mn)}: its last task lands in step ${mn}.`:pin?`${nm} pinned to ${gateTxt(g)}. Its last task lands in step ${mn}.`:`${nm} moved to ${gateTxt(g)}, where its last task lands.`);
 }
 function relGateRow(x){const p=x.r.gate;
- return `<div class="acts" style="border:0;margin-top:8px;padding:0;align-items:center"><button class="btn" data-act="rg-l"${x.at<=x.land?' disabled':''}>Earlier gate</button><button class="btn" data-act="rg-r">Later gate</button>${p?'<button class="btn" data-act="rg-x">Reset to auto</button>':''}<span class="none">${p?(p>=x.land?`Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.`:`Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`):`At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>`}
+ return `<div class="acts" style="border:0;margin-top:8px;padding:0;align-items:center"><button class="btn" data-act="rg-l"${x.at<=x.land?' disabled':''}>Earlier gate</button><button class="btn" data-act="rg-r"${x.at>=C.N?' disabled title="Already at the last gate"':''}>Later gate</button>${p?'<button class="btn" data-act="rg-x">Reset to auto</button>':''}<span class="none">${p?(p>=x.land?`Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.`:`Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`):`At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>`}
 function moveGate(id,tgt){
  const n=map[id];if(!n||!C.isP(id))return;const mn=C.minOf(id),g=Math.max(tgt,mn),pin=g>mn?g:null;
  if(tgt===C.step[id]&&(n.gate||null)===pin){render();return}
@@ -708,7 +709,7 @@ function arm(b,label,fn){
  setTimeout(()=>{if(b.isConnected&&b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.l}},3500);
 }
 function csv(){
- const qv=v=>{v=String(v??'');return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const qv=v=>{v=String(v??'');if(/^([=+@\t\r]|-[^\s\d])/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  const rn=id=>S.releases.find(r=>r.id===id)?.name||'';
  const dl=n=>C.links(n).map(l=>`${C.lbl[l.id]} ${tag(l)}${l.note?` (${l.note})`:''}`).join('; ');
  const ul=n=>(C.succL[n.id]||[]).map(({n:s,l})=>`${C.lbl[s.id]} ${tag(l)}`).join('; ');
@@ -745,7 +746,7 @@ function dragMove(e){
  // Steps can differ in width (#53): a gate lands on the gate nearest where the marker is dragged to, a bar in the
  // step under its middle (geo.ex holds the gates, one more past the last step for a new one).
  const dx=e.clientX-drag.x0+(hsGet('map')-drag.sx),vs=geo.vs,last=vs[vs.length-1]||0,E=geo.ex;let c=0,tgt;
- if(drag.gt){const k0=vs.filter(s=>s<=drag.from).length,x=E[k0]+dx;for(let i=1;i<=vs.length+1;i++)if(Math.abs(E[i]-x)<Math.abs(E[c]-x))c=i;tgt=c===k0?drag.from:c===0?(vs[0]||1)-1:c<=vs.length?vs[c-1]:last+1}
+ if(drag.gt){const k0=vs.filter(s=>s<=drag.from).length,x=E[k0]+dx;for(let i=1;i<=vs.length+1;i++)if(Math.abs(E[i]-x)<Math.abs(E[c]-x))c=i;if(drag.rel&&c>vs.length)c=vs.length;tgt=c===k0?drag.from:c===0?(vs[0]||1)-1:c<=vs.length?vs[c-1]:last+1}
  else{const p=geo.pt[drag.id],x=(p?(p.l+p.r)/2:E[Math.max(0,vs.indexOf(drag.from))])+dx;for(let i=1;i<=vs.length;i++)if(E[i]<=x)c=i;tgt=c<vs.length?vs[c]:Math.min(geo.N+1,last+1)}
  if(drag.gt)drag.el.style.left=(drag.l0+dx)+'px';else drag.el.style.transform=`translateX(${dx}px)`;drag.tgt=tgt;
  const bad=tgt<drag.min;drag.gh.className='ghost'+(drag.gt?' gl':'')+(bad?' bad':'');drag.gh.style.cssText=drag.gt?`left:${E[c]-1}px;height:${geo.H}px`:`left:${E[c]+3}px;width:${E[c+1]-E[c]-6}px;height:${geo.H}px`;
@@ -1094,6 +1095,11 @@ $('#tal').addEventListener('click',e=>{
 });
 $('#asof-btn').addEventListener('click',()=>openCal(null));
 dr.addEventListener('focusin',e=>{const d=e.target.dataset;if(d.f||d.rf||d.lk)pend=JSON.stringify(S)});
+// Chrome fires change for each finished segment of a date input; rebuilding the drawer then would drop focus mid-typing.
+dr.addEventListener('focusout',e=>{const t=e.target;if(t.type==='date'&&t.dataset.dirty){delete t.dataset.dirty;render()}});
+// A date input reports half-typed years (0002-…) while typing; only accept a plausible full date.
+const isoOk=v=>/^\d{4}-\d\d-\d\d$/.test(v)&&+v.slice(0,4)>=1900&&+v.slice(0,4)<=2200;
+const pushPend=()=>{if(pend){histPush(pend);pend=null}};
 dr.addEventListener('input',e=>{
  const t=e.target;if(t.tagName==='SELECT')return;
  if(t.id==='f-q'){const it=map[sel];if(it){q=t.value;$('#pick').innerHTML=pickList(it)}return}
@@ -1101,7 +1107,8 @@ dr.addEventListener('input',e=>{
  const f=t.dataset.f,rf=t.dataset.rf,lk=t.dataset.lk;
  if(lk&&t.dataset.lf!=='note')return;
  if(!f&&!rf&&!lk)return;
- if(pend){hist.push(pend);pend=null}
+ if(t.type==='date'&&t.value&&!isoOk(t.value))return;
+ pushPend();
  if(rf){const r=S.releases.find(r=>r.id===selRel);if(r)r[rf]=t.value}
  else if(lk){const l=map[sel]?.deps.find(x=>x.id===lk);if(l)l.note=t.value}
  else{const it=map[sel];if(!it)return;if(f==='earliest')it.earliest=+t.value>0?Math.floor(+t.value):null;else it[f]=t.value;if(f==='key'||f==='ref'||f==='url'){const p=$('#f-tkl');if(p)p.innerHTML=tkSay(it)}}
@@ -1119,6 +1126,11 @@ dr.addEventListener('change',e=>{
  if(t.dataset.pf==='taskW'){mut(()=>{S.taskW=t.value==='fixed'?S.taskW||140:null});return}
  if(t.dataset.pf==='taskWpx'){const v=Math.round(+t.value);if(t.value!==''&&Number.isFinite(v))mut(()=>{S.taskW=Math.min(TWMAX,Math.max(TWMIN,v))});else render();return}
  if(t.dataset.pf==='taskLabel'){mut(()=>{S.taskLabel=t.value==='key'?'key':'full'});return}
+ if(t.type==='date'&&(f||t.dataset.rf)){const o=t.dataset.rf?S.releases.find(r=>r.id===selRel):map[sel],k=f||t.dataset.rf;
+  // activeElement reads <body> for a moment while Chrome moves between segments, so check focus after the event settles.
+  const left=()=>document.activeElement!==t;
+  if(o&&t.value!==(o[k]||'')){if(t.value&&!isoOk(t.value)){setTimeout(()=>{if(left()&&t.value&&!isoOk(t.value))t.value=o[k]||''});return}pushPend();o[k]=t.value;S.sample=false}
+  t.dataset.dirty='1';soft();setTimeout(()=>{if(t.dataset.dirty&&left()){delete t.dataset.dirty;render()}});return}
  if(t.dataset.rf==='due'){render();return}
  const it=map[sel];if(!it)return;
  if(t.dataset.lk){const lf=t.dataset.lf,l=it.deps.find(x=>x.id===t.dataset.lk);if(!l)return;if(lf==='note'){render();return}pend=null;mut(()=>{l[lf]=lf==='lag'?clampLag(t.value):t.value});return}
@@ -1426,8 +1438,6 @@ function fullScreen(on){
 $('#fs-btn').onclick=()=>fullScreen(!fsOn);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn)fullScreen(false)});
 const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,stepW:S.stepW,taskW:S.taskW,taskLabel:S.taskLabel,cal:S.cal,releases:S.releases,prio:S.prio,items:S.items},null,1);
-const _unused_json=()=>ov('Export plan','Copy this and keep it somewhere safe. Paste it into Import to restore the plan or hand it to someone else.',JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,cal:S.cal,releases:S.releases,items:S.items},null,1),'json');
-const _unused_csv=()=>ov('Export CSV','One row per milestone, objective, feature, task and release. Links read like "1.2.2 FS", "1.1.3 SS+1" or "1.2.2 FS blocked". Paste into Excel, or save as .csv for a Jira import.',csv(),'csv');
 
 $('#ovclose').onclick=()=>{$('#ov').hidden=true};
 $('#ov').addEventListener('click',e=>{if(e.target.id==='ov')$('#ov').hidden=true});

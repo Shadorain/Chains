@@ -116,18 +116,22 @@ const TWMIN=60,TWMAX=400;
 function norm(s){
  if(!s||!Array.isArray(s.items))return null;
  const items=s.items.filter(i=>i&&i.id&&['obj','feat','task','ms','ext'].includes(i.type)).map(i=>({id:String(i.id),type:i.type,parent:i.parent?String(i.parent):null,name:String(i.name??''),owner:String(i.owner??''),status:(i.type==='ext'?XSV:['todo','doing','done','blocked']).includes(i.status)?i.status:i.type==='ext'?'pending':'todo',deps:normLinks(i.deps),blocker:String(i.blocker??''),earliest:+i.earliest>0?Math.floor(+i.earliest):null,gate:(i.type==='ms'||i.type==='ext')&&+i.gate>0?Math.floor(+i.gate):null,collapsed:!!i.collapsed,notes:String(i.notes??''),rel:String(i.rel??''),target:String(i.target??''),due:okd(i.due),startBy:okd(i.startBy),startedOn:okd(i.startedOn),doneOn:okd(i.doneOn),team:String(i.team??''),ref:String(i.ref??''),color:/^#[0-9a-fA-F]{6}$/.test(String(i.color??''))?String(i.color):'',key:String(i.key??''),url:String(i.url??'')}));
+ // Ids reach HTML attributes and selectors, so any id outside [\w-]{1,64} gets a fresh one; every reference to it follows.
+ const ren=new Map(),sid=v=>{v=String(v);if(/^[\w-]{1,64}$/.test(v))return v;if(!ren.has(v))ren.set(v,nid());return ren.get(v)};
+ for(const i of items){i.id=sid(i.id);if(i.parent)i.parent=sid(i.parent);for(const l of i.deps)l.id=sid(l.id);if(i.rel)i.rel=sid(i.rel)}
  // A milestone or external may be shown under an objective or feature ("Show under"). Any other parent puts it back in its top section.
  const ty=Object.fromEntries(items.map(i=>[i.id,i.type]));
  for(const i of items)if((i.type==='ms'||i.type==='ext')&&i.parent&&ty[i.parent]!=='obj'&&ty[i.parent]!=='feat')i.parent=null;
  // A release's gate (optional) pins its map triangle to the gate after that step, as a milestone's does; null = where its last task lands.
  const releases=Array.isArray(s.releases)?s.releases.filter(r=>r&&r.id).map(r=>({id:String(r.id),name:String(r.name??''),target:String(r.target??''),status:RST[r.status]?r.status:'planned',notes:String(r.notes??''),due:okd(r.due),gate:+r.gate>0?Math.floor(+r.gate):null})):[];
+ for(const r of releases)r.id=sid(r.id);
  const cal={asof:okd((s.cal||{}).asof)},t=s.tl||{},tl={open:!!t.open,zoom:ZO[t.zoom]?t.zoom:'weeks',only:t.only!==false};
  // Step widths (#53): pixels at 100% zoom, keyed by step number. Steps not listed use the default width.
  const stepW={};if(s.stepW&&typeof s.stepW==='object')for(const [k,v] of Object.entries(s.stepW)){const n=Math.round(+v);if(/^[1-9]\d*$/.test(k)&&Number.isFinite(n)&&n>0)stepW[k]=n}
  // Task box width: null fills the step; a number is every task bar's width at 100% zoom.
  const tw=Math.round(+s.taskW),taskW=Number.isFinite(tw)&&tw>0?Math.min(TWMAX,Math.max(TWMIN,tw)):null;
- // Priority order (#73): task ids, highest priority first, each once. Tasks not listed are not prioritized.
- const prio=[...new Set((Array.isArray(s.prio)?s.prio:[]).map(String))].filter(id=>ty[id]==='task');
+ // Priority order (#73): task ids, highest priority first, each once. Tasks not listed are not prioritized. Renamed ids follow.
+ const prio=[...new Set((Array.isArray(s.prio)?s.prio:[]).map(v=>ren.get(String(v))??String(v)))].filter(id=>ty[id]==='task');
  return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,prio,items};
 }
 
@@ -139,7 +143,8 @@ let relHide=null,relLst=null;
 const board=$('#board'),grid=$('#grid'),dr=$('#dr'),ttl=$('#ttl');
 const views=$('#views');
 
-function mut(fn){hist.push(JSON.stringify(S));if(hist.length>80)hist.shift();fn();S.sample=false;render()}
+function histPush(snap){hist.push(snap);while(hist.length>80)hist.shift()}
+function mut(fn){histPush(JSON.stringify(S));fn();S.sample=false;render()}
 function undo(){if(!hist.length)return;S=JSON.parse(hist.pop());render()}
 
 function compute(){
@@ -186,7 +191,11 @@ function compute(){
  while(cur&&!crit.has(cur.id)){crit.add(cur.id);const c=cur,l=links(c).find(l=>bound(c,l)===pos[c.id]),nx=l&&map[l.id];if(nx)critE.add(nx.id+'>'+c.id);cur=nx}
  const minOf=id=>{const n=map[id];let m=n.type==='task'?1:0;for(const l of links(n))m=Math.max(m,bound(n,l));return m};
  const whyMin=id=>{const n=map[id];let best=null,bv=n.type==='task'?1:0;for(const l of links(n)){const b=bound(n,l);if(b>bv){bv=b;best=l}}return best?`it waits on ${lbl[best.id]} (${best.type}${best.lag?(best.lag>0?'+':'−')+Math.abs(best.lag):''})`:''};
- return {code,lbl,order,feats,mss,exts,step:pos,succ,succL,eff,warn,chain,N,crit,critE,isT,isM,isX,isP,isN,done,started,sat,links,own,relOf,rank,minOf,whyMin};
+ // Typed references (Grid "Depends on"): outline codes win over ticket keys; first match wins, as plan order.
+ const refC=new Map(),refK=new Map();
+ for(const [id,c] of Object.entries(code)){const k=String(c).toLowerCase();if(map[id].type!=='obj'&&!refC.has(k))refC.set(k,map[id])}
+ for(const i of S.items){if(i.type==='obj')continue;const k=String(i.key??'').trim().toLowerCase();if(k&&!refK.has(k))refK.set(k,i);const r=i.type==='ext'&&i.ref?i.ref.toLowerCase():'';if(r&&!refK.has(r))refK.set(r,i)}
+ return {code,lbl,order,feats,mss,exts,step:pos,succ,succL,eff,warn,chain,N,crit,critE,isT,isM,isX,isP,isN,done,started,sat,links,own,relOf,rank,minOf,whyMin,refC,refK};
 }
 const ids=n=>C.links(n).map(l=>l.id);
 const upOf=start=>{const s=new Set(),stk=[...start];while(stk.length){const id=stk.pop();if(!map[id])continue;for(const d of ids(map[id]))if(!s.has(d)){s.add(d);stk.push(d)}}return s};
