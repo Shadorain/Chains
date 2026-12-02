@@ -267,7 +267,7 @@ const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msColla
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&ld){lkEnd(true);return}
  if(e.key==='Escape'&&lnd){lnEnd(true);return}
- if(e.key==='Escape'&&drag){dragEnd(true);return}
+ if(e.key==='Escape'&&drag){dragEnd(true,true);return}
  if(e.key==='Escape'&&rowMv?.on){rowMvEnd(true,true);return}
  if(e.key==='Escape'&&td){tdEnd(true);return}
  if(e.key==='Escape'&&lb){lbEnd(true);return}
