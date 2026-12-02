@@ -44,6 +44,10 @@ To keep it running in the background, starting by itself:
 | `--backups` | `PLANNER_BACKUPS` | `14` | Daily copies of `planner.db` to keep in `<data>/backups/` (`planner-YYYY-MM-DD.db`); `0` turns them off |
 | `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
 | `--open` | | off | Open the app in the default browser (the start scripts turn it on when there is a desktop) |
+| `--integrations` | `PLANNER_INTEGRATIONS=1` | off | Allow live links to Jira (see *Integrations*). Without it the server never calls another system |
+| `--integrations-admin-token` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN` | *(none)* | Required with `--integrations` (8+ characters; the server won't start without it). Changing integration settings, including turning writing on, needs this token |
+| `--integrations-pull-timeout` | `PLANNER_INTEGRATIONS_PULL_TIMEOUT` | `120` | Seconds one sync may take in total before the server gives up on it |
+| `--integrations-sync-gap` | `PLANNER_INTEGRATIONS_SYNC_GAP` | `30` | Seconds between two *Sync now* presses for the same issues |
 
 Opening `static/index.html` straight from disk also works, but then plans are
 kept only in that browser and there is no version history.
@@ -64,6 +68,16 @@ the rename, so existing data carries over). On an air-gapped network:
 
 If your registry already has an approved Python image, build against it instead:
 `docker build --build-arg BASE_IMAGE=<your-python-image> -t relyk-chains:1.0.0 .`
+
+For a team server, publish the port on every interface and tell the server the
+name people will type. Inside the container it can't see the host machine's
+name, so without this it answers only to IP addresses and `localhost`, and
+refuses everything else with "403 Forbidden":
+
+```sh
+PLANNER_ALLOWED_HOSTS=planner.corp docker compose up -d   # after changing ports to "8080:8080"
+docker run -d ... -p 8080:8080 -e PLANNER_ALLOWED_HOSTS=planner.corp ...   # same with docker run
+```
 
 ## What it keeps
 
@@ -162,6 +176,101 @@ Jira can't hold some of the plan. Those parts are written as follows:
   externals again.
 - Feature and objective status: worked out from their tasks.
 
+## Integrations
+
+A plan can follow issues in Jira, GitHub or GitLab and stay in step with them. This is the one
+feature that talks to another system, so it is **off until an administrator
+turns it on**:
+
+```sh
+python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
+```
+
+- **The server makes every call, never the browser.** Without `--integrations`
+  it makes none; *Settings* > *Integrations* says how to turn them on (and,
+  opened from disk, that they need the server).
+- **Set it up in *Settings* > *Integrations* > *Jira*** (unlock first, see
+  below). Pick the deployment with the tabs, **Cloud** or **Data Center/Server**;
+  only that one's fields show and are used. Cloud: your site's
+  `https://<site>.atlassian.net` address (typed, there is no default), the
+  account's email and an Atlassian API token; it always uses checked https.
+  Data Center/Server: your Jira's `https://` base URL and a personal access
+  token, plus, for an in-house certificate authority, a CA bundle path on the
+  server; *Allow self-signed certificates* and *Allow plain http://* are for
+  test setups only. The other tab's values stay saved for switching back. The
+  token is kept in `planner.db` on the server and never sent back to a browser
+  (the field only says one is saved). Moving to another host or scheme forgets
+  the saved token unless a new one is typed at the same time. *Test connection*
+  checks it.
+- **On and off.** The switch in each card's head saves at once. Off, the card
+  is only its head; every setting and the token stay saved, the server makes no
+  call for it (no sync, send, test or background check), and switching it back
+  on shows them again.
+- **Projects plans may follow** is the admin's allow-list (project keys for
+  Jira). Plans only see and change issues in those projects: the server wraps
+  each plan's JQL as `project in (…) AND (…)`, refuses unbalanced brackets, and
+  drops anything else a search returns. Empty means nothing syncs.
+- **Read only by default.** *Allow writing back to Jira* lets *Send changes*
+  update status, assignee, due date and Blocks links of issues that have a key;
+  *Also create issues for new tasks* (needs writing) makes new issues for tasks
+  without a key. The card shows **Read only** or **Can write**.
+- **Link a plan** in *More* > *Plan settings* > *Live sync*: pick Jira and type
+  a JQL query. *Sync now* pulls at once (at most every 30 seconds per query; a
+  second press while one runs waits for it); *Check for changes* (off by
+  default) lets the server pull every few minutes, and open plans pick up what
+  changed within a minute. What a sync changes goes through Undo and History
+  like any edit, with a short summary. One sync stops after two minutes, the
+  server follows at most 50 different queries per tracker, and it forgets
+  cached results no open plan uses.
+- **Sending** only reaches issues the plan's own last sync returned, under each
+  plan item's own key, and Blocks links only between those issues.
+- **Who wins:** Jira decides names, status, assignee, due date (and start
+  date when a start date field is set), and adds Blocks links. The plan keeps
+  what Jira can't hold: steps, link types and lag, notes, pins and where items
+  sit. A sync never deletes anything: issues missing from the pull are listed
+  in *Live sync* for you to deal with. Local edits to Jira's fields are
+  replaced at the next pull that changes something, so send them first when
+  writing is on.
+- Issues map the same way as a Jira CSV import: initiatives become objectives,
+  epics features, other issues tasks (sub-tasks join their parent's feature),
+  Fix Version the release, *Blocks* an FS link.
+- **GitHub** (tabs **GitHub.com** or **Enterprise Server**; GitHub.com always
+  calls the fixed `https://api.github.com`, shown read only, while Enterprise
+  Server takes its API address, such as `https://github.example.mil/api/v3`,
+  and the certificate options): scope `owner/repo`, optionally
+  `milestone:Title`. Keys look like `acme/shop#12`. The milestone becomes the
+  release, an issue with sub-issues becomes a feature over them, closed is
+  Done and an open issue with an "in progress" label is In progress. Sending
+  can open or close an issue and set its assignee (a GitHub login); GitHub has
+  no due dates, and Blocks links aren't sent.
+- **GitLab** (tabs **GitLab.com**, always `https://gitlab.com`, or
+  **Self-managed** with its own address and certificate options; token sent as
+  `PRIVATE-TOKEN`):
+  scope `group/project`, optionally `milestone:Title`. Keys look like
+  `acme/shop#12`, epics `acme&2`. Epics (GitLab Premium) become features,
+  "blocks" issue links FS links, the milestone the release, the due date the
+  due date. Sending sets open or closed, assignee, due date and adds "blocks"
+  links.
+- For GitHub and GitLab the allow-list holds `owner/repo` (or `group/project`)
+  entries, or an owner or group on its own to allow everything under it
+  (`acme` allows `acme/shop` and `acme/tools/cli`, not `acme-labs/x`). Paths
+  with `.` or `..` segments or `?`, `#` or `%` are refused.
+
+**Who can change it.** There are no logins, so integrations require an admin
+token: `--integrations` without `--integrations-admin-token` (or
+`PLANNER_INTEGRATIONS_ADMIN_TOKEN`) won't start. Settings that send data out
+of the network (address, token, allowed projects, certificates, writing) can
+only be changed by whoever runs the server: *Settings* > *Integrations* shows
+**Locked** until that token is typed in *Unlock to change settings*, then
+**Unlocked** with a *Lock* button; it is kept for that browser tab only. The
+token is case-sensitive, and a wrong one says whether the server took it from
+its start command or its environment. Everyone who can open
+the app can sync (read) the allowed projects, and, once an admin allowed
+writing, send changes to issues their plan synced; every send is in History
+under the name they gave, which nothing checks. Anyone with the admin token, or
+with access to the server's disk (`planner.db` and its backups hold the
+tracker tokens), controls the integration.
+
 ## Backups
 
 The server copies `planner.db` to `<data>/backups/planner-YYYY-MM-DD.db` at
@@ -220,3 +329,8 @@ non-integer `base_rev` gets 400.
 | POST | `/api/plans/{id}/restore` | Restore `{version_id}` |
 | GET | `/api/plans/{id}/changes?item=&limit=&before=` | Change log |
 | GET | `/api/export` | Every plan, for backup |
+| GET | `/api/integrations` | `{enabled, admin, admin_ok, admin_from, items}`: `admin_from` is `flag` or `env`, where the admin token was set; each tracker's settings (with `deployment`, `deployments`) and `has_token`, never the token |
+| PUT | `/api/integrations/{kind}` | Save settings (`enabled`, `deployment` `cloud`/`server`, `base_url`, `email`, `token`, `can_write`, `can_create`, `interval`, …); needs `X-Admin-Token`. Cloud refuses `insecure`, `allow_http` and `ca_file` |
+| POST | `/api/integrations/{kind}/test` | Try the saved settings; 409 while the integration is off |
+| GET / POST | `/api/plans/{id}/sync` | Last cached pull for the plan's link / pull now |
+| POST | `/api/plans/{id}/push` | `{changes, create}`; 403 unless writing is allowed |

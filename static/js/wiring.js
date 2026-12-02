@@ -153,6 +153,7 @@ function appSet(){
  $('#ap-me').value=$('#me').value;$('#ap-tags').checked=tagsOn;$('#ap-edmore').checked=LS.get('planner.edmore')==='1';connSet();
  const t=apTab(LS.get('planner.apsec')||'gen');
  dlgOpen($('#apd'),t.dataset.aps==='gen'?$('#ap-me'):t);
+ intOpen();
 }
 $('#apd .aps-nav').addEventListener('click',e=>{const b=e.target.closest('[data-aps]');if(b)apTab(b.dataset.aps)});
 // Arrow keys move along the section list (either direction, so the phone's row of tabs works too), Home and End jump.

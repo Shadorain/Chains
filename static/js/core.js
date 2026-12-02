@@ -162,7 +162,9 @@ function norm(s){
  const tw=Math.round(+s.taskW),taskW=Number.isFinite(tw)&&tw>0?Math.min(TWMAX,Math.max(TWMIN,tw)):null;
  // Priority order (#73): task ids, highest priority first, each once. Tasks not listed are not prioritized.
  const prio=[...new Set((Array.isArray(s.prio)?s.prio:[]).map(sid))].filter(id=>ty[id]==='task');
- return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,prio,items};
+ // Live sync (optional): the integration (its kind) and scope this plan follows; null = not linked.
+ const sy=s.sync&&typeof s.sync==='object'&&/^[a-z]{1,32}$/.test(String(s.sync.int||''))?{int:String(s.sync.int),scope:String(s.sync.scope??'').slice(0,2000)}:null;
+ return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,prio,sync:sy,items};
 }
 
 let S=blank();

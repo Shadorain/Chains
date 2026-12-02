@@ -491,7 +491,7 @@ function calForm(){
  <label class="field">Status date<input id="c-asof" data-cf="asof" type="date" value="${esc(S.cal.asof)}"></label><p class="hint">Leave it blank to use today, ${fd(dn(todayIso()))}.</p>
  <label class="field">Item IDs<select id="c-ids" data-pf="itemIds"><option value="outline"${k?'':' selected'}>Outline numbers (1.2.3)</option><option value="key"${k?' selected':''}>Ticket keys (UDM-123)</option></select></label><p class="hint">With ticket keys, features and tasks show their ticket key in place of the outline number. Ones without a key keep their number. Objectives, milestones and external items always keep theirs.</p>
  <label class="field">Ticket link address<input id="c-tku" data-pf="ticketUrl" type="url" value="${esc(S.ticketUrl)}"${S.ticketUrl&&!a?' aria-invalid="true"':''} placeholder="e.g. https://jira.example/browse/" autocomplete="off"></label><p class="hint">${a?`Ticket keys open in a new tab. ${esc(ex)} opens ${esc(a+encodeURIComponent(ex))}`:S.ticketUrl?'<span class="ferr">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed':'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text'}. An item\'s link override always wins.</p>
- ${mapSet()}`;
+ ${mapSet()}${syncSet()}`;
 }
 // The map's layout settings (#53): task box width and label, and the steps' own widths.
 function mapSet(){

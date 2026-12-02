@@ -84,8 +84,9 @@ function guessMap(head){
  if(m.name<0)m.name=0;return m;
 }
 function impRead(){const m={};for(const [f] of IFIELDS){const s=$('#im-'+f);m[f]=s?+s.value:-1}return m}
-function buildImport(){
- const m=impRead(),rows=IMP.rows,head=IMP.head,objName=($('#im-objname').value||'Imported work').trim();
+// src (optional) is {head, rows, m, objName} from code, as a live sync passes; without it, the import dialog's file and choices.
+function buildImport(src){
+ const m=src?src.m:impRead(),rows=src?src.rows:IMP.rows,head=src?src.head:IMP.head,objName=src?src.objName:($('#im-objname').value||'Imported work').trim();
  const cols=f=>m[f]<0?[]:IMULTI.has(f)?head.map((h,i)=>h===head[m[f]]?i:-1).filter(i=>i>=0):[m[f]];
  const vals=(r,f)=>cols(f).map(i=>String(r[i]??'').trim()).filter(Boolean);
  const val=(r,f)=>vals(r,f).join(IMULTI.has(f)?',':' ');
@@ -128,7 +129,8 @@ function buildImport(){
   const seen=new Set(),st=[src];while(st.length){const n=st.pop();if(!n||seen.has(n.id))continue;seen.add(n.id);if(tg.has(n.id))return true;
    for(const l of n.deps)st.push(byId[l.id]);const f=n.type==='task'&&byId[n.parent];if(f)for(const l of f.deps)st.push(byId[l.id])}
   return false};
- const find=s=>{const mm=s.match(/([A-Za-z][A-Za-z0-9_]*-\d+|^\d+)\s*(FS|SS|FF|SF)?/i);if(!mm)return null;const k=mm[1].toLowerCase(),ri=k in rowBy?rowBy[k]:/^\d+$/.test(k)?+k-1:-1;return {it:rowItem[ri],ty:(mm[2]||'FS').toUpperCase()}};
+ // A whole entry that is a key in the file wins, so GitHub and GitLab references (group/project#12) work too.
+ const find=s=>{const w=s.trim().toLowerCase();if(w in rowBy)return {it:rowItem[rowBy[w]],ty:'FS'};const mm=s.match(/([A-Za-z][A-Za-z0-9_]*-\d+|^\d+)\s*(FS|SS|FF|SF)?/i);if(!mm)return null;const k=mm[1].toLowerCase(),ri=k in rowBy?rowBy[k]:/^\d+$/.test(k)?+k-1:-1;return {it:rowItem[ri],ty:(mm[2]||'FS').toUpperCase()}};
  const add=(to,from,type)=>{if(!to||!from||to===from||to.type==='obj'||!['task','ms','ext'].includes(from.type)){miss++;return}if(to.deps.some(d=>d.id===from.id))return;if(loops(from,to)){miss++;return}to.deps.push(link(from.id,type));nl++};
  const toks=(r,f)=>val(r,f).split(/[,;\n]+/).map(s=>s.trim()).filter(Boolean);
  rows.forEach((r,ri)=>{const it=rowItem[ri];if(!it)return;
