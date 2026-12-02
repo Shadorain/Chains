@@ -84,8 +84,9 @@ function guessMap(head){
  if(m.name<0)m.name=0;return m;
 }
 function impRead(){const m={};for(const [f] of IFIELDS){const s=$('#im-'+f);m[f]=s?+s.value:-1}return m}
-function buildImport(){
- const m=impRead(),rows=IMP.rows,head=IMP.head,objName=($('#im-objname').value||'Imported work').trim();
+// src (optional) is {head, rows, m, objName} from code, as a live sync passes; without it, the import dialog's file and choices.
+function buildImport(src){
+ const m=src?src.m:impRead(),rows=src?src.rows:IMP.rows,head=src?src.head:IMP.head,objName=src?src.objName:($('#im-objname').value||'Imported work').trim();
  const cols=f=>m[f]<0?[]:IMULTI.has(f)?head.map((h,i)=>h===head[m[f]]?i:-1).filter(i=>i>=0):[m[f]];
  const vals=(r,f)=>cols(f).map(i=>String(r[i]??'').trim()).filter(Boolean);
  const val=(r,f)=>vals(r,f).join(IMULTI.has(f)?',':' ');

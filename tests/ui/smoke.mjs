@@ -15,7 +15,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = await new Promise(r => {const s = net.createServer().listen(0, () => {const p = s.address().port; s.close(() => r(p))})});
 const data = mkdtempSync(join(tmpdir(), 'planner-ui-'));
 const py = process.platform === 'win32' ? 'python' : 'python3';
-const srv = spawn(py, [join(ROOT, 'server.py'), '--port', String(port), '--data', data], {env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
+// --integrations only allows outside calls; the checks below never make one (the base URL they save is never synced).
+const srv = spawn(py, [join(ROOT, 'server.py'), '--port', String(port), '--data', data, '--integrations', '--integrations-admin-token', 'smoke-admin-token'], {env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
 const base = `http://127.0.0.1:${port}/`;
 let fails = 0, errors = [];
 const ok = (cond, msg) => {console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) fails++};
@@ -30,6 +31,7 @@ try {
     w.revealed = []; w.scrolls = []; w.scrollTo = (x, y) => w.scrolls.push([x, y]); w.scrollBy = () => {};
     w.fetch = (u, o) => fetch(new URL(u, base), o);
     w.localStorage.setItem('planner.user', 'Smoke test');
+    w.sessionStorage.setItem('planner.intadmin', 'smoke-admin-token');
     w.localStorage.setItem('planner.theme', 'dark');
     w.addEventListener('error', e => errors.push(e.message));
     w.onunhandledrejection = e => errors.push(String(e.reason && e.reason.stack || e.reason));
@@ -794,6 +796,47 @@ try {
     $('#im-dest').value = 'cur'; $('#im-dest').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
     ok(new RegExp(`${sp.items.length} already in this plan will be updated; 0 will be added`).test($('#impsum').textContent), 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
     $('#impclose').click()}
+
+  // Integrations: Settings > Integrations has a module card per tracker; Plan settings > Live sync links a plan.
+  {$('#app-set').click(); await sleep(400);
+    const card = () => $('#ap-intb [data-int=jira]'), chip = () => card().querySelector('.chip').textContent, pane = k => card().querySelector(`[data-pane=${k}]`);
+    const submit = async v => {$('#ap-adm').value = v; $('#ap-admf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true})); await sleep(300)};
+    const flip = async on => {const s = card().querySelector('[data-ion]'); s.checked = on; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400)};
+    ok(/Unlocked/.test($('#ap-intb .ilock').textContent) && $('#ap-lock'), 'Settings > Integrations says it is unlocked and offers Lock');
+    $('#ap-lock').click(); await sleep(300);
+    ok($('#ap-adm') && /Locked/.test($('#ap-intb .ilock').textContent) && /start command or environment/.test($('#ap-intb .ilock').textContent) && card().querySelector('[data-ion]').disabled, 'Lock shows the locked state, why the token exists, and disables the switches');
+    await submit('Smoke-admin-token');
+    ok($('#ap-adm') && /isn't this server's admin token/.test($('#ap-admmsg').textContent) && /--integrations-admin-token/.test($('#ap-admmsg').textContent), 'a wrong token (here only its case) says so and where the real one is set');
+    await submit('smoke-admin-token');
+    ok($('#ap-lock') && !$('#ap-adm'), 'the right token unlocks');
+    ok(card() && chip() === 'Off' && !card().querySelector('[data-ik]') && card().querySelector('[data-ion][role=switch]'), 'an off Jira card is only its head and switch');
+    await flip(true);
+    ok(card().querySelector('[data-idep]') && /Fill in the settings below, then Save/.test(card().textContent) && chip() === 'Not saved yet', 'switching a never set up Jira on opens its settings to fill in and says it is not saved yet');
+    ok(!pane('cloud').hidden && pane('server').hidden && pane('cloud').querySelector('[data-ik=email]') && !pane('cloud').querySelector('[data-ik=insecure]') && card().querySelector('[data-ik=token]').type === 'password', 'the Cloud tab shows site URL, email and a masked API token, no certificate options');
+    card().querySelector('[data-idep=server]').click(); await sleep(20);
+    ok(pane('cloud').hidden && !pane('server').hidden && pane('server').querySelector('[data-ik=ca_file]') && !pane('server').querySelector('[data-ik=email]'), 'the Data Center/Server tab swaps in base URL, access token and certificate options');
+    ok(!card().querySelector('[data-ik=can_write]').checked && card().querySelector('[data-ik=can_create]').disabled, 'Jira starts read only');
+    pane('server').querySelector('[data-ik=base_url]').value = 'https://127.0.0.1:9'; pane('server').querySelector('[data-ik=token]').value = 'tok-123';
+    card().querySelector('[data-ia=save]').click();
+    for (let i = 0; i < 50 && !(chip() === 'Read only' && /token is saved/.test(card().textContent)); i++) await sleep(100);
+    ok(chip() === 'Read only' && /token is saved/.test(card().textContent) && pane('server').querySelector('[data-ik=token]').value === '' && !d.body.innerHTML.includes('tok-123'), 'saving turns Jira on, read only; the token is kept on the server and never shown again');
+    await flip(false);
+    ok(chip() === 'Off' && !card().querySelector('[data-ik]'), 'switching Jira off hides its settings');
+    await flip(true);
+    ok(chip() === 'Read only' && !pane('server').hidden && pane('server').querySelector('[data-ik=base_url]').value === 'https://127.0.0.1:9' && /token is saved/.test(card().textContent), 'switching it back on shows the saved settings again');
+    $('#ap-done').click(); await sleep(20);
+    planSet(); await sleep(300);
+    ok([...$('#c-sync').options].some(o => o.value === 'jira'), 'Plan settings > Live sync offers Jira once it is on');
+    $('#c-sync').value = 'jira'; $('#c-sync').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);
+    ok($('#c-scope') && $('#dr [data-sa=push]').disabled && /Read only/.test($('#dr').textContent) && /No projects are allowed/.test($('#dr').textContent), 'linking the plan asks which issues; Send changes stays off while Jira is read only, and it says nothing syncs until an admin allows projects');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    // A pull goes through the import's matcher: epics become features, Blocks become links; the same pull again changes nothing.
+    const rec = (key, title, type, cat, o = {}) => ({key, title, type, status: '', status_category: cat, assignee: '', due: '', start: '', done: '', parent_key: '', blocks: [], labels: [], release: '', url: 'http://jira.example/browse/' + key, ...o});
+    const st = {label: 'Jira', owns: ['name', 'status', 'owner', 'due'], records: [rec('SYN-1', 'Epic one', 'Epic', 'doing'), rec('SYN-2', 'Story two', 'Story', 'done', {parent_key: 'SYN-1', assignee: 'Kim', due: '2027-05-01', blocks: ['SYN-3']}), rec('SYN-3', 'Story three', 'Story', 'todo', {parent_key: 'SYN-1'})]};
+    const r = JSON.parse(w.eval(`(()=>{const P=JSON.parse(JSON.stringify(S)),st=${JSON.stringify(st)},n=P.items.length;syncApply(P,st);const a=JSON.stringify(P);syncApply(P,st);const same=a===JSON.stringify(P);st.records[1].assignee='';st.records[1].due='';st.records[1].title='Story 2';syncApply(P,st);return JSON.stringify({n,P,same})})()`));
+    const by = k => r.P.items.find(i => i.key === k);
+    ok(r.P.items.length === r.n + 4 && by('SYN-1').type === 'feat' && by('SYN-2').parent === by('SYN-1').id && by('SYN-3').deps.some(l => l.id === by('SYN-2').id && l.type === 'FS') && by('SYN-2').status === 'done' && by('SYN-1').url === 'http://jira.example/browse/SYN-1' && r.same, 'a pull adds issues like the Jira import (epic → feature, Blocks → FS link) and applying it twice changes nothing');
+    ok(by('SYN-2').name === 'Story 2' && by('SYN-2').owner === '' && by('SYN-2').due === '', 'a later pull wins for the fields Jira owns, blanks included')}
 
   ok(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) {
