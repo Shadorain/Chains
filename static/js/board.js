@@ -684,11 +684,12 @@ function underRow(it){
  return `<label class="field">Show under<select id="f-parent" data-f="parent"><option value="">${it.type==='ms'?'Milestones':'External dependencies'} section (top)</option>${(kids.root||[]).filter(n=>n.type==='obj').map(ob=>o(ob,'')+featsOf(ob).map(f=>o(f,'&nbsp;&nbsp;&nbsp;')).join('')).join('')}</select></label><p class="hint">Only where its row is shown. It doesn't add links.</p>`;
 }
 function toast(m){const t=$('#toast');t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>{t.hidden=true},4200)}
-function moveTo(id,tgt){
- const t=map[id];if(!t||t.type!=='task')return;const mn=C.minOf(id);
- if(tgt<mn){toast(`${C.lbl[id]} can't move before step ${mn}: ${C.whyMin(id)}.`);render();return}
- if(tgt===C.step[id]&&(t.earliest||0)===(tgt>mn?tgt:0)){render();return}
- mut(()=>{t.earliest=tgt>mn?tgt:null});
+// also: a row change from a diagonal bar drag (#48), made in the same mut() so one Undo reverts both.
+function moveTo(id,tgt,also){
+ const t=map[id];if(!t||t.type!=='task')return;const mn=C.minOf(id),rest=()=>also?mut(also):render();
+ if(tgt<mn){toast(`${C.lbl[id]} can't move before step ${mn}: ${C.whyMin(id)}.`);rest();return}
+ if(tgt===C.step[id]&&(t.earliest||0)===(tgt>mn?tgt:0)){rest();return}
+ mut(()=>{t.earliest=tgt>mn?tgt:null;also?.()});
  toast(tgt>mn?`${C.lbl[id]} pinned to step ${tgt}. Its links allow step ${mn}.`:`${C.lbl[id]} moved to step ${tgt}, the earliest its links allow.`);
 }
 // Pins a release's map triangle to the gate after step tgt (#45), as moveGate() does for a milestone. It can't sit before
@@ -700,10 +701,10 @@ function moveRelGate(id,tgt){
 }
 function relGateRow(x){const p=x.r.gate;
  return `<div class="btns"><button class="btn" data-act="rg-l"${x.at<=x.land?' disabled':''}>Earlier gate</button><button class="btn" data-act="rg-r"${x.at>=C.N?' disabled title="Already at the last gate"':''}>Later gate</button>${p?'<button class="btn" data-act="rg-x">Reset to auto</button>':''}<span class="muted">${p?(p>=x.land?`Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.`:`Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`):`At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>`}
-function moveGate(id,tgt){
+function moveGate(id,tgt,also){
  const n=map[id];if(!n||!C.isP(id))return;const mn=C.minOf(id),g=Math.max(tgt,mn),pin=g>mn?g:null;
- if(tgt===C.step[id]&&(n.gate||null)===pin){render();return}
- if((n.gate||null)!==pin)mut(()=>{n.gate=pin});else render();
+ if(tgt===C.step[id]&&(n.gate||null)===pin){also?mut(also):render();return}
+ if((n.gate||null)!==pin||also)mut(()=>{if((n.gate||null)!==pin)n.gate=pin;also?.()});else render();
  toast(tgt<mn?`${C.lbl[id]} snapped to ${gateTxt(mn)}, the earliest its links allow: ${C.whyMin(id)}.`:pin?`${C.lbl[id]} pinned to ${gateTxt(g)}. ${allowTxt(mn)}.`:`${C.lbl[id]} moved to ${gateTxt(g)}, the earliest its links allow.`);
 }
 function addItem(type,parent){
@@ -813,33 +814,76 @@ function jiraCsv(){
  return out.map(r=>r.map(qv).join(',')).join('\r\n');
 }
 
+// Dragging a bar or marker. Sideways it moves between steps: a bar into the step under its middle, a marker or release
+// triangle to the nearest gate. Up and down (#48) a task, milestone or external whose own row shows moves among the rows
+// with the Work breakdown row drag's drop spots (rowSlots/prSlots), once it is more than half a row away. One drop is
+// one mut(), step and row together.
 views.addEventListener('pointerdown',e=>{
  // A release triangle drags like a milestone, along the gates; it pins the release (moveRelGate) on release.
- const rk=e.target.closest('.rmk');if(rk){const x=e.button===0&&C.rel.find(x=>x.r.id===rk.dataset.rmk);if(x&&x.land)drag={id:x.r.id,rel:true,el:rk,gt:true,l0:parseFloat(rk.style.left)||0,x0:e.clientX,sx:hsGet('map'),on:false,from:x.at,min:x.land,pid:e.pointerId,tgt:x.at};return}
+ const rk=e.target.closest('.rmk');if(rk){const x=e.button===0&&C.rel.find(x=>x.r.id===rk.dataset.rmk);if(x&&x.land)drag={id:x.r.id,rel:true,el:rk,gt:true,l0:parseFloat(rk.style.left)||0,x0:e.clientX,y0:e.clientY,sx:hsGet('map'),sy:scrollY,on:false,from:x.at,min:x.land,pid:e.pointerId,tgt:x.at,raf:0};return}
  const b=e.target.closest('.b,.mk,.xk');if(!b||e.button!==0)return;const t=map[b.dataset.id];if(!t)return;
- drag={id:t.id,el:b,gt:t.type!=='task',l0:parseFloat(b.style.left)||0,x0:e.clientX,sx:hsGet('map'),on:false,from:C.step[t.id],min:C.minOf(t.id),pid:e.pointerId,tgt:C.step[t.id]};
+ drag={id:t.id,el:b,gt:t.type!=='task',l0:parseFloat(b.style.left)||0,t0:parseFloat(b.style.top)||0,x0:e.clientX,y0:e.clientY,sx:hsGet('map'),sy:scrollY,on:false,from:C.step[t.id],min:C.minOf(t.id),pid:e.pointerId,tgt:C.step[t.id],raf:0};
 });
+function dragStart(d){
+ d.on=true;try{d.el.setPointerCapture(d.pid)}catch(_){}
+ d.el.classList.add('drag');grid.classList.add('dragging');grid.style.width=(parseFloat(grid.style.width)+geo.CW)+'px';
+ const ch=grid.querySelector('.chart');d.gh=document.createElement('div');d.gh.className='ghost';d.gh.innerHTML='<span></span>';ch.appendChild(d.gh);
+ // Rows: as a Work breakdown row drag allows (with Priority rows, tasks only); a marker on a collapsed row has none.
+ const it=!d.rel&&map[d.id],rows=it&&rowsVisible({prio:prioRows}),i=rows?rows.findIndex(r=>r.id===d.id):-1;
+ if(i<0||prioRows&&it.type!=='task')return;
+ d.row={i,lo:-i*geo.RH,hi:(rows.length-1-i)*geo.RH,x:rowPad(prioRows?0:lvlOf(it),lastW,mapZ),pr:prioRows,...(prioRows?prSlots:rowSlots)(it,rows)};
+ // The drop line with its hint in the Work breakdown, as there, and the line alone across the chart.
+ d.ln=[grid.querySelector('.labels'),ch].map((p,k)=>{const l=document.createElement('div');l.className='rdl';l.hidden=true;if(!k)l.innerHTML='<span></span>';p.appendChild(l);return l});
+}
 function dragMove(e){
- if(!drag)return;
- if(!drag.on){if(Math.abs(e.clientX-drag.x0)<6)return;drag.on=true;try{drag.el.setPointerCapture(drag.pid)}catch(_){}
-  drag.el.classList.add('drag');grid.classList.add('dragging');grid.style.width=(parseFloat(grid.style.width)+geo.CW)+'px';
-  drag.gh=document.createElement('div');drag.gh.className='ghost';drag.gh.innerHTML='<span></span>';grid.querySelector('.chart').appendChild(drag.gh)}
- e.preventDefault();
- const r=board.getBoundingClientRect(),sx=hsGet('map');if(e.clientX>r.right-48)hsSet('map',sx+16);else if(e.clientX<r.left+geo.LW+48)hsSet('map',sx-16);
+ const d=drag;if(!d||e.pointerId!==d.pid)return;
+ if(!d.on){if(Math.hypot(e.clientX-d.x0,e.clientY-d.y0)<6)return;dragStart(d)}
+ e.preventDefault();d.cx=e.clientX;d.cy=e.clientY;dragAt();
+}
+// Follows the pointer, and keeps scrolling while it rests near an edge: sideways by the Work breakdown and the right
+// edge, the page (when it can move rows) under the sticky header and at the bottom.
+function dragAt(){
+ const d=drag;if(!d||!d.on)return;d.raf=0;
+ const r=board.getBoundingClientRect(),sx=hsGet('map'),sy=scrollY,top=grid.querySelector('.hdr').getBoundingClientRect().bottom,bot=Math.min(r.bottom,innerHeight);
+ if(d.cx>r.right-48)hsSet('map',sx+16);else if(d.cx<r.left+geo.LW+48)hsSet('map',sx-16);
+ if(d.row&&r.height){if(d.cy>bot-36)scrollBy(0,14);else if(d.cy<top+36)scrollBy(0,-14)}
  // Steps can differ in width (#53): a gate lands on the gate nearest where the marker is dragged to, a bar in the
  // step under its middle (geo.ex holds the gates, one more past the last step for a new one).
- const dx=e.clientX-drag.x0+(hsGet('map')-drag.sx),vs=geo.vs,last=vs[vs.length-1]||0,E=geo.ex;let c=0,tgt;
- if(drag.gt){const k0=vs.filter(s=>s<=drag.from).length,x=E[k0]+dx;for(let i=1;i<=vs.length+1;i++)if(Math.abs(E[i]-x)<Math.abs(E[c]-x))c=i;if(drag.rel&&c>vs.length)c=vs.length;tgt=c===k0?drag.from:c===0?(vs[0]||1)-1:c<=vs.length?vs[c-1]:last+1}
- else{const p=geo.pt[drag.id],x=(p?(p.l+p.r)/2:E[Math.max(0,vs.indexOf(drag.from))])+dx;for(let i=1;i<=vs.length;i++)if(E[i]<=x)c=i;tgt=c<vs.length?vs[c]:Math.min(geo.N+1,last+1)}
- if(drag.gt)drag.el.style.left=(drag.l0+dx)+'px';else drag.el.style.transform=`translateX(${dx}px)`;drag.tgt=tgt;
- const bad=tgt<drag.min;drag.gh.className='ghost'+(drag.gt?' gl':'')+(bad?' bad':'');drag.gh.style.cssText=drag.gt?`left:${E[c]-1}px;height:${geo.H}px`:`left:${E[c]+3}px;width:${E[c+1]-E[c]-6}px;height:${geo.H}px`;
- drag.gh.firstChild.textContent=drag.gt?(bad?(drag.rel?`Too early. Its last task lands in step ${drag.min}`:`Too early. Snaps to ${gateTxt(drag.min)}`):tgt===drag.from?'No change':`Move to ${gateTxt(tgt)}`):bad?`Too early. Step ${drag.min} at the soonest`:tgt===drag.from?`Step ${tgt} (no change)`:`Move to step ${tgt}`;
+ const dx=d.cx-d.x0+(hsGet('map')-d.sx),vs=geo.vs,last=vs[vs.length-1]||0,E=geo.ex,RH=geo.RH;let c=0,tgt;
+ if(d.gt){const k0=vs.filter(s=>s<=d.from).length,x=E[k0]+dx;for(let i=1;i<=vs.length+1;i++)if(Math.abs(E[i]-x)<Math.abs(E[c]-x))c=i;if(d.rel&&c>vs.length)c=vs.length;tgt=c===k0?d.from:c===0?(vs[0]||1)-1:c<=vs.length?vs[c-1]:last+1}
+ else{const p=geo.pt[d.id],x=(p?(p.l+p.r)/2:E[Math.max(0,vs.indexOf(d.from))])+dx;for(let i=1;i<=vs.length;i++)if(E[i]<=x)c=i;tgt=c<vs.length?vs[c]:Math.min(geo.N+1,last+1)}
+ d.tgt=tgt;
+ // The row: unchanged (null) until more than half a row up or down, then the spot at the row's middle, or false: not here.
+ const R=d.row,dy=R?Math.max(R.lo,Math.min(R.hi,d.cy-d.y0+(scrollY-d.sy))):0,s=R&&Math.abs(dy)>RH/2?rowSlotAt(R,(R.i+.5)*RH+dy)||false:null;
+ if(R)R.tgt=s;
+ if(d.gt){d.el.style.left=(d.l0+dx)+'px';if(R)d.el.style.top=(d.t0+dy)+'px'}else d.el.style.transform=`translate(${dx}px,${dy}px)`;
+ const bad=tgt<d.min,moved=tgt!==d.from;
+ d.gh.className='ghost'+(d.gt?' gl':'')+(bad?' bad':'');d.gh.style.cssText=d.gt?`left:${E[c]-1}px;height:${geo.H}px`:`left:${E[c]+3}px;width:${E[c+1]-E[c]-6}px;height:${geo.H}px`;
+ const st=d.gt?(bad?(d.rel?`Too early. Its last task lands in step ${d.min}`:`Too early. Snaps to ${gateTxt(d.min)}`):moved?`Move to ${gateTxt(tgt)}`:'No change'):bad?`Too early. Step ${d.min} at the soonest`:moved?`Move to step ${tgt}`:`Step ${tgt} (no change)`;
+ d.gh.firstChild.textContent=st;
+ if(!R)return dragRaf(sx,sy);
+ // Once the row is in play, the Work breakdown's drop line and hint ("Move to after 1.2.1") show it, the hint led by
+ // the step part when that changes too ("Move to step 4 · after 1.2.1"). A spot that's not allowed has no line, only
+ // the hint; the step part still applies.
+ const [lw,lc]=d.ln,sp=s&&!s.same&&('at' in s?(s.at===null?'off the priority list':`priority ${s.at+1}`):s.ref?`${s.after?'after':'before'} ${C.lbl[s.ref]}`:`into ${C.lbl[s.p]}`);
+ const rw=s===false?(R.pr?'Not here: drop it between tasks, or under Not prioritized':rowNo(map[d.id])):sp&&!(bad||moved)?s.txt||(s.ref?'Move to '+sp:'Move '+sp):sp;
+ lw.hidden=s===null;lc.hidden=!s;lw.className='rdl'+(s?'':' bad');lw.style.cssText=`top:${s?s.y:(R.i+.5)*RH+dy}px;left:${R.x}px`;if(s)lc.style.cssText=`top:${s.y}px;left:0`;
+ lw.firstChild.textContent=bad||moved?st+(rw?' · '+rw:''):rw||'No change';
+ dragRaf(sx,sy);
 }
-function dragEnd(cancel){
+// Keeps dragAt() going while the last one scrolled, so the map scrolls on with the pointer resting by an edge.
+function dragRaf(sx,sy){if(hsGet('map')!==sx||scrollY!==sy)drag.raf=requestAnimationFrame(dragAt)}
+// Swallows the click that ends a drag. After Esc the button is still down, so the click after its release too.
+function dragNoClick(esc){
+ noClick=true;if(!esc){setTimeout(()=>{noClick=false},0);return}
+ const off=()=>{removeEventListener('pointerup',off);removeEventListener('pointercancel',off);setTimeout(()=>{noClick=false},0)};addEventListener('pointerup',off);addEventListener('pointercancel',off);
+}
+function dragEnd(cancel,esc){
  if(!drag)return;const d=drag;drag=null;if(!d.on)return;
- noClick=true;setTimeout(()=>{noClick=false},0);grid.classList.remove('dragging');
+ cancelAnimationFrame(d.raf);grid.classList.remove('dragging');dragNoClick(esc);
  if(cancel){render();return}
- (d.rel?moveRelGate:d.gt?moveGate:moveTo)(d.id,d.tgt);
+ const s=d.row?.tgt;
+ if(d.rel)moveRelGate(d.id,d.tgt);else(d.gt?moveGate:moveTo)(d.id,d.tgt,s&&!s.same?rowPut(map[d.id],s):null);
 }
 // Reordering rows. Press a Work breakdown row (or its grip) and drag it up or down; a line and hint
 // show where it lands. Tasks land in any feature and features in any objective (as the editor's
@@ -913,17 +957,14 @@ function rowMvAt(){
  m.ln.firstChild.textContent=s?(s.same?'No change':s.txt||(s.ref?`Move to ${s.after?'after':'before'} ${C.lbl[s.ref]}`:`Move into ${C.lbl[s.p]}`)):m.pr?'Not here: drop it between tasks, or under Not prioritized':rowNo(map[m.id]);
  if(v&&scrollY!==sy)m.raf=requestAnimationFrame(rowMvAt);
 }
-// esc: the button is still down, so the click that follows its release is swallowed too.
+// The change a drop spot s makes, to run inside mut(): a priority, or a place in the outline (a parent it lands in opens).
+const rowPut=(it,s)=>'at' in s?()=>prioPut(it.id,s.at):()=>{const np=s.p!==(it.parent||null);placeItem(it.id,s.p,s.ref,s.after);if(np&&map[s.p])map[s.p].collapsed=false};
 function rowMvEnd(cancel,esc){
  const m=rowMv;if(!m)return;rowMv=null;if(!m.on)return;
- cancelAnimationFrame(m.raf);grid.classList.remove('rowdrag');noClick=true;
- if(esc){const off=()=>{removeEventListener('pointerup',off);removeEventListener('pointercancel',off);setTimeout(()=>{noClick=false},0)};addEventListener('pointerup',off);addEventListener('pointercancel',off)}
- else setTimeout(()=>{noClick=false},0);
+ cancelAnimationFrame(m.raf);grid.classList.remove('rowdrag');dragNoClick(esc);
  const s=m.tgt,it=map[m.id];
  if(cancel||!s||s.same||!it){render();return}
- if(m.pr){mut(()=>prioPut(it.id,s.at));return}
- const np=s.p!==(it.parent||null);
- mut(()=>{placeItem(it.id,s.p,s.ref,s.after);if(np&&map[s.p])map[s.p].collapsed=false});
+ mut(rowPut(it,s));
 }
 window.addEventListener('pointermove',rowMvMove,{passive:false});
 window.addEventListener('pointerup',()=>rowMvEnd(false));
@@ -1536,7 +1577,7 @@ const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msColla
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&ld){lkEnd(true);return}
  if(e.key==='Escape'&&lnd){lnEnd(true);return}
- if(e.key==='Escape'&&drag){dragEnd(true);return}
+ if(e.key==='Escape'&&drag){dragEnd(true,true);return}
  if(e.key==='Escape'&&rowMv?.on){rowMvEnd(true,true);return}
  if(e.key==='Escape'&&td){tdEnd(true);return}
  if(e.key==='Escape'&&lb){lbEnd(true);return}
