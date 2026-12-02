@@ -65,6 +65,16 @@ the rename, so existing data carries over). On an air-gapped network:
 If your registry already has an approved Python image, build against it instead:
 `docker build --build-arg BASE_IMAGE=<your-python-image> -t relyk-chains:1.0.0 .`
 
+For a team server, publish the port on every interface and tell the server the
+name people will type. Inside the container it can't see the host machine's
+name, so without this it answers only to IP addresses and `localhost`, and
+refuses everything else with "403 Forbidden":
+
+```sh
+PLANNER_ALLOWED_HOSTS=planner.corp docker compose up -d   # after changing ports to "8080:8080"
+docker run -d ... -p 8080:8080 -e PLANNER_ALLOWED_HOSTS=planner.corp ...   # same with docker run
+```
+
 ## What it keeps
 
 - **Plans**: listed in the left sidebar. New, duplicate, archive and restore.

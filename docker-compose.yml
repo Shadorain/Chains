@@ -7,6 +7,11 @@ services:
     # 127.0.0.1 keeps it to this machine. For a team server, change to "8080:8080".
     ports:
       - "127.0.0.1:8080:8080"
+    # Inside the container the server doesn't know the host machine's name, so it refuses
+    # requests addressed to it (403). For a team server, list the names people type:
+    #   PLANNER_ALLOWED_HOSTS=planner.corp docker compose up -d
+    environment:
+      - PLANNER_ALLOWED_HOSTS=${PLANNER_ALLOWED_HOSTS:-}
     volumes:
       # planner-data is the name from before the rename; keep it so existing data stays attached.
       - planner-data:/data
