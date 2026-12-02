@@ -32,7 +32,7 @@
  /* The rail (sidebar) is dark in both themes, so its colours are fixed: the slate hue at low lightness. --brand is the
     accent itself (also the logo; PAL[0] is the same hue), --railacc the accent's dark-theme value. */
  --rail:#171e2a;--railhi:#222c3a;--railon:#28374e;--railline:#364050;--railmute:#a4afbe;--railink:#e7ebf2;--railfield:#1f2733;
- --railacc:#7daff9;--railok:#72cf8e;--railwarn:#faaf58;--brand:#1864cb;--brandhi:#1556b0;
+ --railstrong:#fff;--railacc:#7daff9;--brand:#1864cb;--brandhi:#1556b0;
  /* Spacing */
  --s1:2px;--s2:4px;--s3:8px;--s4:12px;--s5:16px;--s6:24px;
  /* Radius */
@@ -48,8 +48,16 @@
  --e1:0 4px 14px color-mix(in srgb,var(--shade) 50%,transparent);
  --e2:0 12px 32px color-mix(in srgb,var(--shade) 36%,transparent);
  --e3:0 24px 60px color-mix(in srgb,var(--shade) 50%,transparent);
+ /* Rings drawn with box-shadow: --ring-on a pressed part of the summary bar (a ground gap, then the accent), --crit-halo
+    the yellow halo round critical-path bars, milestones and externals. */
+ --ring-on:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent);--crit-halo:0 0 0 3px var(--yel);
  /* Focus and motion */
  --focus:2px solid var(--accent);--dur:.18s;
+ /* Layers (z-index), one scale for the page, lowest first: the sticky toolbar and app bar, side panels (an .aux panel
+    over the editor), the rail, the phone drawer's scrim and drawer, menus (over panels and the drawer the account menu
+    opens from), dialogs, then toasts and the skip link. Inside a view (.board, .ganttv, .gridv isolate their own stack)
+    and inside one component, plain 1-8 order the layers locally and never meet this scale. */
+ --z-toolbar:15;--z-appbar:16;--z-panel:22;--z-panel-aux:23;--z-rail:30;--z-scrim:44;--z-drawer:45;--z-menu:47;--z-dlg:50;--z-toast:60;
  /* Glyphs CSS draws: --chk, the sprite's check as a mask (painted in any colour); --chev, the sprite's chev-down as a
     select's background in the --mute of the theme in use (a background image can't take currentColor). */
  --chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
@@ -119,8 +127,7 @@ table,input,.gt{font-variant-numeric:tabular-nums}
    fields: items are --ctl-sm rows at the fields' radius and inset, hover is the --hover tint, keyboard focus the same
    tint plus the --focus ring drawn inside. Items are buttons with role=menuitem; .msub is a second line, kbd.vkb a key
    hint, hr a full-width divider, .fh a group heading. .lgd (the legend) shares the popover surface. */
-/* z-index 47: over the side panels (22, 23) and the phone drawer (45, the account menu opens from it), under dialogs (50). */
-.menu,.lgd{position:fixed;z-index:47;background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-lg);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
+.menu,.lgd{position:fixed;z-index:var(--z-menu);background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-lg);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
 .menu[hidden],.lgd[hidden]{display:none}
 .menu:focus,.lgd:focus{outline:none}
 .menu{display:flex;flex-direction:column;gap:1px;min-width:240px;max-width:min(340px,calc(100vw - 16px));padding:var(--s2)}
@@ -134,6 +141,7 @@ table,input,.gt{font-variant-numeric:tabular-nums}
 .menu [role^=menuitem]:is(:disabled,[aria-disabled=true]){color:var(--mute);cursor:default;background:none}
 .menu .msub{flex-basis:100%;font-size:var(--t-xs);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .menu hr{align-self:stretch;margin:var(--s2) calc(-1*var(--s2));border:0;border-top:1px solid var(--line)}
+.fh{margin:var(--s1) var(--s2) var(--s2);font-size:var(--t-xs);font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .menu .fh{margin:var(--s2) var(--s3) var(--s1)}
 /* Toggle items (role=menuitemcheckbox, .vck) show the check the checkboxes use; plain items in the same menu line up with their labels. */
 .menu .vck::before{content:'';flex:none;width:var(--ico-md);height:var(--ico-md);background:var(--accent);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;visibility:hidden}
@@ -147,8 +155,8 @@ table,input,.gt{font-variant-numeric:tabular-nums}
    70% of the window, and never wider than the window. */
 .panel,.drh{--pw:min(100%,max(440px,min(var(--drw,440px),70vw)))}
 .panel.aux,.panel.aux+.drh{--pw:min(100%,max(440px,min(var(--hpw,440px),70vw)))}
-.panel{position:fixed;top:0;right:0;bottom:0;z-index:22;width:var(--pw);overflow:auto;padding:0 var(--s5) 40px;background:var(--bg);border-left:1px solid var(--hair);transform:translateX(105%);visibility:hidden;transition:transform var(--dur) ease-out,visibility 0s var(--dur);container-type:inline-size}
-.panel.aux{z-index:23}
+.panel{position:fixed;top:0;right:0;bottom:0;z-index:var(--z-panel);width:var(--pw);overflow:auto;padding:0 var(--s5) 40px;background:var(--bg);border-left:1px solid var(--hair);transform:translateX(105%);visibility:hidden;transition:transform var(--dur) ease-out,visibility 0s var(--dur);container-type:inline-size}
+.panel.aux{z-index:var(--z-panel-aux)}
 .panel.open{transform:none;visibility:visible;box-shadow:var(--e3);transition:transform var(--dur) ease-out}
 .panel-hd{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:var(--s4);margin:0 calc(-1*var(--s5)) var(--s3);padding:var(--s2) var(--s2) var(--s2) var(--s5);background:var(--bg);border-bottom:1px solid var(--line)}
 .panel-hd h2{margin:0;font-size:var(--t-md);font-weight:700;color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
@@ -159,9 +167,9 @@ table,input,.gt{font-variant-numeric:tabular-nums}
 /* Scope line at the top of Plan settings: who the settings apply to, and where your own are. */
 .dsay.scope{display:flex;gap:var(--s2);margin-bottom:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r-md);background:var(--pane);color:var(--mute);font-size:var(--t-sm)}
 .dsay.scope>.ico{flex:none;margin-top:2px;color:var(--accent)}
-.drh{display:none;position:fixed;top:0;bottom:0;right:calc(var(--pw) - 6px);width:12px;z-index:22;cursor:col-resize;touch-action:none}
+.drh{display:none;position:fixed;top:0;bottom:0;right:calc(var(--pw) - 6px);width:12px;z-index:var(--z-panel);cursor:col-resize;touch-action:none}
 .panel.open+.drh{display:block}
-.panel.aux+.drh{z-index:23}
+.panel.aux+.drh{z-index:var(--z-panel-aux)}
 /* Resize edge (.sep, sepHandle() in core.js): a 12px grab strip, placed by its own class, whose middle 4px lights up on
    hover, keyboard focus or while it's dragged. .sep-v drags sideways, .sep-h up and down. */
 .sep::after{content:'';position:absolute}
@@ -175,7 +183,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 
 /* Dialog: .ov is the dimmed backdrop (.top puts the dialog high, for Quick find), .dlg the box (.wide, .flush with no
    padding for dialogs that lay out their own header and list). Esc closes the top one, except the conflict dialog. */
-.ov{position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:var(--s5);background:var(--scrim)}
+.ov{position:fixed;inset:0;z-index:var(--z-dlg);display:grid;place-items:center;padding:var(--s5);background:var(--scrim)}
 .ov.top{place-items:start center;padding-top:12vh}
 .ov[hidden]{display:none}
 .dlg{width:min(680px,100%);max-height:90vh;overflow:auto;padding:var(--s5) var(--s6) var(--s6);background:var(--bg);color:var(--ink);border:1px solid var(--hair);border-radius:var(--r-lg);box-shadow:var(--e3)}
@@ -293,7 +301,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .kpi.bad b{color:var(--red)}
 
 /* Toast: a short message at the bottom, gone after a few seconds. */
-.toast{position:fixed;left:50%;bottom:var(--s6);transform:translateX(-50%);z-index:60;max-width:min(560px,92vw);padding:var(--s3) var(--s5);border-radius:var(--r-md);background:var(--ink);color:var(--bg);box-shadow:var(--e2)}
+.toast{position:fixed;left:50%;bottom:var(--s6);transform:translateX(-50%);z-index:var(--z-toast);max-width:min(560px,92vw);padding:var(--s3) var(--s5);border-radius:var(--r-md);background:var(--ink);color:var(--bg);box-shadow:var(--e2)}
 .toast[hidden]{display:none}
 
 /* Status glyphs: one family of small inline shapes, the same states and colours as the map. .dot a task (round), .dia a
@@ -325,19 +333,20 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .scrim{display:none}
 /* The rail. color-scheme:dark keeps its native controls, scrollbars and var() colours on their dark values. One left
    edge (--s4 padding, items inset --s3) and one row height (--ctl-sm) for plans and releases. */
-.rail{position:sticky;top:0;z-index:30;display:flex;flex-direction:column;gap:var(--s3);height:100vh;overflow:auto;padding:var(--s4);background:var(--rail);color:var(--railink);color-scheme:dark}
+.rail{position:sticky;top:0;z-index:var(--z-rail);display:flex;flex-direction:column;gap:var(--s3);height:100vh;overflow:auto;padding:var(--s4);background:var(--rail);color:var(--railink);color-scheme:dark}
 .rail .btn{border-color:var(--railline);background:transparent;color:inherit}
 .rail .btn:hover{background:var(--railhi)}
-.rail .btn.pri{background:var(--brand);border-color:var(--brand);color:#fff}
+.rail .btn.pri{background:var(--brand);border-color:var(--brand);color:var(--railstrong)}
 .rail .btn.pri:hover{background:var(--brandhi)}
 .rail .btn.icon{color:var(--railmute)}
-.rail .btn.icon:hover{color:#fff}
-.rail .btn[aria-pressed=true]{background:var(--railon);color:#fff;border-color:transparent}
+.rail .btn.icon:hover{color:var(--railstrong)}
+.rail .btn[aria-pressed=true]{background:var(--railon);color:var(--railstrong);border-color:transparent}
 .brand{display:flex;align-items:center;gap:var(--s3);padding:var(--s1) var(--s3) var(--s2);font-size:var(--t-lg)}
 .brand h1{margin:0;font-size:inherit;font-weight:700;line-height:inherit}
-/* Skip link: off screen until focused, then the first thing on the page. */
-.skip{position:fixed;left:var(--s3);top:var(--s3);z-index:60;padding:var(--s2) var(--s4);background:var(--bg);color:var(--accent);border:1px solid var(--hair);border-radius:var(--r-md);box-shadow:var(--e2);font-weight:600;transform:translateY(calc(-100% - var(--s4)))}
-.skip:focus{transform:none}
+/* Skip link: off screen until focused, then the first thing on the page. Its shadow comes with focus, or it would
+   reach down into the page from above the top edge. */
+.skip{position:fixed;left:var(--s3);top:var(--s3);z-index:var(--z-toast);padding:var(--s2) var(--s4);background:var(--bg);color:var(--accent);border:1px solid var(--hair);border-radius:var(--r-md);font-weight:600;transform:translateY(calc(-100% - var(--s4)))}
+.skip:focus{transform:none;box-shadow:var(--e2)}
 #views:focus{outline:none}
 /* The mark (index.html, also the favicon): a mirrored K, since Relyk is Kyler backwards, drawn as two predecessors joining into one bar at a milestone gate. */
 .logo{flex:none;width:24px;height:24px}
@@ -345,7 +354,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .rail-acts .btn{min-height:var(--ctl-sm);padding:0 var(--s3);font-size:var(--t-sm)}
 .rqw{position:relative;display:block;margin-bottom:var(--s2);color:var(--railmute)}
 .rqw>.ico{position:absolute;left:var(--s3);top:50%;transform:translateY(-50%);font-size:var(--ico-sm);pointer-events:none}
-.rq{display:block;width:100%;height:var(--ctl-sm);padding:0 var(--s3) 0 calc(var(--s3) + var(--ico-sm) + var(--s3));border:1px solid var(--railline);border-radius:var(--r-md);background:var(--railfield);color:#fff;font-size:var(--t-sm)}
+.rq{display:block;width:100%;height:var(--ctl-sm);padding:0 var(--s3) 0 calc(var(--s3) + var(--ico-sm) + var(--s3));border:1px solid var(--railline);border-radius:var(--r-md);background:var(--railfield);color:var(--railstrong);font-size:var(--t-sm)}
 .rq::placeholder{color:var(--railmute)}
 /* Plans header: the section summary, with the archived-plans toggle at its right end. */
 .rsh{position:relative}
@@ -354,7 +363,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .rsec>summary::-webkit-details-marker{display:none}
 .rsec>summary>.cv{font-size:var(--ico-sm);transition:transform var(--dur)}
 .rsec[open]>summary>.cv{transform:rotate(90deg)}
-.rsec>summary:hover{color:#fff}
+.rsec>summary:hover{color:var(--railstrong)}
 .rsec>summary>span:last-child{margin-left:auto;font-weight:500;letter-spacing:0;font-variant-numeric:tabular-nums}
 .rsh .rsec>summary>span:last-child{margin-right:26px}
 .plans,.rail-rel-l{display:flex;flex-direction:column;gap:var(--s1);overflow:auto;margin-top:var(--s1)}
@@ -376,7 +385,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 
 /* App bar: the open plan only (decision 32). Rail toggle (phones), plan title, quiet save state and As of; then History
    and More (Plan settings first). Every control is a --ctl-sm .btn.quiet so the right cluster shares one height and rhythm. */
-.appbar{position:sticky;top:0;z-index:16;display:flex;align-items:center;gap:var(--s2);min-height:52px;padding:var(--s2) var(--s5);background:var(--bg);border-bottom:1px solid var(--hair)}
+.appbar{position:sticky;top:0;z-index:var(--z-appbar);display:flex;align-items:center;gap:var(--s2);min-height:52px;padding:var(--s2) var(--s5);background:var(--bg);border-bottom:1px solid var(--hair)}
 .appbar>.btn{flex:none;min-height:var(--ctl-sm);font-size:var(--t-sm)}
 .appbar>.btn.quiet{color:var(--mute)}
 .appbar>.btn.quiet:hover{color:var(--ink)}
@@ -433,7 +442,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 
 /* Toolbar: one row directly above the view (decision 16), sticky under the app bar; it scrolls sideways rather than wrap.
    Labelled controls (view tabs, Filter, Add, View) keep their words; Undo, zoom, Legend and Full screen are icon-only. */
-.toolbar{position:sticky;top:var(--ab,0px);z-index:15;display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s1);padding:var(--s1) var(--s2);overflow-x:auto;scrollbar-width:thin;background:var(--chrome);border:1px solid var(--hair);border-radius:var(--r-lg)}
+.toolbar{position:sticky;top:var(--ab,0px);z-index:var(--z-toolbar);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s1);padding:var(--s1) var(--s2);overflow-x:auto;scrollbar-width:thin;background:var(--chrome);border:1px solid var(--hair);border-radius:var(--r-lg)}
 .toolbar>*{flex:none}
 .toolbar .btn{min-height:var(--ctl-sm);font-size:var(--t-sm)}
 .toolbar .btn.icon{width:var(--ctl-sm);color:var(--ink)}
@@ -441,6 +450,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .toolbar .tabs{border:0;background:none;padding:0}
 .toolbar .tabs>button{min-height:var(--ctl-sm)}
 .tsep{width:1px;height:20px;margin:0 var(--s2);background:var(--hair)}
+.seg[hidden],.tsep[hidden]{display:none}
 /* Zoom, Legend and Full screen stay pinned to the right end of the toolbar while the rest scrolls under them. */
 .zm{position:sticky;right:calc(-1*var(--s2));z-index:1;display:flex;align-items:center;gap:var(--s1);margin-left:auto;padding-left:var(--s2);background:var(--chrome);box-shadow:-1px 0 0 var(--hair)}
 .zm .seg{border:0;background:none;padding:0}
@@ -461,7 +471,6 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .note p{flex:1;margin:0}
 /* Filter menu: status checkboxes with counts, quick picks and a note. */
 .menu.fl{min-width:280px;padding:var(--s3)}
-.fh{margin:var(--s1) var(--s2) var(--s2);font-size:var(--t-xs);font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .fo{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:0 var(--s3);border-radius:var(--r-md);cursor:pointer}
 .fo:hover{background:var(--hover)}
 .fo:focus-within:has(:focus-visible){background:var(--hover)}
@@ -492,7 +501,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .pbs{position:relative;flex:1 1 0;min-width:6px;padding:0;border:0;border-radius:var(--r-sm);background:none;cursor:pointer;--c:var(--mute)}
 .pbs::before{content:'';position:absolute;inset:6px 0;border-radius:var(--r-sm);background:var(--c);transition:inset var(--dur)}
 .pbs:hover::before{inset:4px 0}
-.pbs[aria-pressed=true]::before{inset:3px 0;box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent)}
+.pbs[aria-pressed=true]::before{inset:3px 0;box-shadow:var(--ring-on)}
 .pb:has([aria-pressed=true]) .pbs:not([aria-pressed=true])::before{opacity:.35}
 .pbs.done{--c:var(--ok)}
 .pbs.doing{--c:color-mix(in srgb,var(--ink) 55%,var(--bg))}
@@ -500,7 +509,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .pbs.blocked{--c:var(--red)}
 .pbs.ready::before{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--onyel) 30%,transparent)}
 .pbs.waiting::before{background:repeating-linear-gradient(135deg,var(--mute) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--mute)}
-.pbs.ready[aria-pressed=true]::before,.pbs.waiting[aria-pressed=true]::before{box-shadow:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent)}
+.pbs.ready[aria-pressed=true]::before,.pbs.waiting[aria-pressed=true]::before{box-shadow:var(--ring-on)}
 .ptx{white-space:nowrap}
 .ptx b{font-variant-numeric:tabular-nums}
 .pmeta{color:var(--mute);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -535,7 +544,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .smry .asof{display:none;color:var(--mute)}
 
 /* ======================================================================= dependency map, timeline and Gantt */
-.board{border:1px solid var(--hair);border-radius:var(--r-lg);overflow:clip;background:var(--bg);touch-action:pan-y pinch-zoom}
+.board{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-lg);overflow:clip;background:var(--bg);touch-action:pan-y pinch-zoom}
 .grid{position:relative}
 .hdr{position:sticky;top:var(--stk,0px);z-index:6;background:var(--bg);border-bottom:1px solid var(--hair)}
 .hst{position:relative;display:flex}
@@ -543,7 +552,6 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .ch{flex:none;display:flex;flex-direction:column;justify-content:flex-start;padding:calc(6px*var(--z,1)) calc(10px*var(--z,1));border-left:1px solid var(--line);font-size:calc(var(--t-xs)*var(--z,1));line-height:1.3;overflow:hidden}
 .ch.now{background:color-mix(in srgb,var(--late) 8%,var(--bg))}
 .ch .dt{display:block;color:var(--ink);white-space:nowrap}
-.ch .ltc,.ltc{color:var(--late);font-weight:700}
 .ch b{display:block;font-size:calc(var(--t-md)*var(--z,1));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ch span{color:var(--mute)}
 .labels{position:relative;z-index:5;background:var(--bg);border-right:1px solid var(--hair);container:wbs/inline-size}
@@ -586,6 +594,10 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .lr.on{box-shadow:inset 3px 0 0 var(--ink)}
 .lr .cd{flex:none;color:var(--mute);font-size:calc(var(--t-sm)*var(--z,1));font-variant-numeric:tabular-nums}
 .lr .cd.idk,.tll .cd.idk{max-width:12em;overflow:hidden;text-overflow:ellipsis}
+.lr .ky{flex:none;font-size:calc(var(--t-sm)*var(--z,1));color:var(--accent);font-weight:600;white-space:nowrap}
+/* Ticket keys that link to the team's tracker (plan settings > Ticket link address, or an item's link override). */
+.tkl,.lr .cd.tkl{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
+.tkl:hover{text-decoration-thickness:2px}
 .lr:has(.idk){overflow:hidden}
 .lr .nm{flex:1 1 auto;min-width:min(7em,40%);overflow:hidden;text-overflow:ellipsis}
 /* One meta per row (owner, note or state). It never shrinks to a stub: it keeps ~6ch or the narrow column hides it. */
@@ -607,14 +619,17 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .chart{position:absolute;z-index:1}
 /* A line down each step's left edge, and after the last; steps can differ in width (#53). */
 .colln{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--line) 75%,transparent);pointer-events:none}
+/* A gap in the steps (a step with nothing in it): a heavier rule down its column. */
+.ch.gap{box-shadow:inset 3px 0 0 var(--hair)}
+.gapl{position:absolute;top:0;width:0;border-left:3px solid var(--hair);pointer-events:none}
 .rbg{position:absolute;left:0;right:0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
 .rbg.obj{background:color-mix(in srgb,var(--pane) 70%,transparent)}
 .rbg.msh,.rbg.exth{background:color-mix(in srgb,var(--pane) 55%,transparent)}
 /* Priority rows (#73): the "Not prioritized" divider, each task's rank and its feature pill (stripe in the feature's colour). */
 .rbg.nph{background:color-mix(in srgb,var(--pane) 50%,transparent);box-shadow:inset 0 1px 0 var(--hair)}
-.lr.nph{cursor:default;box-shadow:inset 0 1px 0 var(--hair);background:var(--pane);color:var(--mute);font-size:calc(12px*var(--z,1));font-weight:700;text-transform:uppercase;letter-spacing:.04em}.lr.nph:hover .nm{text-decoration:none}.lr.nph .ow{text-transform:none;letter-spacing:0}
-.lr .prk{flex:none;font-weight:800;font-size:calc(13px*var(--z,1));font-variant-numeric:tabular-nums}
-.fpl{flex:0 1 auto;display:inline-flex;gap:.35em;max-width:11em;overflow:hidden;white-space:nowrap;font-size:calc(12px*var(--z,1));font-weight:600;font-style:normal;line-height:calc(18px*var(--z,1));padding:0 calc(7px*var(--z,1));border:1px solid var(--hair);border-left:calc(4px*var(--z,1)) solid var(--fpc,var(--mute));border-radius:var(--r-sm);background:var(--bg);color:var(--ink)}
+.lr.nph{cursor:default;box-shadow:inset 0 1px 0 var(--hair);background:var(--pane);color:var(--mute);font-size:calc(var(--t-xs)*var(--z,1));font-weight:700;text-transform:uppercase;letter-spacing:.04em}.lr.nph:hover .nm{text-decoration:none}.lr.nph .ow{text-transform:none;letter-spacing:0}
+.lr .prk{flex:none;font-weight:800;font-size:calc(var(--t-sm)*var(--z,1));font-variant-numeric:tabular-nums}
+.fpl{flex:0 1 auto;display:inline-flex;gap:.35em;max-width:11em;overflow:hidden;white-space:nowrap;font-size:calc(var(--t-xs)*var(--z,1));font-weight:600;font-style:normal;line-height:calc(18px*var(--z,1));padding:0 calc(7px*var(--z,1));border:1px solid var(--hair);border-left:calc(4px*var(--z,1)) solid var(--fpc,var(--mute));border-radius:var(--r-sm);background:var(--bg);color:var(--ink)}
 .fpl b{flex:none;font-weight:700;font-variant-numeric:tabular-nums}.fpl span{overflow:hidden;text-overflow:ellipsis}.grid.lbn .fpl span{display:none}
 /* On a Priority row the name keeps at least 4em and the feature pill about its number; the pill's name and the owner give way first. */
 .lr.pm{overflow:hidden}.lr.pm .nm{flex:1 1 6em;min-width:4em}.lr.pm .ow{flex:0 1 auto;min-width:1.8em}.lr.pm .fpl{flex:0 3 auto;min-width:3.6em}
@@ -625,12 +640,11 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .lk.ovd{color:var(--late);border-color:var(--late)}
 /* Satisfied links stay green dotted (decision 5) but fine and lighter, so open and blocked links read first. */
 .e.sat{stroke:var(--ok);stroke-dasharray:1.5 4;stroke-width:1.4;stroke-linecap:round;opacity:.65}
-.ah.ok{opacity:.65}
 .e.bk{stroke:var(--red);stroke-width:2.8;opacity:1;stroke-dasharray:none}
 .e.u{stroke:var(--yel);stroke-width:9;stroke-linecap:round;stroke-linejoin:round;opacity:1;stroke-dasharray:none}
 .ah{fill:var(--c)}
 .ah.bk{fill:var(--red)}
-.ah.ok{fill:var(--ok)}
+.ah.ok{fill:var(--ok);opacity:.65}
 .g{stroke:var(--mute);stroke-width:1.2;stroke-dasharray:2 5;opacity:.7}
 .g.reached{stroke:var(--ink);stroke-dasharray:none;opacity:.45}
 .g.chain{stroke:var(--red)}
@@ -644,7 +658,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .e.cl.sat{stroke-dasharray:6 5;opacity:1}
 .lk.cl{border-width:2px}
 .b,.sp{position:absolute;z-index:2;border-radius:var(--r-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-size:calc(var(--t-sm)*var(--z,1));padding:0 calc(8px*var(--z,1))}
-.b{border:1.5px solid var(--ink);background:var(--bg);--fc:0 0 transparent;--ls:0 0 transparent;--od:0 0 transparent;--cr:0 0 transparent;box-shadow:var(--fc),var(--ls),var(--od),var(--cr)}
+.b{border:1.5px solid var(--ink);background:var(--bg);cursor:grab;touch-action:none;--fc:0 0 transparent;--ls:0 0 transparent;--od:0 0 transparent;--cr:0 0 transparent;box-shadow:var(--fc),var(--ls),var(--od),var(--cr)}
 .b .cd{font-weight:800;margin-right:calc(5px*var(--z,1));font-variant-numeric:tabular-nums}
 .b.doing{background:var(--conc)}
 .b.done{background:color-mix(in srgb,var(--ok) 40%,transparent);border-color:var(--ok)}
@@ -655,8 +669,8 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .b.blocked{background:var(--redbg);border-color:var(--red);border-width:2px;color:var(--ink)}
 .b.blocked .cd{color:var(--red)}
 .b.warn::after{content:'';position:absolute;top:0;right:0;border-top:10px solid var(--red);border-left:10px solid transparent}
-.b.crit{--cr:0 0 0 3px var(--yel)}
-.mk.crit{box-shadow:0 0 0 3px var(--yel)}
+.b.crit{--cr:var(--crit-halo)}
+.mk.crit{box-shadow:var(--crit-halo)}
 .b.lstart{--ls:inset 6px 0 0 var(--late);padding-left:calc(12px*var(--z,1))}
 .b.over{--od:inset -6px 0 0 var(--late)}
 .b.risk{--od:inset -6px 0 0 color-mix(in srgb,var(--late) 45%,var(--bg))}
@@ -780,14 +794,21 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .tll>.dot{margin:0 2px 0 6px;width:9px;height:9px}
 .tll>.dia{margin:0 4px 0 8px;width:8px;height:8px}
 .tll>.xq{margin:0 4px 0 6px;width:10px;height:10px}
-.nmc>.dot,.nmc>.xq{margin:0 6px 0 0;width:10px;height:10px}
-.nmc>.dia{margin:0 7px 0 2px;width:9px;height:9px}
+:is(.nmc,.gst)>:is(.dot,.xq){margin:0 6px 0 0;width:10px;height:10px}
+:is(.nmc,.gst)>.dia{margin:0 7px 0 2px;width:9px;height:9px}
 .tlp{position:absolute;z-index:1;overflow:hidden}
 .tlg{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--line) 75%,transparent)}
 .tlw{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--conc) 40%,transparent)}
 .tlt{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.7}
 .tlr{position:absolute;top:0;bottom:0;border-left:2px dashed var(--mute)}
-.b{cursor:grab;touch-action:none}
+/* Gantt view: the timeline's parts, full height, its header sticky under the toolbar. */
+.ganttv{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-lg);overflow:clip;touch-action:pan-y pinch-zoom}
+.ganttv .tl{position:static;border-bottom:0}
+.ganttv .tlb{overflow:visible}
+.ganttv .tla{top:var(--stk,0px)}
+.ganttv :is(.tlc,.tll){position:relative}
+.ganttv .tll{scroll-margin:calc(var(--stk,0px) + 50px) 0 28px}
+/* Dragging, linking and panning on the map. */
 .b.drag{z-index:8;cursor:grabbing;opacity:.95;box-shadow:var(--e2)!important;transition:none}
 .grid.dragging .lk,.grid.dragging .edges{opacity:.35}
 .ghost{position:absolute;top:0;z-index:1;border:2px dashed var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent);pointer-events:none}
@@ -839,7 +860,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .xq.atrisk,.xk.atrisk{border-color:var(--late)}
 .xq.blocked,.xk.blocked{border-color:var(--red);background:var(--redbg)}
 .xk.late{background:var(--late);border-color:var(--late)}
-.xk.crit{box-shadow:0 0 0 3px var(--yel)}
+.xk.crit{box-shadow:var(--crit-halo)}
 .xk.on{outline:2px solid var(--ink);outline-offset:3px}
 /* An external's run up to its gate: a thin dashed rail, tinted when blocked or at risk so it still reads as late. */
 .xb{position:absolute;z-index:2;height:calc(3px*var(--z,1));border-radius:var(--r-sm);background:repeating-linear-gradient(90deg,var(--conc) 0 6px,transparent 6px 10px);cursor:pointer}
@@ -878,11 +899,11 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .sws{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s3);align-items:center}
 .sw2{width:34px;height:34px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--mute);cursor:pointer;padding:0;display:grid;place-items:center;font-size:var(--t-lg);color:var(--mute);background:var(--bg)}
 .sw2.on{box-shadow:0 0 0 3px var(--ink)}
+/* The custom-colour swatch: a wheel through the PAL feature colours (board.js), so "any colour" reads at a glance. */
 .sw2.cust{position:relative;overflow:hidden;background:conic-gradient(#b64466,#cd9130,#3b874a,#038586,#3673cb,#725abd,#b64466)}
 .sw2.cust input{position:absolute;inset:-8px;width:50px;height:50px;opacity:0;cursor:pointer}
 
 /* ======================================================================= legend contents */
-.seg[hidden],.tsep[hidden]{display:none}
 /* legend: a panel over the view, opened with Legend in the toolbar and placed by placeMenu(). Its swatches are the
    views' own elements (.b, .dot, .mk, .tk ...) taken out of absolute positioning, so they always match what's drawn. */
 .lgd-bd{isolation:isolate;padding:var(--s1) var(--s5) var(--s5)}
@@ -923,8 +944,6 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .lgl{flex:none;overflow:visible}
 /* only the entries that apply to the current view (renderView sets data-view) */
 .lgd[data-view=map] [data-v]:not([data-v~=map]),.lgd[data-view=gantt] [data-v]:not([data-v~=gantt]),.lgd[data-view=list] [data-v]:not([data-v~=list]){display:none}
-.ch.gap{box-shadow:inset 3px 0 0 var(--hair)}
-.gapl{position:absolute;top:0;width:0;border-left:3px solid var(--hair);pointer-events:none}
 
 /* ======================================================================= releases, grid, history, import */
 .rh{display:flex;align-items:center;justify-content:space-between;gap:var(--s4);margin-bottom:var(--s3)}
@@ -942,16 +961,6 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .rf b{color:var(--ink);font-variant-numeric:tabular-nums}
 .rf.red,.rf.red b{color:var(--red)}
 
-.lr .ky{flex:none;font-size:calc(var(--t-sm)*var(--z,1));color:var(--accent);font-weight:600;white-space:nowrap}
-/* ticket keys that link to the team's tracker (plan settings > Ticket link address, or an item's link override) */
-.tkl,.lr .cd.tkl{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
-.tkl:hover{text-decoration-thickness:2px}
-.ganttv{border:1px solid var(--hair);border-radius:var(--r-lg);overflow:clip;touch-action:pan-y pinch-zoom}
-.ganttv .tl{position:static;border-bottom:0}
-.ganttv .tlb{overflow:visible}
-.ganttv .tla{top:var(--stk,0px)}
-.ganttv :is(.tlc,.tll){position:relative}
-.ganttv .tll{scroll-margin:calc(var(--stk,0px) + 50px) 0 28px}
 /* releases view: list of releases, and one page per release */
 .relv{border:1px solid var(--hair);border-radius:var(--r-lg);background:var(--bg)}
 .relv .rh{padding:var(--s3) var(--s4);margin:0;background:var(--chrome);border-bottom:1px solid var(--hair);border-radius:var(--r-lg) var(--r-lg) 0 0}
@@ -969,15 +978,15 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .relp-tw{overflow-x:auto}
 .relp-t{width:100%;border-collapse:collapse;font-size:var(--t-md)}
 .relp-t th{text-align:left;font-size:var(--t-sm);color:var(--mute);font-weight:600;padding:var(--s2) var(--s3);border-bottom:1px solid var(--hair);white-space:nowrap}
-.relp-t td{padding:0 var(--s3);height:36px;border-bottom:1px solid var(--line);white-space:nowrap}
+.relp-t td{padding:0 var(--s3);height:var(--ctl);border-bottom:1px solid var(--line);white-space:nowrap}
 .relp-t .gcd{color:var(--mute);font-variant-numeric:tabular-nums}
 .relp-nt{white-space:pre-wrap;margin:0;font-size:var(--t-md)}
 /* grid view */
-.gridv{border:1px solid var(--hair);border-radius:var(--r-lg);overflow:clip;background:var(--bg);outline:none;touch-action:pan-y pinch-zoom}
+.gridv{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-lg);overflow:clip;background:var(--bg);outline:none;touch-action:pan-y pinch-zoom}
 .gridv:focus-visible{box-shadow:0 0 0 2px var(--accent)}
 .gt{border-collapse:separate;border-spacing:0;font-size:var(--t-md);min-width:100%}
 .gt th{position:sticky;top:var(--stk,0px);z-index:3;background:var(--chrome);border-bottom:1px solid var(--hair);padding:var(--s3);text-align:left;font-weight:600;color:var(--mute);white-space:nowrap;font-size:var(--t-sm)}
-.gt td{position:relative;vertical-align:middle;border-bottom:1px solid var(--line);padding:0 var(--s3);height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px;background:var(--bg);scroll-margin:calc(var(--stk,0px) + 44px) 0 28px}
+.gt td{position:relative;vertical-align:middle;border-bottom:1px solid var(--line);padding:0 var(--s3);height:var(--ctl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px;background:var(--bg);scroll-margin:calc(var(--stk,0px) + 44px) 0 28px}
 .gt .rn{display:table-cell;z-index:2;width:48px;min-width:48px;text-align:right;color:var(--mute);background:var(--chrome);font-variant-numeric:tabular-nums;cursor:pointer;padding:0 var(--s3);border-right:1px solid var(--line)}
 .gt th.rn{z-index:4}
 .gt td.rn:hover{color:var(--accent);text-decoration:underline}
@@ -1023,7 +1032,6 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 /* ======================================================================= quick find and keyboard shortcuts (find.js) */
 .qf-dlg{width:min(640px,100%);max-height:70vh}
 .qf-dlg kbd{display:inline-block;min-width:1.4em;padding:1px var(--s2);margin:0 var(--s1);border:1px solid var(--line);border-bottom-width:2px;border-radius:var(--r-sm);background:var(--pane);color:var(--ink);font:inherit;font-size:var(--t-xs);text-align:center}
-/* Quick find and Keyboard shortcuts (find.js) */
 .qf-q{font:inherit;font-size:var(--t-lg);padding:var(--s4) var(--s5);border:0;border-bottom:1px solid var(--line);background:var(--bg);color:var(--ink);outline:none}
 .qf-list{list-style:none;margin:0;padding:var(--s2) 0;overflow:auto;flex:1}
 .qf-o{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s4);cursor:pointer;font-size:var(--t-md)}
@@ -1041,14 +1049,13 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .qf-kl dt{white-space:nowrap}
 .qf-kl dd{margin:0;color:var(--mute)}
 
-
 /* ======================================================================= responsive */
 @media(max-width:980px){.rr{grid-template-columns:minmax(0,1fr) minmax(0,1fr) max-content}.rn{grid-column:1/3}.pg{grid-column:1/-1;order:9}}
 @media(max-width:900px){
  .app{grid-template-columns:minmax(0,1fr)}
- .rail{position:fixed;left:0;top:0;bottom:0;width:280px;z-index:45;transform:translateX(-102%);transition:transform var(--dur) ease-out}
+ .rail{position:fixed;left:0;top:0;bottom:0;width:280px;z-index:var(--z-drawer);transform:translateX(-102%);transition:transform var(--dur) ease-out}
  .app.railopen .rail{transform:none}
- .app.railopen .scrim{display:block;position:fixed;inset:0;z-index:44;background:var(--scrim)}
+ .app.railopen .scrim{display:block;position:fixed;inset:0;z-index:var(--z-scrim);background:var(--scrim)}
  #rail-tg{display:inline-flex}
  .appbar{padding:var(--s3) var(--s4)}
  .content{padding:var(--s3) var(--s4) var(--s6)}
