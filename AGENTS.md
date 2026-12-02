@@ -1,192 +1,164 @@
 # Relyk Chains: guide for coding agents
 
-Read this first. It applies to every agent and model working in this repo
-(omp, Claude Code, or anything else). `CLAUDE.md` just points here.
+Read this first. It applies to every agent and model in this repo (omp, Claude
+Code, anything else). `CLAUDE.md` points here.
 
 ## What this is
 
-Relyk Chains is an offline dependency planner for one project manager now and
-a small team later. Objectives → features → tasks are laid out in **steps**
-(sequence, not dates) by typed dependencies (FS, SS, FF, SF, with lag), plus
-milestones, external-team dependencies, releases and dates. There are three
-views over the same data: **Dependency map** (the main one), **Grid**
-(spreadsheet editing) and **Gantt**, plus a **Releases** tab with a page per
-release. Plans, every version and a field-level change log live in one SQLite
-file. *Relyk* is "Kyler" backwards (said like *relic*); *Chains* are the
-chains of dependencies it shows.
+An offline dependency planner for one project manager now and a small team
+later. Objectives → features → tasks are laid out in **steps** (sequence, not
+dates) by typed links (FS, SS, FF, SF, with lag), plus milestones, other
+teams' deliverables ("externals"), releases and dates. The same data has four
+views: **Dependency map** (the main one), **Grid**, **Gantt** and
+**Releases**. Plans, every version and a field-level change log live in one
+SQLite file. *Relyk* is "Kyler" backwards, said like *relic*.
 
-It must run on air-gapped and classified networks. That drives most of the
-rules below.
+It must run on air-gapped and classified networks. That drives most rules
+below.
 
-Deeper reading:
-- `docs/ARCHITECTURE.md`: how the code is laid out, the data model and how
-  steps, states and date flags are computed.
-- `docs/DECISIONS.md`: choices already made. Don't undo these without asking.
-- `docs/BACKLOG.md`: planned work, written so each item can become an issue.
+More detail:
+- `docs/ARCHITECTURE.md`: code layout, data model, how steps, states and
+  dates are computed, saving and conflicts.
+- `docs/DECISIONS.md`: choices already made. Don't undo one without asking.
+- `docs/BACKLOG.md`: planned work, one issue per item.
+
+Personal, machine-specific notes go in `AGENTS.local.md` at the main
+checkout's root (gitignored). Read it if it exists.
 
 ## Hard rules
 
-1. **No runtime dependencies.** `server.py` uses the Python 3.8+ standard
-   library only. The page (`static/index.html`, `static/app.css`,
-   `static/js/*.js`) is plain HTML, CSS and JavaScript: no frameworks, no npm
-   packages, no modules, no build step, no CDN links, no web fonts, no
-   external images or scripts. It must work with no internet. Dev-only tooling
-   under `tests/` is fine.
-2. **Never touch real data.** `data/` holds the owner's live `planner.db`. Don't
-   read it, modify it or commit it. Run your own server with its own folder:
+1. **No runtime dependencies.** `server.py` is Python 3.8+ standard library
+   only. The page is plain HTML, CSS and classic scripts: no frameworks,
+   packages, modules, build step, CDN, web fonts or outside assets. Dev
+   tooling under `tests/` is fine.
+2. **Never touch real data.** `data/` holds the owner's live `planner.db`.
+   Don't read, change or commit it. Use your own folder:
    `python3 server.py --port 8090 --data .data-dev`.
-3. **Old plans must keep loading.** Plan JSON is stored as-is in SQLite and in
-   users' backup files. Any new field must be optional, with its default set in
-   `norm()`. Never rename or repurpose an existing field. Server schema changes
-   must be additive (`CREATE ... IF NOT EXISTS`, `ALTER TABLE ... ADD`).
-4. **Plan edits go through `mut(fn)`**, so Undo, autosave, versions and the
-   change log all see them. View-only state (filters, zoom, scroll) does not.
-5. **Escape user text.** Any string from plan data that goes into HTML passes
-   through `esc()`.
-6. **Light and dark.** Use the CSS variables (`--ink`, `--bg`, `--mute`,
-   `--line`, `--accent`, `--ok`, `--late`, `--red`, and the others) and
-   `light-dark()`. Don't hard-code colors, except the feature color palette `PAL`.
-7. **Keep `file://` working.** Opened straight from disk, the page falls back
-   to localStorage (`Store.mode === 'local'`). New features should degrade
-   gracefully there (for example, history is server-only).
-8. **One issue, one branch, one small PR.** Don't fold refactors into feature
-   PRs.
+3. **Old plans must keep loading.** Plan JSON is stored as is, in SQLite and
+   in people's backup files. New fields are optional with a default in
+   `norm()`; never rename or repurpose one. Schema changes are additive
+   (`CREATE … IF NOT EXISTS`, `ALTER TABLE … ADD`).
+4. **Plan edits go through `mut(fn)`** so Undo, autosave, versions and the
+   change log see them. View-only state (filters, zoom, scroll) doesn't.
+5. **Escape everything from plan data that goes into HTML** with `esc()`,
+   ids included: imported plans can carry any string.
+6. **Use the CSS variables** (`--ink`, `--bg`, `--mute`, `--line`,
+   `--accent`, `--ok`, `--late`, `--red` and the rest) with `light-dark()` so
+   both themes work. No hard-coded colours except the feature palette `PAL`.
+   Reuse `.btn`, `.seg`, `.menu`, `.dlg` and `.chip` before adding a new
+   component.
+7. **Keep `file://` working.** From disk the page stores plans in
+   localStorage (`Store.mode === 'local'`). New features degrade gracefully
+   there (history is server-only).
+8. **One issue, one branch, one small PR.** No refactors inside feature PRs.
 
 ## Run it
 
 ```sh
-python3 server.py --port 8090 --data .data-dev   # pick a free port per worktree
+python3 server.py --port 8090 --data .data-dev   # one port and folder per checkout
 ```
 
-Open `http://localhost:8090`, then use *More* > *New sample plan*. The sample
-exercises every feature (blocked chains, overdue work, externals, releases,
-all four link types) and is the fastest way to see a change.
+Open `http://localhost:8090`, then *More* > *New sample plan*. The sample
+uses every feature and is the fastest way to see a change. `.data-*` folders
+are gitignored.
 
-When running parallel worktrees (Orca), give each worktree its own `--port`
-and `--data` folder. `.data-*` folders are gitignored.
+## Check before a PR
 
-## Check your work before opening a PR
+1. `python3 -m unittest discover -s tests`: server API tests.
+2. `cd tests/ui && npm install && npm test`: jsdom smoke test (Node 18+). It
+   runs its own server. Add one or two `ok(...)` lines for each new feature.
+3. `for f in static/js/*.js; do node --check "$f" || echo "FAILED: $f"; done`
+4. In a real browser with the sample plan: all four views, light and dark,
+   a window under 900px wide, a clean console. Attach a screenshot for UI
+   changes.
 
-1. `python3 -m unittest discover -s tests -v`: server API tests (stdlib).
-2. `cd tests/ui && npm install && npm test`: UI smoke test in jsdom (needs
-   Node 18+). It starts its own server on a free port with a temp data folder.
-   Extend it when you add a feature: one or two `ok(...)` lines that click
-   through the new thing.
-3. Syntax check the page scripts:
-   `for f in static/js/*.js; do node --check "$f" || echo "FAILED: $f"; done`
-4. In a real browser, load the sample plan and check:
-   - all three views
-   - light and dark mode
-   - a narrow window (under 900px)
-   - that the console is clean
+jsdom notes: top-level `let`/`const` aren't reachable from tests, so drive
+the page through the DOM. Editor fields take their undo snapshot on
+`focusin`: call `.focus()` before changing a value. jsdom lacks
+`CSS.escape` and `URL.revokeObjectURL`; don't rely on them.
 
-   For UI changes, attach a screenshot to the PR.
+## How the page fits together
 
-jsdom gotcha: top-level `let`/`const` in the page scripts are not reachable from
-test code. Drive the page through the DOM (clicks, `input`/`change` events).
-Editor fields record the undo snapshot on `focusin`, so call `.focus()` before
-changing a value.
-
-## How the page is put together (short version)
-
-`static/index.html` holds only the markup. Styles are in `static/app.css`.
-The script is split into classic `<script src>` files in `static/js/`, loaded
-in this order at the end of `index.html`:
+`index.html` is markup only; `app.css` is every style. The
+scripts are classic `<script src>` files, loaded in this order:
 
 | File | What's there |
 |---|---|
-| `core.js` | constants, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`, `compute`, `relStats`, `calc`, `recalc`, status filter, `rowsVisible`, `selChain`, `focusSet` |
-| `scroll.js` | sideways scrolling of the Map, Grid and Gantt (`hsGet`/`hsSet`, `hsFit`, `hsReveal`) and the sticky stack's heights; the page does the vertical scrolling |
-| `board.js` | link routing, map (`renderBoard`), timeline, drawer editor, `render`/`soft`, actions, drag, toolbar handlers, and the views switch (`renderView`, `renderGantt`) |
-| `store.js` | `LS`, `Store`, autosave, conflict dialog, plan list, `boot` |
+| `core.js` | constants, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
+| `scroll.js` | sideways scrolling of Map, Grid and Gantt; the page scrolls vertically |
+| `board.js` | link routing, map, timeline, Gantt, Releases tab, summary, editor drawer, `render`/`soft`, actions, drag |
+| `store.js` | `LS`, `Store`, autosave (`save`/`flush`), conflict dialog, plan list, `boot` |
 | `grid.js` | Grid view |
 | `history.js` | History panel |
 | `import.js` | CSV and `.xlsx` import |
-| `wiring.js` | menus, filter menu, dialogs, rail, tabs; calls `boot()`. Must load last. |
+| `wiring.js` | menus, filter menu, dialogs, rail, tabs; calls `boot()`, so it loads last |
 
-No modules and no bundler: every top-level name in every file is a shared
-global, as if it were one script. Relative paths only, so `file://` keeps
-working. A new file needs its own `<script src>` line in `index.html`.
+Every top-level name in every file is one shared global scope. Relative paths
+only. A new file needs its own `<script src>` line.
 
-Render pipeline: `mut(fn)` → `render()` → `recalc()`, which calls `compute()`,
-`relStats()`, `calc()` and `fltSet()` and fills `C`. Then come
-`renderStats()`, `renderRailRels()`, `renderView()` (`renderBoard` /
-`renderGrid` / `renderGantt` / `renderRelv`) and `renderDrawer()`, and finally `save()`
-(debounced autosave). `soft()` is the debounced version used while typing.
+Render pipeline: `mut(fn)` → `render()` → `recalc()` (`compute`, `relStats`,
+`calc`, `fltSet` fill `C`) → `renderStats`, `renderRailRels`, `renderView`,
+`renderDrawer` → `save()` (debounced). `soft()` redraws without rebuilding
+the drawer, for use while typing. Every view renders from `rowsVisible()`.
 
-Globals worth knowing:
-- `S`: the plan
-- `C`: computed results, rebuilt every render
-- `map` / `kids`: id lookup and children
-- `sel` / `selRel`: what's open in the editor
-- `view`: the current view (`map`, `grid`, `gantt` or `rel`)
-- `relPage`: the release whose page is open in the Releases tab (`null` = the list)
-- `flt`: the status filter, stored per plan in localStorage
-- `cur`: the open plan's id and rev
+Globals worth knowing: `S` the plan, `C` computed results, `map`/`kids` id
+lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
+`flt` the status filter, `cur` the open plan's id and rev.
 
-Every view renders from `rowsVisible()`, so anything that hides or shows rows
-belongs there.
+## Saving
 
-## Gotchas learned the hard way
+Saves send `base_rev`; a stale one gets 409 and the conflict dialog.
+`flush()` sends any pending save. Test any change to `save`/`flush`/
+`openPlan` with two tabs open on one plan.
 
-- **Global, short CSS class names collide.** Before adding a class, grep for it
-  (`.ms` clashed and became `.mk`; `.top` clashed and became `.up`/`.lo`).
-- **Order of `const` declarations matters** (temporal dead zone). `board`,
-  `grid`, `views` and `dr` are declared together near the top of `core.js` for
-  this reason. The same goes across files: code that runs at load time (not
-  inside a function) can only use names from its own file or an earlier one.
-- **Top-level names are shared across all `static/js/` files.** A `const` or
-  `let` name used again in another file is a SyntaxError that stops the later
-  file from loading; two `function`s with the same name silently override each
-  other. Grep `static/js/` before adding a top-level name.
-- **Event handlers on `#views` must ignore events from `#gridv` and from
-  detached targets** (`if(!e.target.isConnected||e.target.closest('#gridv'))return;`).
-  Re-renders replace `innerHTML`, so a click can land on a node that no longer
-  exists.
-- **Each grid cell editor keeps its own local `G` object.** A shared editor
-  variable once committed the wrong cell on blur.
-- **Re-rendering destroys focus.** When rebuilding a panel the user is
-  interacting with, restore focus the way `renderDrawer()` and `renderFlt()` do.
-- **The step layout is computed, never stored.** Don't add dates to steps
-  (see DECISIONS).
-- **The map's link routing is deliberate.** A lanes/casing redesign was tried
-  and the owner rejected it. Leave routing alone unless an issue asks for it.
-- **Several features share `board.js`.** Two agents editing the map or drawer
-  in parallel will still conflict there. Keep PRs small and rebase often.
-- **The `planner` name in storage and settings is historical and must stay.**
-  The app was called Planner before #63. Browser storage keys (`planner.*`,
-  `depmap.v*`), the database file `planner.db`, the `data/` folder, the Docker
-  volume `planner-data`, the `PLANNER_*` environment variables and the GitHub
-  repo name keep the old name on purpose: renaming them would wipe everyone's
-  preferences, lose `file://` plans, or break existing installs. New keys use
-  the same `planner.` prefix. Everything people see says **Relyk Chains**.
+## Gotchas
+
+- **Short global class names collide.** Grep `app.css` and `static/js`
+  before adding one (`.ms` became `.mk`; `.ghost` is the map's drag ghost).
+- **Load order matters.** Code that runs at load time can only use names
+  from its own file or an earlier one; `board`, `grid`, `views` and `dr` are
+  declared early in `core.js` for this. A `const` reused in a later file is a
+  SyntaxError that stops that file; two same-named `function`s silently
+  override.
+- **Handlers on `#views` ignore `#gridv` and detached targets**
+  (`if(!e.target.isConnected||e.target.closest('#gridv'))return;`):
+  re-renders replace `innerHTML`.
+- **Re-rendering destroys focus.** Restore it as `renderDrawer()` and
+  `renderFlt()` do, and never call `render()` from a field's `input`/`change`
+  while the user is still in it. Chrome fires `change` on each date segment;
+  use `soft()`.
+- **Each grid cell editor keeps its own local `G`.** A shared one committed
+  the wrong cell.
+- **Steps are computed, never stored.** Don't give steps dates.
+- **Leave link routing shapes alone** unless an issue asks (decision 9).
+- **`board.js` is shared by many features.** Keep PRs small and rebase often.
+- **Stored names keep "planner" on purpose**: `planner.*` and `depmap.v*`
+  storage keys, `planner.db`, `data/`, the `planner-data` volume, `PLANNER_*`
+  variables. Renaming them loses people's data. New keys use `planner.`;
+  everything people see says **Relyk Chains**.
+- **Worktrees live in `.wt/<branch>`** inside the main checkout (gitignored),
+  for example `wt switch -c <branch>` with worktrunk's `worktree-path =
+  "{{ repo_path }}/.wt/{{ branch | sanitize }}"`, or
+  `git worktree add .wt/<name> -b <branch>`. Give each its own server port
+  and `--data` folder.
+- **Parallel agents:** use absolute paths (a tool's cwd may be another
+  checkout), and stop only servers you started, never by pattern.
 
 ## Working style
 
-- The owner is a project manager, not a front-end developer. Write PR
-  descriptions in plain language: what changed, how to try it, and anything
-  that behaves differently than before.
-- Visual choices are iterated with the owner. When a design choice is open,
-  pick the most consistent option with what's there and say so in the PR,
-  rather than stopping.
-- Don't add telemetry, analytics, login systems or network calls to outside
-  hosts.
+- The owner is a project manager, not a developer. Write PR descriptions in
+  plain language: what changed, how to try it, what behaves differently.
+- Visual choices are iterated with the owner. When one is open, pick what's
+  most consistent with what's there and say so in the PR.
+- No telemetry, analytics, logins or calls to outside hosts.
 
 ## Git
 
-- **Every issue gets its own branch, made when work starts.** Before changing
-  anything, run:
-
-  ```sh
-  scripts/start-issue.sh <issue-number>          # or: ... <n> fix  /  ... <n> docs
-  ```
-
-  It creates `feat/<n>-<short-title>` from the latest `main`, links it to the
-  issue (shown under "Development" on the issue page), checks it out, and moves
-  the issue to *In progress* on the project board. If the branch already
-  exists, it switches to it instead. Never commit straight to `main`.
-- One issue per branch. If you find something else that needs doing, note it
-  in the PR description rather than fixing it on this branch.
-- Commits: short imperative subject ("Add status filter to all views").
-- PRs use `.github/pull_request_template.md` and say `Closes #<issue>`.
-- Never commit: `data/`, `.data-*/`, `backups/`, `*.db*`, `node_modules/`.
+- Start every issue with `scripts/start-issue.sh <n>` (or `<n> fix`,
+  `<n> docs`). It makes `feat/<n>-<title>` from the latest `main`, links it to
+  the issue and moves the card to *In progress*. Never commit to `main`.
+- One issue per branch; note other findings in the PR instead of fixing them.
+- Commits: short imperative subject. PRs use the template and say
+  `Closes #<n>`.
+- Never commit `data/`, `.data-*/`, `backups/`, `*.db*`, `node_modules/`,
+  `.wt/` or `AGENTS.local.md`.
