@@ -39,7 +39,7 @@ document.addEventListener('keydown',e=>{
 let uid=Date.now()%1e6;
 const nid=()=>'i'+(uid++).toString(36)+Math.random().toString(36).slice(2,5);
 const TYPES={FS:'Finish to start',SS:'Start to start',FF:'Finish to finish',SF:'Start to finish'};
-const LBL={done:'Done',doing:'In progress',ready:'Ready to start',waiting:'Waiting on links',blocked:'Blocked',reached:'Reached',open:'Open',pending:'Not delivered',committed:'Committed',atrisk:'At risk',delivered:'Delivered'};
+const LBL={done:'Done',doing:'In progress',ready:'Ready to start',waiting:'To do, waiting on a link',blocked:'Blocked',reached:'Reached',open:'Open',pending:'Not delivered',committed:'Committed',atrisk:'At risk',delivered:'Delivered'};
 const RST={planned:'Planned',active:'In progress',released:'Released'};
 // The map's collapsible top sections: the row's data-tog id and the plan field holding whether it's collapsed.
 const TOGK={__ms:'msCollapsed',__ext:'extCollapsed',__rel:'relCollapsed'};
@@ -276,7 +276,7 @@ function calc(){
  Object.assign(C,{T,df:F,endOf,lateUp:lu});
 }
 function recalc(){C=compute();C.rel=relStats();calc();if(sel&&!map[sel])sel=null;if(selRel&&!S.releases.some(r=>r.id===selRel))selRel=null;if(relPage&&!S.releases.some(r=>r.id===relPage))relPage=null;if(relHide!==selRel)relHide=null;C.fs=fltSet();C.hr=relHideSet()}
-const FST=[['ready','Ready to start'],['doing','In progress'],['waiting','Waiting on links'],['blocked','Blocked'],['done','Done']];
+const FST=[['ready','Ready to start'],['waiting','To do, waiting on a link'],['doing','In progress'],['blocked','Blocked'],['done','Done']];
 let flt={hide:[],compact:true};
 const fltOn=()=>flt.hide.length>0;
 function fltSet(){

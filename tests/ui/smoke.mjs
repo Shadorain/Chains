@@ -64,6 +64,7 @@ try {
   // status filter
   $('#flt-btn').click(); await sleep(20);
   ok(!$('#flt').hidden, 'filter menu opens');
+  ok($('#flt [data-fs=waiting]').closest('label').textContent.startsWith('To do, waiting on a link') && $$('#grid .b.waiting').length > 0 && $$('#grid .b.waiting').every(b => b.title.includes(': To do, waiting on a link')), 'waiting tasks are labelled "To do, waiting on a link" in the filter and on the map');
   const doneBars = $$('#grid .b.done').length;
   $('#flt [data-fs=done]').click(); await sleep(50);
   ok($$('#grid .b').length === bars - doneBars && $$('#grid .b.done').length === 0, 'unticking Done hides done tasks');
