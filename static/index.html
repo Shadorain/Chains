@@ -257,10 +257,12 @@
  <section><h3>Plans</h3><div id="ap-conn" class="conn"></div><p class="hint" id="ap-store"></p>
   <div class="btns"><button class="btn" id="ap-backup"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download backup of every plan</button><button class="btn" id="ap-sample"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New sample plan</button></div>
   <p class="hint">A backup restores with <b>Import</b>. The sample plan uses every feature, to show how everything works.</p></section>
+ <section id="ap-int"><h3>Integrations</h3><div id="ap-intb"></div></section>
  <div class="btns"><button class="btn pri" id="ap-done">Done</button></div>
 </div></div>
 <div id="cfd" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cfh"><h2 id="cfh">This plan changed somewhere else</h2><p id="cft"></p><p>Load the saved copy to see their changes (your unsaved edits are dropped), or keep yours and save over it. Either way, both copies stay in the version history.</p><div class="btns"><button class="btn pri" id="cf-load">Load saved copy</button><button class="btn" id="cf-keep">Keep mine and save</button></div></div></div>
 <div id="vdl" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="vdh"><h2 id="vdh">Save a named version</h2><p>Name this point so you can find it in History and restore it later.</p><label class="field">Version name<input id="vdn" placeholder="e.g. Baseline after PI planning"></label><div class="btns"><button class="btn pri" id="vd-save">Save version</button><button class="btn" id="vd-close">Cancel</button></div></div></div>
+<div id="syd" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="sydh"><h2 id="sydh">Send changes</h2><p id="syd-say"></p><ul id="syd-l" class="hint"></ul><div class="btns"><button class="btn pri" id="syd-go">Send</button><button class="btn" id="syd-x">Cancel</button></div></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
 <script src="js/core.js"></script>
 <script src="js/scroll.js"></script>
@@ -269,6 +271,7 @@
 <script src="js/grid.js"></script>
 <script src="js/history.js"></script>
 <script src="js/import.js"></script>
+<script src="js/sync.js"></script>
 <script src="js/find.js"></script>
 <script src="js/wiring.js"></script>
 </body></html>

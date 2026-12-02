@@ -15,7 +15,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = await new Promise(r => {const s = net.createServer().listen(0, () => {const p = s.address().port; s.close(() => r(p))})});
 const data = mkdtempSync(join(tmpdir(), 'planner-ui-'));
 const py = process.platform === 'win32' ? 'python' : 'python3';
-const srv = spawn(py, [join(ROOT, 'server.py'), '--port', String(port), '--data', data], {env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
+// --integrations only allows outside calls; the checks below never make one (the base URL they save is never synced).
+const srv = spawn(py, [join(ROOT, 'server.py'), '--port', String(port), '--data', data, '--integrations'], {env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
 const base = `http://127.0.0.1:${port}/`;
 let fails = 0, errors = [];
 const ok = (cond, msg) => {console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) fails++};
@@ -794,6 +795,27 @@ try {
     $('#im-dest').value = 'cur'; $('#im-dest').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
     ok(new RegExp(`${sp.items.length} already in this plan will be updated; 0 will be added`).test($('#impsum').textContent), 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
     $('#impclose').click()}
+
+  // Integrations: Settings > Integrations has a module card per tracker; Plan settings > Live sync links a plan.
+  {$('#app-set').click(); await sleep(400);
+    const card = () => $('#ap-intb [data-int=jira]'), chip = () => card().querySelector('.chip').textContent;
+    ok(card() && chip() === 'Off' && card().querySelector('[data-ik=token]').type === 'password' && !card().querySelector('[data-ik=can_write]').checked && card().querySelector('[data-ik=can_create]').disabled, 'Settings > Integrations shows a Jira card: off, read only, with a masked token field');
+    card().querySelector('[data-ik=enabled]').checked = true; card().querySelector('[data-ik=base_url]').value = 'http://127.0.0.1:9'; card().querySelector('[data-ik=token]').value = 'tok-123';
+    card().querySelector('[data-ia=save]').click(); await sleep(500);
+    ok(chip() === 'Read only' && /token is saved/.test(card().textContent) && card().querySelector('[data-ik=token]').value === '' && !d.body.innerHTML.includes('tok-123'), 'saving turns Jira on, read only; the token is kept on the server and never shown again');
+    $('#ap-done').click(); await sleep(20);
+    planSet(); await sleep(300);
+    ok([...$('#c-sync').options].some(o => o.value === 'jira'), 'Plan settings > Live sync offers Jira once it is on');
+    $('#c-sync').value = 'jira'; $('#c-sync').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);
+    ok($('#c-scope') && $('#dr [data-sa=push]').disabled && /Read only/.test($('#dr').textContent), 'linking the plan asks which issues; Send changes stays off while Jira is read only');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    // A pull goes through the import's matcher: epics become features, Blocks become links; the same pull again changes nothing.
+    const rec = (key, title, type, cat, o = {}) => ({key, title, type, status: '', status_category: cat, assignee: '', due: '', start: '', done: '', parent_key: '', blocks: [], labels: [], release: '', url: 'http://jira.example/browse/' + key, ...o});
+    const st = {label: 'Jira', owns: ['name', 'status', 'owner', 'due'], records: [rec('SYN-1', 'Epic one', 'Epic', 'doing'), rec('SYN-2', 'Story two', 'Story', 'done', {parent_key: 'SYN-1', assignee: 'Kim', due: '2027-05-01', blocks: ['SYN-3']}), rec('SYN-3', 'Story three', 'Story', 'todo', {parent_key: 'SYN-1'})]};
+    const r = JSON.parse(w.eval(`(()=>{const P=JSON.parse(JSON.stringify(S)),st=${JSON.stringify(st)},n=P.items.length;syncApply(P,st);const a=JSON.stringify(P);syncApply(P,st);const same=a===JSON.stringify(P);st.records[1].assignee='';st.records[1].due='';st.records[1].title='Story 2';syncApply(P,st);return JSON.stringify({n,P,same})})()`));
+    const by = k => r.P.items.find(i => i.key === k);
+    ok(r.P.items.length === r.n + 4 && by('SYN-1').type === 'feat' && by('SYN-2').parent === by('SYN-1').id && by('SYN-3').deps.some(l => l.id === by('SYN-2').id && l.type === 'FS') && by('SYN-2').status === 'done' && by('SYN-1').url === 'http://jira.example/browse/SYN-1' && r.same, 'a pull adds issues like the Jira import (epic → feature, Blocks → FS link) and applying it twice changes nothing');
+    ok(by('SYN-2').name === 'Story 2' && by('SYN-2').owner === '' && by('SYN-2').due === '', 'a later pull wins for the fields Jira owns, blanks included')}
 
   ok(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) {

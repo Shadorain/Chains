@@ -135,7 +135,7 @@ function meBtn(){
 function appSet(){
  if(menuOn)menuClose(true);$('#app').classList.remove('railopen');
  $('#ap-me').value=$('#me').value;$('#ap-tags').checked=tagsOn;$('#ap-edmore').checked=LS.get('planner.edmore')==='1';connSet();
- dlgOpen($('#apd'),$('#ap-me'));
+ dlgOpen($('#apd'),$('#ap-me'));intOpen();
 }
 $('#app-set').onclick=appSet;$('#acct-set').onclick=appSet;
 document.addEventListener('click',e=>{if(e.target.closest('[data-appset]'))appSet()});

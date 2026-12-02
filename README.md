@@ -44,6 +44,8 @@ To keep it running in the background, starting by itself:
 | `--backups` | `PLANNER_BACKUPS` | `14` | Daily copies of `planner.db` to keep in `<data>/backups/` (`planner-YYYY-MM-DD.db`); `0` turns them off |
 | `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
 | `--open` | | off | Open the app in the default browser (the start scripts turn it on when there is a desktop) |
+| `--integrations` | `PLANNER_INTEGRATIONS=1` | off | Allow live links to Jira (see *Integrations*). Without it the server never calls another system |
+| `--integrations-admin-token` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN` | *(none)* | When set, changing integration settings, including turning writing on, needs this token |
 
 Opening `static/index.html` straight from disk also works, but then plans are
 kept only in that browser and there is no version history.
@@ -162,6 +164,54 @@ Jira can't hold some of the plan. Those parts are written as follows:
   externals again.
 - Feature and objective status: worked out from their tasks.
 
+## Integrations
+
+A plan can follow issues in Jira and stay in step with them. This is the one
+feature that talks to another system, so it is **off until an administrator
+turns it on**:
+
+```sh
+python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
+```
+
+- **The server makes every call, never the browser.** Without `--integrations`
+  it makes none; *Settings* > *Integrations* says how to turn them on (and,
+  opened from disk, that they need the server).
+- **Set it up in *Settings* > *Integrations* > *Jira*:** turn it on, type your
+  Jira's base URL (there is no default: Data Center, or Cloud if you type the
+  cloud address), and a token. With an email it is a Jira Cloud API token;
+  without, a Data Center personal access token. The token is kept in
+  `planner.db` on the server and never sent back to a browser (the field only
+  says one is saved). For an in-house certificate authority give a CA bundle
+  path on the server; *Allow self-signed certificates* is for test setups only.
+  *Test connection* checks it.
+- **Read only by default.** *Allow writing back to Jira* lets *Send changes*
+  update status, assignee, due date and Blocks links of issues that have a key;
+  *Also create issues for new tasks* (needs writing) makes new issues for tasks
+  without a key. The card shows **Read only** or **Can write**.
+- **Link a plan** in *More* > *Plan settings* > *Live sync*: pick Jira and type
+  a JQL query. *Sync now* pulls at once; *Check for changes* (off by default)
+  lets the server pull every few minutes, and open plans pick up what changed
+  within a minute. What a sync changes goes through Undo and History like any
+  edit, with a short summary.
+- **Who wins:** Jira decides names, status, assignee, due date (and start
+  date when a start date field is set), and adds Blocks links. The plan keeps
+  what Jira can't hold: steps, link types and lag, notes, pins and where items
+  sit. A sync never deletes anything: issues missing from the pull are listed
+  in *Live sync* for you to deal with. Local edits to Jira's fields are
+  replaced at the next pull that changes something, so send them first when
+  writing is on.
+- Issues map the same way as a Jira CSV import: initiatives become objectives,
+  epics features, other issues tasks (sub-tasks join their parent's feature),
+  Fix Version the release, *Blocks* an FS link.
+
+**Who can change it.** There are no logins. Anyone who can reach the server
+could otherwise point it at another address or turn writing on, so set
+`--integrations-admin-token` on any shared server: changing integration
+settings then needs that token, entered once per browser tab. Syncing (reading)
+and sending, once an admin allowed writing, stay open to everyone using the
+plan, and every send is in History under the sender's name.
+
 ## Backups
 
 The server copies `planner.db` to `<data>/backups/planner-YYYY-MM-DD.db` at
@@ -220,3 +270,8 @@ non-integer `base_rev` gets 400.
 | POST | `/api/plans/{id}/restore` | Restore `{version_id}` |
 | GET | `/api/plans/{id}/changes?item=&limit=&before=` | Change log |
 | GET | `/api/export` | Every plan, for backup |
+| GET | `/api/integrations` | `{enabled, admin, admin_ok, items}`: each tracker's settings and `has_token`, never the token |
+| PUT | `/api/integrations/{kind}` | Save settings (`enabled`, `base_url`, `email`, `token`, `can_write`, `can_create`, `interval`, …); needs `X-Admin-Token` when the server has one |
+| POST | `/api/integrations/{kind}/test` | Try the saved settings |
+| GET / POST | `/api/plans/{id}/sync` | Last cached pull for the plan's link / pull now |
+| POST | `/api/plans/{id}/push` | `{changes, create}`; 403 unless writing is allowed |

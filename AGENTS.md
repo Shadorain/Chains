@@ -92,6 +92,7 @@ scripts are classic `<script src>` files, loaded in this order:
 | `grid.js` | Grid view |
 | `history.js` | History panel |
 | `import.js` | CSV, `.xlsx` and Jira CSV import; re-import updates matched items (`impMatch`/`impApply`) |
+| `sync.js` | Settings > Integrations cards (`intRender`), a plan's Live sync (`syncSet`, `syncCheck`, `syncApply`, Send changes) |
 | `find.js` | Quick find (Ctrl/Cmd+K, `/`) and the shortcuts panel (`?`) |
 | `wiring.js` | menus (`menuSet`), filter, account menu, dialogs, rail, tabs; calls `boot()`, so it loads last |
 
@@ -161,7 +162,10 @@ lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
   plain language: what changed, how to try it, what behaves differently.
 - Visual choices are iterated with the owner. When one is open, pick what's
   most consistent with what's there and say so in the PR.
-- No telemetry, analytics, logins or calls to outside hosts.
+- No telemetry, analytics or logins. No calls to outside hosts, with one
+  exception: integrations (decision 37), made only by `server.py`, only when
+  it is started with `--integrations`, only to the base URL an admin typed.
+  The page itself never calls anything but its own server.
 
 ## Git
 

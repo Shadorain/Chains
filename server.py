@@ -8,15 +8,18 @@ install and no internet needed. Data lives in one SQLite file.
     python3 server.py --port 9000 --data /srv/planner-data
     python3 server.py --host 0.0.0.0  # let other machines on the network in
     python3 server.py --open          # also open it in the default browser
+    python3 server.py --integrations  # allow live links to Jira (the only outside calls it ever makes)
 
 Environment variables PLANNER_HOST, PLANNER_PORT, PLANNER_DATA,
-PLANNER_COALESCE_SECONDS and PLANNER_BACKUPS do the same (the Docker image
+PLANNER_COALESCE_SECONDS, PLANNER_BACKUPS, PLANNER_INTEGRATIONS=1 and
+PLANNER_INTEGRATIONS_ADMIN_TOKEN do the same (the Docker image
 uses them). They and the planner.db file name keep the app's old name on
 purpose, so existing installs and scripts carry on working.
 """
 import argparse
 import base64
 import hashlib
+import hmac
 import ipaddress
 import json
 import mimetypes
@@ -24,12 +27,15 @@ import os
 import re
 import socket
 import sqlite3
+import ssl
 import sys
 import threading
 import time
+import urllib.error
+import urllib.request
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from urllib.parse import parse_qs, unquote, urlparse
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse
 
 VERSION = "1.0.0"
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -57,7 +63,8 @@ CREATE INDEX IF NOT EXISTS ix_changes_plan ON changes(plan_id, id);
 CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(plan_id, item_id, id);
 """
 
-CFG = {"data": None, "coalesce": 120, "allowed": set(), "any_host": False, "backups": 14, "csp": None}
+CFG = {"data": None, "coalesce": 120, "allowed": set(), "any_host": False, "backups": 14, "csp": None,
+       "integrations": False, "admin_token": ""}
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # Plan keys that are only how one viewer looks at the plan; changing them alone is not an edit.
 VIEW_KEYS = ("view", "relOpen", "msCollapsed", "extCollapsed", "relCollapsed", "tl", "sample")
@@ -76,6 +83,7 @@ def init_db():
     with db() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
+        con.executescript(INT_SCHEMA)
         # When a version row was first made, so autosave merging can't slide forever.
         if "created" not in [c[1] for c in con.execute("PRAGMA table_info(versions)")]:
             con.execute("ALTER TABLE versions ADD COLUMN created REAL")
@@ -235,6 +243,10 @@ def diff(old, new):
     if (old.get("taskLabel") == "key") != (new.get("taskLabel") == "key"):
         tl = lambda v: "Ticket key only" if v == "key" else "ID and name"
         out.append(("plan", "plan", ttl, "Task box shows", tl(old.get("taskLabel")), tl(new.get("taskLabel"))))
+    # Live sync link (optional `sync`: {int, scope}): which integration and which issues the plan follows.
+    link = lambda d: "%s: %s" % (d["int"], d.get("scope", "")) if isinstance(d, dict) and d.get("int") else ""
+    if link(old.get("sync")) != link(new.get("sync")):
+        out.append(("plan", "plan", ttl, "Live sync", link(old.get("sync")), link(new.get("sync"))))
     # Plan settings that change what every reader sees: where ticket links point, how ids show, the as-of date.
     if _s(old.get("ticketUrl")) != _s(new.get("ticketUrl")):
         out.append(("plan", "plan", ttl, "Ticket link address", _s(old.get("ticketUrl")), _s(new.get("ticketUrl"))))
@@ -392,6 +404,403 @@ def save_plan(con, pid, data, user, note=None, force_version=False):
         con.execute("INSERT INTO versions(plan_id,rev,ts,user,note,nchanges,data,created) VALUES(?,?,?,?,?,?,?,?)",
                     (pid, rev, now, user, note, len(changes), blob, now))
     return rev, now, len(changes)
+
+
+# -------------------------------------------------------------- integrations
+# Live links to issue trackers (Jira; more providers register in INT_KINDS). Nothing here opens a connection unless
+# the server was started with --integrations (CFG["integrations"]); _http() checks it again on every call. Each
+# provider has one row in `integrations` (its kind is its id). Tokens stay in that table: int_public() never returns
+# them, only has_token. Pulls are cached per (provider, scope) in int_pulls so every browser sees the same result.
+
+class IntError(Exception):
+    """A provider call failed; the message is safe to show (it never holds the token)."""
+
+
+INT_KINDS = {}
+# Settings a provider row keeps besides its token. All optional except base_url (required to turn it on).
+INT_CFG = ("base_url", "email", "api_version", "start_field", "epic_field", "project", "issue_type", "ca_file", "insecure")
+INT_MAX = 2000                 # issues per pull, so one huge scope can't fill the database
+INT_BODY = 20 * 1024 * 1024    # largest provider reply read
+INT_INTERVALS = (0, 5, 15, 30, 60, 240, 1440)   # minutes between background pulls; 0 = off
+INT_POLLED = {}                # kind -> time of the last background pull
+
+
+class _SameHostRedirect(urllib.request.HTTPRedirectHandler):
+    """Follow a redirect only on the same scheme and host, so the token is never sent anywhere else."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        a, b = urlparse(req.full_url), urlparse(newurl)
+        if (a.scheme, a.netloc) != (b.scheme, b.netloc):
+            raise IntError("The server redirected to another address (%s); set the base URL to that address" % b.netloc)
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
+
+
+def _err_text(raw):
+    """A short message from a provider's error body (Jira errorMessages/errors, GitHub/GitLab message)."""
+    try:
+        j = json.loads(raw)
+    except ValueError:
+        return re.sub(r"\s+", " ", raw)[:200]
+    if isinstance(j, dict):
+        parts = list(j.get("errorMessages") or [])
+        for k in ("errors", "message", "error"):
+            v = j.get(k)
+            if isinstance(v, dict):
+                parts += ["%s: %s" % kv for kv in v.items()]
+            elif isinstance(v, list):
+                parts += [str(x) for x in v]
+            elif v:
+                parts.append(str(v))
+        if parts:
+            return "; ".join(parts)[:300]
+    return str(j)[:200]
+
+
+def _http(cfg, method, url, headers=None, body=None):
+    """One provider call. Returns the decoded JSON reply (None when empty) or raises IntError."""
+    if not CFG["integrations"]:
+        raise IntError("Integrations are off on this server")
+    handlers = [_SameHostRedirect()]
+    if url.startswith("https:"):
+        try:
+            ctx = ssl.create_default_context(cafile=cfg.get("ca_file") or None)
+        except (OSError, ssl.SSLError) as e:
+            raise IntError("Could not read the CA bundle %s: %s" % (cfg.get("ca_file"), e))
+        if cfg.get("insecure"):
+            ctx.check_hostname = False
+            ctx.verify_mode = ssl.CERT_NONE
+        handlers.append(urllib.request.HTTPSHandler(context=ctx))
+    h = {"Accept": "application/json", "User-Agent": "Relyk-Chains/" + VERSION}
+    h.update(headers or {})
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode("utf-8")
+        h["Content-Type"] = "application/json"
+    host = urlparse(url).netloc
+    req = urllib.request.Request(url, data=data, headers=h, method=method)
+    try:
+        with urllib.request.build_opener(*handlers).open(req, timeout=30) as r:
+            raw = r.read(INT_BODY + 1)
+    except urllib.error.HTTPError as e:
+        raw = e.read(4000).decode("utf-8", "replace")
+        hint = {401: " (check the token)", 403: " (the token lacks permission)", 404: " (check the base URL)"}.get(e.code, "")
+        raise IntError("%s answered %d%s: %s" % (host, e.code, hint, _err_text(raw)))
+    except IntError:
+        raise
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        raise IntError("Could not reach %s: %s" % (host, getattr(e, "reason", e)))
+    if len(raw) > INT_BODY:
+        raise IntError("%s sent a reply larger than %d MB" % (host, INT_BODY // 1048576))
+    if not raw.strip():
+        return None
+    try:
+        return json.loads(raw.decode("utf-8"))
+    except ValueError:
+        raise IntError("%s did not answer with JSON; check the base URL" % host)
+
+
+def _day(v):
+    v = v if isinstance(v, str) else ""
+    return v[:10] if re.match(r"^\d{4}-\d{2}-\d{2}", v) else ""
+
+
+def _rec(**kw):
+    """A normalized issue: the one shape every provider returns and the page turns into import rows."""
+    r = {"key": "", "url": "", "title": "", "type": "", "status": "", "status_category": "todo", "assignee": "",
+         "due": "", "start": "", "done": "", "parent_key": "", "blocks": [], "labels": [], "release": ""}
+    r.update(kw)
+    return r
+
+
+class Jira:
+    """Jira Cloud (email + API token) or Data Center / Server (personal access token as a bearer token).
+
+    Scope: a JQL query. REST v2 search pages with startAt (Data Center and older Cloud); v3 uses /search/jql with
+    nextPageToken (Cloud). Field mapping matches the Jira CSV import (static/js/import.js, IFIELDS)."""
+    kind, label = "jira", "Jira"
+    scope_hint = "JQL, e.g. project = PLAT ORDER BY rank"
+    CAT = {"new": "todo", "indeterminate": "doing", "done": "done"}
+    # Plan status to Jira status category, for pushes. Blocked has no category, so it is never pushed.
+    PUSH_CAT = {"todo": "new", "doing": "indeterminate", "done": "done"}
+    KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*-\d+$")
+
+    @staticmethod
+    def owns(cfg):
+        """Plan fields Jira is the source of truth for: a sync overwrites them, even with a blank."""
+        return ["name", "status", "owner", "due"] + (["startBy"] if cfg.get("start_field") else [])
+
+    @staticmethod
+    def _auth(cfg):
+        tok = cfg.get("token") or ""
+        if cfg.get("email"):
+            return {"Authorization": "Basic " + base64.b64encode(("%s:%s" % (cfg["email"], tok)).encode()).decode()}
+        return {"Authorization": "Bearer " + tok}
+
+    @classmethod
+    def _call(cls, cfg, method, path, body=None, ver=None):
+        url = "%s/rest/api/%s/%s" % (cfg["base_url"].rstrip("/"), ver or cfg.get("api_version") or "2", path)
+        return _http(cfg, method, url, cls._auth(cfg), body)
+
+    @classmethod
+    def test(cls, cfg):
+        me = cls._call(cfg, "GET", "myself") or {}
+        return "Connected as %s" % (me.get("displayName") or me.get("name") or me.get("emailAddress") or "unknown user")
+
+    @classmethod
+    def pull(cls, cfg, scope):
+        if not scope.strip():
+            raise IntError("Enter a JQL query for this plan")
+        fields = ["summary", "issuetype", "status", "assignee", "duedate", "parent", "issuelinks", "labels",
+                  "fixVersions", "resolutiondate"] + [cfg[f] for f in ("start_field", "epic_field") if cfg.get(f)]
+        issues, ver = [], str(cfg.get("api_version") or "2")
+        q = {"jql": scope, "fields": ",".join(fields), "maxResults": 100}
+        while len(issues) < INT_MAX:
+            if ver == "3":
+                page = cls._call(cfg, "GET", "search/jql?" + urlencode(q)) or {}
+            else:
+                page = cls._call(cfg, "GET", "search?" + urlencode(dict(q, startAt=len(issues)))) or {}
+            got = page.get("issues") or []
+            issues += got
+            if ver == "3":
+                if page.get("isLast", True) or not page.get("nextPageToken") or not got:
+                    break
+                q["nextPageToken"] = page["nextPageToken"]
+            elif not got or len(issues) >= int(page.get("total") or 0):
+                break
+        base = cfg["base_url"].rstrip("/")
+        return [cls._norm(cfg, base, i) for i in issues[:INT_MAX] if isinstance(i, dict) and i.get("key")]
+
+    @classmethod
+    def _norm(cls, cfg, base, i):
+        f = i.get("fields") or {}
+        st = f.get("status") or {}
+        name = lambda v: (v or {}).get("name", "") if isinstance(v, dict) else ""
+        epic = f.get(cfg.get("epic_field")) if cfg.get("epic_field") else None
+        blocks = [l["outwardIssue"]["key"] for l in f.get("issuelinks") or []
+                  if isinstance(l, dict) and (name(l.get("type")).lower() == "blocks"
+                                              or (l.get("type") or {}).get("outward", "").lower() == "blocks")
+                  and isinstance(l.get("outwardIssue"), dict) and l["outwardIssue"].get("key")]
+        vers = [name(v) for v in f.get("fixVersions") or [] if name(v)]
+        return _rec(key=i["key"], url="%s/browse/%s" % (base, i["key"]), title=f.get("summary") or "",
+                    type=name(f.get("issuetype")), status=st.get("name", ""),
+                    status_category=cls.CAT.get((st.get("statusCategory") or {}).get("key"), "todo"),
+                    assignee=(f.get("assignee") or {}).get("displayName", "") if f.get("assignee") else "",
+                    due=_day(f.get("duedate")), start=_day(f.get(cfg.get("start_field"))) if cfg.get("start_field") else "",
+                    done=_day(f.get("resolutiondate")),
+                    parent_key=(f.get("parent") or {}).get("key", "") or (epic if isinstance(epic, str) else ""),
+                    blocks=blocks, labels=[str(x) for x in f.get("labels") or []], release=vers[0] if vers else "")
+
+    @classmethod
+    def _user(cls, cfg, who):
+        """Jira user to assign: Cloud wants an accountId, Data Center a user name. Exact display name wins."""
+        cloud = bool(cfg.get("email"))
+        found = cls._call(cfg, "GET", "user/search?" + urlencode({"query" if cloud else "username": who}),
+                          ver="3" if cloud else "2") or []
+        exact = [u for u in found if str(u.get("displayName", "")).lower() == who.lower()]
+        pick = exact or (found if len(found) == 1 else [])
+        if not pick:
+            raise IntError("No single Jira user matches \"%s\"" % who)
+        return {"accountId": pick[0]["accountId"]} if cloud else {"name": pick[0]["name"]}
+
+    @classmethod
+    def push(cls, cfg, ch):
+        """Apply one item's changes. Returns [(field, ok, error)]."""
+        key, out = ch["key"], []
+        if not cls.KEY_RE.match(key):
+            return [("key", False, "%s is not a Jira key" % key)]
+        k = quote(key)
+
+        def step(field, fn):
+            try:
+                fn()
+                out.append((field, True, ""))
+            except IntError as e:
+                out.append((field, False, str(e)))
+
+        if "status" in ch:
+            def tr():
+                want = cls.PUSH_CAT.get(ch["status"])
+                if not want:
+                    raise IntError("Blocked has no Jira status category; change it in Jira")
+                ts = (cls._call(cfg, "GET", "issue/%s/transitions" % k) or {}).get("transitions") or []
+                t = [t for t in ts if ((t.get("to") or {}).get("statusCategory") or {}).get("key") == want]
+                if not t:
+                    raise IntError("No transition from its current status leads to %s" % ch["status"])
+                cls._call(cfg, "POST", "issue/%s/transitions" % k, {"transition": {"id": t[0]["id"]}})
+            step("status", tr)
+        if "assignee" in ch:
+            who = (ch["assignee"] or "").strip()
+            step("assignee", lambda: cls._call(cfg, "PUT", "issue/%s/assignee" % k,
+                                               cls._user(cfg, who) if who else
+                                               ({"accountId": None} if cfg.get("email") else {"name": None})))
+        if "due" in ch:
+            step("due", lambda: cls._call(cfg, "PUT", "issue/%s" % k, {"fields": {"duedate": ch["due"] or None}}))
+        for other in ch.get("blocks") or []:
+            if not cls.KEY_RE.match(other):
+                out.append(("blocks", False, "%s is not a Jira key" % other))
+                continue
+            # Jira's create-link call reads "inwardIssue blocks outwardIssue" for the Blocks type.
+            step("blocks %s" % other, lambda o=other: cls._call(cfg, "POST", "issueLink", {
+                "type": {"name": "Blocks"}, "inwardIssue": {"key": key}, "outwardIssue": {"key": o}}))
+        return out
+
+    @classmethod
+    def create(cls, cfg, it):
+        if not cfg.get("project"):
+            raise IntError("Set the project key for new issues in Settings > Integrations > Jira")
+        f = {"project": {"key": cfg["project"]}, "summary": it.get("title") or "Untitled",
+             "issuetype": {"name": cfg.get("issue_type") or "Task"}}
+        if _day(it.get("due")):
+            f["duedate"] = _day(it["due"])
+        r = cls._call(cfg, "POST", "issue", {"fields": f}) or {}
+        if not r.get("key"):
+            raise IntError("Jira did not return the new issue's key")
+        return r["key"], "%s/browse/%s" % (cfg["base_url"].rstrip("/"), r["key"])
+
+
+INT_KINDS["jira"] = Jira
+
+INT_SCHEMA = """
+CREATE TABLE IF NOT EXISTS integrations(
+  id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, can_write INTEGER NOT NULL DEFAULT 0,
+  can_create INTEGER NOT NULL DEFAULT 0, interval INTEGER NOT NULL DEFAULT 0, cfg TEXT NOT NULL DEFAULT '{}',
+  token TEXT NOT NULL DEFAULT '', updated REAL, updated_by TEXT, tested TEXT);
+CREATE TABLE IF NOT EXISTS int_pulls(
+  int_id TEXT NOT NULL, scope TEXT NOT NULL, ts REAL, records TEXT, error TEXT, error_ts REAL,
+  PRIMARY KEY(int_id, scope));
+"""
+
+
+def int_row(con, kind):
+    return con.execute("SELECT * FROM integrations WHERE id=?", (kind,)).fetchone()
+
+
+def int_cfg(r):
+    """Settings plus token, for provider calls only."""
+    c = json.loads(r["cfg"] or "{}")
+    c["token"] = r["token"] or ""
+    return c
+
+
+def int_public(kind, r):
+    """What the browser may see: never the token itself."""
+    p = INT_KINDS[kind]
+    c = json.loads(r["cfg"]) if r else {}
+    out = {"kind": kind, "label": p.label, "scope_hint": p.scope_hint, "enabled": bool(r and r["enabled"]),
+           "can_write": bool(r and r["can_write"]), "can_create": bool(r and r["can_create"]),
+           "interval": r["interval"] if r else 0, "has_token": bool(r and r["token"]),
+           "updated": r["updated"] if r else None, "updated_by": r["updated_by"] if r else None,
+           "tested": json.loads(r["tested"]) if r and r["tested"] else None}
+    for k in INT_CFG:
+        out[k] = c.get(k, False if k == "insecure" else "")
+    return out
+
+
+def int_settings(old, b):
+    """Validated settings from a PUT body, on top of the stored ones. Returns (cfg, token or None, flags)."""
+    cfg = dict(old)
+    for k in INT_CFG:
+        if k in b:
+            v = b[k]
+            if k == "insecure":
+                cfg[k] = bool(v)
+            else:
+                cfg[k] = _text(v, k).strip()[:2000] if v is not None else ""
+    u = urlparse(cfg.get("base_url", ""))
+    if cfg.get("base_url") and (u.scheme not in ("http", "https") or not u.netloc or u.query or u.fragment):
+        raise ValueError("The base URL must be an http:// or https:// address, like https://jira.example.mil")
+    if (cfg.get("api_version") or "") not in ("", "2", "3"):
+        raise ValueError("API version must be 2 or 3")
+    if cfg.get("ca_file") and not os.path.isfile(cfg["ca_file"]):
+        raise ValueError("No CA bundle at %s on the server" % cfg["ca_file"])
+    tok = _text(b.get("token"), "Token")
+    tok = tok.strip() if tok and tok.strip() else None
+    return cfg, tok
+
+
+def int_state(con, kind, scope):
+    r = int_row(con, kind)
+    c = con.execute("SELECT * FROM int_pulls WHERE int_id=? AND scope=?", (kind, scope)).fetchone()
+    p = INT_KINDS[kind]
+    return {"int": kind, "label": p.label, "scope": scope, "enabled": bool(r and r["enabled"]),
+            "can_write": bool(r and r["can_write"]), "can_create": bool(r and r["can_create"]),
+            "owns": p.owns(int_cfg(r)) if r else [], "ts": c["ts"] if c else None,
+            "records": json.loads(c["records"]) if c and c["records"] else None,
+            "error": c["error"] if c else None, "error_ts": c["error_ts"] if c else None}
+
+
+def int_pull(kind, scope):
+    """Pull one scope now and cache it. Network work happens outside LOCK; raises IntError after caching the error."""
+    with LOCK:
+        con = db()
+        try:
+            r = int_row(con, kind)
+        finally:
+            con.close()
+    if not r or not r["enabled"]:
+        raise IntError("%s is turned off in Settings > Integrations" % INT_KINDS[kind].label)
+    try:
+        recs, err = INT_KINDS[kind].pull(int_cfg(r), scope), None
+    except IntError as e:
+        recs, err = None, str(e)
+    now = time.time()
+    with LOCK:
+        con = db()
+        try:
+            with con:
+                if recs is not None:
+                    con.execute("INSERT OR REPLACE INTO int_pulls(int_id,scope,ts,records,error,error_ts) VALUES(?,?,?,?,NULL,NULL)",
+                                (kind, scope, now, json.dumps(recs, separators=(",", ":"))))
+                else:
+                    con.execute("INSERT INTO int_pulls(int_id,scope,error,error_ts) VALUES(?,?,?,?) "
+                                "ON CONFLICT(int_id,scope) DO UPDATE SET error=excluded.error,error_ts=excluded.error_ts",
+                                (kind, scope, err, now))
+        finally:
+            con.close()
+    if err:
+        raise IntError(err)
+
+
+def int_links(con):
+    """(kind, scope) pairs that open plans are linked to."""
+    out = set()
+    for r in con.execute("SELECT data FROM plans WHERE archived=0"):
+        try:
+            s = json.loads(r["data"]).get("sync")
+        except ValueError:
+            continue
+        if isinstance(s, dict) and s.get("int") in INT_KINDS and isinstance(s.get("scope"), str) and s["scope"].strip():
+            out.add((s["int"], s["scope"]))
+    return out
+
+
+def poll_once(now=None):
+    """Background pull for every provider whose interval has passed, for each scope a plan links to."""
+    now = now or time.time()
+    with LOCK:
+        con = db()
+        try:
+            due = [r["id"] for r in con.execute("SELECT id,interval FROM integrations WHERE enabled=1 AND interval>0")
+                   if r["id"] in INT_KINDS and now - INT_POLLED.get(r["id"], 0) >= r["interval"] * 60]
+            links = int_links(con) if due else set()
+        finally:
+            con.close()
+    for kind in due:
+        INT_POLLED[kind] = now
+        for k, scope in links:
+            if k == kind:
+                try:
+                    int_pull(kind, scope)
+                except IntError as e:
+                    sys.stderr.write("integration %s: %s\n" % (kind, e))
+
+
+def poll_loop():
+    while True:
+        time.sleep(20)
+        try:
+            poll_once()
+        except Exception as e:  # a failed poll must never stop the server
+            sys.stderr.write("integration poll failed: %r\n" % e)
 
 
 # -------------------------------------------------------------------- server
@@ -566,13 +975,17 @@ class Api(BaseHTTPRequestHandler):
         except (ValueError, UnicodeDecodeError) as e:
             return self.fail(400, str(e), close=True)
         try:
-            with LOCK:
-                con = db()
-                try:
-                    with con:
-                        res = self.route(method, parts[1:], q, b, con)
-                finally:
-                    con.close()
+            # Integration calls wait on outside servers, so they take LOCK only around their own reads and writes.
+            if parts[1:2] == ["integrations"] or (len(parts) == 4 and parts[1] == "plans" and parts[3] in ("sync", "push")):
+                res = self.route_int(method, parts[1:], q, b)
+            else:
+                with LOCK:
+                    con = db()
+                    try:
+                        with con:
+                            res = self.route(method, parts[1:], q, b, con)
+                    finally:
+                        con.close()
         except ValueError as e:
             res = {"error": str(e)}, 400
         except Exception as e:  # keep the server up; details go to the log, not the client
@@ -691,6 +1104,140 @@ class Api(BaseHTTPRequestHandler):
                 return [dict(x) for x in con.execute(sql, args).fetchall()], 200
         return err(404, "Unknown endpoint")
 
+    # ------------------------------------------------------------ integrations
+    def admin_ok(self):
+        t = CFG["admin_token"]
+        return not t or hmac.compare_digest((self.headers.get("X-Admin-Token") or "").encode("utf-8"), t.encode("utf-8"))
+
+    def route_int(self, method, p, q, b):
+        """Integration endpoints. Returns (body, status); provider calls run without LOCK."""
+        user = self.user()
+        err = lambda code, msg, **extra: (dict(error=msg, **extra), code)
+
+        def tx(fn):
+            with LOCK:
+                con = db()
+                try:
+                    with con:
+                        return fn(con)
+                finally:
+                    con.close()
+
+        if p == ["integrations"] and method == "GET":
+            items = tx(lambda con: [int_public(k, int_row(con, k)) for k in INT_KINDS]) if CFG["integrations"] else []
+            return {"enabled": CFG["integrations"], "admin": bool(CFG["admin_token"]), "admin_ok": self.admin_ok(),
+                    "items": items}, 200
+        if not CFG["integrations"]:
+            return err(403, "Integrations are off on this server. Start it with --integrations to turn them on.")
+        if p[0] == "integrations":
+            prov = INT_KINDS.get(p[1]) if len(p) > 1 else None
+            if not prov or len(p) > 3:
+                return err(404, "Unknown integration")
+            kind = p[1]
+            if len(p) == 2 and method == "PUT":
+                if not self.admin_ok():
+                    return err(403, "Changing integrations needs the admin token", admin=True)
+
+                def put(con):
+                    r = int_row(con, kind)
+                    cfg, tok = int_settings(json.loads(r["cfg"]) if r else {}, b)
+                    token = tok if tok is not None else ("" if b.get("clear_token") else (r["token"] if r else ""))
+                    on = bool(b["enabled"]) if "enabled" in b else bool(r and r["enabled"])
+                    can_w = bool(b["can_write"]) if "can_write" in b else bool(r and r["can_write"])
+                    can_c = can_w and (bool(b["can_create"]) if "can_create" in b else bool(r and r["can_create"]))
+                    iv = b.get("interval", r["interval"] if r else 0)
+                    if iv not in INT_INTERVALS:
+                        raise ValueError("Check every must be one of %s minutes" % ", ".join(map(str, INT_INTERVALS)))
+                    if on and not cfg.get("base_url"):
+                        raise ValueError("Enter the base URL before turning %s on" % prov.label)
+                    con.execute("INSERT OR REPLACE INTO integrations(id,enabled,can_write,can_create,interval,cfg,token,updated,updated_by,tested) "
+                                "VALUES(?,?,?,?,?,?,?,?,?,?)",
+                                (kind, int(on), int(can_w), int(can_c), iv, json.dumps(cfg), token, time.time(), user,
+                                 r["tested"] if r else None))
+                    return int_public(kind, int_row(con, kind))
+                return tx(put), 200
+            if p[2:] == ["test"] and method == "POST":
+                r = tx(lambda con: int_row(con, kind))
+                if not r or not json.loads(r["cfg"]).get("base_url"):
+                    return err(400, "Save a base URL first")
+                try:
+                    res = {"ok": True, "message": prov.test(int_cfg(r)), "ts": time.time()}
+                except IntError as e:
+                    res = {"ok": False, "message": str(e), "ts": time.time()}
+                tx(lambda con: con.execute("UPDATE integrations SET tested=? WHERE id=?", (json.dumps(res), kind)))
+                return res, 200
+            return err(404, "Unknown endpoint")
+        # /plans/{id}/sync and /plans/{id}/push: the plan's link is its optional `sync` field {int, scope}.
+        pid = p[1]
+        r = tx(lambda con: con.execute("SELECT data,rev FROM plans WHERE id=?", (pid,)).fetchone())
+        if not r:
+            return err(404, "Plan not found")
+        link = json.loads(r["data"]).get("sync")
+        kind = link.get("int") if isinstance(link, dict) else None
+        scope = link.get("scope") if isinstance(link, dict) and isinstance(link.get("scope"), str) else ""
+        if kind not in INT_KINDS:
+            return err(400, "This plan isn't linked to an integration. Link it in Plan settings.")
+        prov = INT_KINDS[kind]
+        if p[2] == "sync" and method == "GET":
+            return tx(lambda con: int_state(con, kind, scope)), 200
+        if p[2] == "sync" and method == "POST":
+            try:
+                int_pull(kind, scope)
+            except IntError as e:
+                return dict(tx(lambda con: int_state(con, kind, scope)), error=str(e)), 502
+            return tx(lambda con: int_state(con, kind, scope)), 200
+        if p[2] == "push" and method == "POST":
+            row = tx(lambda con: int_row(con, kind))
+            if not row or not row["enabled"]:
+                return err(409, "%s is turned off in Settings > Integrations" % prov.label)
+            if not row["can_write"]:
+                return err(403, "%s is read only. An admin can allow writing in Settings > Integrations." % prov.label)
+            changes, create = b.get("changes") or [], b.get("create") or []
+            if not isinstance(changes, list) or not isinstance(create, list):
+                raise ValueError("changes and create must be lists")
+            if create and not row["can_create"]:
+                return err(403, "Creating %s issues is off. An admin can allow it in Settings > Integrations." % prov.label)
+            cfg = int_cfg(row)
+            items = {i.get("id"): i for i in json.loads(r["data"]).get("items", []) if isinstance(i, dict)}
+            cached = tx(lambda con: int_state(con, kind, scope))["records"] or []
+            was = {str(x.get("key", "")).lower(): x for x in cached}
+            WAS = {"status": "status", "assignee": "assignee", "due": "due"}
+            results, created, log = [], [], []
+            for ch in changes:
+                if not isinstance(ch, dict) or not isinstance(ch.get("key"), str) or ch.get("item_id") not in items:
+                    raise ValueError("Each change needs the item_id of an item in this plan and its key")
+                ch = {k: v for k, v in ch.items() if k in ("item_id", "key", "status", "assignee", "due", "blocks")}
+                for k in ("status", "assignee", "due"):
+                    if k in ch:
+                        _text(ch[k], k)
+                if "blocks" in ch and not (isinstance(ch["blocks"], list) and all(isinstance(x, str) for x in ch["blocks"])):
+                    raise ValueError("blocks must be a list of keys")
+                it, old = items[ch["item_id"]], was.get(ch["key"].lower(), {})
+                for field, ok, msg in prov.push(cfg, ch):
+                    results.append({"item_id": ch["item_id"], "key": ch["key"], "field": field, "ok": ok, "error": msg})
+                    if ok:
+                        f = field.split(" ")[0]
+                        new = (STATUS.get(ch[f], ch[f]) if f == "status" else ch.get(f)) if f != "blocks" else "blocks " + field.split(" ", 1)[1]
+                        log.append((it, "Sent to %s: %s" % (prov.label, f.capitalize()), _s(old.get(WAS.get(f), "")) if f != "blocks" else "", _s(new)))
+            for c in create:
+                if not isinstance(c, dict) or c.get("item_id") not in items:
+                    raise ValueError("Each new issue needs the item_id of an item in this plan")
+                it = items[c["item_id"]]
+                try:
+                    key, url = prov.create(cfg, {"title": it.get("name", ""), "due": it.get("due", "")})
+                    created.append({"item_id": c["item_id"], "key": key, "url": url})
+                    log.append((it, "Created in %s" % prov.label, "", key))
+                except IntError as e:
+                    results.append({"item_id": c["item_id"], "key": "", "field": "create", "ok": False, "error": str(e)})
+            now = time.time()
+            # Every successful write is in the plan's change log, under the person who sent it.
+            tx(lambda con: con.executemany(
+                "INSERT INTO changes(plan_id,rev,ts,user,item_id,item_type,item_name,field,old,new) VALUES(?,?,?,?,?,?,?,?,?,?)",
+                [(pid, r["rev"], now, user, it.get("id"), KIND.get(it.get("type"), ""), _clip(it.get("name", ""), 200),
+                  f, _clip(o), _clip(n)) for it, f, o, n in log]))
+            return {"results": results, "created": created, "sent": len(log)}, 200
+        return err(404, "Unknown endpoint")
+
     def do_GET(self):
         self.handle_any("GET")
 
@@ -721,6 +1268,10 @@ def main():
     ap.add_argument("--allowed-hosts", default=os.environ.get("PLANNER_ALLOWED_HOSTS", ""),
                     help="Comma list of extra host names the server answers to (e.g. behind a proxy); * allows any")
     ap.add_argument("--open", action="store_true", help="Open the app in the default browser once it is running")
+    ap.add_argument("--integrations", action="store_true", default=os.environ.get("PLANNER_INTEGRATIONS") == "1",
+                    help="Allow live links to Jira and other trackers. Off by default: without it the server makes no outside calls")
+    ap.add_argument("--integrations-admin-token", default=os.environ.get("PLANNER_INTEGRATIONS_ADMIN_TOKEN", ""),
+                    help="When set, changing integration settings (and turning on writing) needs this token")
     a = ap.parse_args()
     CFG["data"] = os.path.abspath(a.data)
     CFG["coalesce"] = a.coalesce
@@ -729,10 +1280,14 @@ def main():
     CFG["allowed"] = (extra - {"*"}) | {socket.gethostname().lower(), socket.getfqdn().lower()}
     CFG["backups"] = a.backups
     CFG["csp"] = inline_script_csp()
+    CFG["integrations"] = a.integrations
+    CFG["admin_token"] = a.integrations_admin_token
     init_db()
     if a.backups > 0:
         backup_safely()
         threading.Thread(target=backup_loop, name="backups", daemon=True).start()
+    if a.integrations:
+        threading.Thread(target=poll_loop, name="integrations", daemon=True).start()
     # Pin these: on Windows the registry can map them to text/plain, and
     # browsers refuse a stylesheet served as text/plain.
     mimetypes.add_type("application/javascript", ".js")

@@ -8,8 +8,8 @@ const Store={
  mode:'local',
  async init(){if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api/health',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ok){this.mode='server';this.ver=j.version||''}}}catch(e){}}},
  user(){return (LS.get('planner.user')||'').trim()||'me'},
- async api(method,url,body){
-  const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-User':encodeURIComponent(this.user())},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
+ async api(method,url,body,hdr){
+  const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-User':encodeURIComponent(this.user()),...hdr},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
   let j={};try{j=await r.json()}catch(e){}
   if(!r.ok){const e=new Error(j.error||('HTTP '+r.status));e.status=r.status;e.body=j;throw e}
   return j;
@@ -101,7 +101,7 @@ async function openPlan(id){
  conflicted=false;S=norm(p.data)||blank();if(!S.title)S.title=p.name;
  cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';fltLoad();rowsLoad();
  hist=[];sel=null;selRel=null;relPage=null;calOpen=false;focus=null;gsel=null;gedit=null;tlReset=true;
- lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);
+ lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);syncOpen();
  setSave(p.updated?('Saved '+(new Date(p.updated*1000).toDateString()===new Date().toDateString()?tmFmt(p.updated):new Date(p.updated*1000).toLocaleDateString([],{month:'short',day:'numeric'}))):'','','Last saved '+(p.updated?dtFmt(p.updated):'')+(p.updated_by?' by '+p.updated_by:''));
  $('#app').classList.remove('railopen');render();renderPlans();if(histOpen)loadHist();
  return true;

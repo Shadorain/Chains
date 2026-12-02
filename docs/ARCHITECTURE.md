@@ -62,6 +62,22 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   copy is missing, keeping the newest `--backups` (default 14; 0 = off).
 - **Attribution**: the `X-User` header (URL-encoded) from the account menu's
   name.
+- **Integrations** (decision 37; README *Integrations*): off unless started
+  with `--integrations` (`CFG["integrations"]`; `_http()` checks it on every
+  call). `INT_KINDS` maps a kind to a provider class with `test(cfg)`,
+  `pull(cfg, scope)` returning normalized records `{key, url, title, type,
+  status, status_category, assignee, due, start, done, parent_key, blocks,
+  labels, release}`, `owns(cfg)` (plan fields the tracker decides), and
+  `push(cfg, change)` / `create(cfg, item)`. Tables `integrations(id = kind,
+  enabled, can_write, can_create, interval, cfg, token, …)` and
+  `int_pulls(int_id, scope, ts, records, error, error_ts)`, the cached pull.
+  `route_int()` handles `/api/integrations…` and `/api/plans/{id}/sync|push`
+  outside `LOCK`, taking it only around its own reads and writes; `int_public()`
+  never returns the token. `poll_loop()` pulls each scope an open plan links
+  to every `interval` minutes. Redirects to another host are refused so the
+  token can't leak; `--integrations-admin-token` guards the settings PUT
+  (`X-Admin-Token`, compared with `hmac.compare_digest`). Each successful push
+  writes a `changes` row ("Sent to Jira: Status", "Created in Jira").
 - **Static files** come from `static/` with a path-traversal guard; `.js` and
   `.css` types are pinned in `main()`; extensionless unknown paths fall back
   to `index.html`. Routes and options are listed in README.md.
@@ -84,6 +100,7 @@ only use names from its own file or an earlier one.
 | `js/grid.js` | `GCOLS`, `GEDIT`, `cellHtml`, `renderGrid`, keyboard moves, `setCell`, `findRef`, `parseDeps` |
 | `js/history.js` | History panel: change log and versions (`loadHist`, `renderHist`) |
 | `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing (including Jira exports), `buildImport`, `impMatch`/`impApply` (re-import updates matched items). The Jira download, `jiraCsv`, sits next to `csv` in `board.js` |
+| `js/sync.js` | Integrations: Settings cards (`intLoad`, `intRender`, `intCard`) and a plan's live sync (`syncSet`, `syncCheck`, `syncRun`, `syncApply`, `syncPending`, *Send changes* `#syd`); see *Live sync* below |
 | `js/find.js` | Quick find (`qfOpen`; Ctrl/Cmd+K or `/`) and the keyboard shortcuts dialog (`?`) |
 | `js/wiring.js` | menus (`menuSet`, `placeMenu`, `menuOn`), filter menu (`renderFlt`), account menu (`meBtn`, `setTheme`), `addState`, Save version (`verOpen`), click-outside closing (`panelSig`), rail and tabs; ends with `boot()` |
 
@@ -352,6 +369,25 @@ selectors) and rewrites every reference to it.
   shortcuts list. While open, a capture-phase keydown handler keeps keys from
   the page.
 
+### Live sync (`sync.js`)
+
+- The plan's optional `sync: {int, scope}` (in `norm()`, logged as "Live
+  sync") says which integration and scope it follows. Kept in the plan rather
+  than server-side so it travels with backups and versions and is the same for
+  everyone; integration settings and tokens stay server-side.
+- `syncRows()` turns records into Jira-CSV rows with a fixed field map, then
+  `buildImport(src)` and `impApply()` (import.js) match and add exactly as a
+  Jira CSV import does; `syncApply()` then sets the `owns` fields even when
+  blank and fills a missing `url`. `syncRun()` applies on a copy first and
+  calls `mut()` only when something changed; `syncGone()` lists keyed items
+  missing from the pull (never deleted).
+- `syncCheck()` runs on `openPlan()` and every minute: a cached pull whose
+  `ts` differs from `planner.syncseen.<planId>` is applied, unless a field has
+  focus. Two tabs open on one plan can both apply a pull and then conflict.
+- `syncPending()` compares keyed tasks with the pull for *Send changes*
+  (`#syd`). Settings cards: `intRender()`/`intCard()` in `#ap-intb`; the admin
+  token lives in `sessionStorage` (`planner.intadmin`).
+
 ### Storage (`Store`)
 
 - **`server` mode** (when `api/health` answers) saves to the API; **`local`**
@@ -372,7 +408,7 @@ selectors) and rewrites every reference to it.
   `planner.drw` (drawer width) / `planner.hpw` (History width; dragged on
   `.drh`, applied as `--drw`/`--hpw`), `planner.theme`, `planner.edmore`,
   `planner.plansrail` / `planner.relrail` (rail sections collapsed),
-  `planner.namehint`, `planner.notex.<planId>` (sample note dismissed). Local
+  `planner.namehint`, `planner.notex.<planId>` (sample note dismissed), `planner.syncseen.<planId>` (last live-sync pull applied). Local
   mode stores plans in `planner.index` and `planner.plan.<id>`.
 - *Settings* (`#set-btn`) opens *Plan settings* (`calForm()`): saved in the
   plan, for everyone. Per-viewer options (name, theme) and the connection

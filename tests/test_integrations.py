@@ -1,0 +1,392 @@
+"""Integration tests: server.py against fake trackers on localhost. Standard library only.
+
+    python3 -m unittest discover -s tests -v
+
+A stdlib http.server stands in for Jira. It records every request, so a test can check that nothing went out.
+"""
+import base64
+import json
+import shutil
+import sqlite3
+import os
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, urlparse
+
+from test_server import start_server, stop_server
+
+TOKEN = "s3cret-token-never-echoed"
+CAT = {"To Do": "new", "In Progress": "indeterminate", "Done": "done"}
+
+
+def jira_issues():
+    return {
+        "INI-1": dict(summary="Customer self-service", type="Initiative", status="To Do"),
+        "PLAT-10": dict(summary="Account portal", type="Epic", status="In Progress", parent="INI-1", fix="R1"),
+        "PLAT-11": dict(summary="Login page", type="Story", status="Done", parent="PLAT-10", assignee="Priya Shah",
+                        due="2027-01-15", start="2027-01-05", blocks=["PLAT-12"], labels=["web"], resolved="2027-01-14T10:00:00.000+0000"),
+        "PLAT-12": dict(summary="Profile page", type="Story", status="In Progress", parent="PLAT-10", assignee="Sam Lee"),
+        "PLAT-13": dict(summary="Audit log", type="Task", status="To Do"),
+    }
+
+
+class Fake:
+    """A fake Jira: issues in memory, every request logged as (method, path, headers, body)."""
+
+    def __init__(self):
+        self.issues = jira_issues()
+        self.reqs = []
+        self.made = 0
+        fake = self
+
+        class H(BaseHTTPRequestHandler):
+            def log_message(self, *a):
+                pass
+
+            def reply(self, code, obj=None):
+                raw = json.dumps(obj).encode() if obj is not None else b""
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.send_header("Content-Length", str(len(raw)))
+                self.end_headers()
+                self.wfile.write(raw)
+
+            def any(self, method):
+                n = int(self.headers.get("Content-Length") or 0)
+                body = json.loads(self.rfile.read(n) or b"null") if n else None
+                fake.reqs.append((method, self.path, dict(self.headers), body))
+                auth = self.headers.get("Authorization", "")
+                ok = auth in ("Basic " + base64.b64encode(("pm@example.mil:" + TOKEN).encode()).decode(), "Bearer " + TOKEN)
+                if not ok:
+                    return self.reply(401, {"errorMessages": ["You are not authenticated"]})
+                code, obj = fake.route(method, urlparse(self.path), body)
+                self.reply(code, obj)
+
+            def do_GET(self):
+                self.any("GET")
+
+            def do_POST(self):
+                self.any("POST")
+
+            def do_PUT(self):
+                self.any("PUT")
+
+        self.srv = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        self.url = "http://127.0.0.1:%d" % self.srv.server_address[1]
+        threading.Thread(target=self.srv.serve_forever, daemon=True).start()
+
+    def close(self):
+        self.srv.shutdown()
+        self.srv.server_close()
+
+    def writes(self):
+        return [r for r in self.reqs if r[0] != "GET"]
+
+    def issue(self, k):
+        i = self.issues[k]
+        f = {"summary": i["summary"], "issuetype": {"name": i["type"]},
+             "status": {"name": i["status"], "statusCategory": {"key": CAT[i["status"]]}},
+             "assignee": {"displayName": i["assignee"]} if i.get("assignee") else None,
+             "duedate": i.get("due"), "labels": i.get("labels", []),
+             "fixVersions": [{"name": i["fix"]}] if i.get("fix") else [],
+             "resolutiondate": i.get("resolved"), "customfield_10015": i.get("start"),
+             "issuelinks": [{"type": {"name": "Blocks", "outward": "blocks"}, "outwardIssue": {"key": b}} for b in i.get("blocks", [])]}
+        if i.get("parent"):
+            f["parent"] = {"key": i["parent"]}
+        return {"key": k, "fields": f}
+
+    def route(self, method, u, body):
+        q = {k: v[-1] for k, v in parse_qs(u.query).items()}
+        p = u.path.split("/")[3:]  # after /rest/api
+        ver, p = p[0], p[1:]
+        keys = sorted(self.issues)
+        if p == ["myself"]:
+            return 200, {"displayName": "Fake Admin"}
+        if p == ["search"] and ver == "2":
+            at = int(q.get("startAt", 0))
+            return 200, {"startAt": at, "maxResults": 2, "total": len(keys), "issues": [self.issue(k) for k in keys[at:at + 2]]}
+        if p == ["search", "jql"] and ver == "3":
+            at = int(q.get("nextPageToken", 0))
+            nxt = at + 2
+            return 200, {"issues": [self.issue(k) for k in keys[at:nxt]], "isLast": nxt >= len(keys),
+                         **({"nextPageToken": str(nxt)} if nxt < len(keys) else {})}
+        if p == ["user", "search"]:
+            who = q.get("query") or q.get("username") or ""
+            return 200, [{"accountId": "acc-" + who, "name": who.lower().replace(" ", ""), "displayName": who}]
+        if p[:1] == ["issue"] and len(p) >= 2:
+            k = p[1]
+            if k not in self.issues:
+                return 404, {"errorMessages": ["Issue does not exist"]}
+            i = self.issues[k]
+            if p[2:] == ["transitions"] and method == "GET":
+                return 200, {"transitions": [{"id": str(n), "name": s, "to": {"statusCategory": {"key": CAT[s]}}}
+                                             for n, s in enumerate(CAT, 11)]}
+            if p[2:] == ["transitions"] and method == "POST":
+                i["status"] = list(CAT)[int(body["transition"]["id"]) - 11]
+                return 204, None
+            if p[2:] == ["assignee"] and method == "PUT":
+                v = body.get("accountId") or body.get("name")
+                i["assignee"] = v[4:] if v and v.startswith("acc-") else v
+                return 204, None
+            if len(p) == 2 and method == "PUT":
+                i["due"] = body["fields"]["duedate"]
+                return 204, None
+        if p == ["issueLink"] and method == "POST":
+            self.issues[body["inwardIssue"]["key"]].setdefault("blocks", []).append(body["outwardIssue"]["key"])
+            return 201, None
+        if p == ["issue"] and method == "POST":
+            self.made += 1
+            k = "PLAT-%d" % (100 + self.made)
+            self.issues[k] = dict(summary=body["fields"]["summary"], type="Task", status="To Do", due=body["fields"].get("duedate"))
+            return 201, {"key": k}
+        return 404, {"errorMessages": ["No route " + u.path]}
+
+
+def linked_plan(scope="project = PLAT"):
+    return {"title": "Synced", "releases": [], "sync": {"int": "jira", "scope": scope}, "items": [
+        {"id": "o1", "type": "obj", "parent": None, "name": "Obj", "deps": []},
+        {"id": "f1", "type": "feat", "parent": "o1", "name": "Feat", "deps": []},
+        {"id": "t1", "type": "task", "parent": "f1", "name": "Login page", "key": "PLAT-11", "status": "doing",
+         "owner": "Ana", "due": "2027-02-01", "deps": []},
+        {"id": "t2", "type": "task", "parent": "f1", "name": "Profile page", "key": "PLAT-12", "status": "todo",
+         "deps": [{"id": "t3", "type": "FS"}]},
+        {"id": "t3", "type": "task", "parent": "f1", "name": "Audit log", "key": "PLAT-13", "status": "todo", "deps": []},
+        {"id": "t4", "type": "task", "parent": "f1", "name": "New work", "key": "", "status": "todo", "due": "2027-03-03", "deps": []},
+    ]}
+
+
+class Base(unittest.TestCase):
+    ARGS = ("--integrations",)
+
+    @classmethod
+    def setUpClass(cls):
+        cls.fake = Fake()
+        cls.tmp = tempfile.mkdtemp(prefix="planner-int-")
+        cls.proc, cls.port = start_server(cls.tmp, *cls.ARGS)
+
+    @classmethod
+    def tearDownClass(cls):
+        stop_server(cls.proc)
+        cls.fake.close()
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def setUp(self):
+        self.fake.issues = jira_issues()
+        self.fake.reqs.clear()
+
+    def call(self, method, path, body=None, headers=None):
+        h = {"Content-Type": "application/json", "X-User": "Tester"}
+        h.update(headers or {})
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), method=method, headers=h,
+                                     data=json.dumps(body).encode() if body is not None else None)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as r:
+                raw = r.read()
+                return r.status, json.loads(raw), raw
+        except urllib.error.HTTPError as e:
+            raw = e.read()
+            return e.code, json.loads(raw), raw
+
+    def setup_jira(self, **kw):
+        body = dict(enabled=True, base_url=self.fake.url, email="pm@example.mil", token=TOKEN, start_field="customfield_10015")
+        body.update(kw)
+        code, j, _ = self.call("PUT", "/api/integrations/jira", body)
+        self.assertEqual(code, 200, j)
+        return j
+
+    def new_plan(self, data=None):
+        code, p, _ = self.call("POST", "/api/plans", {"name": "Synced", "data": data or linked_plan()})
+        self.assertEqual(code, 201)
+        return p["id"]
+
+
+class IntegrationsOffTest(Base):
+    ARGS = ()
+
+    def test_flag_off_means_no_outbound_call(self):
+        code, j, _ = self.call("GET", "/api/integrations")
+        self.assertEqual((code, j["enabled"], j["items"]), (200, False, []))
+        code, j, _ = self.call("PUT", "/api/integrations/jira", {"enabled": True, "base_url": self.fake.url, "token": TOKEN})
+        self.assertEqual(code, 403)
+        pid = self.new_plan()
+        for method, path in (("POST", "sync"), ("GET", "sync"), ("POST", "push")):
+            code, j, _ = self.call(method, "/api/plans/%s/%s" % (pid, path), {} if method == "POST" else None)
+            self.assertEqual(code, 403, path)
+            self.assertIn("--integrations", j["error"])
+        self.assertEqual(self.fake.reqs, [])
+
+
+class JiraTest(Base):
+    def test_token_is_stored_but_never_echoed(self):
+        j = self.setup_jira()
+        self.assertTrue(j["has_token"])
+        self.assertNotIn("token", j)
+        for path in ("/api/integrations", "/api/export"):
+            code, _, raw = self.call("GET", path)
+            self.assertEqual(code, 200)
+            self.assertNotIn(TOKEN.encode(), raw)
+        # Saving other settings keeps the token; a blank token field doesn't wipe it.
+        j = self.setup_jira(token="", interval=15)
+        self.assertTrue(j["has_token"])
+        self.assertEqual(j["interval"], 15)
+        con = sqlite3.connect(os.path.join(self.tmp, "planner.db"))
+        self.assertEqual(con.execute("SELECT token FROM integrations WHERE id='jira'").fetchone()[0], TOKEN)
+        con.close()
+        # A failing call's message doesn't carry it either.
+        self.setup_jira(token="wrong")
+        code, j, raw = self.call("POST", "/api/integrations/jira/test")
+        self.assertFalse(j["ok"])
+        self.assertIn("401", j["message"])
+        self.assertNotIn(b"wrong", raw)
+        self.setup_jira()
+
+    def test_settings_are_validated(self):
+        for bad in ({"base_url": "ftp://jira"}, {"base_url": "jira.example"}, {"interval": 7},
+                    {"api_version": "9"}, {"ca_file": "/nope/ca.pem"}, {"enabled": True, "base_url": ""}):
+            code, j, _ = self.call("PUT", "/api/integrations/jira", bad)
+            self.assertEqual(code, 400, bad)
+        code, _, _ = self.call("PUT", "/api/integrations/nope", {})
+        self.assertEqual(code, 404)
+
+    def test_connection_test_uses_basic_auth_for_cloud_and_bearer_for_data_center(self):
+        self.setup_jira()
+        code, j, _ = self.call("POST", "/api/integrations/jira/test")
+        self.assertEqual((code, j["ok"], j["message"]), (200, True, "Connected as Fake Admin"))
+        self.assertTrue(self.fake.reqs[-1][2]["Authorization"].startswith("Basic "))
+        self.setup_jira(email="")
+        self.assertTrue(self.call("POST", "/api/integrations/jira/test")[1]["ok"])
+        self.assertEqual(self.fake.reqs[-1][2]["Authorization"], "Bearer " + TOKEN)
+        code, j, _ = self.call("GET", "/api/integrations")
+        self.assertTrue(j["items"][0]["tested"]["ok"])
+
+    def check_records(self, recs):
+        by = {r["key"]: r for r in recs}
+        self.assertEqual(sorted(by), ["INI-1", "PLAT-10", "PLAT-11", "PLAT-12", "PLAT-13"])
+        r = by["PLAT-11"]
+        self.assertEqual((r["title"], r["type"], r["status_category"], r["assignee"], r["due"], r["start"], r["done"],
+                          r["parent_key"], r["blocks"], r["labels"], r["url"]),
+                         ("Login page", "Story", "done", "Priya Shah", "2027-01-15", "2027-01-05", "2027-01-14",
+                          "PLAT-10", ["PLAT-12"], ["web"], self.fake.url + "/browse/PLAT-11"))
+        self.assertEqual((by["PLAT-10"]["release"], by["PLAT-10"]["parent_key"], by["PLAT-12"]["status_category"]),
+                         ("R1", "INI-1", "doing"))
+
+    def test_pull_maps_issues_and_pages_v2_and_v3(self):
+        self.setup_jira()
+        pid = self.new_plan(linked_plan("project = PLAT AND fresh = 1"))
+        code, st, _ = self.call("GET", "/api/plans/%s/sync" % pid)
+        self.assertEqual((code, st["records"], st["ts"]), (200, None, None))
+        for ver in ("2", "3"):
+            self.setup_jira(api_version=ver)
+            self.fake.reqs.clear()
+            code, st, _ = self.call("POST", "/api/plans/%s/sync" % pid)
+            self.assertEqual(code, 200, st)
+            self.check_records(st["records"])
+            self.assertEqual(len(self.fake.reqs), 3, ver)  # five issues, two a page
+            self.assertIn("jql=project", self.fake.reqs[0][1])
+            self.assertEqual(st["owns"], ["name", "status", "owner", "due", "startBy"])
+            self.assertFalse(st["can_write"])
+        # The cached pull is what every browser reads, without another call out.
+        self.fake.reqs.clear()
+        code, st, _ = self.call("GET", "/api/plans/%s/sync" % pid)
+        self.check_records(st["records"])
+        self.assertEqual(self.fake.reqs, [])
+
+    def test_pull_error_is_reported_and_keeps_the_last_good_pull(self):
+        self.setup_jira(api_version="2")
+        pid = self.new_plan()
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % pid)[0], 200)
+        self.setup_jira(token="wrong")
+        code, st, _ = self.call("POST", "/api/plans/%s/sync" % pid)
+        self.assertEqual(code, 502)
+        self.assertIn("401", st["error"])
+        self.check_records(st["records"])
+        self.setup_jira()
+
+    def test_read_only_blocks_push(self):
+        self.setup_jira(can_write=False)
+        pid = self.new_plan()
+        code, j, _ = self.call("POST", "/api/plans/%s/push" % pid, {"changes": [{"item_id": "t1", "key": "PLAT-11", "due": "2027-02-01"}]})
+        self.assertEqual(code, 403)
+        self.assertIn("read only", j["error"])
+        self.assertEqual(self.fake.writes(), [])
+        # Create needs its own switch on top of writing.
+        self.setup_jira(can_write=True, can_create=False)
+        code, j, _ = self.call("POST", "/api/plans/%s/push" % pid, {"create": [{"item_id": "t4"}]})
+        self.assertEqual(code, 403)
+        self.assertEqual(self.fake.writes(), [])
+        self.setup_jira(can_write=False)
+
+    def test_write_path_pushes_and_logs_who_did_it(self):
+        self.setup_jira(can_write=True, can_create=True, project="PLAT")
+        pid = self.new_plan()
+        self.call("POST", "/api/plans/%s/sync" % pid)
+        code, j, _ = self.call("POST", "/api/plans/%s/push" % pid, {
+            "changes": [{"item_id": "t1", "key": "PLAT-11", "status": "doing", "assignee": "Ana", "due": "2027-02-01"},
+                        {"item_id": "t3", "key": "PLAT-13", "blocks": ["PLAT-12"]},
+                        {"item_id": "t2", "key": "PLAT-12", "status": "blocked"}],
+            "create": [{"item_id": "t4"}]})
+        self.assertEqual(code, 200, j)
+        i = self.fake.issues
+        self.assertEqual((i["PLAT-11"]["status"], i["PLAT-11"]["assignee"], i["PLAT-11"]["due"], i["PLAT-13"]["blocks"]),
+                         ("In Progress", "Ana", "2027-02-01", ["PLAT-12"]))
+        self.assertEqual(j["created"], [{"item_id": "t4", "key": "PLAT-101", "url": self.fake.url + "/browse/PLAT-101"}])
+        self.assertEqual((i["PLAT-101"]["summary"], i["PLAT-101"]["due"]), ("New work", "2027-03-03"))
+        bad = [r for r in j["results"] if not r["ok"]]
+        self.assertEqual([(r["key"], r["field"]) for r in bad], [("PLAT-12", "status")])
+        self.assertEqual(j["sent"], 5)
+        code, log, _ = self.call("GET", "/api/plans/%s/changes" % pid)
+        sent = {(c["item_id"], c["field"], c["old"], c["new"], c["user"]) for c in log if c["field"].startswith(("Sent", "Created in"))}
+        self.assertEqual(sent, {("t1", "Sent to Jira: Status", "Done", "In progress", "Tester"),
+                                ("t1", "Sent to Jira: Assignee", "Priya Shah", "Ana", "Tester"),
+                                ("t1", "Sent to Jira: Due", "2027-01-15", "2027-02-01", "Tester"),
+                                ("t3", "Sent to Jira: Blocks", "", "blocks PLAT-12", "Tester"),
+                                ("t4", "Created in Jira", "", "PLAT-101", "Tester")})
+        self.setup_jira(can_write=False)
+
+    def test_push_refuses_items_not_in_the_plan(self):
+        self.setup_jira(can_write=True)
+        pid = self.new_plan()
+        code, _, _ = self.call("POST", "/api/plans/%s/push" % pid, {"changes": [{"item_id": "zz", "key": "PLAT-11", "due": ""}]})
+        self.assertEqual(code, 400)
+        self.assertEqual(self.fake.writes(), [])
+        self.setup_jira(can_write=False)
+
+    def test_unlinked_plan_is_400(self):
+        code, p, _ = self.call("POST", "/api/plans", {"name": "Plain", "data": {"title": "Plain", "items": []}})
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % p["id"], {})[0], 400)
+
+    def test_sync_link_is_in_the_change_log(self):
+        pid = self.new_plan()
+        code, p, _ = self.call("GET", "/api/plans/%s" % pid)
+        d = p["data"]
+        d["sync"] = {"int": "jira", "scope": "project = OPS"}
+        self.call("PUT", "/api/plans/%s" % pid, {"data": d, "base_rev": p["rev"]})
+        code, log, _ = self.call("GET", "/api/plans/%s/changes" % pid)
+        self.assertEqual((log[0]["field"], log[0]["old"], log[0]["new"]), ("Live sync", "jira: project = PLAT", "jira: project = OPS"))
+
+
+class AdminTokenTest(Base):
+    ARGS = ("--integrations", "--integrations-admin-token", "adm-1")
+
+    def test_settings_need_the_admin_token(self):
+        code, j, _ = self.call("GET", "/api/integrations")
+        self.assertEqual((j["admin"], j["admin_ok"]), (True, False))
+        code, j, _ = self.call("PUT", "/api/integrations/jira", {"enabled": True, "base_url": self.fake.url, "can_write": True})
+        self.assertEqual((code, j.get("admin")), (403, True))
+        code, j, _ = self.call("PUT", "/api/integrations/jira", {"base_url": self.fake.url}, {"X-Admin-Token": "nope"})
+        self.assertEqual(code, 403)
+        code, j, _ = self.call("PUT", "/api/integrations/jira", {"enabled": True, "base_url": self.fake.url, "token": TOKEN},
+                               {"X-Admin-Token": "adm-1"})
+        self.assertEqual(code, 200)
+        self.assertTrue(self.call("GET", "/api/integrations", headers={"X-Admin-Token": "adm-1"})[1]["admin_ok"])
+        # Syncing is for everyone: it only reads.
+        pid = self.new_plan()
+        self.assertEqual(self.call("POST", "/api/plans/%s/sync" % pid)[0], 200)
+
+
+if __name__ == "__main__":
+    unittest.main()
