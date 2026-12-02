@@ -43,7 +43,7 @@
  </header>
  <div class="content">
  <div id="tal" class="smry" role="region" aria-label="Plan summary"></div>
- <p class="note" id="note" hidden>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p>
+ <div class="note" id="note" hidden><p>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p><button class="ntx" id="note-x" aria-label="Dismiss this note" title="Dismiss for this plan">×</button></div>
  <div class="toolbar" role="toolbar" aria-label="Plan tools">
   <div class="tabs" role="tablist" aria-label="View"><button role="tab" data-view="map" aria-selected="true">Dependency map</button><button role="tab" data-view="grid" aria-selected="false">Grid</button><button role="tab" data-view="gantt" aria-selected="false">Gantt</button><button role="tab" data-view="rel" aria-selected="false">Releases</button></div>
   <span class="tsep"></span>
@@ -52,9 +52,9 @@
   <div class="menu" id="add-m"><button class="tbtn" id="add-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="add">Add ▾</button>
    <div class="mlist" id="add" hidden role="menu" aria-label="Add to plan"><button data-add="obj" role="menuitem" tabindex="-1">Objective</button><button data-add="feat" role="menuitem" tabindex="-1">Feature<span class="msub"></span></button><button data-add="task" role="menuitem" tabindex="-1">Task<span class="msub"></span></button><button data-add="ms" role="menuitem" tabindex="-1">Milestone</button><button data-add="ext" role="menuitem" tabindex="-1">External dependency</button><button data-add="rel" role="menuitem" tabindex="-1">Release</button></div></div>
   <span class="tsep"></span>
-  <button class="tbtn" id="undo">Undo</button><button class="tbtn" id="exp">Expand all</button><button class="tbtn" id="col">Collapse features</button>
-  <span class="tsep"></span>
-  <button class="tbtn tog" id="crit" aria-pressed="false">Critical path</button><button class="tbtn tog" id="tags" aria-pressed="false" title="Link tags (T)">Link tags</button>
+  <button class="tbtn" id="undo">Undo</button>
+  <div class="menu" id="vw-m"><button class="tbtn" id="vw-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="vwl">View ▾</button>
+   <div class="mlist" id="vwl" hidden role="menu" aria-label="Map view options"><button id="exp" role="menuitem" tabindex="-1">Expand all</button><button id="col" role="menuitem" tabindex="-1">Collapse features</button><hr><button class="vck" id="crit" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" tabindex="-1">Critical path</button><button class="vck" id="tags" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" tabindex="-1">Link tags<kbd class="vkb">T</kbd></button><hr><button id="vw-find" role="menuitem" tabindex="-1">Find an item<kbd class="vkb">Ctrl K</kbd></button></div></div>
   <div class="zm"><div class="zmg" role="group" aria-label="Map zoom"><button class="tbtn" id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch.">−</button><button class="tbtn" id="zm-0" title="Map zoom. Click to reset to 100%">100%</button><button class="tbtn" id="zm-in" aria-label="Zoom in" title="Zoom in. Or hold Ctrl or Cmd and scroll over the map, or pinch.">+</button></div><span class="tsep"></span><button class="tbtn" id="lgd-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="lgd" title="What each colour, shape and tag means">Legend</button><button class="tbtn tog" id="fs-btn" aria-pressed="false" title="Hide the sidebar and header and fill the screen. Esc exits.">Full screen</button></div>
  </div>
  <!-- Legend panel, opened from the toolbar. Swatches use the same classes the views draw with, so they can't drift.
@@ -205,5 +205,6 @@
 <script src="js/grid.js"></script>
 <script src="js/history.js"></script>
 <script src="js/import.js"></script>
+<script src="js/find.js"></script>
 <script src="js/wiring.js"></script>
 </body></html>

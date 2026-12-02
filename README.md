@@ -24,7 +24,8 @@ Options (each also has an environment variable):
 | `--port` | `PLANNER_PORT` | `8080` | Port to listen on |
 | `--host` | `PLANNER_HOST` | `127.0.0.1` | `0.0.0.0` lets other machines connect |
 | `--data` | `PLANNER_DATA` | `./data` | Folder that holds `planner.db` |
-| `--coalesce` | `PLANNER_COALESCE_SECONDS` | `120` | Autosaves from one person within this many seconds are grouped into one version |
+| `--coalesce` | `PLANNER_COALESCE_SECONDS` | `120` | Autosaves from one person within this many seconds of the version's first save are grouped into one version |
+| `--backups` | `PLANNER_BACKUPS` | `14` | Daily copies of `planner.db` to keep in `<data>/backups/` (`planner-YYYY-MM-DD.db`); `0` turns them off |
 
 Opening `static/index.html` straight from disk also works, but then plans are
 kept only in that browser and there is no version history.
@@ -87,8 +88,10 @@ If your registry already has an approved Python image, build against it instead:
 
 ## Backups
 
-Copy `planner.db` while the server is stopped, or use the backup download while
-it runs. In Docker: `docker cp relyk-chains:/data/planner.db ./relyk-chains-backup.db`.
+The server copies `planner.db` to `<data>/backups/planner-YYYY-MM-DD.db` once a
+day (at startup and then checked hourly) and keeps the newest 14 (`--backups`).
+To make one by hand, copy `planner.db` while the server is stopped, or use the
+backup download while it runs. In Docker: `docker cp relyk-chains:/data/planner.db ./relyk-chains-backup.db`.
 
 ## Moving to a team server later
 
@@ -114,7 +117,11 @@ cd tests/ui && npm install && npm test           # optional UI smoke test (Node 
 
 ## API
 
-All JSON. Send `X-User: <name>` to attribute changes.
+All JSON. Send `X-User: <name>` to attribute changes. Writes (POST, PUT, PATCH,
+DELETE) must send `Content-Type: application/json`, and a request whose
+`Origin` doesn't match its `Host` is refused (403). When bound to a loopback
+address the server only answers to `Host: localhost`, `127.0.0.1` or `[::1]`.
+Bad plan data (for example `items` that isn't a list) gets a 400.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -122,11 +129,11 @@ All JSON. Send `X-User: <name>` to attribute changes.
 | GET | `/api/plans?archived=1` | List plans (archived ones with the flag) |
 | POST | `/api/plans` | Create `{name, data}` or copy `{copy_from}` |
 | GET | `/api/plans/{id}` | Plan with data and `rev` |
-| PUT | `/api/plans/{id}` | Save `{data, base_rev}`; 409 if someone saved first |
+| PUT | `/api/plans/{id}` | Save `{data, base_rev}`; 409 `{rev, updated, updated_by}` if someone saved first. If only view state changed (nothing the change log tracks), the data is kept without a new rev and the reply is `{rev, unchanged: true}` |
 | PATCH | `/api/plans/{id}` | `{name}` or `{archived: true/false}` |
 | DELETE | `/api/plans/{id}` | Delete an archived plan for good |
 | GET | `/api/plans/{id}/versions` | Version list |
-| POST | `/api/plans/{id}/versions` | Named version `{note}` |
+| POST | `/api/plans/{id}/versions` | Named version `{note, base_rev}`; 409 if `base_rev` is given and stale |
 | GET | `/api/plans/{id}/versions/{vid}` | One version's data |
 | POST | `/api/plans/{id}/restore` | Restore `{version_id}` |
 | GET | `/api/plans/{id}/changes?item=&limit=&before=` | Change log |

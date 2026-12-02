@@ -38,7 +38,7 @@ $('#hp').addEventListener('click',async e=>{
  if(b.dataset.restore){arm(b,'Click again to restore',async()=>{
   await flush();
   try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/restore`,{version_id:+b.dataset.restore});
-   hist.push(JSON.stringify(S));S=norm(r.data)||S;cur.rev=r.rev;lastSaved=JSON.stringify(S);render();loadHist();toast('Version restored. The plan before the restore is kept as a version too.')}catch(err){toast('Restore failed: '+err.message)}});return}
+   histPush(JSON.stringify(S));S=norm(r.data)||S;cur.rev=r.rev;lastSaved=JSON.stringify(S);render();loadHist();toast('Version restored. The plan before the restore is kept as a version too.')}catch(err){toast('Restore failed: '+err.message)}});return}
 });
 dr.addEventListener('toggle',async e=>{
  const d=e.target;if(!d.matches||!d.matches('details[data-ih]')||!d.open)return;

@@ -615,6 +615,30 @@ try {
   ok(!$('#sysp').classList.contains('open') && $('#dr').classList.contains('open'), 'opening an item closes System settings');
   $('#dr [data-act=close]').click(); await sleep(30);
 
+  // Quick find (Ctrl/Cmd+K or /) and the Keyboard shortcuts panel (?). Loads js/find.js itself if index.html doesn't yet.
+  if (typeof w.qfOpen !== 'function') {const s = d.createElement('script'); s.src = 'js/find.js'; const on = new Promise(r => s.onload = r); d.body.appendChild(s); await on; await sleep(50)}
+  {const key = (k, o = {}, t = d.activeElement || d.body) => t.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...o}));
+    const name = w.eval("(()=>{const ts=S.items.filter(i=>i.type==='task');return ts[ts.length-1].name})()");
+    const back = $('#tags'); back.focus();
+    key('k', {ctrlKey: true}); await sleep(30);
+    const dlg = $('#qf'), q = $('#qf-q');
+    ok(dlg && !dlg.parentElement.hidden && dlg.getAttribute('role') === 'dialog' && dlg.getAttribute('aria-modal') === 'true' && d.activeElement === q, 'Ctrl+K opens the Quick find dialog with the search box focused');
+    q.value = name; q.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(30);
+    const opts = $$('#qf-list [role=option]');
+    ok(opts.length >= 1 && opts[0].querySelector('.qf-nm').textContent === name && opts[0].querySelector('mark') && q.getAttribute('aria-activedescendant') === opts[0].id, `typing a task name filters to it (${opts.length} match)`);
+    key('Enter', {}, q); await sleep(50);
+    ok(dlg.parentElement.hidden && $('#dr').classList.contains('open') && $('#f-name')?.value === name, 'Enter opens the match in the editor');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    back.focus(); key('/'); await sleep(30);
+    ok(!dlg.parentElement.hidden, '/ also opens Quick find');
+    key('Escape'); await sleep(30);
+    ok(dlg.parentElement.hidden && d.activeElement === back, 'Esc closes Quick find and puts focus back');
+    key('?', {shiftKey: true}); await sleep(30);
+    const ks = $('#qf-keys');
+    ok(ks && !ks.parentElement.hidden && /Quick find/.test(ks.textContent) && /Undo/.test(ks.textContent), '? opens the Keyboard shortcuts panel');
+    key('Escape'); await sleep(30);
+    ok(ks.parentElement.hidden, 'Esc closes the shortcuts panel')}
+
   // the app is named Relyk Chains (#63): title, sidebar and download names; a backup saved under the old name still imports
   ok(d.title === 'Relyk Chains' && $('.brand b').textContent === 'Relyk Chains', 'tab title and sidebar say Relyk Chains');
   {const got = [], click = w.HTMLAnchorElement.prototype.click;

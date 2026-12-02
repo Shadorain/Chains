@@ -5,17 +5,17 @@
 // ====================================================================== wiring
 // Appbar menus (Settings, More): one open at a time, and opening one closes the toolbar menus.
 function closeMenu(){for(const k of ['more','set']){$('#'+k).hidden=true;$('#'+k+'-btn').setAttribute('aria-expanded','false')}}
-const barMenu=k=>e=>{e.stopPropagation();fltMenu(false);addMenu(false);const h=$('#'+k).hidden;closeMenu();$('#'+k).hidden=!h;$('#'+k+'-btn').setAttribute('aria-expanded',String(h))};
+const barMenu=k=>e=>{e.stopPropagation();fltMenu(false);addMenu(false);vwMenu(false);const h=$('#'+k).hidden;closeMenu();$('#'+k).hidden=!h;$('#'+k+'-btn').setAttribute('aria-expanded',String(h))};
 $('#more-btn').onclick=barMenu('more');$('#set-btn').onclick=barMenu('set');
 document.addEventListener('click',e=>{if((!$('#more').hidden||!$('#set').hidden)&&!e.target.closest('#more,#set'))closeMenu()});
 // Menus inside the toolbar are position:fixed so its sideways scrolling can't clip them.
 function placeMenu(m,b){if(m.hidden)return;const r=b.getBoundingClientRect();m.style.top=r.bottom+6+'px';m.style.maxHeight=Math.max(160,innerHeight-r.bottom-14)+'px';m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px'}
-const placeMenus=()=>{placeMenu($('#flt'),$('#flt-btn'));placeMenu($('#add'),$('#add-btn'));placeMenu($('#lgd'),$('#lgd-btn'))};
+const placeMenus=()=>{placeMenu($('#flt'),$('#flt-btn'));placeMenu($('#add'),$('#add-btn'));placeMenu($('#vwl'),$('#vw-btn'));placeMenu($('#lgd'),$('#lgd-btn'))};
 addEventListener('scroll',placeMenus,true);addEventListener('resize',placeMenus);
 const addItems=()=>[...$('#add').querySelectorAll('[role=menuitem]')];
 function addMenu(open,last){
  const m=$('#add');m.hidden=!open;$('#add-btn').setAttribute('aria-expanded',String(open));if(!open)return;
- addState();closeMenu();fltMenu(false);placeMenu(m,$('#add-btn'));const it=addItems();it[last?it.length-1:0].focus();
+ addState();closeMenu();fltMenu(false);vwMenu(false);placeMenu(m,$('#add-btn'));const it=addItems();it[last?it.length-1:0].focus();
 }
 // Feature and Task say where they will go, or stay disabled (but focusable, as menus expect) with a hint when there's nowhere yet.
 function addState(){
@@ -26,14 +26,29 @@ function addState(){
 }
 $('#add-btn').onclick=e=>{e.stopPropagation();addMenu($('#add').hidden)};
 $('#add-btn').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();addMenu(true,e.key==='ArrowUp')}});
-$('#add').addEventListener('keydown',e=>{
- const it=addItems(),i=it.indexOf(document.activeElement);
+// Arrow keys, Home and End move through a toolbar menu's items; Tab leaves it.
+function menuNav(e,it,close){
+ const i=it.indexOf(document.activeElement);
  if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();it[(i+(e.key==='ArrowDown'?1:-1)+it.length)%it.length].focus()}
  else if(e.key==='Home'||e.key==='End'){e.preventDefault();it[e.key==='Home'?0:it.length-1].focus()}
- else if(e.key==='Tab')addMenu(false);
-});
+ else if(e.key==='Tab')close();
+}
+$('#add').addEventListener('keydown',e=>menuNav(e,addItems(),()=>addMenu(false)));
 $('#add').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b||b.getAttribute('aria-disabled')==='true')return;addMenu(false);const t=b.dataset.add;if(t==='rel')addRel();else if(t==='feat'||t==='task')addItem(t,addHome(t).id);else addItem(t)});
 document.addEventListener('click',e=>{if(!$('#add').hidden&&e.target.isConnected&&!e.target.closest('#add-m'))addMenu(false)});
+// View ▾: the map's secondary toggles (Expand all, Collapse features, Critical path, Link tags) and Find.
+// Their own handlers live in board.js and find.js; the menu just closes after any of them runs.
+const vwItems=()=>[...$('#vwl').querySelectorAll('[role^=menuitem]:not(:disabled)')];
+function vwMenu(open,last){
+ const m=$('#vwl');m.hidden=!open;$('#vw-btn').setAttribute('aria-expanded',String(open));if(!open)return;
+ closeMenu();fltMenu(false);addMenu(false);placeMenu(m,$('#vw-btn'));const it=vwItems();it[last?it.length-1:0]?.focus();
+}
+$('#vw-btn').onclick=e=>{e.stopPropagation();vwMenu($('#vwl').hidden)};
+$('#vw-btn').addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();vwMenu(true,e.key==='ArrowUp')}});
+$('#vwl').addEventListener('keydown',e=>{if(e.key==='Escape'){e.stopPropagation();vwMenu(false);$('#vw-btn').focus();return}menuNav(e,vwItems(),()=>vwMenu(false))});
+$('#vwl').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;const kb=$('#vwl').contains(document.activeElement);vwMenu(false);if(b.id==='vw-find')qfOpen();else if(kb)$('#vw-btn').focus()});
+document.addEventListener('click',e=>{if(!$('#vwl').hidden&&e.target.isConnected&&!e.target.closest('#vw-m'))vwMenu(false)});
+$('#note-x').onclick=()=>{if(cur)LS.set('planner.notex.'+cur.id,'1');$('#note').hidden=true};
 function renderFlt(){
  const on=fltOn(),c={};C.order.forEach(t=>{c[C.eff[t.id]]=(c[C.eff[t.id]]||0)+1});
  const shown=on?C.order.filter(t=>C.fs.has(t.id)).length:C.order.length,b=$('#flt-btn');
@@ -47,13 +62,13 @@ function renderFlt(){
 function fltSave(){if(cur)LS.set('planner.flt.'+cur.id,JSON.stringify(flt))}
 function fltLoad(){let v=null;try{v=JSON.parse(LS.get('planner.flt.'+(cur?cur.id:''))||'null')}catch(e){}flt={hide:Array.isArray(v&&v.hide)?FST.map(f=>f[0]).filter(k=>v.hide.includes(k)):[],compact:!(v&&v.compact===false)}}
 function fltMenu(open){$('#flt').hidden=!open;$('#flt-btn').setAttribute('aria-expanded',String(open));if(open)placeMenu($('#flt'),$('#flt-btn'))}
-$('#flt-btn').onclick=e=>{e.stopPropagation();closeMenu();addMenu(false);fltMenu($('#flt').hidden)};
+$('#flt-btn').onclick=e=>{e.stopPropagation();closeMenu();addMenu(false);vwMenu(false);fltMenu($('#flt').hidden)};
 document.addEventListener('click',e=>{if(!$('#flt').hidden&&e.target.isConnected&&!e.target.closest('#flt-m'))fltMenu(false)});
 $('#flt').addEventListener('change',e=>{const k=e.target.dataset.fs;if(k){const h=new Set(flt.hide);if(e.target.checked)h.delete(k);else h.add(k);flt.hide=FST.map(f=>f[0]).filter(x=>h.has(x))}else if(e.target.hasAttribute('data-fc'))flt.compact=e.target.checked;else return;fltSave();render()});
 document.addEventListener('click',e=>{const p=e.target.closest('[data-fp]');if(!p)return;e.preventDefault();const v=p.dataset.fp;flt.hide=v==='done'?['done']:v==='stuck'?['ready','doing','done']:[];fltSave();render()});
 // Legend: a panel over the view, from Legend in the toolbar (also in full screen). Opening it is view-only and isn't saved.
 // Esc (board.js keydown) or a click anywhere outside closes it; capture phase so menu buttons that stop clicks still close it.
-function lgdOpen(open){const p=$('#lgd'),b=$('#lgd-btn');p.hidden=!open;b.setAttribute('aria-expanded',String(open));if(open){closeMenu();fltMenu(false);addMenu(false);placeMenu(p,b);p.focus()}}
+function lgdOpen(open){const p=$('#lgd'),b=$('#lgd-btn');p.hidden=!open;b.setAttribute('aria-expanded',String(open));if(open){closeMenu();fltMenu(false);addMenu(false);vwMenu(false);placeMenu(p,b);p.focus()}}
 $('#lgd-btn').onclick=()=>lgdOpen($('#lgd').hidden);
 $('#lgd-x').onclick=()=>{lgdOpen(false);$('#lgd-btn').focus()};
 document.addEventListener('click',e=>{if(!$('#lgd').hidden&&e.target.isConnected&&!e.target.closest('#lgd,#lgd-btn'))lgdOpen(false)},true);
@@ -141,7 +156,8 @@ $('#ver-btn').onclick=()=>{if(Store.mode!=='server'){toast('Named versions need 
 $('#vd-close').onclick=()=>{$('#vdl').hidden=true};
 $('#vd-save').onclick=async()=>{
  const note=$('#vdn').value.trim()||'Saved version';$('#vdl').hidden=true;await flush();
- try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/versions`,{note});cur.rev=r.rev;toast('Version saved: '+note);if(histOpen){histTab='versions';renderHist()}}catch(err){toast('Could not save the version: '+err.message)}
+ try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/versions`,{note,base_rev:cur.rev});cur.rev=r.rev;toast('Version saved: '+note);if(histOpen){histTab='versions';renderHist()}}
+ catch(err){if(err.status===409){conflicted=true;conflict(err.body)}else toast('Could not save the version: '+err.message)}
 };
 $('#vdn').addEventListener('keydown',e=>{if(e.key==='Enter')$('#vd-save').click()});
 $('#cf-load').onclick=async()=>{$('#cfd').hidden=true;const id=cur.id;lastSaved=JSON.stringify(S);await openPlan(id)};

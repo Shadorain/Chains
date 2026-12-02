@@ -82,11 +82,7 @@ function gridMove(dr2,dc){
 function applyStatus(it,v){const td2=todayIso();it.status=v;if(v==='done')it.blocker='';
  if(it.type==='ext'){if(v==='delivered'){if(!it.doneOn)it.doneOn=td2}else it.doneOn=''}
  if(it.type==='task'){if(v==='doing'){if(!it.startedOn)it.startedOn=td2;it.doneOn=''}else if(v==='done'){if(!it.startedOn)it.startedOn=td2;if(!it.doneOn)it.doneOn=td2}else if(v==='todo'){it.startedOn='';it.doneOn=''}else it.doneOn=''}}
-function findRef(tok){
- const t=tok.toLowerCase();
- for(const [id,c] of Object.entries(C.code))if(String(c).toLowerCase()===t&&map[id]&&map[id].type!=='obj')return map[id];
- return S.items.find(i=>i.type!=='obj'&&((i.key&&i.key.trim().toLowerCase()===t)||(i.type==='ext'&&i.ref&&i.ref.toLowerCase()===t)))||null;
-}
+function findRef(tok){const t=tok.toLowerCase();return C.refC.get(t)||C.refK.get(t)||null}
 function parseDeps(it,text){
  const out=[],errs=[],base=it.type==='feat'?tasksUnder(it).map(t=>t.id):[it.id],bad=new Set([...base,...downOf(base)]);
  // "REF [type][±lag] [(blocked)]". Try the longest reference first, so a key like UDM-1031
@@ -98,6 +94,7 @@ function parseDeps(it,text){
   for(let i=s.length;i>0&&!ref;i--){m=s.slice(i).match(tail);if(m)ref=findRef(s.slice(0,i).trim())}
   if(!ref){errs.push(s);continue}
   if(bad.has(ref.id)){errs.push(s+' (would loop)');continue}
+  if(!C.isN(ref.id)){errs.push(s+' (link its tasks, not the '+(ref.type==='feat'?'feature':ref.type)+')');continue}
   if(out.some(l=>l.id===ref.id))continue;
   const old=it.deps.find(l=>l.id===ref.id),lag=m[3]?(m[2]==='+'?1:-1)*+m[3]:0;
   // A link already there keeps its note and where its line was nudged on the map.
