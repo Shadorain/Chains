@@ -20,9 +20,7 @@
  --red:light-dark(#d0241b,#ff6a5c);--redbg:light-dark(#fde9e7,#3d211e);
  --ok:light-dark(#17853b,#5fd08a);--late:light-dark(#e05a00,#ff9a3d);
  --FS:var(--ink);--SS:light-dark(#1f5fd6,#86adff);--FF:light-dark(#6b45c9,#b8a2ff);--SF:light-dark(#a6287a,#f08bc9);
- /* Roles. --sec/--onsec: section header bands (the map's Releases/Milestones/Externals labels, Grid lanes): ink in light,
-    a raised slate surface in dark rather than an inverted white bar. --plan/--planb: timeline plan bars. */
- --sec:light-dark(#151514,#2c3340);--onsec:light-dark(#fff,#e3e8f0);
+ /* Roles. --plan/--planb: timeline plan bars. */
  --plan:color-mix(in srgb,var(--ink) 11%,var(--bg));--planb:color-mix(in srgb,var(--ink) 36%,var(--bg));
  --hover:color-mix(in srgb,var(--ink) 7%,transparent);
  --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:rgb(0 0 0/.42);
@@ -52,7 +50,9 @@
 /* ======================================================================= base */
 *{box-sizing:border-box;min-width:0}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:var(--t-md)/1.45 var(--font);overflow-x:clip}
+body{background:var(--bg);color:var(--ink);font:var(--t-md)/1.45 var(--font);overflow-x:clip;accent-color:var(--accent);caret-color:var(--accent);scrollbar-color:var(--conc) transparent}
+::selection{background:var(--accentbg);color:var(--ink)}
+table,input,.gt{font-variant-numeric:tabular-nums}
 button,input,select,textarea{font:inherit;color:inherit}
 :focus-visible{outline:var(--focus);outline-offset:2px}
 .grow{flex:1}
@@ -352,7 +352,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .app.fullmap #views{flex:1;display:flex;flex-direction:column}
 .app.fullmap .board{flex:1}
 /* Sample-plan note: one slim dismissible line per plan. */
-.note{display:flex;align-items:center;gap:var(--s3);margin:0;padding:var(--s1) var(--s1) var(--s1) var(--s4);border-radius:var(--r-md);background:var(--accentbg);color:var(--ink);font-size:var(--t-sm)}
+.note{display:flex;align-items:center;gap:var(--s3);margin:0;padding:var(--s2) var(--s2) var(--s2) var(--s4);border-radius:var(--r-md);background:var(--accentbg);color:var(--ink);font-size:var(--t-sm)}
 .note[hidden]{display:none}
 .note .nti{color:var(--accent);font-size:var(--ico-md)}
 .note p{flex:1;margin:0}
@@ -374,7 +374,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .fltsum button:hover{text-decoration:underline}
 /* Legend container (contents further down). Placed by placeMenu() like a menu. */
 .lgd{width:min(1120px,calc(100vw - 16px));font-size:var(--t-sm);line-height:1.35;color:var(--mute)}
-.lgd-hd{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:var(--s3);padding:0 var(--s1) 0 var(--s5);background:var(--chrome);border-bottom:1px solid var(--hair)}
+.lgd-hd{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:var(--s3);padding:var(--s2) var(--s2) var(--s2) var(--s5);background:var(--chrome);border-bottom:1px solid var(--hair)}
 .lgd-hd h2{margin:0;font-size:var(--t-lg);color:var(--ink)}
 .lgd-hd .btn{margin-left:auto}
 

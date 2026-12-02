@@ -38,7 +38,7 @@ open `docs/design-gallery.html` straight from disk.
 | Accent | `--accent`, `--accentbg` | selection, primary buttons, focus, links |
 | States | `--ok` done/satisfied, `--late` overdue/late, `--red` and `--redbg` blocked, `--yel` ready/critical, `--onyel`, `--onfill` text on a solid fill | status colours |
 | Links | `--FS --SS --FF --SF` | link type colours |
-| Roles | `--sec`/`--onsec` section bands, `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour | |
+| Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour | |
 | Rail | `--rail --railhi --railon --railline --railmute --railink --railfield --railacc --railok --railwarn --brand --brandhi` | the dark sidebar (same in both themes) |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px | padding, margin, gap |
 | Radius | `--r-sm` 3px, `--r-md` 6px, `--r-lg` 8px, `--r-pill`; `50%` only for round glyphs | corners |
@@ -117,10 +117,10 @@ same, ruled off as a panel's footer.
 A small rounded label. Modifiers: `.rel` a release or team on a map row, `.dir`
 Upstream/Downstream/Needed on the selected chain (`.fdn` filled, `.rpre`
 dashed), `.late` overdue or late start (`.rk` dashed at risk, `.bad` red),
-`.st` a release status (`.active`, `.released`), `.ok`. `.alert` is the summary's
-problem link: no border or fill, coloured text with a small dot by `--k`
-(`.a-late`, `.a-risk` hollow dot), separated by middots; pressed shows a soft
-tint and underline.
+`.st` a release status (`.active`, `.released`), `.ok`. `.alert` is a summary
+problem: no border or fill, coloured text (`--k`; `.a-late`, `.a-risk` with a
+hollow dot) after a small dot, problems spaced apart by the `.att` gap; pressed
+shows a soft tint and underline.
 
 ```html
 <i class="chip late">Overdue 2d</i> <span class="chip st released">Released</span>
@@ -180,5 +180,5 @@ A short message at the bottom (`toast(text)`).
 - Sentence case for buttons and headings ("Save version", not "Save Version").
 - Empty states say what is missing and how to fill it: "No tasks yet. Assign a
   feature or task to this release from its editor."
-- Menus that open a submenu or list end with ▾; buttons that open a dialog or
-  panel don't.
+- A button that opens a menu ends with `icn('chev-down','cv')`; buttons that
+  open a dialog or panel (Settings, History) don't.

@@ -1351,7 +1351,7 @@ grid.addEventListener('keydown',e=>{
 // The limit follows the window's height: redraw when it changes the box's height.
 addEventListener('resize',()=>{if(C&&view==='map'&&grid.querySelector('.tlrz')&&tlBody()!==geo.TB)renderBoard()});
 // Side panel width is a per-viewer preference too (localStorage 'planner.drw' for the editor, which Plan
-// settings and Release share, and 'planner.hpw' for History and System settings; loaded in wiring.js;
+// settings and Release share, and 'planner.hpw' for History; loaded in wiring.js;
 // null is the default). Drag a panel's left edge (.drh, a sibling of the panel, so re-renders keep it) or
 // focus it and press Left/Right; double-click resets it. app.css keeps the width between DRMIN and 70% of
 // the window as the window changes; drMax/drNow work out the same numbers here.

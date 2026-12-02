@@ -51,12 +51,12 @@ If your registry already has an approved Python image, build against it instead:
 
 - **Plans**: listed in the left sidebar. New, duplicate, archive and restore.
 - **Versions**: every save. One person's autosaves within two minutes merge into
-  one version. *Save version*, at the top of the History panel, makes a named one. Any version can be restored
-  (the state before the restore is kept too) or downloaded.
+  one version; *Save version* at the top of the History panel makes a named
+  one. Any version can be restored (the state before is kept too) or downloaded.
 - **Change log**: one line per changed field, with who and when. Each item's
   editor has its own *Change history*.
-- **Names**: set *Your name* at the bottom left. It is sent with each save and
-  shown in history.
+- **Names**: set *Your name* in the account menu (the round button at the top
+  right). It is sent with each save and shown in history.
 
 ## Import and export
 
@@ -70,29 +70,30 @@ If your registry already has an approved Python image, build against it instead:
 - *More* > *Download backup of every plan* saves everything to one JSON file,
   `relyk-chains-backup-YYYY-MM-DD.json`. Plan exports (*Download plan (JSON)*,
   *Download CSV*, a version from History) are named `relyk-chains-<plan name>…`.
-- *Settings* > *Plan settings* > *Item IDs* switches features and tasks from outline
+- *Settings* (Plan settings, shared by everyone) > *Item IDs* switches features and tasks from outline
   numbers (`1.2.3`) to their ticket keys (`UDM-123`) everywhere, CSV export
   included. Items without a key keep their number.
-- *Settings* > *Plan settings* > *Ticket link address* (for example
+- *Settings* > *Ticket link address* (for example
   `https://jira.example/browse/`) makes every ticket key a link to that
   address plus the key, opening in a new tab. An item's *Link override* takes
   a full URL instead. Only `http://` and `https://` links are made; leave the
   address blank and keys stay plain text.
-- *Settings* > *Plan settings* > *Task box width* fixes the width of the map's
+- *Settings* > *Task box width* fixes the width of the map's
   task bars (they fill their step by default), and *Task box shows* >
   *Ticket key only* shows just each task's ticket key on them. Drag a step's
   right edge on the map to resize just that step (Shift+drag resizes them
   all); step widths are saved with the plan, so a wide step leaves room for
   dependency lines after fixed-width bars.
-- *Settings* > *System settings* > *Theme* picks Light, Dark or System (follow
-  your computer). It is saved in your browser, not in the plan.
+- The account menu's *Theme* picks System (follow your computer), Light or
+  Dark. It is saved in your browser, not in the plan.
 
 ## Backups
 
-The server copies `planner.db` to `<data>/backups/planner-YYYY-MM-DD.db` once a
-day (at startup and then checked hourly) and keeps the newest 14 (`--backups`).
-To make one by hand, copy `planner.db` while the server is stopped, or use the
-backup download while it runs. In Docker: `docker cp relyk-chains:/data/planner.db ./relyk-chains-backup.db`.
+The server copies `planner.db` to `<data>/backups/planner-YYYY-MM-DD.db` at
+startup and then hourly if today's copy is missing, keeping the newest 14
+(`--backups`). To make one by hand, copy `planner.db` while the server is
+stopped, or use *Download backup of every plan* while it runs. In Docker:
+`docker cp relyk-chains:/data/planner.db ./relyk-chains-backup.db`.
 
 ## Moving to a team server later
 
@@ -121,13 +122,13 @@ cd tests/ui && npm install && npm test           # optional UI smoke test (Node 
 
 ## API
 
-All JSON. Send `X-User: <name>` to attribute changes. Writes (POST, PUT, PATCH,
-DELETE) must send `Content-Type: application/json`. The server only answers to
-a `Host` that is an IP address, `localhost`, this machine's name or one listed
-in `--allowed-hosts` (403 otherwise). A write whose `Origin` is `null`, or is
-neither its `Host` nor one of those names, is refused (403). Bad plan data (for
-example `items` that isn't a list) or a `base_rev` that isn't a whole number
-gets a 400.
+All JSON. Send `X-User: <name>` (URL-encoded) to attribute changes. The server
+answers only to a `Host` that is an IP address, `localhost`, this machine's
+name or one in `--allowed-hosts` (403 otherwise). Writes (POST, PUT, PATCH,
+DELETE) must send `Content-Type: application/json` (415 otherwise), and one
+whose `Origin` is `null` or matches neither its `Host` nor those names gets
+403. Malformed plan data (for example `items` that isn't a list) or a
+non-integer `base_rev` gets 400.
 
 | Method | Path | Purpose |
 |---|---|---|
