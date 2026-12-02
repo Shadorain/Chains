@@ -18,7 +18,7 @@ function qfClose(){const w=qfOpenDlg();if(w)dlgClose(w)}
 function qfOpen(){
  if(qfKeys&&!qfKeys.hidden)dlgClose(qfKeys);
  if(!qfEl){
-  qfEl=qfMake('qf','Quick find',`<input id="qf-q" class="qf-q" type="text" role="combobox" aria-expanded="true" aria-controls="qf-list" aria-autocomplete="list" autocomplete="off" spellcheck="false" placeholder="Find an item or release by name, ID, ticket key or owner">
+  qfEl=qfMake('qf','Quick find',`<input id="qf-q" class="qf-q" type="text" role="combobox" aria-expanded="true" aria-controls="qf-list" aria-autocomplete="list" aria-label="Find an item or release by name, ID, ticket key or owner" autocomplete="off" spellcheck="false" placeholder="Name, ID, ticket key or owner">
 <ul id="qf-list" class="qf-list" role="listbox" aria-label="Matches"></ul><p class="qf-foot"><kbd>↑</kbd><kbd>↓</kbd> choose · <kbd>Enter</kbd> open · <kbd>Esc</kbd> close · <kbd>?</kbd> all shortcuts</p>`);
   const q=$('#qf-q');q.addEventListener('input',qfRun);
   const ls=$('#qf-list');
@@ -59,7 +59,7 @@ function qfRun(){
 function qfIcon(h){
  if(h.kind==='rel')return `<span class="qf-ic qf-rel">${icn('flag')}</span>`;
  const c=h.type==='task'?'dot':h.type==='ms'?'dia':h.type==='ext'?'xq':'';
- return c?`<span class="qf-ic"><span class="${c} ${esc(h.ef)}" aria-hidden="true"></span></span>`:`<span class="qf-ic qf-grp" aria-hidden="true">${h.type==='obj'?'◆':'◇'}</span>`;
+ return c?`<span class="qf-ic"><span class="${c} ${esc(h.ef)}" aria-hidden="true"></span></span>`:`<span class="qf-ic qf-grp">${icn(h.type==='obj'?'tree':'gantt')}</span>`;
 }
 // Escaped text with each matched word wrapped in <mark>.
 function qfHi(s,ws){

@@ -23,14 +23,17 @@ function menuSet(id,open,last){
 function menuClose(back){const id=menuOn;if(!id)return;menuSet(id,false);if(back)menuBtn(id).focus()}
 for(const b of document.querySelectorAll('[aria-haspopup][aria-controls]')){
  const id=b.getAttribute('aria-controls'),m=$('#'+id);
+ // Popovers live in <body>: inside the sticky app bar or toolbar they'd stack under an open side panel.
+ document.body.appendChild(m);
  b.addEventListener('click',()=>menuSet(id,menuOn!==id));
  m.addEventListener('keydown',e=>{
   if(e.key==='Escape'){e.stopPropagation();menuClose(true);return}
+  // Tab out of a popover closes it and puts focus back on its button (a menu on any Tab, others past their first or last control).
+  if(e.key==='Tab'){const f=isMenu(id)?[]:[...m.querySelectorAll('a[href],button:not(:disabled),input:not(:disabled),select,textarea,[tabindex="0"]')],i=f.indexOf(document.activeElement);if(isMenu(id)||(e.shiftKey?i<=0:i===f.length-1)){e.preventDefault();menuClose(true)}return}
   if(!isMenu(id))return;
   const it=menuItems(id),i=it.indexOf(document.activeElement);
   if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();it[(i+(e.key==='ArrowDown'?1:-1)+it.length)%it.length].focus()}
   else if(e.key==='Home'||e.key==='End'){e.preventDefault();it[e.key==='Home'?0:it.length-1].focus()}
-  else if(e.key==='Tab')menuSet(id,false);
  });
  if(!isMenu(id))continue;
  b.addEventListener('keydown',e=>{if(e.key==='ArrowDown'||e.key==='ArrowUp'){e.preventDefault();menuSet(id,true,e.key==='ArrowUp')}});

@@ -967,7 +967,8 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
  .zm{position:static;margin-left:var(--s2);box-shadow:none}
  .lr .ow{display:none}
  .two,.drow,.imt{grid-template-columns:minmax(0,1fr)}
- .rr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rn{grid-column:1/-1}
+ .grid.lbn .lr .nm{min-width:2.5em}
+ .rr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rn{grid-column:1/-1}.rr .rf{white-space:normal}
  .smry .asof{display:inline}
  .tpg{flex-wrap:wrap;min-width:0}
  .pb{flex:1 1 90px;width:auto;max-width:200px}

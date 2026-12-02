@@ -84,7 +84,9 @@ real tab list (`role="tablist"`, `aria-selected`, arrow keys; see wiring.js).
 A popover under its button. The button names it with `aria-haspopup` and
 `aria-controls`; `menuSet(id, open)` in `wiring.js` opens, places, focuses and
 closes it, and handles arrow keys, Home/End, Tab, Esc (focus returns to the
-button) and clicks outside. One menu is open at a time (`menuOn`). Items are
+button) and clicks outside. Boot moves every popover to `<body>` so it stacks
+over an open side panel; Tab out of one closes it and returns to its button.
+One menu is open at a time (`menuOn`). Items are
 buttons with `role="menuitem"` (or `menuitemcheckbox` with class `.vck` for a
 check mark, drawn by CSS), optionally led by a 16px icon where it aids scanning
 (Duplicate copy, Archive archive, Download download), `.msub` a second line, `kbd.vkb` a key hint, `hr` a divider.
