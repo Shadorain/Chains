@@ -1,0 +1,165 @@
+# Design system
+
+How Relyk Chains looks and how to keep it consistent. Everything lives in one
+stylesheet, `static/app.css`: tokens at the top, then the components below,
+then the app shell and the views. To see every component in light and dark,
+open `docs/design-gallery.html` straight from disk.
+
+## Rules
+
+1. **Never hard-code a colour, size, radius, shadow or duration.** Use a token.
+   If none fits, add one to `:root` at the top of `app.css` and to the table
+   below. The only exceptions: the feature colour palette `PAL`, the fixed rail
+   colours (also tokens), and map geometry that `board.js` computes in pixels.
+2. **Light and dark come from the tokens.** Colours use `light-dark()`; check
+   both themes (System settings > Theme) after any change.
+3. **Reuse a component before writing a new rule.** A new button is `.btn` plus
+   a modifier, a new menu is a `.menu` opened with `menuSet()`, a new side
+   panel uses `panelHd()`, a new dialog is `.ov` + `.dlg`.
+4. **Class names are global and short names collide.** Before adding a class,
+   search `app.css` and `static/js/*.js` for it (`.ghost`, for example, is the
+   map's drag ghost). Modifiers are short words on the same element
+   (`.btn.pri`), not BEM (`btn--primary`). Before adding a top-level JS name,
+   search `static/js` too.
+5. **Map text scales with the map zoom**: write
+   `calc(var(--t-sm)*var(--z,1))`. Outside the map `--z` is unset, so the same
+   rule works everywhere.
+6. **Keep the visual meaning of states**: green dotted satisfied links, red
+   blocked, orange late and held up by overdue work, yellow ready and critical
+   path (decisions 5, 7, 26).
+
+## Tokens
+
+| Group | Tokens | Use |
+|---|---|---|
+| Ground | `--bg` page, `--pane` light band, `--chrome` toolbar and table heads, `--conc` concrete fill | surfaces |
+| Lines | `--line` row rules, `--hair` borders of controls and cards | borders |
+| Text | `--ink`, `--mute` | body and secondary text |
+| Accent | `--accent`, `--accentbg` | selection, primary buttons, focus, links |
+| States | `--ok` done/satisfied, `--late` overdue/late, `--red` and `--redbg` blocked, `--yel` ready/critical, `--onyel`, `--onfill` text on a solid fill | status colours |
+| Links | `--FS --SS --FF --SF` | link type colours |
+| Roles | `--sec`/`--onsec` section bands, `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour | |
+| Rail | `--rail --railhi --railon --railline --railmute --railink --railfield --railacc --railok --railwarn --brand --brandhi` | the dark sidebar (same in both themes) |
+| Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px | padding, margin, gap |
+| Radius | `--r-sm` 3px, `--r-md` 6px, `--r-lg` 8px, `--r-pill`; `50%` only for round glyphs | corners |
+| Type | `--t-xs` 12, `--t-sm` 13, `--t-md` 14 (body), `--t-lg` 16 (inputs, headings), `--t-xl` 20 (title, dialog heading), `--t-2xl` 24 (close glyph); `--font`, `--mono` | font sizes |
+| Controls | `--ctl` 36px, `--ctl-sm` 30px | button heights |
+| Elevation | `--e1` lifted while dragged, `--e2` menus/popovers/toast, `--e3` dialogs and panels | box-shadow |
+| Focus | `--focus` | `outline` on `:focus-visible` |
+| Motion | `--dur` (0s with reduced motion) | transitions |
+
+## Components
+
+### Button `.btn`
+Modifiers: `.pri` the one main action, `.quiet` borderless (app bar, toolbar,
+"← All releases"), `.danger` delete, `.icon` square glyph button (close ×,
+remove), `.sm` compact. `aria-pressed="true"` shows a toggle as on;
+`data-armed` is the "click again to confirm" state set by `arm()`.
+
+```html
+<button class="btn pri">Save version</button>
+<button class="btn quiet">History</button>
+<button class="btn danger" data-act="del">Delete task</button>
+<button class="btn icon" aria-label="Close">×</button>
+```
+
+A **link button** `.lnk` reads as text (item names in lists); `.lnk.inl` sits
+inside a sentence, `.bad`/`.late` colour it.
+
+### Segmented control `.seg`
+One choice of a few: view tabs, map zoom, Gantt scale, theme, History's
+Change log / Versions. The chosen button has `aria-pressed="true"` (tabs use
+`aria-selected="true"`).
+
+```html
+<div class="seg" role="group" aria-label="Theme"><button aria-pressed="true">System</button><button>Light</button><button>Dark</button></div>
+```
+
+### Menu `.menu`
+A popover under its button. The button names it with `aria-haspopup` and
+`aria-controls`; `menuSet(id, open)` in `wiring.js` opens, places, focuses and
+closes it, and handles arrow keys, Home/End, Tab, Esc (focus returns to the
+button) and clicks outside. One menu is open at a time (`menuOn`). Items are
+buttons with `role="menuitem"` (or `menuitemcheckbox` with class `.vck` for a
+check mark), `.msub` a second line, `kbd.vkb` a key hint, `hr` a divider.
+The Legend `.lgd` is the same kind of popover. **Any new menu: add the button
+and the list to `index.html`; no new JS is needed to open or close it.**
+
+```html
+<button class="btn quiet" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more">More ▾</button>
+<div class="menu" id="more" hidden role="menu" aria-label="More">
+  <button role="menuitem" tabindex="-1">Duplicate plan<span class="msub">Opens the copy</span></button><hr>
+</div>
+```
+
+### Panel `.panel`
+A side panel sliding in from the right: `#dr` (item editor, Plan settings,
+Release) and `.panel.aux` (History, System settings). Open with the `open`
+class. The header comes from `panelHd(title, closeAttr, label)` in `core.js`
+and stays in view while the panel scrolls. Section headings are `h3` (a count
+in a `span`), the footer actions an `.acts` row. Esc or a click outside closes
+it. Width is dragged on its left edge (`.drh`).
+
+### Dialog `.ov` + `.dlg`
+`.ov` is the backdrop (`.top` puts the box high, as Quick find does), `.dlg`
+the box (`.wide`, `.flush` for no padding). Heading `h2`, text `p`, buttons in
+a `.btns` row. Esc closes the top dialog, except the conflict dialog, which
+needs an answer.
+
+### Button rows `.btns` and `.acts`
+`.btns`: buttons (and a short `.muted` note) in a wrapping row. `.acts`: the
+same, ruled off as a panel's footer.
+
+### Chip `.chip`
+A small rounded label. Modifiers: `.rel` a release or team on a map row, `.dir`
+Upstream/Downstream/Needed on the selected chain (`.fdn` filled, `.rpre`
+dashed), `.late` overdue or late start (`.rk` dashed at risk, `.bad` red),
+`.st` a release status (`.active`, `.released`), `.alert` a summary problem
+chip coloured by `--k` (`.a-late`, `.a-risk`), `.ok`.
+
+```html
+<i class="chip late">Overdue 2d</i> <span class="chip st released">Released</span>
+```
+
+### Field `.field`
+A label wrapping its control; a `p.hint` may follow. `.two` puts two fields
+side by side; `.w2` pairs its children when the panel is wide.
+
+```html
+<label class="field">Owner<input placeholder="Unassigned"></label><p class="hint">Who does the work.</p>
+```
+
+Text helpers: `.muted` secondary text, `.hint` a field's help line, `.empty`
+an empty state ("No tasks yet. …"), `.dsay` a sentence in a panel.
+
+### Callout `.info`
+A state summary box: `.blocked` red, `.ready` yellow, `.warn` a red-ruled
+warning.
+
+### Item list `.ilist` / `.irow`
+Rows naming linked items: a status glyph, a `.lnk` name, a link tag or count.
+
+### Disclosure `.more`
+A collapsed section in a panel (`details.more > summary`): the editor's *More
+options* and *Change history*.
+
+### KPI tiles `.kpis` / `.kpi`
+A number and what it counts (`.bad` turns it red).
+
+### Status glyphs
+One family, the same state classes everywhere: `.dot` task, `.dia` milestone,
+`.xq` external item (inline); on the map `.b` bars, `.mk` diamonds, `.xk`
+squares, `.rmk` release triangles. State modifiers: `ready doing done waiting
+blocked chain lchain`, `reached`, `committed atrisk delivered`. The link tag
+`.tp` (`.FS .SS .FF .SF`, `.bk`) letters a link in its colour.
+
+### Toast `.toast`
+A short message at the bottom (`toast(text)`).
+
+## Writing
+
+- Sentence case for buttons and headings ("Save version", not "Save Version").
+- Empty states say what is missing and how to fill it: "No tasks yet. Assign a
+  feature or task to this release from its editor."
+- Menus that open a submenu or list end with ▾; buttons that open a dialog or
+  panel don't.

@@ -61,7 +61,7 @@ time can only use names from its own file or an earlier one.
 | `js/grid.js` (`// ----- grid`) | `GCOLS`, `GEDIT`, `cellHtml`, `gridRows`, `renderGrid`, keyboard moves, `gridEdit`, `setCell`, `parseDeps` |
 | `js/history.js` (`// ===== history`) | change log and versions panel (`loadHist`, `renderHist`) |
 | `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing, `buildImport` |
-| `js/wiring.js` (`// ===== wiring`) | menus (Settings and More in the app bar, the toolbar's Add menu with arrow-key support, `placeMenu` for toolbar menus), filter menu (`renderFlt`, `fltLoad`, `fltSave`), the System settings panel (`sysPanel`, `setTheme`), dialogs, rail (including the release list) and tabs; ends with `boot()`, so it loads last |
+| `js/wiring.js` (`// ===== wiring`) | menus (one helper, `menuSet(id,open)`, opens, places, keyboard-navigates and closes every popover: Settings, More, Filter, Add, View and the Legend; `menuOn` is the open one; see docs/DESIGN.md), filter menu (`renderFlt`, `fltLoad`, `fltSave`), the System settings panel (`sysPanel`, `setTheme`), dialogs (`verOpen` for Save version, which sits in the History panel), rail (including the release list) and tabs; ends with `boot()`, so it loads last |
 
 ### Data model (plan JSON, `S`)
 
@@ -214,13 +214,13 @@ Releases get `od`/`rk` from their tasks and externals.
     `hid` (not drawn) for the rest, even when both ends are in the chain.
     Ranked links draw last, so the chain sits on top; routing is unchanged.
     `#grid` gets `sfo`, which fades items outside the chain further, and
-    chain rows get an Upstream/Downstream pill (`.fdir`). With a release
+    chain rows get an Upstream/Downstream pill (`.chip.dir`). With a release
     selected (`selRel`) the set is its tasks plus everything still open
     that they wait on, however far back (`relStats()`: `todo` its
     unfinished tasks, `up`/`ms`/`xt` the unfinished outside tasks,
     milestones and externals, `need` all of these), and `#grid` gets `sfo`
     too. Outside work gets a dashed outline (`.b.rpre`) and a dashed
-    *Needed* pill (`.fdir.rpre`); the release's done tasks show at half
+    *Needed* pill (`.chip.dir.rpre`); the release's done tasks show at half
     strength (`rdn`); links with an end outside the set are `hid`, as for a
     chain. Selecting a release (triangle, its label or *Show on map*) opens
     the objectives and features holding its tasks and the outside tasks
@@ -440,8 +440,8 @@ Releases get `od`/`rk` from their tasks and externals.
 - In the Releases tab the tools that only affect Map, Grid and Gantt (Filter,
   Expand all, Collapse features, Critical path, Link tags) are disabled.
   Zoom is disabled outside the map.
-- *Legend* (`lgdOpen()` in `wiring.js`) opens `#lgd`, a panel over the view
-  placed by `placeMenu()`. Its markup is static in `index.html`, and every
+- *Legend* opens `#lgd`, a panel over the view opened like any menu by
+  `menuSet('lgd')` and placed by `placeMenu()`. Its markup is static in `index.html`, and every
   swatch is the real element the views draw (`.b`, `.dot`, `.mk`, `.xk`,
   `.tk`, an SVG `path.e` ...), taken out of absolute positioning by `.lgd`
   rules, so it can't drift from the map. Entries carry `data-v` (`map`,

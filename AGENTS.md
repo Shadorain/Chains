@@ -22,6 +22,8 @@ Deeper reading:
 - `docs/ARCHITECTURE.md`: how the code is laid out, the data model and how
   steps, states and date flags are computed.
 - `docs/DECISIONS.md`: choices already made. Don't undo these without asking.
+- `docs/DESIGN.md`: the design system (tokens, components, rules). Read it
+  before changing the page's look or adding a button, menu, panel or dialog.
 - `docs/BACKLOG.md`: planned work, written so each item can become an issue.
 
 ## Hard rules

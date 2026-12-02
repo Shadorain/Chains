@@ -67,11 +67,11 @@ try {
   ok($$('#grid .b').length === bars, 'Clear shows every task again');
 
   // plan summary (#47): progress bar and text, a chip only for each non-zero problem; a click highlights and presses, again clears
-  {const pressed = () => $$('#tal [aria-pressed=true]').map(b => b.className).sort().join(), chip = k => $(`#tal .ach[data-focus=${k}]`);
+  {const pressed = () => $$('#tal [aria-pressed=true]').map(b => b.className).sort().join(), chip = k => $(`#tal .chip.alert[data-focus=${k}]`);
     ok(/^\d+ of 22 tasks done · \d+%$/.test($('#tal .ptx').textContent) && $$('#tal .pbs').length >= 4 && $$('#tal .pbs').every(b => /^[1-9]\d* /.test(b.getAttribute('aria-label'))), 'the summary shows task progress and a bar split by status, labelled with counts');
-    ok(chip('blocked') && chip('late') && $$('#tal .ach b').every(b => +b.textContent > 0) && !$('#tal .aok'), 'only problems with a count show as chips');
+    ok(chip('blocked') && chip('late') && $$('#tal .chip.alert b').every(b => +b.textContent > 0) && !$('#tal .aok'), 'only problems with a count show as chips');
     chip('blocked').click(); await sleep(30);
-    ok(pressed() === 'ach a-red,pbs blocked' && $$('#grid .b.dim').length > 0 && $$('#grid .b:not(.dim)').length > 0, 'clicking a chip highlights its tasks and presses the chip and its bar part');
+    ok(pressed() === 'chip alert a-red,pbs blocked' && $$('#grid .b.dim').length > 0 && $$('#grid .b:not(.dim)').length > 0, 'clicking a chip highlights its tasks and presses the chip and its bar part');
     chip('blocked').click(); await sleep(30);
     ok(pressed() === '' && !$('#grid .b.dim'), 'clicking it again clears the highlight');
     $('#asof-btn').click(); await sleep(30);
@@ -116,9 +116,9 @@ try {
     ok($$('#grid path.e.hid').length > 0 && $$('#grid path.e.hid.cl').length === 0 && $$('#grid .lk.hid').length > 0, 'selecting a task hides links off its chain, with their tags');
     ok(lk('2.1.1 → 2.1.3').classList.contains('cl1') && lk('3.2.2 → M6').classList.contains('cl') && !lk('3.2.2 → M6').classList.contains('cl1'), 'its direct links are boldest; a link five steps down its chain is bold');
     ok(lk('1.1.2 → 1.1.3').classList.contains('hid') && lk('3.1.3 → 3.2.2').classList.contains('hid') && $('#grid svg.edges').lastElementChild.classList.contains('cl1'), 'links next to the chain but not on it are hidden; direct links draw on top');
-    ok($$('#grid .lr .fdir.fup').length > 0 && $$('#grid .lr .fdir.fdn').length > 0 && $('#grid').classList.contains('sfo'), 'chain rows are marked upstream or downstream');
+    ok($$('#grid .lr .chip.dir.fup').length > 0 && $$('#grid .lr .chip.dir.fdn').length > 0 && $('#grid').classList.contains('sfo'), 'chain rows are marked upstream or downstream');
     d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
-    ok(!$('#grid .hid, #grid .cl, #grid .fdir') && !$('#grid').classList.contains('sfo'), 'Esc brings the full map back')}
+    ok(!$('#grid .hid, #grid .cl, #grid .chip.dir') && !$('#grid').classList.contains('sfo'), 'Esc brings the full map back')}
 
   // collapsing rows drops the tags of links into hidden tasks; the lines still draw to the collapsed row (tags on)
   {const shown = () => new Set($$('#grid .labels [data-id]').map(e => e.dataset.id)), n0 = tags().length, l0 = $$('#grid path.e').length;
@@ -456,12 +456,12 @@ try {
   // a selected release (#70): its unfinished work and everything still open that it waits on stay lit, its done tasks quieter
   {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), row = c => $$('#grid .lr[data-id]').find(r => r.querySelector('.cd')?.textContent === c), lit = $$('#grid .b:not(.dim)');
     ok($('#dr').classList.contains('open') && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.title.includes(', R2 Query API') || b.classList.contains('rpre')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its work and what it waits on lit and greys out the rest');
-    ok(!bar('1.2.2').classList.contains('dim') && bar('1.2.2').classList.contains('rpre') && row('1.2.2').querySelector('.fdir.rpre') && !$$('#grid .mk').find(m => m.title.startsWith('M4 ')).classList.contains('dim') && row('M4').querySelector('.fdir.rpre'), 'outside work and milestones the release waits on stay lit and are marked Needed');
+    ok(!bar('1.2.2').classList.contains('dim') && bar('1.2.2').classList.contains('rpre') && row('1.2.2').querySelector('.chip.dir.rpre') && !$$('#grid .mk').find(m => m.title.startsWith('M4 ')).classList.contains('dim') && row('M4').querySelector('.chip.dir.rpre'), 'outside work and milestones the release waits on stay lit and are marked Needed');
     ok(bar('2.1.1').classList.contains('rdn') && !bar('2.1.1').classList.contains('dim') && !bar('2.1.2').classList.contains('rdn') && bar('1.1.1').classList.contains('dim'), 'done tasks in the release show quieter, unrelated ones greyed out');
     ok($$('#grid .e.hid').length > 0 && $$('#grid .e:not(.hid)').length > 0 && !$('#grid .e.dim'), 'only links between highlighted items show');
     ok($$('#grid .rmn').find(s => s.textContent.includes('R2 Query API')).textContent.includes('· 8 left') && /8 tasks left in the release · 6 prerequisites outside it · 2 milestones not reached · 4 externals not delivered/.test($('#dr .info').textContent), 'the release label and editor say what is left (' + $('#dr .info').textContent + ')');
     $('#rl-up').click(); await sleep(30);
-    ok($('#rl-up').getAttribute('aria-expanded') === 'true' && $$('#dr .chips')[0].querySelectorAll('.chip').length === 6 && $$('#dr .chips')[0].textContent.includes('1.2.2'), 'a part of what is left lists its items');
+    ok($('#rl-up').getAttribute('aria-expanded') === 'true' && $$('#dr .ilist')[0].querySelectorAll('.irow').length === 6 && $$('#dr .ilist')[0].textContent.includes('1.2.2'), 'a part of what is left lists its items');
     const n0 = $$('#grid .lr[data-id]').length;
     $('#f-rhide').click(); await sleep(50);
     ok($('#f-rhide').checked && $$('#grid .lr[data-id]').length < n0 && !row('1.1.1') && row('1.2.2') && row('2.1.1') && !$('#grid .b.dim'), 'Hide the rest leaves only the rows with the release\'s work and what it waits on');
@@ -570,13 +570,13 @@ try {
     pclick($('#exp')); await sleep(30);
     ok(!open() && rows() > r0, 'clicking Expand all with the editor open closes it and expands the features');
     pclick(bar('2.1.1')); await sleep(30); pclick(bar('2.1.3')); await sleep(30);
-    ok(open() && $('#dr .dh span').textContent.endsWith(' 2.1.3'), 'clicking another item switches the editor to it');
+    ok(open() && $('#dr .panel-hd h2').textContent.endsWith(' 2.1.3'), 'clicking another item switches the editor to it');
     pclick(bar('2.1.3')); await sleep(30);
     ok(!open(), 'clicking the open item again closes it');
     pclick(bar('2.1.3')); await sleep(30);
     pclick($('#dr .info')); pclick($('#tal'), 5, 5, 60); $('#crit').click(); await sleep(30);
     ok(open(), 'clicks inside the editor, a press that moved and keyboard clicks leave it open');
-    $('#crit').click(); $('#ver-btn').click(); await sleep(20); pclick($('#vdl .dlg')); await sleep(30);
+    $('#crit').click(); w.verOpen(); await sleep(20); pclick($('#vdl .dlg')); await sleep(30);
     ok(open() && !$('#vdl').hidden, 'a click in a dialog on top leaves the editor open');
     $('#vd-close').click();
     const n = $('#f-notes'), n0 = n.value; n.focus(); n.value = 'Typed before clicking away'; n.dispatchEvent(new w.Event('input', {bubbles: true}));
@@ -602,6 +602,33 @@ try {
   $('#undo').click(); await sleep(50);
   ok($('#grid .lr.task .nm').textContent === name0, 'undo restores it');
 
+  // CSV export neutralises spreadsheet formulas but leaves "- note" style text alone
+  {const rename = async (row, v) => {row.click(); await sleep(30); const f = $('#f-name'); f.focus(); f.value = v; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true})); $('#dr [data-act=close]').click(); await sleep(30)};
+    const rows = $$('#grid .lr.task'); await rename(rows[0], '=1+1'); await rename($$('#grid .lr.task')[1], '- note');
+    let blob; const co = w.URL.createObjectURL, click = w.HTMLAnchorElement.prototype.click;
+    w.URL.createObjectURL = b => {blob = b; return 'blob:smoke'}; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
+    $('[data-m=csv]').click(); await sleep(50);
+    w.URL.createObjectURL = co; w.HTMLAnchorElement.prototype.click = click;
+    const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob)});
+    const cells = text.split(/\r?\n/).flatMap(l => l.split(','));
+    ok(cells.includes("'=1+1") && cells.includes('- note') && !cells.includes('=1+1'), 'CSV export prefixes =1+1 with a quote and leaves "- note" as is')}
+
+  // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
+  {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
+    await sleep(1500); const sv = await (await fetch(url)).json();
+    await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: {...sv.data, title: sv.data.title + ' (theirs)'}, base_rev: sv.rev})});
+    let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT' && String(u).includes('api/plans/')) puts++; return f0(u, o)};
+    $('#grid .lr.task').click(); await sleep(30);
+    const f = $('#f-name'); f.focus(); f.value = 'Conflict edit'; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true}));
+    $('#dr [data-act=close]').click(); await sleep(1500);
+    ok(!$('#cfd').hidden && puts === 1, `a save over someone else's change opens the conflict dialog (${puts} PUT)`);
+    $('#undo').click(); await sleep(3000);
+    ok(puts === 1 && !$('#cfd').hidden, `autosave holds while the conflict dialog is open (${puts} PUT)`);
+    $('#cf-keep').click(); await sleep(500);
+    const after = await (await fetch(url)).json();
+    ok($('#cfd').hidden && puts === 2 && after.rev === sv.rev + 2, `Keep mine saves over it and closes the dialog (${puts} PUT, rev ${sv.rev}→${after.rev})`);
+    w.fetch = f0}
+
   // System settings: theme is per browser, outside the plan
   const thm = () => [d.documentElement.dataset.theme || 'system', $('#sysp [aria-pressed=true]')?.dataset.thm, w.localStorage.getItem('planner.theme')].join();
   ok(d.documentElement.dataset.theme === 'dark', 'saved Dark theme is applied on load');
@@ -613,7 +640,16 @@ try {
   ok(thm() === 'system,system,system' && !d.documentElement.hasAttribute('data-theme'), 'System hands control back to the OS setting');
   $('#grid .b').click(); await sleep(30);
   ok(!$('#sysp').classList.contains('open') && $('#dr').classList.contains('open'), 'opening an item closes System settings');
+  {const mo = () => $('#ed-more');
+    ok(mo() && !mo().open && mo().contains($('#f-url')), 'rarely used editor fields sit in a closed More options');
+    mo().open = true; mo().dispatchEvent(new w.Event('toggle')); $('#dr [data-act=close]').click(); await sleep(30);
+    $('#grid .b').click(); await sleep(30);
+    ok(mo().open && w.localStorage.getItem('planner.edmore') === '1', 'More options stays open for this viewer');
+    mo().open = false; mo().dispatchEvent(new w.Event('toggle'))}
   $('#dr [data-act=close]').click(); await sleep(30);
+  $('#hist-btn').click(); await sleep(30);
+  ok($('#hp #ver-btn') && $('#hist-btn').getAttribute('aria-pressed') === 'true', 'History opens with Save version at its top');
+  $('#hp [data-hp=close]').click(); await sleep(20);
 
   // Quick find (Ctrl/Cmd+K or /) and the Keyboard shortcuts panel (?). Loads js/find.js itself if index.html doesn't yet.
   if (typeof w.qfOpen !== 'function') {const s = d.createElement('script'); s.src = 'js/find.js'; const on = new Promise(r => s.onload = r); d.body.appendChild(s); await on; await sleep(50)}

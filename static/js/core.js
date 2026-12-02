@@ -6,6 +6,8 @@
 const KEY='depmap.v3',OLDS=['depmap.v2','depmap.v1'];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+// A side panel's header (docs/DESIGN.md, Panel): its title, escaped by the caller, and a close button carrying the panel's own data attribute.
+const panelHd=(title,close,label)=>`<div class="panel-hd"><h2>${title}</h2><button class="btn icon" ${close} aria-label="${label}">×</button></div>`;
 let uid=Date.now()%1e6;
 const nid=()=>'i'+(uid++).toString(36)+Math.random().toString(36).slice(2,5);
 const TYPES={FS:'Finish to start',SS:'Start to start',FF:'Finish to finish',SF:'Start to finish'};
@@ -204,7 +206,7 @@ const placedIn=it=>(kids[it.id]||[]).flatMap(k=>k.type==='ms'||k.type==='ext'?[k
 const idk=id=>C.lbl[id]!==C.code[id]?' idk':'';
 const held=id=>C.chain[id]&&!C.done(id);
 const lateHeld=id=>!C.done(id)&&(C.lateUp?.[id]||[]).length>0;
-const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk" style="display:inline;padding:0;color:var(--late);font-weight:700" data-go="${d}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
+const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk inl late" data-go="${d}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
 const linkState=l=>l.st==='blocked'?'Blocked':C.sat(l)?'Satisfied':'Open';
 // land: the step its last task lands in (0 with no tasks). at: the gate its map triangle sits on, land or its pin when later.
 // What's left to ship it (#70): todo, its unfinished tasks; up, ms and xt, the unfinished tasks outside it, milestones and

@@ -21,6 +21,7 @@ import json
 import mimetypes
 import os
 import re
+import socket
 import sqlite3
 import sys
 import threading
@@ -55,9 +56,10 @@ CREATE INDEX IF NOT EXISTS ix_changes_plan ON changes(plan_id, id);
 CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(plan_id, item_id, id);
 """
 
-CFG = {"data": None, "coalesce": 120, "host": "127.0.0.1", "backups": 14, "csp": None}
+CFG = {"data": None, "coalesce": 120, "allowed": set(), "any_host": False, "backups": 14, "csp": None}
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
-LOOPBACK_NAMES = ("localhost", "127.0.0.1", "[::1]")
+# Plan keys that are only how one viewer looks at the plan; changing them alone is not an edit.
+VIEW_KEYS = ("view", "relOpen", "msCollapsed", "extCollapsed", "relCollapsed", "tl", "sample")
 BACKUP_RE = re.compile(r"^planner-\d{4}-\d{2}-\d{2}\.db$")
 
 
@@ -342,7 +344,7 @@ def save_plan(con, pid, data, user, note=None, force_version=False):
     # so a long session still leaves a restore point every `coalesce` seconds.
     if (not force_version and not note and last is not None and not last["note"]
             and last["user"] == user and now - (last["created"] or last["ts"]) < CFG["coalesce"]):
-        con.execute("UPDATE versions SET rev=?,ts=?,nchanges=nchanges+?,data=? WHERE id=?",
+        con.execute("UPDATE versions SET rev=?,ts=?,nchanges=nchanges+?,data=?,created=COALESCE(created,ts) WHERE id=?",
                     (rev, now, len(changes), blob, last["id"]))
     else:
         con.execute("INSERT INTO versions(plan_id,rev,ts,user,note,nchanges,data,created) VALUES(?,?,?,?,?,?,?,?)",
@@ -355,7 +357,7 @@ def save_plan(con, pid, data, user, note=None, force_version=False):
 def inline_script_csp():
     """CSP for the page; hashes index.html's inline scripts (the theme-before-paint one) so they still run."""
     try:
-        with open(os.path.join(STATIC, "index.html"), encoding="utf-8") as fh:
+        with open(os.path.join(STATIC, "index.html"), encoding="utf-8", newline="") as fh:
             html = fh.read()
     except OSError:
         html = ""
@@ -367,20 +369,47 @@ def inline_script_csp():
             "form-action 'none'; frame-ancestors 'none'" % " ".join(hashes)).replace("  ", " ")
 
 
-def _is_loopback(host):
-    if host == "localhost":
-        return True
+def _ip_literal(name):
     try:
-        return ipaddress.ip_address(host.strip("[]")).is_loopback
+        ipaddress.ip_address(name)
+        return True
     except ValueError:
         return False
 
 
-def _host_name(h):
-    h = h.strip().lower()
-    if h.startswith("["):
-        return h[: h.find("]") + 1]
-    return h.rsplit(":", 1)[0] if h.count(":") == 1 else h
+def _name_ok(name):
+    """A host name this server answers to. DNS rebinding needs a DNS name, so IP literals are always fine."""
+    return bool(name) and (name == "localhost" or _ip_literal(name) or name in CFG["allowed"])
+
+
+def _view_strip(d):
+    out = {k: v for k, v in d.items() if k not in VIEW_KEYS}
+    if isinstance(out.get("items"), list):
+        out["items"] = [{k: v for k, v in i.items() if k != "collapsed"} if isinstance(i, dict) else i for i in out["items"]]
+    return out
+
+
+def _view_merge(stored, new):
+    """The stored plan with only the view state taken from new."""
+    for k in VIEW_KEYS:
+        if k in new:
+            stored[k] = new[k]
+        else:
+            stored.pop(k, None)
+    col = {i.get("id"): i["collapsed"] for i in new.get("items", []) if "collapsed" in i}
+    for i in stored.get("items", []):
+        if isinstance(i, dict):
+            if i.get("id") in col:
+                i["collapsed"] = col[i.get("id")]
+            else:
+                i.pop("collapsed", None)
+    return stored
+
+
+def _rev(v):
+    if isinstance(v, bool) or not isinstance(v, int):
+        raise ValueError("base_rev must be a whole number")
+    return v
 
 
 class Api(BaseHTTPRequestHandler):
@@ -454,13 +483,20 @@ class Api(BaseHTTPRequestHandler):
     def blocked(self, method):
         """Return (code, message) when the request must be refused before anything is read."""
         host = self.headers.get("Host")
-        # Bound to loopback, only loopback names are ours: any other Host is a DNS-rebinding page.
-        if host is not None and _is_loopback(CFG["host"]) and _host_name(host) not in LOOPBACK_NAMES:
+        # A Host we don't answer to is a DNS-rebinding page reaching us under its own name.
+        try:
+            if host is not None and not CFG["any_host"] and not _name_ok(urlparse("//" + host.strip()).hostname):
+                return 403, "Host not allowed"
+            if method in WRITE_METHODS:
+                origin = self.headers.get("Origin")
+                if origin is not None:
+                    o = urlparse(origin.strip())
+                    same = host is not None and o.netloc.lower() == host.strip().lower()
+                    if origin.strip() == "null" or not (same or _name_ok(o.hostname)):
+                        return 403, "Cross-site request refused"
+        except ValueError:  # urlparse refuses malformed bracketed hosts
             return 403, "Host not allowed"
         if method in WRITE_METHODS:
-            origin = self.headers.get("Origin")
-            if origin is not None and (host is None or urlparse(origin).netloc.lower() != host.strip().lower()):
-                return 403, "Cross-site request refused"
             if self.headers.get_content_type() != "application/json":
                 return 415, "Send Content-Type: application/json"
         return None
@@ -542,12 +578,16 @@ class Api(BaseHTTPRequestHandler):
                         return err(400, "Missing plan data")
                     data = check_plan(b["data"])
                     note = _text(b.get("note"), "Note")
-                    # Only view state (tab, collapsed rows, timeline) changed: keep it, but it is not an edit,
-                    # so no new rev and no conflict for whoever is really editing.
-                    if not note and not diff(json.loads(r["data"]), data):
-                        con.execute("UPDATE plans SET data=? WHERE id=?", (json.dumps(data, separators=(",", ":")), pid))
-                        return {"rev": r["rev"], "unchanged": True}, 200
-                    if "base_rev" in b and int(b["base_rev"]) != r["rev"] and not b.get("force"):
+                    # Only view state (tab, collapsed rows, timeline) changed: keep it, but it is not an edit, so
+                    # no new rev, no version and no conflict for whoever is really editing.
+                    base = _rev(b["base_rev"]) if "base_rev" in b else r["rev"]
+                    stored = json.loads(r["data"])
+                    if not note and _view_strip(stored) == _view_strip(data):
+                        blob = json.dumps(_view_merge(stored, data), separators=(",", ":"))
+                        con.execute("UPDATE plans SET data=? WHERE id=?", (blob, pid))
+                        # A stale client gets its own base_rev back, so its next real save still conflicts.
+                        return {"rev": base, "updated": r["updated"], "unchanged": True}, 200
+                    if base != r["rev"] and not b.get("force"):
                         return err(409, "conflict", rev=r["rev"], updated=r["updated"], updated_by=r["updated_by"])
                     rev, ts, n = save_plan(con, pid, data, user, note)
                     return {"rev": rev, "updated": ts, "changes": n}, 200
@@ -572,7 +612,7 @@ class Api(BaseHTTPRequestHandler):
                 return [dict(x) for x in rows], 200
             if rest == ["versions"] and method == "POST":
                 # Snapshotting the stored copy is only right if the client is looking at it.
-                if b.get("base_rev") is not None and int(b["base_rev"]) != r["rev"]:
+                if "base_rev" in b and _rev(b["base_rev"]) != r["rev"]:
                     return err(409, "conflict", rev=r["rev"], updated=r["updated"], updated_by=r["updated_by"])
                 note = (_text(b.get("note"), "Note") or "Saved version").strip()[:200] or "Saved version"
                 rev, ts, n = save_plan(con, pid, json.loads(r["data"]), user, note=note, force_version=True)
@@ -634,10 +674,14 @@ def main():
                     help="Seconds within which one person's autosaves merge into one version")
     ap.add_argument("--backups", type=int, default=int(os.environ.get("PLANNER_BACKUPS", "14")),
                     help="Daily copies of planner.db to keep in <data>/backups (0 turns backups off)")
+    ap.add_argument("--allowed-hosts", default=os.environ.get("PLANNER_ALLOWED_HOSTS", ""),
+                    help="Comma list of extra host names the server answers to (e.g. behind a proxy); * allows any")
     a = ap.parse_args()
     CFG["data"] = os.path.abspath(a.data)
     CFG["coalesce"] = a.coalesce
-    CFG["host"] = a.host
+    extra = {h.strip().lower() for h in a.allowed_hosts.split(",") if h.strip()}
+    CFG["any_host"] = "*" in extra
+    CFG["allowed"] = (extra - {"*"}) | {socket.gethostname().lower(), socket.getfqdn().lower()}
     CFG["backups"] = a.backups
     CFG["csp"] = inline_script_csp()
     init_db()

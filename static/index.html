@@ -8,7 +8,7 @@
 <div class="app" id="app">
 <aside class="rail" id="rail" aria-label="Plans and releases">
  <div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#2f6fdb"/><g fill="#fff"><rect x="10" y="10" width="7" height="7" rx="1"/><rect x="10" y="31" width="7" height="7" rx="1"/><rect x="29" y="10" width="6" height="28" rx="1"/></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" fill="#fff" stroke="#2f6fdb" stroke-width="2"/></svg><b>Relyk Chains</b></div>
- <div class="rail-acts"><button class="rbtn pri" id="new-plan">New plan</button><button class="rbtn" id="imp-file">Import</button></div>
+ <div class="rail-acts"><button class="btn pri" id="new-plan">New plan</button><button class="btn" id="imp-file">Import</button></div>
  <details class="rsec" id="rail-plans" data-ls="planner.plansrail" open><summary><span id="plans-h">Plans</span> <span id="plans-n"></span></summary>
   <input id="plan-q" class="rq" type="search" placeholder="Search plans" aria-label="Search plans" autocomplete="off">
   <nav id="plans" class="plans" aria-label="Plan list"></nav>
@@ -20,47 +20,46 @@
 <div class="scrim" id="scrim"></div>
 <main class="main">
  <header class="appbar">
-  <button class="ic" id="rail-tg" aria-label="Show plans">☰</button>
+  <button class="btn icon" id="rail-tg" aria-label="Show plans">☰</button>
   <input id="ttl" class="ttl" aria-label="Plan name" value="">
   <span id="save" class="save" role="status"></span>
-  <button class="tbtn asof" id="asof-btn" data-cal="0">As of</button>
+  <button class="btn quiet asof" id="asof-btn" data-cal="0">As of</button>
   <span class="grow"></span>
-  <button class="tbtn" id="hist-btn">History</button>
-  <button class="tbtn" id="ver-btn" title="Save a named version you can come back to">Save version</button>
-  <div class="menu" id="set-m"><button class="tbtn" id="set-btn" aria-haspopup="true" aria-expanded="false" aria-controls="set">Settings ▾</button>
-   <div class="mlist" id="set" hidden role="menu" aria-label="Settings">
-    <button data-set="plan" role="menuitem">Plan settings<span class="msub">Apply to this plan, for everyone</span></button>
-    <button data-set="sys" role="menuitem">System settings<span class="msub">Apply to you, in this browser</span></button>
-   </div></div>
-  <div class="menu"><button class="tbtn" id="more-btn" aria-haspopup="true" aria-expanded="false">More ▾</button>
-   <div class="mlist" id="more" hidden role="menu">
-    <button data-m="dup" role="menuitem">Duplicate plan</button><button data-m="arch" role="menuitem">Archive plan</button><hr>
-    <button data-m="csvimp" role="menuitem">Import CSV or Excel</button><button data-m="impjson" role="menuitem">Import plan file (JSON)</button><hr>
-    <button data-m="json" role="menuitem">Download plan (JSON)</button><button data-m="csv" role="menuitem">Download CSV</button><button data-m="backup" role="menuitem">Download backup of every plan</button><hr>
-    <button data-m="sample" role="menuitem">New sample plan</button><hr>
-    <button data-m="unnudge" role="menuitem">Reset all line positions</button>
-   </div></div>
+  <button class="btn quiet" id="hist-btn" title="Change log and saved versions">History</button>
+  <button class="btn quiet" id="set-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="set">Settings ▾</button>
+  <div class="menu" id="set" hidden role="menu" aria-label="Settings">
+   <button data-set="plan" role="menuitem" tabindex="-1">Plan settings<span class="msub">Apply to this plan, for everyone</span></button>
+   <button data-set="sys" role="menuitem" tabindex="-1">System settings<span class="msub">Apply to you, in this browser</span></button>
+  </div>
+  <button class="btn quiet" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more">More ▾</button>
+  <div class="menu" id="more" hidden role="menu" aria-label="More">
+   <button data-m="dup" role="menuitem" tabindex="-1">Duplicate plan</button><button data-m="arch" role="menuitem" tabindex="-1">Archive plan</button><hr>
+   <button data-m="csvimp" role="menuitem" tabindex="-1">Import CSV or Excel</button><button data-m="impjson" role="menuitem" tabindex="-1">Import plan file (JSON)</button><hr>
+   <button data-m="json" role="menuitem" tabindex="-1">Download plan (JSON)</button><button data-m="csv" role="menuitem" tabindex="-1">Download CSV</button><button data-m="backup" role="menuitem" tabindex="-1">Download backup of every plan</button><hr>
+   <button data-m="sample" role="menuitem" tabindex="-1">New sample plan</button><hr>
+   <button data-m="unnudge" role="menuitem" tabindex="-1">Reset all line positions</button>
+  </div>
  </header>
  <div class="content">
  <div id="tal" class="smry" role="region" aria-label="Plan summary"></div>
- <div class="note" id="note" hidden><p>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p><button class="ntx" id="note-x" aria-label="Dismiss this note" title="Dismiss for this plan">×</button></div>
+ <div class="note" id="note" hidden><p>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p><button class="btn icon sm" id="note-x" aria-label="Dismiss this note" title="Dismiss for this plan">×</button></div>
  <div class="toolbar" role="toolbar" aria-label="Plan tools">
-  <div class="tabs" role="tablist" aria-label="View"><button role="tab" data-view="map" aria-selected="true">Dependency map</button><button role="tab" data-view="grid" aria-selected="false">Grid</button><button role="tab" data-view="gantt" aria-selected="false">Gantt</button><button role="tab" data-view="rel" aria-selected="false">Releases</button></div>
+  <div class="seg tabs" role="tablist" aria-label="View"><button role="tab" data-view="map" aria-selected="true">Dependency map</button><button role="tab" data-view="grid" aria-selected="false">Grid</button><button role="tab" data-view="gantt" aria-selected="false">Gantt</button><button role="tab" data-view="rel" aria-selected="false">Releases</button></div>
   <span class="tsep"></span>
-  <div class="menu" id="flt-m"><button class="tbtn" id="flt-btn" aria-haspopup="true" aria-expanded="false" aria-pressed="false">Filter</button><div class="mlist fl" id="flt" hidden aria-label="Filter by status"></div></div>
+  <button class="btn quiet" id="flt-btn" aria-haspopup="true" aria-expanded="false" aria-pressed="false" aria-controls="flt">Filter</button><div class="menu fl" id="flt" hidden tabindex="-1" aria-label="Filter by status"></div>
   <span class="tsep"></span>
-  <div class="menu" id="add-m"><button class="tbtn" id="add-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="add">Add ▾</button>
-   <div class="mlist" id="add" hidden role="menu" aria-label="Add to plan"><button data-add="obj" role="menuitem" tabindex="-1">Objective</button><button data-add="feat" role="menuitem" tabindex="-1">Feature<span class="msub"></span></button><button data-add="task" role="menuitem" tabindex="-1">Task<span class="msub"></span></button><button data-add="ms" role="menuitem" tabindex="-1">Milestone</button><button data-add="ext" role="menuitem" tabindex="-1">External dependency</button><button data-add="rel" role="menuitem" tabindex="-1">Release</button></div></div>
+  <button class="btn quiet" id="add-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="add">Add ▾</button>
+  <div class="menu" id="add" hidden role="menu" aria-label="Add to plan"><button data-add="obj" role="menuitem" tabindex="-1">Objective</button><button data-add="feat" role="menuitem" tabindex="-1">Feature<span class="msub"></span></button><button data-add="task" role="menuitem" tabindex="-1">Task<span class="msub"></span></button><button data-add="ms" role="menuitem" tabindex="-1">Milestone</button><button data-add="ext" role="menuitem" tabindex="-1">External dependency</button><button data-add="rel" role="menuitem" tabindex="-1">Release</button></div>
   <span class="tsep"></span>
-  <button class="tbtn" id="undo">Undo</button>
-  <div class="menu" id="vw-m"><button class="tbtn" id="vw-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="vwl">View ▾</button>
-   <div class="mlist" id="vwl" hidden role="menu" aria-label="Map view options"><button id="exp" role="menuitem" tabindex="-1">Expand all</button><button id="col" role="menuitem" tabindex="-1">Collapse features</button><hr><button class="vck" id="crit" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" tabindex="-1">Critical path</button><button class="vck" id="tags" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" tabindex="-1">Link tags<kbd class="vkb">T</kbd></button><hr><button id="vw-find" role="menuitem" tabindex="-1">Find an item<kbd class="vkb">Ctrl K</kbd></button></div></div>
-  <div class="zm"><div class="zmg" role="group" aria-label="Map zoom"><button class="tbtn" id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch.">−</button><button class="tbtn" id="zm-0" title="Map zoom. Click to reset to 100%">100%</button><button class="tbtn" id="zm-in" aria-label="Zoom in" title="Zoom in. Or hold Ctrl or Cmd and scroll over the map, or pinch.">+</button></div><span class="tsep"></span><button class="tbtn" id="lgd-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="lgd" title="What each colour, shape and tag means">Legend</button><button class="tbtn tog" id="fs-btn" aria-pressed="false" title="Hide the sidebar and header and fill the screen. Esc exits.">Full screen</button></div>
+  <button class="btn quiet" id="undo">Undo</button>
+  <button class="btn quiet" id="vw-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="vwl">View ▾</button>
+  <div class="menu" id="vwl" hidden role="menu" aria-label="Map view options"><button id="exp" role="menuitem" tabindex="-1">Expand all</button><button id="col" role="menuitem" tabindex="-1">Collapse features</button><hr><button class="vck" id="crit" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" tabindex="-1">Critical path</button><button class="vck" id="tags" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" tabindex="-1">Link tags<kbd class="vkb">T</kbd></button><hr><button id="vw-find" role="menuitem" tabindex="-1">Find an item<kbd class="vkb">Ctrl K</kbd></button></div>
+  <div class="zm"><div class="seg" role="group" aria-label="Map zoom"><button id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch.">−</button><button id="zm-0" title="Map zoom. Click to reset to 100%">100%</button><button id="zm-in" aria-label="Zoom in" title="Zoom in. Or hold Ctrl or Cmd and scroll over the map, or pinch.">+</button></div><span class="tsep"></span><button class="btn quiet" id="lgd-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="lgd" title="What each colour, shape and tag means">Legend</button><button class="btn quiet" id="fs-btn" aria-pressed="false" title="Hide the sidebar and header and fill the screen. Esc exits.">Full screen</button></div>
  </div>
  <!-- Legend panel, opened from the toolbar. Swatches use the same classes the views draw with, so they can't drift.
       data-v lists the views an entry applies to (map, gantt, list = Grid and Releases); renderView() sets data-view. -->
  <div class="lgd" id="lgd" role="dialog" aria-labelledby="lgd-h" tabindex="-1" hidden data-view="map">
-  <div class="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on"></span><button class="x" id="lgd-x" aria-label="Close legend">×</button></div>
+  <div class="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on"></span><button class="btn icon" id="lgd-x" aria-label="Close legend">×</button></div>
   <div class="lgd-bd">
   <div class="lgc lgk">
    <section><h3>Task status</h3><ul>
@@ -72,10 +71,10 @@
     <li data-v="map"><span class="lgw"><i class="b waiting chain"></i><i class="dot waiting chain"></i><i class="mk chain"></i><svg class="lgl" width="10" height="20" aria-hidden="true"><line class="g chain" x1="5" y1="0" x2="5" y2="20"/></svg></span><span><b>Held up by blocked work</b> Something it waits on is blocked</span></li>
    </ul></section>
    <section data-v="map list"><h3>Dates and risk</h3><ul>
-    <li><span class="lgw"><i class="b lstart" data-v="map"></i><i class="lt">Late start 3d</i></span><span><b>Late start</b> Not started, past its start-by date</span></li>
-    <li><span class="lgw"><i class="b over" data-v="map"></i><i class="mk late" data-v="map"></i><i class="xk late" data-v="map"></i><i class="rmk late" data-v="map"></i><i class="lt">Overdue 2d</i></span><span><b>Overdue</b> Not done, past its due date</span></li>
-    <li><span class="lgw"><i class="b risk" data-v="map"></i><i class="mk risk" data-v="map"></i><i class="rmk risk" data-v="map"></i><i class="lt rk">At risk</i></span><span><b>At risk</b> Waits on work due or expected after its own date</span></li>
-    <li><span class="lgw"><i class="b waiting lchain" data-v="map"></i><i class="dot waiting lchain" data-v="map"></i><i class="mk lchain" data-v="map"></i><i class="xk lchain" data-v="map"></i><i class="lt rk" data-v="list">Held by overdue</i></span><span><b>Held up by overdue work</b> Something it waits on is overdue</span></li>
+    <li><span class="lgw"><i class="b lstart" data-v="map"></i><i class="chip late">Late start 3d</i></span><span><b>Late start</b> Not started, past its start-by date</span></li>
+    <li><span class="lgw"><i class="b over" data-v="map"></i><i class="mk late" data-v="map"></i><i class="xk late" data-v="map"></i><i class="rmk late" data-v="map"></i><i class="chip late">Overdue 2d</i></span><span><b>Overdue</b> Not done, past its due date</span></li>
+    <li><span class="lgw"><i class="b risk" data-v="map"></i><i class="mk risk" data-v="map"></i><i class="rmk risk" data-v="map"></i><i class="chip late rk">At risk</i></span><span><b>At risk</b> Waits on work due or expected after its own date</span></li>
+    <li><span class="lgw"><i class="b waiting lchain" data-v="map"></i><i class="dot waiting lchain" data-v="map"></i><i class="mk lchain" data-v="map"></i><i class="xk lchain" data-v="map"></i><i class="chip late rk" data-v="list">Held by overdue</i></span><span><b>Held up by overdue work</b> Something it waits on is overdue</span></li>
     <li data-v="map"><span class="lgw"><span class="du">Dec 5</span></span><span><b>Due date</b> On open tasks with no date flag</span></li>
     <li data-v="map"><span class="lgw"><span class="xd">Due Dec 5</span><span class="xd late">Due Dec 1</span></span><span><b>Milestone or external date</b> Orange when overdue</span></li>
     <li data-v="map"><span class="lgw"><span class="ltc">2 late</span></span><span><b>In a step header</b> Tasks in that step that are overdue or late to start</span></li>
@@ -102,7 +101,7 @@
     <li><span class="lgw"><i class="xb atrisk" data-v="map"></i><i class="xk atrisk" data-v="map"></i><i class="xq atrisk"></i></span><span><b>At risk</b> The team says it may slip</span></li>
     <li><span class="lgw"><i class="xb blocked" data-v="map"></i><i class="xk blocked" data-v="map"></i><i class="xq blocked"></i></span><span><b>Blocked</b> The team is blocked</span></li>
     <li><span class="lgw"><i class="xb delivered" data-v="map"></i><i class="xk delivered" data-v="map"></i><i class="xq delivered"></i></span><span><b>Delivered</b></span></li>
-    <li data-v="map"><span class="lgw"><i class="rp">Ops team</i></span><span><b>Team</b> Who delivers an external item</span></li>
+    <li data-v="map"><span class="lgw"><i class="chip rel">Ops team</i></span><span><b>Team</b> Who delivers an external item</span></li>
    </ul></section>
    <section data-v="map"><h3>On the map</h3><ul>
     <li><span class="lgw"><i class="sp obj"></i></span><span><b>Objective</b> Spans its features' steps; counts features done</span></li>
@@ -110,14 +109,14 @@
     <li><span class="lgw"><i class="fcs feat lgf"></i><i class="b lgf"></i></span><span><b>Feature colour</b> Stripe on its rows and the top edge of its task bars</span></li>
     <li><span class="lgw"><i class="rmk"></i><i class="rgl"></i><i class="rmk active"></i><i class="rmk released"></i></span><span><b>Release</b> In the Releases row at the top, on the gate after the step its last task lands in, with its line down the map: planned, in progress, released. Its label says how many of its tasks are left. Click one to highlight what it still needs; drag it to pin it to a later gate</span></li>
     <li><span class="lgw"><i class="rmk late"></i><i class="rmk risk"></i></span><span><b>Release overdue, at risk</b> Past its due date, or has work due or expected after it</span></li>
-    <li><span class="lgw"><i class="rp">R1</i></span><span><b>Release pill</b> The release a task or feature is in</span></li>
+    <li><span class="lgw"><i class="chip rel">R1</i></span><span><b>Release pill</b> The release a task or feature is in</span></li>
     <li><span class="lgw"><i class="b crit"></i><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e u" d="M4 6H30"/><path class="e FS" d="M4 6H30"/></svg></span><span><b>Critical path</b> The longest chain of linked work, with Critical path on</span></li>
     <li><span class="lgw"><i class="b warn"></i></span><span><b>Status breaks a link</b> Started or done before a link it needs is met</span></li>
-    <li><span class="lgw"><i class="b rpre"></i><i class="fdir rpre">Needed</i></span><span><b>Needed by the release</b> With a release selected: work outside it that it waits on</span></li>
+    <li><span class="lgw"><i class="b rpre"></i><i class="chip dir rpre">Needed</i></span><span><b>Needed by the release</b> With a release selected: work outside it that it waits on</span></li>
     <li><span class="lgw"><i class="b done rdn"></i></span><span><b>Done in the release</b> With a release selected: its finished tasks, shown quieter than what's left</span></li>
     <li><span class="lgw"><i class="b on"></i></span><span><b>Selected</b> Open in the editor. Only its dependency chain's links show</span></li>
     <li><span class="lgw"><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS cl cl1" d="M1 6H26"/><path class="ah FS" d="M24 0.5L34 6L24 11.5z"/></svg><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS cl" d="M1 6H26"/><path class="ah FS" d="M24 0.5L34 6L24 11.5z"/></svg></span><span><b>Chain links</b> With an item selected: thickest where they touch it, thick further along</span></li>
-    <li><span class="lgw"><i class="fdir">Upstream</i><i class="fdir fdn">Downstream</i></span><span><b>Upstream, downstream</b> With an item selected: what it waits on, and what waits on it</span></li>
+    <li><span class="lgw"><i class="chip dir">Upstream</i><i class="chip dir fdn">Downstream</i></span><span><b>Upstream, downstream</b> With an item selected: what it waits on, and what waits on it</span></li>
     <li><span class="lgw"><i class="b dim"></i></span><span><b>Faded</b> Not part of what's highlighted</span></li>
     <li><span class="lgw"><i class="gapl"></i></span><span><b>Hidden steps</b> Steps the filter skips</span></li>
    </ul></section>
@@ -180,24 +179,24 @@
  </div>
 </main>
 </div>
-<aside id="dr" class="dr" aria-label="Edit item"></aside>
+<aside id="dr" class="panel" aria-label="Edit item"></aside>
 <div class="drh" data-pw="drw" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="dr" aria-label="Editor width" title="Drag to resize the panel. Double-click to reset it"></div>
-<aside id="hp" class="dr hp" aria-label="History"></aside>
+<aside id="hp" class="panel aux" aria-label="History"></aside>
 <div class="drh" data-pw="hpw" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="hp" aria-label="History width" title="Drag to resize the panel. Double-click to reset it"></div>
-<aside id="sysp" class="dr hp" aria-label="System settings"></aside>
+<aside id="sysp" class="panel aux" aria-label="System settings"></aside>
 <div class="drh" data-pw="hpw" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="sysp" aria-label="System settings width" title="Drag to resize the panel. Double-click to reset it"></div>
 <div id="impd" class="ov" hidden><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="impt">
  <h2 id="impt">Import from CSV or Excel</h2>
  <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from Relyk Chains also works. Choose a file, check which column feeds each field, then import.</p>
- <div class="row"><input type="file" id="impf" accept=".csv,.tsv,.txt,.xlsx,.json"><span id="impmsg" class="none" role="status"></span></div>
- <details class="impp"><summary>Or paste CSV text</summary><textarea id="impx" spellcheck="false" aria-label="CSV text" style="height:140px"></textarea><div class="row"><button class="btn" id="impparse">Read pasted text</button></div></details>
+ <div class="btns"><input type="file" id="impf" accept=".csv,.tsv,.txt,.xlsx,.json"><span id="impmsg" class="muted" role="status"></span></div>
+ <details class="impp"><summary>Or paste CSV text</summary><textarea id="impx" spellcheck="false" aria-label="CSV text" style="height:140px"></textarea><div class="btns"><button class="btn" id="impparse">Read pasted text</button></div></details>
  <div id="impmap"></div>
- <div class="row"><button class="btn pri" id="impgo" disabled>Import</button><button class="btn" id="impclose">Cancel</button></div>
+ <div class="btns"><button class="btn pri" id="impgo" disabled>Import</button><button class="btn" id="impclose">Cancel</button></div>
 </div></div>
-<div id="cfd" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cfh"><h2 id="cfh">This plan changed somewhere else</h2><p id="cft"></p><p>Load the saved copy to see their changes (your unsaved edits are dropped), or keep yours and save over it. Either way, both copies stay in the version history.</p><div class="row"><button class="btn pri" id="cf-load">Load saved copy</button><button class="btn" id="cf-keep">Keep mine and save</button></div></div></div>
-<div id="vdl" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="vdh"><h2 id="vdh">Save a named version</h2><p>Name this point so you can find it in History and restore it later.</p><label class="f">Version name<input id="vdn" placeholder="e.g. Baseline after PI planning"></label><div class="row"><button class="btn pri" id="vd-save">Save version</button><button class="btn" id="vd-close">Cancel</button></div></div></div>
+<div id="cfd" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cfh"><h2 id="cfh">This plan changed somewhere else</h2><p id="cft"></p><p>Load the saved copy to see their changes (your unsaved edits are dropped), or keep yours and save over it. Either way, both copies stay in the version history.</p><div class="btns"><button class="btn pri" id="cf-load">Load saved copy</button><button class="btn" id="cf-keep">Keep mine and save</button></div></div></div>
+<div id="vdl" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="vdh"><h2 id="vdh">Save a named version</h2><p>Name this point so you can find it in History and restore it later.</p><label class="field">Version name<input id="vdn" placeholder="e.g. Baseline after PI planning"></label><div class="btns"><button class="btn pri" id="vd-save">Save version</button><button class="btn" id="vd-close">Cancel</button></div></div></div>
 <div id="toast" class="toast" role="status" hidden></div>
-<div id="ov" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ovt"><h2 id="ovt"></h2><p id="ovp"></p><textarea id="ovx" spellcheck="false" aria-label="Plan data"></textarea><div class="row"><button class="btn pri" id="ovcopy">Copy</button><button class="btn pri" id="ovgo">Import</button><button class="btn" id="ovclose">Close</button><span id="ovmsg" role="status"></span></div></div></div>
+<div id="ov" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="ovt"><h2 id="ovt"></h2><p id="ovp"></p><textarea id="ovx" spellcheck="false" aria-label="Plan data"></textarea><div class="btns"><button class="btn pri" id="ovcopy">Copy</button><button class="btn pri" id="ovgo">Import</button><button class="btn" id="ovclose">Close</button><span id="ovmsg" role="status"></span></div></div></div>
 <script src="js/core.js"></script>
 <script src="js/scroll.js"></script>
 <script src="js/board.js"></script>

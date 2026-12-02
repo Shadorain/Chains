@@ -95,13 +95,14 @@ function conflict(b){
 }
 async function openPlan(id){
  if(cur)await flush();
- let p;try{p=await Store.get(id)}catch(e){toast('Could not open that plan: '+e.message);return}
+ let p;try{p=await Store.get(id)}catch(e){toast('Could not open that plan: '+e.message);return false}
  conflicted=false;S=norm(p.data)||blank();if(!S.title)S.title=p.name;
  cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';fltLoad();
  hist=[];sel=null;selRel=null;relPage=null;calOpen=false;focus=null;gsel=null;gedit=null;tlReset=true;
  lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);
  setSave(p.updated?('Saved '+(new Date(p.updated*1000).toDateString()===new Date().toDateString()?tmFmt(p.updated):new Date(p.updated*1000).toLocaleDateString([],{month:'short',day:'numeric'}))):'','','Last saved '+(p.updated?dtFmt(p.updated):'')+(p.updated_by?' by '+p.updated_by:''));
  $('#app').classList.remove('railopen');render();renderPlans();if(histOpen)loadHist();
+ return true;
 }
 async function refreshPlans(){
  try{plans=await Store.list(false);if(showArch)archList=await Store.list(true)}catch(e){}
@@ -109,14 +110,14 @@ async function refreshPlans(){
 }
 function renderPlans(){
  const qv=$('#plan-q').value.trim().toLowerCase(),list=(showArch?archList:plans).filter(p=>!qv||String(p.name).toLowerCase().includes(qv));
- $('#plans').innerHTML=list.map(p=>`<div class="pl${cur&&p.id===cur.id?' on':''}" data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"><span class="pdot"></span><span class="pn">${esc(p.name)||'Untitled plan'}</span><span class="pt">${esc(ago(p.updated))}</span>${showArch?`<button class="pa" data-unarch="${esc(p.id)}">Restore</button>`:''}</div>`).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
+ $('#plans').innerHTML=list.map(p=>`<div class="pl${cur&&p.id===cur.id?' on':''}" data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"><span class="pdot"></span><span class="pn">${esc(p.name)||'Untitled plan'}</span><span class="pt">${esc(ago(p.updated))}</span>${showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''}</div>`).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
  $('#plans-h').textContent=showArch?'Archived plans':'Plans';$('#plans-n').textContent=(showArch?archList:plans).length;
  $('#show-arch').textContent=showArch?'Back to plans':'Show archived';
  $('#show-arch').setAttribute('aria-pressed',showArch);
  const c=$('#conn');c.className='conn'+(Store.mode==='server'?'':' off');
  c.innerHTML=Store.mode==='server'?'<i></i>Saved on the local server':'<i></i>Saved in this browser only';
  c.title=Store.mode==='server'?'Plans, versions and the change log are kept in planner.db':'Run server.py to keep plans on disk with versions and history';
- $('#hist-btn').disabled=false;$('#ver-btn').disabled=Store.mode!=='server';
+ $('#hist-btn').disabled=false;
 }
 async function newPlan(data,name){
  await flush();

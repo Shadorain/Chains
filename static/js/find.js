@@ -7,8 +7,8 @@ const qfTyping=()=>{const a=document.activeElement;return !!a&&(/INPUT|TEXTAREA|
 const qfOpenDlg=()=>qfEl&&!qfEl.hidden?qfEl:qfKeys&&!qfKeys.hidden?qfKeys:null;
 
 function qfMake(id,label,inner){
- const w=document.createElement('div');w.className='qf-ov';w.hidden=true;
- w.innerHTML=`<div class="qf-dlg" id="${id}" role="dialog" aria-modal="true" aria-label="${label}">${inner}</div>`;
+ const w=document.createElement('div');w.className='ov top';w.hidden=true;
+ w.innerHTML=`<div class="dlg flush qf-dlg" id="${id}" role="dialog" aria-modal="true" aria-label="${label}">${inner}</div>`;
  w.addEventListener('mousedown',e=>{if(e.target===w)qfClose()});
  document.body.appendChild(w);return w;
 }
@@ -102,11 +102,11 @@ const QF_KEYS=[
 function qfShortcuts(){
  if(qfEl&&!qfEl.hidden)qfEl.hidden=true;
  if(!qfKeys){
-  qfKeys=qfMake('qf-keys','Keyboard shortcuts',`<div class="qf-hd"><h2 class="qf-h">Keyboard shortcuts</h2><button class="btn qf-x" type="button" aria-label="Close">✕</button></div>
+  qfKeys=qfMake('qf-keys','Keyboard shortcuts',`${panelHd('Keyboard shortcuts','data-qfx','Close')}
 <dl class="qf-kl">${QF_KEYS.map(([k,d])=>`<dt>${k.split(/(, or |, | \+ )/).map((p,i)=>i%2?esc(p):`<kbd>${esc(p)}</kbd>`).join('')}</dt><dd>${esc(d)}</dd>`).join('')}</dl>`);
-  qfKeys.querySelector('.qf-x').addEventListener('click',qfClose);
+  qfKeys.querySelector('[data-qfx]').addEventListener('click',qfClose);
  }
- qfShow(qfKeys,qfKeys.querySelector('.qf-x'));
+ qfShow(qfKeys,qfKeys.querySelector('[data-qfx]'));
 }
 
 document.addEventListener('keydown',e=>{

@@ -21,14 +21,15 @@ const IFIELDS=[
 function parseCSV(text){
  text=text.replace(/^﻿/,'');const first=text.split(/\r?\n/)[0]||'';
  const d=(first.split('\t').length>first.split(',').length)?'\t':(first.split(';').length>first.split(',').length)?';':',';
- const rows=[];let row=[],f='',q=false;
+ // csv() prefixes formula-like cells with ' so spreadsheets show them as text; drop it again here.
+ const rows=[];let row=[],f='',q=false;const cell=v=>/^'[=+\-@]/.test(v)?v.slice(1):v;
  for(let i=0;i<text.length;i++){const c=text[i];
   if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
   else if(c==='"'&&f==='')q=true;
-  else if(c===d){row.push(f);f=''}
-  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+  else if(c===d){row.push(cell(f));f=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell(f));rows.push(row);row=[];f=''}
   else f+=c}
- if(f!==''||row.length){row.push(f);rows.push(row)}
+ if(f!==''||row.length){row.push(cell(f));rows.push(row)}
  return rows.filter(r=>r.some(v=>String(v).trim()!==''));
 }
 const colIdx=s=>{let n=0;for(const ch of s.toUpperCase())n=n*26+(ch.charCodeAt(0)-64);return n-1};
@@ -118,9 +119,9 @@ function impShow(rows,name){
  IMP.head=rows[0].map(h=>String(h).trim());IMP.rows=rows.slice(1);IMP.name=name;
  const g=guessMap(IMP.head),opts=sel2=>`<option value="-1">Not in file</option>`+IMP.head.map((h,i)=>`<option value="${i}"${i===sel2?' selected':''}>${esc(h||'Column '+(i+1))}</option>`).join('');
  const ex=f=>{const i=g[f];if(i<0)return '';const v=IMP.rows.map(r=>r[i]).find(v=>String(v??'').trim());return esc(String(v??'').slice(0,60))};
- $('#impmap').innerHTML=`<p class="none" style="margin:10px 0 6px">${IMP.rows.length} rows in ${esc(name)}. Check that each plan field reads from the right column.</p>
- <div class="imt">${IFIELDS.map(([f,l,req])=>`<label for="im-${f}">${l}${req?' *':''}</label><select id="im-${f}" data-imf="${f}">${opts(g[f])}</select><span class="none imex" id="ix-${f}">${ex(f)}</span>`).join('')}</div>
- <div class="two" style="margin-top:12px"><label class="f">Objective for rows that do not name one<input id="im-objname" value="${esc(name.replace(/\.[^.]+$/,''))}"></label><label class="f">Import into<select id="im-dest"><option value="new">A new plan</option>${cur?`<option value="cur">This plan (${esc(S.title)})</option>`:''}</select></label></div>
+ $('#impmap').innerHTML=`<p class="hint">${IMP.rows.length} rows in ${esc(name)}. Check that each plan field reads from the right column.</p>
+ <div class="imt">${IFIELDS.map(([f,l,req])=>`<label for="im-${f}">${l}${req?' *':''}</label><select id="im-${f}" data-imf="${f}">${opts(g[f])}</select><span class="muted imex" id="ix-${f}">${ex(f)}</span>`).join('')}</div>
+ <div class="two" style="margin-top:12px"><label class="field">Objective for rows that do not name one<input id="im-objname" value="${esc(name.replace(/\.[^.]+$/,''))}"></label><label class="field">Import into<select id="im-dest"><option value="new">A new plan</option>${cur?`<option value="cur">This plan (${esc(S.title)})</option>`:''}</select></label></div>
  <p id="impsum" class="dsay"></p>`;
  impPreview();
 }

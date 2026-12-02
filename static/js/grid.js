@@ -16,12 +16,12 @@ function statusLabel(it){if(it.type==='task')return {todo:'Not started',doing:'I
 function flagsHtml(it){
  if(!['task','ms','ext'].includes(it.type))return '';
  const f=C.df[it.id]||{},o=[];
- if(it.type==='task'&&C.eff[it.id]==='blocked')o.push('<i class="lt" style="color:var(--red);border-color:var(--red)">Blocked</i>');
- else if(held(it.id))o.push('<i class="lt" style="color:var(--red);border-color:var(--red)">Held by blocker</i>');
- if(f.od)o.push(`<i class="lt">Overdue ${f.od}d</i>`);else if(f.ls)o.push(`<i class="lt">Late start ${f.ls}d</i>`);
- if(f.rk&&!f.od)o.push('<i class="lt rk">At risk</i>');
- if(lateHeld(it.id)&&!f.od)o.push('<i class="lt rk">Held by overdue</i>');
- if(C.warn[it.id])o.push('<i class="lt" style="color:var(--red);border-color:var(--red)">Link conflict</i>');
+ if(it.type==='task'&&C.eff[it.id]==='blocked')o.push('<i class="chip late bad">Blocked</i>');
+ else if(held(it.id))o.push('<i class="chip late bad">Held by blocker</i>');
+ if(f.od)o.push(`<i class="chip late">Overdue ${f.od}d</i>`);else if(f.ls)o.push(`<i class="chip late">Late start ${f.ls}d</i>`);
+ if(f.rk&&!f.od)o.push('<i class="chip late rk">At risk</i>');
+ if(lateHeld(it.id)&&!f.od)o.push('<i class="chip late rk">Held by overdue</i>');
+ if(C.warn[it.id])o.push('<i class="chip late bad">Link conflict</i>');
  return o.join(' ');
 }
 function cellHtml(it,k){
@@ -34,7 +34,7 @@ function cellHtml(it,k){
   case 'startBy':case 'startedOn':return it.type==='task'?dv(it[k]):'';
   case 'due':return ['task','ms','ext'].includes(it.type)?dv(it.due):'';
   case 'doneOn':return it.type==='task'||it.type==='ext'?dv(it.doneOn):'';
-  case 'rel':{if(it.type==='feat')return esc(S.releases.find(r=>r.id===it.rel)?.name||'');if(it.type!=='task')return '';const own=it.rel==='-'?'None':S.releases.find(r=>r.id===it.rel)?.name;const inh=S.releases.find(r=>r.id===C.relOf[it.id])?.name;return own?esc(own):inh?`<span class="none">${esc(inh)}</span>`:''}
+  case 'rel':{if(it.type==='feat')return esc(S.releases.find(r=>r.id===it.rel)?.name||'');if(it.type!=='task')return '';const own=it.rel==='-'?'None':S.releases.find(r=>r.id===it.rel)?.name;const inh=S.releases.find(r=>r.id===C.relOf[it.id])?.name;return own?esc(own):inh?`<span class="muted">${esc(inh)}</span>`:''}
   case 'deps':return ['task','feat','ms','ext'].includes(it.type)?esc(depsText(it)):'';
   case 'step':return it.type==='task'?String(C.step[it.id]):it.type==='ms'||it.type==='ext'?'after '+C.step[it.id]:'';
   case 'flags':return flagsHtml(it);
@@ -64,7 +64,7 @@ function renderGrid(){
    const ed=canEdit(it,c.k),on=gsel&&gsel.id===it.id&&gsel.k===c.k;
    if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${it.id}">${it.collapsed?'▸':'▾'}</span>`:'<span class="gcar"></span>';
     const ic=it.type==='task'?`<i class="dot ${C.eff[it.id]}" style="margin:0 6px 0 0;width:10px;height:10px"></i>`:it.type==='ms'?`<i class="dia ${C.eff[it.id]}" style="margin:0 7px 0 2px;width:9px;height:9px"></i>`:it.type==='ext'?`<i class="xq ${C.eff[it.id]}" style="margin:0 6px 0 0;width:10px;height:10px"></i>`:'';
-    return `<td class="nmc ed${on?' sel':''}" data-id="${it.id}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${ic}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="none">Untitled</span>'}</td>`}
+    return `<td class="nmc ed${on?' sel':''}" data-id="${it.id}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${ic}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="muted">Untitled</span>'}</td>`}
    return `<td class="${ed?'ed':'ro'}${on?' sel':''}" data-id="${it.id}" data-k="${c.k}">${cellHtml(it,c.k)}</td>`}).join('');
   return `<tr class="${it.type}"><td class="rn" data-open="${it.id}" title="Open in editor">${n}</td>${cells}</tr>`;
  }).join('');

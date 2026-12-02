@@ -26,6 +26,7 @@ Options (each also has an environment variable):
 | `--data` | `PLANNER_DATA` | `./data` | Folder that holds `planner.db` |
 | `--coalesce` | `PLANNER_COALESCE_SECONDS` | `120` | Autosaves from one person within this many seconds of the version's first save are grouped into one version |
 | `--backups` | `PLANNER_BACKUPS` | `14` | Daily copies of `planner.db` to keep in `<data>/backups/` (`planner-YYYY-MM-DD.db`); `0` turns them off |
+| `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
 
 Opening `static/index.html` straight from disk also works, but then plans are
 kept only in that browser and there is no version history.
@@ -50,7 +51,7 @@ If your registry already has an approved Python image, build against it instead:
 
 - **Plans**: listed in the left sidebar. New, duplicate, archive and restore.
 - **Versions**: every save. One person's autosaves within two minutes merge into
-  one version. *Save version* makes a named one. Any version can be restored
+  one version. *Save version*, at the top of the History panel, makes a named one. Any version can be restored
   (the state before the restore is kept too) or downloaded.
 - **Change log**: one line per changed field, with who and when. Each item's
   editor has its own *Change history*.
@@ -101,7 +102,10 @@ stay in history). To share it:
 
 1. Run with `--host 0.0.0.0` (or change the compose port to `"8080:8080"`).
 2. Put it behind your usual reverse proxy for TLS and sign-in. Relyk Chains has
-   no login of its own yet; it trusts the name each person enters.
+   no login of its own yet; it trusts the name each person enters. Start the
+   server with `--allowed-hosts <the name people type>` (for example
+   `--allowed-hosts planner.corp`), or it will refuse requests that arrive
+   under that name.
 
 ## Development
 
@@ -118,10 +122,12 @@ cd tests/ui && npm install && npm test           # optional UI smoke test (Node 
 ## API
 
 All JSON. Send `X-User: <name>` to attribute changes. Writes (POST, PUT, PATCH,
-DELETE) must send `Content-Type: application/json`, and a request whose
-`Origin` doesn't match its `Host` is refused (403). When bound to a loopback
-address the server only answers to `Host: localhost`, `127.0.0.1` or `[::1]`.
-Bad plan data (for example `items` that isn't a list) gets a 400.
+DELETE) must send `Content-Type: application/json`. The server only answers to
+a `Host` that is an IP address, `localhost`, this machine's name or one listed
+in `--allowed-hosts` (403 otherwise). A write whose `Origin` is `null`, or is
+neither its `Host` nor one of those names, is refused (403). Bad plan data (for
+example `items` that isn't a list) or a `base_rev` that isn't a whole number
+gets a 400.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -129,7 +135,7 @@ Bad plan data (for example `items` that isn't a list) gets a 400.
 | GET | `/api/plans?archived=1` | List plans (archived ones with the flag) |
 | POST | `/api/plans` | Create `{name, data}` or copy `{copy_from}` |
 | GET | `/api/plans/{id}` | Plan with data and `rev` |
-| PUT | `/api/plans/{id}` | Save `{data, base_rev}`; 409 `{rev, updated, updated_by}` if someone saved first. If only view state changed (nothing the change log tracks), the data is kept without a new rev and the reply is `{rev, unchanged: true}` |
+| PUT | `/api/plans/{id}` | Save `{data, base_rev}`; 409 `{rev, updated, updated_by}` if someone saved first. If only view state changed (tab, collapsed rows, timeline), it is kept without a new rev or version and the reply is `{rev, updated, unchanged: true}`, where `rev` is your `base_rev` |
 | PATCH | `/api/plans/{id}` | `{name}` or `{archived: true/false}` |
 | DELETE | `/api/plans/{id}` | Delete an archived plan for good |
 | GET | `/api/plans/{id}/versions` | Version list |

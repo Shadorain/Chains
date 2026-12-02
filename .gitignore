@@ -25,3 +25,4 @@ Thumbs.db
 
 # Issue drafts for gh (not part of the repo)
 _issues/
+.shots/
