@@ -24,7 +24,8 @@ Options (each also has an environment variable):
 | `--port` | `PLANNER_PORT` | `8080` | Port to listen on |
 | `--host` | `PLANNER_HOST` | `127.0.0.1` | `0.0.0.0` lets other machines connect |
 | `--data` | `PLANNER_DATA` | `./data` | Folder that holds `planner.db` |
-| `--coalesce` | `PLANNER_COALESCE_SECONDS` | `120` | Autosaves from one person within this many seconds are grouped into one version |
+| `--coalesce` | `PLANNER_COALESCE_SECONDS` | `120` | Autosaves from one person within this many seconds of the version's first save are grouped into one version |
+| `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
 
 Opening `static/index.html` straight from disk also works, but then plans are
 kept only in that browser and there is no version history.
@@ -98,7 +99,10 @@ stay in history). To share it:
 
 1. Run with `--host 0.0.0.0` (or change the compose port to `"8080:8080"`).
 2. Put it behind your usual reverse proxy for TLS and sign-in. Relyk Chains has
-   no login of its own yet; it trusts the name each person enters.
+   no login of its own yet; it trusts the name each person enters. Start the
+   server with `--allowed-hosts <the name people type>` (for example
+   `--allowed-hosts planner.corp`), or it will refuse requests that arrive
+   under that name.
 
 ## Development
 
@@ -114,7 +118,13 @@ cd tests/ui && npm install && npm test           # optional UI smoke test (Node 
 
 ## API
 
-All JSON. Send `X-User: <name>` to attribute changes.
+All JSON. Send `X-User: <name>` to attribute changes. Writes (POST, PUT, PATCH,
+DELETE) must send `Content-Type: application/json`. The server only answers to
+a `Host` that is an IP address, `localhost`, this machine's name or one listed
+in `--allowed-hosts` (403 otherwise). A write whose `Origin` is `null`, or is
+neither its `Host` nor one of those names, is refused (403). Bad plan data (for
+example `items` that isn't a list) or a `base_rev` that isn't a whole number
+gets a 400.
 
 | Method | Path | Purpose |
 |---|---|---|
@@ -122,11 +132,11 @@ All JSON. Send `X-User: <name>` to attribute changes.
 | GET | `/api/plans?archived=1` | List plans (archived ones with the flag) |
 | POST | `/api/plans` | Create `{name, data}` or copy `{copy_from}` |
 | GET | `/api/plans/{id}` | Plan with data and `rev` |
-| PUT | `/api/plans/{id}` | Save `{data, base_rev}`; 409 if someone saved first |
+| PUT | `/api/plans/{id}` | Save `{data, base_rev}`; 409 `{rev, updated, updated_by}` if someone saved first. If only view state changed (tab, collapsed rows, timeline), it is kept without a new rev or version and the reply is `{rev, updated, unchanged: true}`, where `rev` is your `base_rev` |
 | PATCH | `/api/plans/{id}` | `{name}` or `{archived: true/false}` |
 | DELETE | `/api/plans/{id}` | Delete an archived plan for good |
 | GET | `/api/plans/{id}/versions` | Version list |
-| POST | `/api/plans/{id}/versions` | Named version `{note}` |
+| POST | `/api/plans/{id}/versions` | Named version `{note, base_rev}`; 409 if `base_rev` is given and stale |
 | GET | `/api/plans/{id}/versions/{vid}` | One version's data |
 | POST | `/api/plans/{id}/restore` | Restore `{version_id}` |
 | GET | `/api/plans/{id}/changes?item=&limit=&before=` | Change log |

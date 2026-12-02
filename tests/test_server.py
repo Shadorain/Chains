@@ -38,22 +38,42 @@ def plan(name="Obj", status="todo"):
     }
 
 
+def start_server(data, *args):
+    """Start server.py on a free port with its own data folder; return (process, port)."""
+    port = free_port()
+    env = dict(os.environ, PLANNER_QUIET="1")
+    proc = subprocess.Popen(
+        [sys.executable, os.path.join(ROOT, "server.py"), "--port", str(port), "--data", data] + list(args),
+        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+    for _ in range(50):
+        try:
+            with urllib.request.urlopen("http://127.0.0.1:%d/api/health" % port, timeout=5):
+                return proc, port
+        except OSError:
+            time.sleep(0.1)
+    proc.kill()
+    raise RuntimeError("server did not start: " + proc.stderr.read().decode())
+
+
+def stop_server(proc):
+    proc.terminate()
+    proc.wait(5)
+    proc.stderr.close()
+
+
+def api(port, method, path, body=None):
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers={"Content-Type": "application/json", "X-User": "Tester"})
+    with urllib.request.urlopen(req, timeout=5) as r:
+        return json.loads(r.read())
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.tmp = tempfile.mkdtemp(prefix="planner-test-")
-        cls.port = free_port()
-        env = dict(os.environ, PLANNER_QUIET="1")
-        cls.proc = subprocess.Popen(
-            [sys.executable, os.path.join(ROOT, "server.py"), "--port", str(cls.port), "--data", cls.tmp],
-            env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
-        for _ in range(50):
-            try:
-                cls.call("GET", "/api/health")
-                return
-            except OSError:
-                time.sleep(0.1)
-        raise RuntimeError("server did not start: " + cls.proc.stderr.read().decode())
+        cls.proc, cls.port = start_server(cls.tmp)
 
     @classmethod
     def tearDownClass(cls):
@@ -87,7 +107,7 @@ class ServerTest(unittest.TestCase):
         code, h = self.call("GET", "/api/health")
         self.assertEqual(code, 200)
         self.assertTrue(h["ok"])
-        self.assertEqual(os.path.realpath(h["data"]), os.path.realpath(self.tmp))
+        self.assertNotIn("data", h, "health must not reveal the data folder")
 
     def test_page_is_served(self):
         code, body = self.call("GET", "/")
@@ -222,10 +242,202 @@ class ServerTest(unittest.TestCase):
         self.assertIn(c["id"], [x["id"] for x in ex["plans"]])
 
     def test_bad_json_is_400(self):
-        req = urllib.request.Request("http://127.0.0.1:%d/api/plans" % self.port, data=b"{nope", method="POST")
+        req = urllib.request.Request("http://127.0.0.1:%d/api/plans" % self.port, data=b"{nope", method="POST",
+                                     headers={"Content-Type": "application/json"})
         with self.assertRaises(urllib.error.HTTPError) as cm:
             urllib.request.urlopen(req, timeout=5)
         self.assertEqual(cm.exception.code, 400)
+
+    def raw(self, method, path, body=b"{}", headers=None):
+        """Send a request with exactly these headers; return (status, body bytes, headers)."""
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (self.port, path), data=body, method=method,
+                                     headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, r.read(), r.headers
+        except urllib.error.HTTPError as e:
+            return e.code, e.read(), e.headers
+
+    def test_writes_need_json_content_type(self):
+        code, _, _ = self.raw("POST", "/api/plans", b'{"name":"x"}', {"Content-Type": "text/plain"})
+        self.assertEqual(code, 415)
+        code, _, _ = self.raw("POST", "/api/plans", b'{"name":"x"}', {"Content-Type": "application/json"})
+        self.assertEqual(code, 201)
+
+    def test_cross_site_origin_is_refused(self):
+        js = {"Content-Type": "application/json"}
+        for origin in ("http://evil.example", "null"):
+            code, _, _ = self.raw("POST", "/api/plans", b'{"name":"x"}', dict(js, Origin=origin))
+            self.assertEqual(code, 403, origin)
+        code, _, _ = self.raw("POST", "/api/plans", b'{"name":"x"}', dict(js, Origin="http://127.0.0.1:%d" % self.port))
+        self.assertEqual(code, 201)
+
+    def test_rebinding_host_is_refused(self):
+        code, _, _ = self.raw("GET", "/api/export", None, {"Host": "evil.example:%d" % self.port})
+        self.assertEqual(code, 403)
+        # IP literals (loopback, a tailnet address) can't be rebound, so they are always fine.
+        for host in ("localhost:%d" % self.port, "[::1]:%d" % self.port, "100.64.0.5:%d" % self.port):
+            code, _, _ = self.raw("GET", "/api/health", None, {"Host": host})
+            self.assertEqual(code, 200, host)
+
+    def test_bad_base_rev_is_400(self):
+        p = self.new_plan()
+        for bad in (None, "1", 1.5, True):
+            code, _ = self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="X"), "base_rev": bad})
+            self.assertEqual(code, 400, bad)
+            code, _ = self.call("POST", "/api/plans/%s/versions" % p["id"], {"note": "v", "base_rev": bad})
+            self.assertEqual(code, 400, bad)
+
+    def test_negative_content_length_is_400(self):
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as s:
+            s.sendall(b"POST /api/plans HTTP/1.1\r\nHost: 127.0.0.1\r\nContent-Type: application/json\r\n"
+                      b"Content-Length: -1\r\n\r\n")
+            self.assertIn(b" 400 ", s.recv(4096).split(b"\r\n")[0] + b" ")
+
+    def test_security_headers(self):
+        code, body, h = self.raw("GET", "/", None)
+        self.assertEqual(code, 200)
+        self.assertEqual(h["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(h["X-Frame-Options"], "DENY")
+        self.assertEqual(h["Referrer-Policy"], "no-referrer")
+        csp = h["Content-Security-Policy"]
+        self.assertIn("frame-ancestors 'none'", csp)
+        self.assertIn("'sha256-", csp, "the inline theme script must stay allowed")
+
+    def test_negative_limit_is_clamped(self):
+        p = self.new_plan()
+        for _ in range(3):
+            self.call("POST", "/api/plans/%s/versions" % p["id"], {"note": "v"})
+        code, vs = self.call("GET", "/api/plans/%s/versions?limit=-1" % p["id"])
+        self.assertEqual((code, len(vs)), (200, 1))
+        code, ch = self.call("GET", "/api/plans/%s/changes?limit=-1" % p["id"])
+        self.assertEqual((code, len(ch)), (200, 1))
+
+    def test_duplicate_with_null_name_gets_copy_of(self):
+        p = self.new_plan("Original")
+        code, c = self.call("POST", "/api/plans", {"copy_from": p["id"], "name": None})
+        self.assertEqual((code, c["name"]), (201, "Copy of Original"))
+
+    def test_put_to_missing_plan_is_404(self):
+        code, _ = self.call("PUT", "/api/plans/nope", {"data": plan(), "base_rev": 1})
+        self.assertEqual(code, 404)
+
+    def test_view_only_put_by_stale_client(self):
+        p = self.new_plan()
+        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="Theirs"), "base_rev": p["rev"]}, user="Other")
+        cur = r["rev"]
+        code, vs = self.call("GET", "/api/plans/%s/versions" % p["id"])
+        d = dict(plan(name="Theirs"), view="grid")
+        d["items"][0]["collapsed"] = True
+        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": d, "base_rev": p["rev"]})
+        self.assertEqual((code, r["rev"], r["unchanged"]), (200, p["rev"], True), "stale client gets its own rev back")
+        self.assertIn("updated", r)
+        code, got = self.call("GET", "/api/plans/" + p["id"])
+        self.assertEqual((got["rev"], got["data"]["view"], got["data"]["items"][0]["name"], got["data"]["items"][0]["collapsed"]),
+                         (cur, "grid", "Theirs", True))
+        code, vs2 = self.call("GET", "/api/plans/%s/versions" % p["id"])
+        self.assertEqual(len(vs2), len(vs))
+        # Its next real save still conflicts.
+        code, _ = self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="Mine"), "base_rev": r["rev"]})
+        self.assertEqual(code, 409)
+
+    def test_view_only_put_by_fresh_client_keeps_rev(self):
+        p = self.new_plan("Test plan")
+        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": dict(plan(), tl={"open": True}), "base_rev": p["rev"]})
+        self.assertEqual((code, r["rev"], r["unchanged"]), (200, p["rev"], True))
+        self.assertIn("updated", r)
+
+    def test_reorder_is_a_real_change(self):
+        p = self.new_plan()
+        self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="Theirs"), "base_rev": p["rev"]}, user="Other")
+        d = plan(name="Theirs")
+        d["items"].reverse()
+        code, _ = self.call("PUT", "/api/plans/" + p["id"], {"data": d, "base_rev": p["rev"]})
+        self.assertEqual(code, 409, "a reorder by a stale client is not view-only")
+        code, cur = self.call("GET", "/api/plans/" + p["id"])
+        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": d, "base_rev": cur["rev"]})
+        self.assertEqual((code, r["rev"]), (200, cur["rev"] + 1))
+        self.assertNotIn("unchanged", r)
+        code, got = self.call("GET", "/api/plans/" + p["id"])
+        self.assertEqual(got["data"]["items"][0]["id"], "t1")
+
+    def test_stale_base_rev_on_save_version_conflicts(self):
+        p = self.new_plan()
+        self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="Theirs"), "base_rev": p["rev"]})
+        code, r = self.call("POST", "/api/plans/%s/versions" % p["id"], {"note": "Mine", "base_rev": p["rev"]})
+        self.assertEqual((code, r.get("error"), r.get("rev"), r.get("updated_by")), (409, "conflict", p["rev"] + 1, "Tester"))
+        self.assertIn("updated", r)
+        code, r = self.call("POST", "/api/plans/%s/versions" % p["id"], {"note": "Mine", "base_rev": p["rev"] + 1})
+        self.assertEqual((code, r["rev"]), (200, p["rev"] + 2))
+
+    def test_bad_plan_shape_is_400(self):
+        bad = [{"items": None}, {"items": "x"}, {"items": [{"id": ["a"]}]}, {"title": 5, "items": []},
+               {"items": [{"id": "a", "deps": [{"id": "b", "lag": "2"}]}]}, {"releases": [{"id": {}}]}]
+        for d in bad:
+            code, _ = self.call("POST", "/api/plans", {"name": "Bad", "data": d})
+            self.assertEqual(code, 400, d)
+        p = self.new_plan()
+        for d in bad:
+            code, _ = self.call("PUT", "/api/plans/" + p["id"], {"data": d, "base_rev": p["rev"]})
+            self.assertEqual(code, 400, d)
+        code, _ = self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="Still saves"), "base_rev": p["rev"]})
+        self.assertEqual(code, 200)
+
+    def test_plan_settings_are_logged(self):
+        p = self.new_plan("Test plan")
+        d = dict(plan(), ticketUrl="https://jira.example/browse/", itemIds="key", cal={"asof": "2026-01-05"})
+        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": d, "base_rev": p["rev"]})
+        code, ch = self.call("GET", "/api/plans/%s/changes?item=plan" % p["id"])
+        self.assertEqual(sorted(c["field"] for c in ch if c["rev"] == r["rev"]),
+                         ["As-of date", "Item IDs", "Ticket link address"])
+
+
+class SeparateServerTest(unittest.TestCase):
+    """Cases that need their own server flags."""
+
+    def setUp(self):
+        self.tmp = tempfile.mkdtemp(prefix="planner-test-")
+        self.addCleanup(shutil.rmtree, self.tmp, True)
+
+    def test_autosaves_merge_only_within_window_from_creation(self):
+        proc, port = start_server(self.tmp, "--coalesce", "1")
+        self.addCleanup(stop_server, proc)
+        p = api(port, "POST", "/api/plans", {"name": "C", "data": plan()})
+        rev = p["rev"]
+        for i in range(4):
+            rev = api(port, "PUT", "/api/plans/" + p["id"], {"data": plan(name="n%d" % i), "base_rev": rev})["rev"]
+            time.sleep(0.4)
+        vs = api(port, "GET", "/api/plans/%s/versions" % p["id"])
+        # Created + at least two autosave versions: a sliding window would merge all four into one.
+        self.assertGreaterEqual(len(vs), 3)
+
+    @staticmethod
+    def status(port, method, path, headers):
+        req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), method=method, headers=headers,
+                                     data=b'{"name":"x"}' if method == "POST" else None)
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status
+        except urllib.error.HTTPError as e:
+            e.close()
+            return e.code
+
+    def test_allowed_hosts_for_a_reverse_proxy(self):
+        proc, port = start_server(self.tmp, "--allowed-hosts", "Planner.corp, other.corp")
+        self.addCleanup(stop_server, proc)
+        js = {"Content-Type": "application/json"}
+        self.assertEqual(self.status(port, "GET", "/api/health", {"Host": "planner.corp"}), 200)
+        self.assertEqual(self.status(port, "GET", "/api/health", {"Host": "evil.example"}), 403)
+        # The proxy forwards Host 127.0.0.1:port but the browser's Origin is the public name.
+        self.assertEqual(self.status(port, "POST", "/api/plans", dict(js, Origin="https://planner.corp")), 201)
+        self.assertEqual(self.status(port, "POST", "/api/plans", dict(js, Origin="https://evil.example")), 403)
+
+    def test_allowed_hosts_star_turns_host_check_off(self):
+        proc, port = start_server(self.tmp, "--allowed-hosts", "*")
+        self.addCleanup(stop_server, proc)
+        self.assertEqual(self.status(port, "GET", "/api/health", {"Host": "anything.example"}), 200)
+        self.assertEqual(self.status(port, "POST", "/api/plans",
+                                     {"Content-Type": "application/json", "Origin": "null"}), 403)
 
 
 if __name__ == "__main__":
