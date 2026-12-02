@@ -23,8 +23,10 @@ body{padding:var(--s5) var(--s6) 60px}
 <section><h2>Colour tokens</h2><div class="row">
 <span class="sw" style="background:var(--bg)">--bg</span><span class="sw" style="background:var(--pane)">--pane</span><span class="sw" style="background:var(--chrome)">--chrome</span><span class="sw" style="background:var(--conc)">--conc</span>
 <span class="sw" style="background:var(--accent);color:var(--onfill)">--accent</span><span class="sw" style="background:var(--accentbg)">--accentbg</span><span class="sw" style="background:var(--ok);color:var(--onfill)">--ok</span><span class="sw" style="background:var(--late);color:var(--onfill)">--late</span>
-<span class="sw" style="background:var(--red);color:var(--onfill)">--red</span><span class="sw" style="background:var(--redbg)">--redbg</span><span class="sw" style="background:var(--yel);color:var(--onyel)">--yel</span><span class="sw" style="background:var(--sec);color:var(--onsec)">--sec</span>
-</div></section>
+<span class="sw" style="background:var(--red);color:var(--onfill)">--red</span><span class="sw" style="background:var(--redbg)">--redbg</span><span class="sw" style="background:var(--yel);color:var(--onyel)">--yel</span><span class="sw" style="background:var(--hair)">--hair</span><span class="sw" style="background:var(--edge);color:var(--onfill)">--edge</span>
+<span class="sw" style="background:var(--FS);color:var(--bg)">--FS</span><span class="sw" style="background:var(--SS);color:var(--onfill)">--SS</span><span class="sw" style="background:var(--FF);color:var(--onfill)">--FF</span><span class="sw" style="background:var(--SF);color:var(--onfill)">--SF</span><span class="sw" style="background:var(--rail);color:var(--railink)">--rail</span>
+</div>
+<p class="muted">Feature palette (PAL, board.js)</p><div class="row"><span class="sw" style="background:#3673cb"></span><span class="sw" style="background:#038586"></span><span class="sw" style="background:#725abd"></span><span class="sw" style="background:#b64466"></span><span class="sw" style="background:#cd9130"></span><span class="sw" style="background:#3b874a"></span><span class="sw" style="background:#708c34"></span><span class="sw" style="background:#93499e"></span><span class="sw" style="background:#4391b1"></span><span class="sw" style="background:#535c66"></span></div></section>
 
 <section><h2>Type, spacing, radius, elevation</h2>
 <p style="font-size:var(--t-xs);margin:0">--t-xs 12</p><p style="font-size:var(--t-sm);margin:0">--t-sm 13</p><p style="font-size:var(--t-md);margin:0">--t-md 14 body</p><p style="font-size:var(--t-lg);margin:0">--t-lg 16</p><p style="font-size:var(--t-xl);margin:0">--t-xl 20</p><p style="font-size:var(--t-2xl);margin:0">--t-2xl 24</p>
@@ -54,9 +56,20 @@ body{padding:var(--s5) var(--s6) 60px}
 <h3>Depends on <span>2</span></h3>
 <div class="ilist"><span class="irow"><span class="dot done"></span><button class="lnk">1.1.1 Define source schema</button><i class="tp FS">FS</i></span><span class="irow"><span class="dia"></span><button class="lnk">M2 Foundations released</button><i class="tp SS bk">SS blocked</i></span></div>
 <p class="empty">No tasks yet. Assign a feature or task to this release from its editor.</p>
-<details class="more" open><summary>More options <span class="muted">· pinned to step 3</span></summary><label class="field">Pinned to step<input value="3"></label><p class="hint">Keeps it at this step or later.</p></details>
+<details class="more" open><summary><svg class="ico cv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>More options <span class="muted">· pinned to step 3</span></summary><label class="field">Pinned to step<input value="3"></label><p class="hint">Keeps it at this step or later.</p></details>
 <div class="acts"><button class="btn">Move up</button><button class="btn danger">Delete task</button></div>
 </aside></section>
+
+<section><h2>Field controls</h2><div style="max-width:440px">
+<label class="field">Status<select><option>In progress</option><option>Done</option></select></label>
+<div class="two"><label class="field">Start by<input type="date" value="2026-11-02"></label><label class="field">Priority<input type="number" value="3"></label></div>
+<label class="field">Ticket link address<input type="url" value="jira.example" aria-invalid="true"></label><p class="hint"><span class="ferr">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed.</p>
+<label class="field">Disabled<input value="Read only" disabled></label>
+<label class="field">Notes<textarea placeholder="Acceptance criteria"></textarea></label>
+<label class="ckf"><input type="checkbox" checked><span>Show link tags<span class="hint">Letter every line with its type and lag.</span></span></label>
+<label class="ckf"><input type="radio" name="r" checked><span>Radio, on</span></label><label class="ckf"><input type="radio" name="r"><span>Radio, off</span></label>
+<p style="margin-top:var(--s4)"><input type="file"></p>
+</div></section>
 
 <section><h2>Dialog <code>.ov</code> + <code>.dlg</code></h2>
 <div class="ov demo-ov"><div class="dlg" role="dialog"><h2>Save a named version</h2><p>Name this point so you can find it in History and restore it later.</p><label class="field">Version name<input placeholder="e.g. Baseline after PI planning"></label><div class="btns"><button class="btn pri">Save version</button><button class="btn">Cancel</button></div></div></div>
