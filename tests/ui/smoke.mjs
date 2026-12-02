@@ -64,6 +64,7 @@ try {
   // status filter
   $('#flt-btn').click(); await sleep(20);
   ok(!$('#flt').hidden, 'filter menu opens');
+  ok($('#flt [data-fs=waiting]').closest('label').textContent.startsWith('To do, waiting on a link') && $$('#grid .b.waiting').length > 0 && $$('#grid .b.waiting').every(b => b.title.includes(': To do, waiting on a link')), 'waiting tasks are labelled "To do, waiting on a link" in the filter and on the map');
   const doneBars = $$('#grid .b.done').length;
   $('#flt [data-fs=done]').click(); await sleep(50);
   ok($$('#grid .b').length === bars - doneBars && $$('#grid .b.done').length === 0, 'unticking Done hides done tasks');
@@ -136,6 +137,28 @@ try {
     ok(tags().length === n0, 'expanding brings every tag back');
     $('#tags').click(); await sleep(30);
     ok(!tagsOn() && !tags().length && w.localStorage.getItem('planner.tags') === '', 'the Link tags button turns them off again and remembers that')}
+
+  // dependency lines are on by default (#78); L hides them, a selection still shows its own, L brings them back
+  {const es = () => $$('#grid path.e'), linesOn = () => $('#lines').getAttribute('aria-checked') === 'true', n0 = es().length, g0 = $$('#grid line.g').length;
+    ok(n0 > 0 && linesOn() && !w.localStorage.getItem('planner.lines'), 'a fresh browser opens the map with dependency lines on');
+    press('l'); await sleep(30);
+    ok(!es().length && !$('#grid .tp.lk') && !$('#grid .lnh') && !linesOn() && w.localStorage.getItem('planner.lines') === '0', 'L hides every dependency line, tag and nudge band, and remembers it');
+    ok($$('#grid line.g').length === g0 && g0 > 0 && $$('#grid .rgl').length > 0, 'milestone, external and release gate lines stay');
+    ok($('#tags').disabled && !tagsOn(), 'Link tags is disabled while lines are off');
+    press('t'); await sleep(30); ok(!tagsOn() && !w.localStorage.getItem('planner.tags'), 'so T does nothing');
+    $$('#grid .b').find(b => b.querySelector('.cd').textContent === '2.1.3').click(); await sleep(50);
+    ok(es().length > 0 && es().length < n0 && es().every(p => p.classList.contains('cl')) && !$('#grid path.e.hid'), 'selecting a task draws only its chain\'s lines');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
+    ok(!es().length, 'clearing the selection hides them again');
+    $('#grid .rmk.planned').click(); await sleep(50);
+    ok(es().length > 0 && !$('#grid path.e.hid'), 'selecting a release draws the lines between the work it needs');
+    d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
+    $('[data-view=grid]').click(); await sleep(30); press('l'); await sleep(30);
+    ok(!linesOn() && $('#lines').disabled, 'L does nothing outside the map');
+    $('[data-view=map]').click(); await sleep(50);
+    {const ttl = $('#ttl'); ttl.focus(); press('l', ttl); ok(!linesOn(), 'or while typing in a field'); ttl.blur()}
+    press('L'); await sleep(30);
+    ok(es().length === n0 && linesOn() && !$('#tags').disabled && w.localStorage.getItem('planner.lines') === '1', 'L again brings every line back')}
 
   // map zoom and full screen
   const h0 = parseFloat($('#grid .b').style.height);

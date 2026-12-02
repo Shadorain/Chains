@@ -267,6 +267,13 @@ selectors) and rewrites every reference to it.
   `planner.tags`). Off, only selected-chain links show tags; others keep the
   markup in `geo.lines[i].th` and `tgShow()` adds it on hover of `.lnh` or
   `.tgh`. A link ending inside a collapsed row draws to that row without a tag.
+- **Dependency lines** are on by default (`linesOn`, *Dependency lines* or
+  **L**, map only, `planner.lines`, `'0'` off). Off, `renderBoard()` skips
+  (doesn't hide) every link `off()` rejects: all of them, except a selected
+  item's chain links (rank > 0) or the links between a selected release's
+  needed work. Skipped links take no lane, tag, critical underlay or nudge
+  band. *Link tags* is disabled meanwhile, keeping `tagsOn`. Gate lines (`.g`,
+  `.rgl`) and bar styling don't change.
 - **Priority rows** (#73, `prioRows`, the toolbar's *Breakdown | Priority*
   `.seg#rows-sw`, map only): `renderBoard()` takes `rowsVisible({prio:true})`;
   steps, bars, links, nudges, critical path and focus are unchanged. Rows have
@@ -366,7 +373,7 @@ selectors) and rewrites every reference to it.
 
 - One row above the view, sticky under the app bar (`top: var(--ab)`): view
   tabs, Rows (map only), then what you see: Filter and *View* (`#vwl`: Expand
-  all, Collapse features, Critical path, Link tags, Reset line positions, Find
+  all, Collapse features, Critical path, Dependency lines, Link tags, Reset line positions, Find
   an item), then what you change: *Add* (objective, feature, task, milestone,
   external, release) and Undo, then zoom (map only), Legend and Full screen
   (decision 36). It never wraps;
@@ -433,7 +440,7 @@ selectors) and rewrites every reference to it.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
   `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
   (map Rows: `prio` or Breakdown), `planner.mapzoom`,
-  `planner.tags`, `planner.lbw`, `planner.stepw`, `planner.tlh`,
+  `planner.lines`, `planner.tags`, `planner.lbw`, `planner.stepw`, `planner.tlh`,
   `planner.drw` (drawer width) / `planner.hpw` (History width; dragged on
   `.drh`, applied as `--drw`/`--hpw`), `planner.theme`, `planner.edmore`,
   `planner.plansrail` / `planner.relrail` (rail sections collapsed),

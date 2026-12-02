@@ -2,7 +2,7 @@
    in docs/design-gallery.html. Never hard-code a colour or size in a rule: use a token below, or add one here.
    VOICE work tool: calm, exact, dense
    IDEA an engineer's network sheet: numbered work breakdown on the left, a ruled sequence grid on the right, gates drawn as diamonds on the column lines, every link lettered like a drawing callout
-   COLOUR one cool slate family for every neutral and the rail; one blue for action, selection and the SS link; link types ink, blue, teal, violet (all cool, so none reads as a state); safety yellow for ready and the critical path, amber-brown for late, signal red only for blocked, green for done
+   COLOUR one cool slate family for every neutral and the rail; one blue (indigo) for action and selection; link types ink, teal, violet, plum (none blue, so a line never reads as in progress); safety yellow for ready and the critical path, blue for in progress, grey for waiting, amber-brown for late, signal red only for blocked, green for done
    TYPE the system UI font stack throughout (offline: no bundled or web fonts)
    LAYOUT plan navigation in the dark left rail; app bar with the plan title; a one-line plan summary; the toolbar directly above the active view
    (map, grid, Gantt or releases); menus and the legend open over the view; side panels slide in from the right, full screen on a phone */
@@ -15,16 +15,18 @@
  --slate-1:#fcfcfd;--slate-2:#f9f9fb;--slate-3:#f0f0f3;--slate-4:#e8e8ec;--slate-6:#d9d9e0;--slate-7:#cdced6;
  --slate-8:#b9bbc6;--slate-9:#8b8d98;--slate-11:#60646c;--slate-12:#1c2024;--slate-a4:#00002d17;
  --slate-d1:#111113;--slate-d2:#18191b;--slate-d3:#212225;--slate-d4:#272a2d;--slate-d6:#363a3f;--slate-d7:#43484e;
- --slate-d8:#5a6169;--slate-d9:#696e77;--slate-d11:#b0b4ba;--slate-d12:#edeef0;--slate-da4:#d3edf81d;
+ --slate-d8:#5a6169;--slate-d9:#696e77;--slate-d10:#777b84;--slate-d11:#b0b4ba;--slate-d12:#edeef0;--slate-da4:#d3edf81d;
  --indigo-3:#edf2fe;--indigo-9:#3e63dd;--indigo-10:#3358d4;--indigo-11:#3a5bc7;
  --indigo-d2:#141726;--indigo-d3:#182449;--indigo-d4:#1d2e62;--indigo-d10:#5472e4;--indigo-d11:#9eb1ff;
- --red-3:#feebec;--red-11:#ce2c31;--red-d3:#3b1219;--red-d11:#ff9592;
+ --red-3:#feebec;--red-11:#ce2c31;--red-d3:#3b1219;--red-d11:#ff9592;--blue-11:#0d74ce;--blue-d11:#70b8ff;
  --brown-11:#815e46;--orange-d11:#ffa057;--grass-11:#2a7e3b;--grass-d11:#71d083;--yellow-9:#ffe629;
- --teal-11:#008573;--teal-d11:#0bd8b6;--violet-11:#6550b9;--violet-d11:#baa7ff;
- /* Palette (docs/DESIGN.md, Colour): every token is a Radix step. Neutrals are Slate; the accent, brand and SS link
-    Indigo; states Red (blocked), Brown/Orange (late), Yellow (ready, critical), Grass (done); link types ink, Indigo,
-    Teal and Violet, all cool, so a line never reads as a state. Text-strength colours are step 11, which Radix
-    tunes to 4.5:1 on its grounds. Late is Brown 11 in light (Amber and Orange 11 miss 4.5:1 on --chrome and --pane)
+ --teal-11:#008573;--teal-d11:#0bd8b6;--violet-11:#6550b9;--violet-d11:#baa7ff;--plum-11:#953ea3;--plum-d11:#e796f3;
+ /* Palette (docs/DESIGN.md, Colour): every token is a Radix step. Neutrals are Slate; the accent and brand Indigo;
+    task states Yellow (ready, critical), Slate (--todo, waiting on a link; step 10 in dark for 3:1 on the raised
+    ground), Blue (--doing, in progress), Red (blocked), Grass (done), and Brown/Orange (late); link types ink, Teal,
+    Violet and Plum, none of them blue, so a line never reads as an in-progress task (#76). Text-strength colours
+    are step 11, which Radix tunes to 4.5:1 on its grounds. Late is Brown 11 in light (Amber and Orange 11 miss 4.5:1
+    on --chrome and --pane)
     and Orange 11 in dark (dark Amber 11 is yellow and would read as ready). --edge: a field's border, step 9 since
     step 8 is under 3:1 against the ground. --solid/--onsolid:
     the primary button, the selected tab and a ticked box, Indigo 9 with white text in both themes. --onfill: text on
@@ -43,7 +45,9 @@
  --yel:var(--yellow-9);--onyel:var(--slate-12);--onfill:light-dark(#fff,var(--slate-d1));
  --red:light-dark(var(--red-11),var(--red-d11));--redbg:light-dark(var(--red-3),var(--red-d3));
  --ok:light-dark(var(--grass-11),var(--grass-d11));--late:light-dark(var(--brown-11),var(--orange-d11));
- --FS:var(--ink);--SS:var(--accent);--FF:light-dark(var(--teal-11),var(--teal-d11));--SF:light-dark(var(--violet-11),var(--violet-d11));
+ --doing:light-dark(var(--blue-11),var(--blue-d11));--todo:light-dark(var(--slate-9),var(--slate-d10));
+ --FS:var(--ink);--SS:light-dark(var(--teal-11),var(--teal-d11));--FF:light-dark(var(--violet-11),var(--violet-d11));
+ --SF:light-dark(var(--plum-11),var(--plum-d11));
  /* Roles. --plan/--planb: timeline plan bars. --hover: Slate's alpha step 4, so it shows on any ground. */
  --plan:light-dark(var(--slate-4),var(--slate-d4));--planb:light-dark(var(--slate-8),var(--slate-d8));
  --hover:light-dark(var(--slate-a4),var(--slate-da4));
@@ -333,9 +337,9 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .dot,.dia,.xq{flex:none;display:inline-block;background:var(--bg);border:2px solid var(--ink)}
 .dot{width:calc(11px*var(--z,1));height:calc(11px*var(--z,1));margin:0 calc(9px*var(--z,1));border-width:1.5px;border-radius:50%}
 .dot.done{background:var(--ok);border-color:var(--ok)}
-.dot.doing{background:linear-gradient(90deg,var(--ink) 50%,var(--bg) 50%)}
+.dot.doing{background:var(--doing);border-color:var(--doing)}
 .dot.ready{background:var(--yel);border-color:var(--onyel)}
-.dot.waiting{border-style:dashed;border-color:var(--mute)}
+.dot.waiting{border-style:dashed;border-color:var(--todo)}
 /* Blocked carries a no-entry bar as well as its red, so it never depends on telling red from done green. */
 .dot.blocked{background:linear-gradient(var(--onfill) 0 0) center/60% 2px no-repeat var(--red);border-color:var(--red)}
 .dot.lchain{border-color:var(--late);border-width:2px}
@@ -572,11 +576,12 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .pbs[aria-pressed=true]::before{inset:3px 0;box-shadow:var(--ring-on)}
 .pb:has([aria-pressed=true]) .pbs:not([aria-pressed=true])::before{opacity:.35}
 .pbs.done{--c:var(--ok)}
-.pbs.doing{--c:color-mix(in srgb,var(--ink) 55%,var(--bg))}
+.pbs.doing{--c:var(--doing)}
 .pbs.ready{--c:var(--yel)}
 .pbs.blocked{--c:var(--red)}
+.pbs.waiting{--c:var(--todo)}
 .pbs.ready::before{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--onyel) 30%,transparent)}
-.pbs.waiting::before{background:repeating-linear-gradient(135deg,var(--mute) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--mute)}
+.pbs.waiting::before{background:repeating-linear-gradient(135deg,var(--c) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--c)}
 .pbs.ready[aria-pressed=true]::before,.pbs.waiting[aria-pressed=true]::before{box-shadow:var(--ring-on)}
 .ptx{white-space:nowrap}
 .ptx b{font-variant-numeric:tabular-nums}
@@ -728,10 +733,10 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .b,.sp{position:absolute;z-index:2;border-radius:var(--r-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-size:calc(var(--t-sm)*var(--z,1));padding:0 calc(8px*var(--z,1))}
 .b{border:1.5px solid var(--ink);background:var(--bg);cursor:grab;touch-action:none;--fc:0 0 transparent;--ls:0 0 transparent;--od:0 0 transparent;--cr:0 0 transparent;box-shadow:var(--fc),var(--ls),var(--od),var(--cr)}
 .b .cd{font-weight:800;margin-right:calc(5px*var(--z,1));font-variant-numeric:tabular-nums}
-.b.doing{background:var(--conc)}
+.b.doing{background:color-mix(in srgb,var(--doing) 24%,var(--bg));border-color:var(--doing)}
 .b.done{background:color-mix(in srgb,var(--ok) 40%,transparent);border-color:var(--ok)}
 .b.ready::before{content:'';display:inline-block;width:calc(8px*var(--z,1));height:calc(8px*var(--z,1));margin-right:calc(6px*var(--z,1));background:var(--yel);border:1px solid var(--onyel);vertical-align:0}
-.b.waiting{border-style:dashed;border-color:var(--mute)}
+.b.waiting{background:color-mix(in srgb,var(--todo) 16%,var(--bg));border-color:var(--todo);border-style:dashed}
 .b.lchain{border-color:var(--late);border-width:2px}
 .b.chain{border-color:var(--red)}
 .b.blocked{background:var(--redbg);border-color:var(--red);border-width:2px;color:var(--ink)}
@@ -805,7 +810,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .sg{position:absolute;top:3px;height:10px;border-radius:var(--r-sm);pointer-events:none}
 .tk .sg{top:3px}
 .tko .sg{top:4px}
-.sg.prog{background:var(--SS)}
+.sg.prog{background:var(--doing)}
 .sg.done{background:var(--ok)}
 .sg.over{background:var(--late)}
 .sg.ls{background:repeating-linear-gradient(135deg,var(--late) 0 3px,transparent 3px 6px);border:1px solid var(--late)}
