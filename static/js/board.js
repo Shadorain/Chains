@@ -760,10 +760,11 @@ function arm(b,label,fn){
  b.dataset.l=b.textContent;b.dataset.armed='1';b.textContent=label;
  setTimeout(()=>{if(b.isConnected&&b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.l}},3500);
 }
+// One CSV cell, for both downloads. A value a spreadsheet would run as a formula gets a leading '. A plain negative number
+// stays a number and a "- note" bullet stays as typed; a - before anything else (-2+3+cmd|…) is a formula.
+const csvQ=v=>{v=String(v??'');if(/^([=+@\t\r]|-(?!\d+(\.\d+)?$|\s+[^\s\d=+@-]))/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
 function csv(){
- // A value a spreadsheet would run as a formula gets a leading '. A plain negative number stays a number and a "- note"
- // bullet stays as typed; a - before anything else (-2+3+cmd|…) is a formula.
- const qv=v=>{v=String(v??'');if(/^([=+@\t\r]|-(?!\d+(\.\d+)?$|\s+[^\s\d=+@-]))/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const qv=csvQ;
  const rn=id=>S.releases.find(r=>r.id===id)?.name||'';
  const dl=n=>C.links(n).map(l=>`${C.lbl[l.id]} ${tag(l)}${l.note?` (${l.note})`:''}`).join('; ');
  const ul=n=>(C.succL[n.id]||[]).map(({n:s,l})=>`${C.lbl[s.id]} ${tag(l)}`).join('; ');
@@ -783,7 +784,7 @@ function csv(){
 // Parent holds the parent's Issue Id. FS links become Blocks links; what Jira can't hold (steps, lag, other link
 // types, milestones, externals) goes in labels and in the description below JMARK, which import drops again.
 function jiraCsv(){
- const qv=v=>{v=String(v??'');return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const qv=csvQ;
  const rn=id=>S.releases.find(r=>r.id===id)?.name||'';
  const tree=(kids.root||[]).filter(x=>x.type==='obj').flatMap(o=>[o,...(kids[o.id]||[]).filter(f=>f.type==='feat').flatMap(f=>[f,...(kids[f.id]||[]).filter(t=>t.type==='task')])]);
  const rows=[...tree,...C.mss,...C.exts],num={},blocks={},extra={};rows.forEach((n,i)=>num[n.id]=i+1);
@@ -1530,7 +1531,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&stD){stEnd(true);return}
  if(e.key==='Escape'&&drD){drEnd(true);return}
  // Esc closes the topmost thing first: a dialog (not the conflict one, which needs an answer), a menu, a side panel, then full screen.
- if(e.key==='Escape'){const o=document.querySelector('.ov:not([hidden]):not(#cfd)');if(o){dlgClose(o);return}if(menuOn){menuClose(true);return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();$('#hist-btn').focus();return}if(sel||selRel||calOpen)closeEditor();else if(fsOn)fullScreen(false)}
+ if(e.key==='Escape'){const o=document.querySelector('.ov:not([hidden]):not(#cfd)');if(o){if(o.id==='apd')apClose();else dlgClose(o);return}if(menuOn){menuClose(true);return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();$('#hist-btn').focus();return}if(sel||selRel||calOpen)closeEditor();else if(fsOn)fullScreen(false)}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo()}
 });
 

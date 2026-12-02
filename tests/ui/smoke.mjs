@@ -368,6 +368,11 @@ try {
   // grid and gantt
   $('[data-view=grid]').click(); await sleep(50);
   ok($$('#gridv tbody tr').length > 20, 'grid view renders rows');
+  {const tab = (o = {}) => {const e = new w.KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true, ...o}); $('#gridv').dispatchEvent(e); return e.defaultPrevented};
+    $$('#gridv td[data-k]').at(-1).click(); await sleep(20); const outEnd = !tab(), backEnd = tab({shiftKey: true});
+    $$('#gridv td[data-k]')[0].click(); await sleep(20); const outStart = !tab({shiftKey: true}), on = tab();
+    ok(outEnd && backEnd && outStart && on, 'Tab past the last grid cell, or Shift+Tab before the first, leaves the Grid; inside it moves between cells');
+    $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))}
   $('[data-view=gantt]').click(); await sleep(50);
   ok($('#ganttv').innerHTML.length > 1000, 'gantt view renders');
   $('[data-view=map]').click(); await sleep(50);
@@ -617,13 +622,14 @@ try {
   // CSV export neutralises spreadsheet formulas but leaves "- note" style text alone
   {const rename = async (row, v) => {row.click(); await sleep(30); const f = $('#f-name'); f.focus(); f.value = v; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true})); $('#dr [data-act=close]').click(); await sleep(30)};
     const rows = $$('#grid .lr.task'); await rename(rows[0], '=1+1'); await rename($$('#grid .lr.task')[1], '- note'); await rename($$('#grid .lr.task')[2], '-2+3');
-    let blob; const co = w.URL.createObjectURL, click = w.HTMLAnchorElement.prototype.click;
-    w.URL.createObjectURL = b => {blob = b; return 'blob:smoke'}; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
-    $('[data-m=csv]').click(); await sleep(50);
+    const grab = async m => {let blob; w.URL.createObjectURL = b => {blob = b; return 'blob:smoke'}; $(`[data-m=${m}]`).click(); await sleep(50);
+      const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob)}); return text.split(/\r?\n/).flatMap(l => l.split(','))};
+    const co = w.URL.createObjectURL, click = w.HTMLAnchorElement.prototype.click;
+    w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
+    const cells = await grab('csv'), jc = await grab('jira');
     w.URL.createObjectURL = co; w.HTMLAnchorElement.prototype.click = click;
-    const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob)});
-    const cells = text.split(/\r?\n/).flatMap(l => l.split(','));
-    ok(cells.includes("'=1+1") && cells.includes('- note') && !cells.includes('=1+1') && cells.includes("'-2+3"), 'CSV export prefixes =1+1 and -2+3 with a quote and leaves "- note" as is')}
+    ok(cells.includes("'=1+1") && cells.includes('- note') && !cells.includes('=1+1') && cells.includes("'-2+3"), 'CSV export prefixes =1+1 and -2+3 with a quote and leaves "- note" as is');
+    ok(jc.includes("'=1+1") && !jc.includes('=1+1') && jc.includes("'-2+3") && jc.includes('- note'), 'Jira CSV export guards formulas in its Summary column too')}
 
   // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
   {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
@@ -851,15 +857,27 @@ try {
     ok(chip() === 'Off' && !card().querySelector('[data-ik]'), 'switching Jira off hides its settings');
     await flip(true);
     ok(chip() === 'Read only' && !pane('server').hidden && pane('server').querySelector('[data-ik=base_url]').value === 'https://127.0.0.1:9' && /token is saved/.test(card().textContent), 'switching it back on shows the saved settings again');
+    {const f = card().querySelector('[data-ik=allow]'); f.value = 'TYPED'; f.dispatchEvent(new w.Event('input', {bubbles: true}))}
     {const gh = () => $('#ap-intb [data-int=github]'), gp = k => gh().querySelector(`[data-pane=${k}]`), gl = $('#ap-intb [data-int=gitlab]');
       ok(gh() && gl && !gh().querySelector('[data-ik]') && !gl.querySelector('[data-ik]'), 'GitHub and GitLab get their own cards, folded while off');
-      const s = gh().querySelector('[data-ion]'); s.checked = true; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400);
+      const s = gh().querySelector('[data-ion]'); s.focus(); s.checked = true; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400);
       ok(!gp('cloud').hidden && gp('cloud').querySelector('input[readonly]').value === 'https://api.github.com' && !gp('cloud').querySelector('[data-ik=base_url]') && !gp('cloud').querySelector('[data-ik=email]') && gp('cloud').querySelector('[data-ik=token]'), 'GitHub.com shows its fixed API address read only, and a token');
+      ok(card().querySelector('[data-ik=allow]').value === 'TYPED' && d.activeElement === gh().querySelector('[data-ion]'), 'switching GitHub on redraws only its card: Jira keeps what was typed and focus stays on the switch');
       gh().querySelector('[data-idep=server]').click(); await sleep(20);
       ok(gp('cloud').hidden && gp('server').querySelector('[data-ik=base_url]').placeholder === 'https://github.example.mil/api/v3' && gp('server').querySelector('[data-ik=ca_file]') && [...gh().querySelectorAll('[data-idep]')].map(b => b.textContent).join('|') === 'GitHub.com|Enterprise Server', 'the Enterprise Server tab swaps in its own address and the certificate options');
       const t = gh().querySelector('[data-ion]'); t.checked = false; t.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400);
       ok(!gh().querySelector('[data-ik]'), 'switching GitHub off folds it again')}
     $('#ap-done').click(); await sleep(20);
+    ok(!$('#apd').hidden && /Not saved/.test(card().textContent) && d.activeElement === card().querySelector('[data-ia=save]'), 'Done with unsaved card edits keeps Settings open, says so and moves to Save');
+    $('#ap-done').click(); await sleep(20);
+    ok($('#apd').hidden, 'Done again closes Settings and drops the edits');
+    // GitHub and GitLab have a fixed cloud address, so their switches save at once; mark one switched on but unsaved.
+    {const gl = () => $('#ap-intb [data-int=gitlab]');
+      $('#app-set').click(); await sleep(400); w.eval('intOn.gitlab=true;intRender()');
+      ok(gl().querySelector('.chip').textContent === 'Not saved yet', 'a card switched on but not saved says so');
+      $('#ap-done').click(); await sleep(20); $('#app-set').click(); await sleep(400);
+      ok(gl().querySelector('.chip').textContent === 'Off' && !gl().querySelector('[data-ik]'), 'closing Settings forgets a card switched on but never saved');
+      $('#ap-done').click(); await sleep(20)}
     planSet(); await sleep(300);
     ok([...$('#c-sync').options].some(o => o.value === 'jira'), 'Plan settings > Live sync offers Jira once it is on');
     $('#c-sync').value = 'jira'; $('#c-sync').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);

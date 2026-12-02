@@ -106,10 +106,6 @@ async function openPlan(id){
  $('#app').classList.remove('railopen');render();renderPlans();if(histOpen)loadHist();
  return true;
 }
-async function refreshPlans(){
- try{plans=await Store.list(false);if(showArch)archList=await Store.list(true)}catch(e){}
- renderPlans();
-}
 function renderPlans(){
  const qv=$('#plan-q').value.trim().toLowerCase(),list=(showArch?archList:plans).filter(p=>!qv||String(p.name).toLowerCase().includes(qv));
  $('#plans').innerHTML=list.map(p=>railRow({tag:'div',on:cur&&p.id===cur.id,attrs:` data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"`,dot:'pdot',name:esc(p.name)||'Untitled plan',trail:esc(ago(p.updated)),extra:showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''})).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;

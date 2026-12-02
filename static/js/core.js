@@ -3,7 +3,6 @@
 // Classic script, no modules. Top-level names are shared globals across static/js/*.js;
 // load order is set in index.html.
 
-const KEY='depmap.v3',OLDS=['depmap.v2','depmap.v1'];
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // An icon from the sprite in index.html (docs/DESIGN.md, Icons). Decorative: the control carries the label.

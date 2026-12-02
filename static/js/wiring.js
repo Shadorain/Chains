@@ -164,7 +164,8 @@ $('#apd .aps-nav').addEventListener('keydown',e=>{
 });
 $('#app-set').onclick=appSet;$('#acct-set').onclick=appSet;
 document.addEventListener('click',e=>{if(e.target.closest('[data-appset]'))appSet()});
-$('#ap-x').onclick=$('#ap-done').onclick=()=>dlgClose($('#apd'));
+function apClose(){if(intCanClose())dlgClose($('#apd'))}
+$('#ap-x').onclick=$('#ap-done').onclick=apClose;
 $('#ap-tags').onchange=e=>{tagsOn=e.target.checked;LS.set('planner.tags',tagsOn?'1':'');render()};
 $('#ap-edmore').onchange=e=>{LS.set('planner.edmore',e.target.checked?'1':'0');const d=$('#ed-more');if(d)d.open=e.target.checked};
 $('#ap-lay').onclick=()=>{

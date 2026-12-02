@@ -79,13 +79,22 @@ function renderGrid(){
  el.innerHTML=`<table class="gt"><thead>${head}</thead><tbody>${body}</tbody></table>`+HSB;
  hsFit('grid');
 }
-function gridCells(){return [...$('#gridv').querySelectorAll('td[data-k]')].map(td=>({id:td.dataset.id,k:td.dataset.k}))}
+const gridTrs=()=>[...$('#gridv').querySelectorAll('tbody tr')].filter(tr=>tr.querySelector('td[data-k]'));
+function gridGo(rows,ri,ci){const td=rows[ri].querySelectorAll('td[data-k]')[ci];if(td){gsel={id:td.dataset.id,k:td.dataset.k};renderGrid();const n=$('#gridv').querySelector('td.sel');if(n){n.scrollIntoView({block:'nearest'});hsReveal('grid',n)}}}
+const gridAt=rows=>{const ri=rows.findIndex(tr=>tr.querySelector(`td[data-id="${gsel.id}"]`));return [Math.max(0,ri),GCOLS.findIndex(c=>c.k===gsel.k)]};
 function gridMove(dr2,dc){
- const rows=[...$('#gridv').querySelectorAll('tbody tr')].filter(tr=>tr.querySelector('td[data-k]'));
+ const rows=gridTrs();
  if(!gsel){const td=rows[0]?.querySelector('td[data-k]');if(td)gsel={id:td.dataset.id,k:td.dataset.k};renderGrid();return}
- let ri=rows.findIndex(tr=>tr.querySelector(`td[data-id="${gsel.id}"]`));if(ri<0)ri=0;
- let ci=GCOLS.findIndex(c=>c.k===gsel.k);ri=Math.max(0,Math.min(rows.length-1,ri+dr2));ci=Math.max(0,Math.min(GCOLS.length-1,ci+dc));
- const td=rows[ri].querySelectorAll('td[data-k]')[ci];if(td){gsel={id:td.dataset.id,k:td.dataset.k};renderGrid();const n=$('#gridv').querySelector('td.sel');if(n){n.scrollIntoView({block:'nearest'});hsReveal('grid',n)}}
+ const [ri,ci]=gridAt(rows);gridGo(rows,Math.max(0,Math.min(rows.length-1,ri+dr2)),Math.max(0,Math.min(GCOLS.length-1,ci+dc)));
+}
+// Tab reads along a row and on to the next; past the last cell (Shift+Tab: before the first) it leaves the Grid.
+function gridTab(d){
+ const rows=gridTrs();if(!rows.length)return false;
+ if(!gsel){if(d<0)return false;gridMove(0,0);return true}
+ let [ri,ci]=gridAt(rows);ci+=d;
+ if(ci<0||ci>=GCOLS.length){ri+=d;ci=d>0?0:GCOLS.length-1}
+ if(ri<0||ri>=rows.length)return false;
+ gridGo(rows,ri,ci);return true;
 }
 function applyStatus(it,v){const td2=todayIso();it.status=v;if(v==='done')it.blocker='';
  if(it.type==='ext'){if(v==='delivered'){if(!it.doneOn)it.doneOn=td2}else it.doneOn=''}
@@ -171,7 +180,8 @@ $('#gridv').addEventListener('keydown',e=>{
  if(gedit||e.target!==$('#gridv'))return;
  const k=e.key;
  if(k==='ArrowDown'){e.preventDefault();gridMove(1,0)}else if(k==='ArrowUp'){e.preventDefault();gridMove(-1,0)}
- else if(k==='ArrowRight'||(k==='Tab'&&!e.shiftKey)){e.preventDefault();gridMove(0,1)}else if(k==='ArrowLeft'||(k==='Tab'&&e.shiftKey)){e.preventDefault();gridMove(0,-1)}
+ else if(k==='ArrowRight'){e.preventDefault();gridMove(0,1)}else if(k==='ArrowLeft'){e.preventDefault();gridMove(0,-1)}
+ else if(k==='Tab'){if(gridTab(e.shiftKey?-1:1))e.preventDefault()}
  else if(k==='Enter'||k==='F2'){e.preventDefault();gridEdit()}
  else if(k==='Escape'){gsel=null;renderGrid()}
  else if((k==='Delete'||k==='Backspace')&&gsel){const it=map[gsel.id];if(it&&canEdit(it,gsel.k)&&gsel.k!=='name'&&gsel.k!=='status'&&gsel.k!=='rel'){e.preventDefault();setCell(it,gsel.k,'')}}
