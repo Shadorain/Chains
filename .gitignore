@@ -25,3 +25,10 @@ Thumbs.db
 
 # Issue drafts for gh (not part of the repo)
 _issues/
+
+# Local agent setup: worktrees, personal notes, impeccable design context
+.wt/
+AGENTS.local.md
+/PRODUCT.md
+/DESIGN.md
+/.impeccable/
