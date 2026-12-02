@@ -51,7 +51,7 @@ function qfRun(){
  const v=$('#qf-q').value.trim().toLowerCase(),ws=v?v.split(/\s+/):[],pool=qfPool();
  let hits=pool.filter(h=>ws.every(w=>h.hay.includes(w)));
  if(ws.length){const sc=h=>{const nm=h.name.toLowerCase(),cd=h.code.toLowerCase();return ws.some(w=>cd===w)?0:nm.startsWith(ws[0])?1:ws.every(w=>nm.includes(w))?2:3};
-  hits=hits.map((h,i)=>[sc(h),i,h]).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])}
+  hits=hits.map((h,i)=>/** @type {const} */([sc(h),i,h])).sort((a,b)=>a[0]-b[0]||a[1]-b[1]).map(x=>x[2])}
  qfHits=hits.slice(0,QF_MAX);qfAt=0;
  const ls=$('#qf-list');
  ls.innerHTML=qfHits.length?qfHits.map((h,i)=>`<li id="qf-o${i}" class="qf-o" role="option" data-qi="${i}" aria-selected="false">${qfIcon(h)}<span class="qf-cd">${esc(h.code)}</span><span class="qf-nm">${qfHi(h.name,ws)}</span><span class="qf-ow">${qfHi(h.owner,ws)}</span><span class="qf-st">${esc(h.st)}</span></li>`).join('')

@@ -9,7 +9,8 @@ static/app.css         All styles (tokens first; see DESIGN.md)
 static/js/             The app script as classic scripts, loaded in order (below)
 data/                  Live data (planner.db, backups/). Gitignored. Never touch.
 tests/test_server.py   API tests (unittest, stdlib)
-tests/ui/              jsdom smoke test (dev-only, npm)
+tests/ui/              jsdom smoke test and the type check (dev-only, npm)
+tests/types/           tsconfig.json and globals.d.ts for the type check (dev-only)
 docs/                  This file, DECISIONS.md, BACKLOG.md, DESIGN.md, design-gallery.html
 Dockerfile, docker-compose.yml, start.sh, start.bat
 ```
@@ -124,6 +125,17 @@ files use (state they read or set is a getter/setter pair). Other files call
 surface: `$`, `esc`, `icn`, `S`, `C`, `map`, `kids`, `sel`, `selRel`, `view`,
 `mut()` and `render()`. The smoke test fails on any other. Code that runs at
 load time can only use its own file and earlier namespaces.
+
+Type checking is dev-only: `npm run typecheck` in `tests/ui` runs `tsc` with
+`checkJs` over `static/js/*.js` in load order, as scripts sharing one global
+scope, exactly as the page loads them. The model's shapes (`Plan`, `Item`,
+`Link`, `Release`, `Computed`, `DateFlags`) live in `tests/types/globals.d.ts`,
+not under `static/`, so nothing extra is served; the scripts refer to them in
+JSDoc (`/** @type {Plan} */ var S`). Strictness is `strict: false`, so `null`
+passes anywhere and unannotated parameters are `any`; the check catches wrong
+names, missing namespace members and fields the model doesn't have. Element
+lookups are typed as `El` (any HTML element or field) in that file so the
+page's `querySelector` habits need no casts.
 
 ### Files
 

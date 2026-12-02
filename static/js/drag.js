@@ -314,7 +314,7 @@ window.addEventListener('pointercancel',panEnd);
 document.addEventListener('selectstart',e=>{if(pan||rowMv)e.preventDefault()});
 // Space is only taken over when focus is not on a field, button or row, so typing and keyboard activation still work.
 function spacePan(on){if(spaceOn!==on){spaceOn=on;Core.board.classList.toggle('spacepan',on)}}
-document.addEventListener('keydown',e=>{
+document.addEventListener('keydown',/** @param {ElEvent<KeyboardEvent>} e */e=>{
  if(e.code!=='Space'||view!=='map'||e.ctrlKey||e.metaKey||e.altKey||e.target.closest?.('input,textarea,select,button,a,summary,[contenteditable],[role=button],[tabindex]'))return;
  e.preventDefault();spacePan(true);
 });

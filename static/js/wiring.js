@@ -42,7 +42,7 @@ for(const b of document.querySelectorAll('[aria-haspopup][aria-controls]')){
  m.addEventListener('click',e=>{const it=e.target.closest('[role^=menuitem]');if(!it||it.getAttribute('aria-disabled')==='true')return;const kb=m.contains(document.activeElement);menuSet(id,false);if(kb)b.focus()});
 }
 // Capture phase, so buttons that stop their clicks still close an open menu.
-document.addEventListener('click',e=>{const id=menuOn;if(id&&e.target.isConnected&&!e.target.closest('#'+id)&&!menuBtn(id).contains(e.target))menuSet(id,false)},true);
+document.addEventListener('click',/** @param {ElEvent<MouseEvent>} e */e=>{const id=menuOn;if(id&&e.target.isConnected&&!e.target.closest('#'+id)&&!menuBtn(id).contains(e.target))menuSet(id,false)},true);
 const placeOpen=()=>{if(menuOn)placeMenu($('#'+menuOn),menuBtn(menuOn))};
 addEventListener('scroll',placeOpen,true);addEventListener('resize',placeOpen);
 // Feature and Task say where they will go, or stay disabled (but focusable, as menus expect) with a hint when there's nowhere yet.
@@ -71,7 +71,7 @@ function fltLoad(){let v=null;try{v=JSON.parse(Store.LS.get('planner.flt.'+(Stor
 function rowsLoad(){Core.prioRows=Store.LS.get('planner.rows.'+(Store.cur?Store.cur.id:''))==='prio'}
 $('#rows-sw').addEventListener('click',e=>{const b=e.target.closest('[data-rows]');if(!b||(b.dataset.rows==='prio')===Core.prioRows)return;Core.prioRows=!Core.prioRows;if(Store.cur)Store.LS.set('planner.rows.'+Store.cur.id,Core.prioRows?'prio':'tree');render()});
 $('#flt').addEventListener('change',e=>{const k=e.target.dataset.fs;if(k){const h=new Set(Core.flt.hide);if(e.target.checked)h.delete(k);else h.add(k);Core.flt.hide=Core.FST.map(f=>f[0]).filter(x=>h.has(x))}else if(e.target.hasAttribute('data-fc'))Core.flt.compact=e.target.checked;else return;fltSave();render()});
-document.addEventListener('click',e=>{const p=e.target.closest('[data-fp]');if(!p)return;e.preventDefault();const v=p.dataset.fp;Core.flt.hide=v==='done'?['done']:v==='stuck'?['ready','doing','done']:[];fltSave();render()});
+document.addEventListener('click',/** @param {ElEvent<MouseEvent>} e */e=>{const p=e.target.closest('[data-fp]');if(!p)return;e.preventDefault();const v=p.dataset.fp;Core.flt.hide=v==='done'?['done']:v==='stuck'?['ready','doing','done']:[];fltSave();render()});
 // Legend: a panel over the view, from Legend in the toolbar (also in full screen), opened like a menu. View-only, not saved.
 $('#lgd-x').onclick=()=>menuClose(true);
 // Clicking outside the editor or History closes it. The click is let through to do its own job,
@@ -161,7 +161,7 @@ $('#apd .aps-nav').addEventListener('keydown',e=>{
  e.preventDefault();apTab(tabs[(n+tabs.length)%tabs.length].dataset.aps,true);
 });
 $('#app-set').onclick=appSet;$('#acct-set').onclick=appSet;
-document.addEventListener('click',e=>{if(e.target.closest('[data-appset]'))appSet()});
+document.addEventListener('click',/** @param {ElEvent<MouseEvent>} e */e=>{if(e.target.closest('[data-appset]'))appSet()});
 function apClose(){if(Sync.intCanClose())Core.dlgClose($('#apd'))}
 $('#ap-x').onclick=$('#ap-done').onclick=apClose;
 $('#ap-lines').onchange=e=>Handlers.linesSet(e.target.checked);
@@ -174,9 +174,9 @@ $('#ap-lay').onclick=()=>{
 };
 $('#rail-tg').onclick=()=>$('#app').classList.toggle('railopen');
 $('#scrim').onclick=()=>$('#app').classList.remove('railopen');
-document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;view=b.dataset.view;if(view==='rel')Store.relPage=null;Core.tlReset=true;Store.gsel=null;render();if(view==='grid')$('#gridv').focus({preventScroll:true})});
+document.querySelector('.tabs').addEventListener('click',/** @param {ElEvent<MouseEvent>} e */e=>{const b=e.target.closest('[data-view]');if(!b)return;view=b.dataset.view;if(view==='rel')Store.relPage=null;Core.tlReset=true;Store.gsel=null;render();if(view==='grid')$('#gridv').focus({preventScroll:true})});
 // View tabs (APG tabs, automatic activation): Left and Right, Home and End move to a tab and show its view.
-document.querySelector('.tabs').addEventListener('keydown',e=>{const ts=[...e.currentTarget.querySelectorAll('[role=tab]')],i=ts.indexOf(e.target),k={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:ts.length-1}[e.key];if(i<0||k===undefined)return;e.preventDefault();const t=ts[(k+ts.length)%ts.length];t.click();t.focus()});
+document.querySelector('.tabs').addEventListener('keydown',/** @param {ElEvent<KeyboardEvent>} e */e=>{const ts=[...e.currentTarget.querySelectorAll('[role=tab]')],i=ts.indexOf(e.target),k={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:ts.length-1}[e.key];if(i<0||k===undefined)return;e.preventDefault();const t=ts[(k+ts.length)%ts.length];t.click();t.focus()});
 $('#rail-rel-l').addEventListener('click',e=>{const b=e.target.closest('[data-rp]');if(b)Views.openRel(b.dataset.rp)});
 // Collapsed sidebar sections, the map zoom, dependency lines, link tags, the Work breakdown width, the step width, the timeline height and the side panel widths are per-viewer preferences.
 for(const d of document.querySelectorAll('.rsec[data-ls]')){if(Store.LS.get(d.dataset.ls)==='0')d.open=false;d.addEventListener('toggle',()=>Store.LS.set(d.dataset.ls,d.open?'1':'0'))}

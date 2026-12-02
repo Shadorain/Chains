@@ -66,8 +66,12 @@ are gitignored.
 ## Check before a PR
 
 1. `python3 -m unittest discover -s tests`: server API tests.
-2. `cd tests/ui && npm install && npm test`: jsdom smoke test (Node 18+). It
-   runs its own server. Add one or two `ok(...)` lines for each new feature.
+2. `cd tests/ui && npm install && npm test`: jsdom smoke test (Node 18+), then
+   the type check (`npm run typecheck`, also on its own: tsc over static/js with
+   `checkJs`, about 2s). The smoke test runs its own server. Add one or two
+   `ok(...)` lines for each new feature. A type error means a wrong name or
+   shape: fix the code, or the declaration in `tests/types/globals.d.ts` when the
+   model gained a field.
 3. `for f in static/js/*.js; do node --check "$f" || echo "FAILED: $f"; done`
 4. In a real browser with the sample plan: all four views, light and dark,
    a window under 900px wide, a clean console. Attach a screenshot for UI
