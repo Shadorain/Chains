@@ -89,7 +89,8 @@ for(const k of Object.keys(HSV)){
 // (the app bar is hidden there, so it measures 0).
 function stickTops(){const a=$('.appbar').offsetHeight,t=$('.toolbar').offsetHeight,s=document.documentElement.style;s.setProperty('--ab',a+'px');s.setProperty('--stk',a+t+'px')}
 {const o=new ResizeObserver(stickTops);o.observe($('.appbar'));o.observe($('.toolbar'));stickTops()}
-return {
+const ns={
  HSB,hsFit,hsGet,hsReveal,hsSet
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

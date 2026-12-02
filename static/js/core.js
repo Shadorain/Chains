@@ -406,7 +406,7 @@ function focusSet(){
  if(focus)return new Set(C.order.filter(t=>focus==='blocked'?C.eff[t.id]==='blocked'||held(t.id):C.eff[t.id]===focus).map(t=>t.id));
  return null;
 }
-return {
+const ns={
  blank,board,checkRow,clampLag,days,DEFS,dlgClose,dlgOpen,dn,dObj,downOf,dr,fd,fltOn,focusSet,fr,FST,grid,held,histPush,
  idk,ids,iso,KIND,lagTxt,lateHeld,lateTxt,LBL,link,linkState,lvlOf,mk,MON,nid,norm,nzSig,okd,okUrl,panelHd,placedIn,
  prioPut,railRow,recalc,redraw,rkTxt,rowsVisible,RST,sample,segHtml,selChain,sepHandle,stepsShown,syncSeg,tag,
@@ -424,6 +424,7 @@ return {
  get tlGeo(){return tlGeo},set tlGeo(v){tlGeo=v},get tlReset(){return tlReset},set tlReset(v){tlReset=v},
  get toastT(){return toastT},set toastT(v){toastT=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();
 
 // The edit pipeline (rule 4 in AGENTS.md): every plan edit goes through mut(); render() redraws everything and saves.

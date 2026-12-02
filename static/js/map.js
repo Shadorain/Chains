@@ -365,9 +365,10 @@ function dateSay(it){
  if(f.fl)l.push(`Finished ${Core.days(f.fl)} after its due date.`);
  return l.length?`<p class="dsay">${l.join('<br>')}</p>`:'';
 }
-return {
+const ns={
  dateSay,fcs,featDone,featLate,featRisk,featsOf,kindGlyph,okc,PAL,palNow,renderBoard,renderStats,renderTimeline,rowPad,
  // State: other files read and set these through the namespace.
  get smryOpen(){return smryOpen},set smryOpen(v){smryOpen=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

@@ -263,9 +263,10 @@ Core.dr.addEventListener('change',e=>{
  if(syncOn())Store.flush().then(syncCheck);
 });
 Core.dr.addEventListener('click',e=>{const a=e.target.closest('[data-sa]');if(!a||a.disabled)return;if(a.dataset.sa==='now')syncNow();else syncPushOpen()});
-return {
+const ns={
  intCanClose,intOpen,intRender,syncApply,syncCheck,syncOpen,syncSet,
  // State: other files read and set these through the namespace.
  get INTG(){return INTG},set INTG(v){INTG=v},get intOn(){return intOn},set intOn(v){intOn=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

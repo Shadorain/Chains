@@ -100,3 +100,7 @@ interface Document { readonly activeElement: El }
 
 /** fetch failures from Store.api() carry the HTTP status and the server's JSON body. */
 interface Error { status?: number; body?: unknown }
+
+/** A file's namespace type. tsc treats a JS object literal's type as open (reading any property is allowed), so each
+ * file returns its namespace cast to this mapped copy, which is closed: a misspelt or removed Ns.name is an error. */
+type Closed<T> = { [K in keyof T]: T[K] };

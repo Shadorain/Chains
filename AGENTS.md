@@ -110,7 +110,8 @@ scripts are classic `<script src>` files, loaded in this order:
 
 Each file is one namespace; see *Globals* below. Relative paths only. A new
 file needs its own `<script src>` line, a namespace and a place in the
-surface list in `core.js`, `tests/ui/smoke.mjs` and here.
+surface list in `core.js`, `tests/ui/smoke.mjs` and here, its path in
+`tests/types/tsconfig.json` (load order) and a probe line in `tests/types/probe.js`.
 
 ### Globals
 
@@ -123,17 +124,20 @@ var Sync=(()=>{
 const helper=…;            // private
 let syncSt=null;           // private state
 function syncCheck(){…}
-return {
+const ns={
  intOpen,syncCheck,
  // State: other files read and set these through the namespace.
  get intOn(){return intOn},set intOn(v){intOn=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();
 ```
 
 - Other files call `Sync.syncCheck()`; inside its own file a name stays bare.
   State another file reads or sets is exported as a getter/setter pair, so
   `Store.relPage=null` from any file changes the one variable.
+- The `Closed<…>` cast is for the type check: tsc lets any property be read off
+  a plain JS object literal, so without it `Sync.syncChek()` would pass.
 - Namespaces are named after their file, capitalised; `map.js` is `MapV` and
   `history.js` is `HistV` so they don't hide the built-in `Map` and `History`.
   `var`, not `const`, so each sits on `window` where tests reach it.

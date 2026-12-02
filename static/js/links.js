@@ -124,7 +124,8 @@ function tagAt(pts,w,RH,kinds,free,hit){
  }
  return best;
 }
-return {
+const ns={
  fanOut,laneOut,poly,route,tagAt
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

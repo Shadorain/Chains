@@ -31,6 +31,7 @@
     "../../static/js/import.js",
     "../../static/js/sync.js",
     "../../static/js/find.js",
-    "../../static/js/wiring.js"
+    "../../static/js/wiring.js",
+    "probe.js"
   ]
 }

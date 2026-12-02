@@ -116,7 +116,7 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
 
 `index.html` is markup only, plus the SVG icon sprite (`<symbol id="i-…">`,
 drawn with `icn()`). The script is classic `<script src>` files (no modules,
-no bundler). Each file is wrapped as `var Ns=(()=>{ … return {…} })();`: its
+no bundler). Each file is wrapped as `var Ns=(()=>{ … const ns={…}; return ns })();` (the return carries a `Closed` cast, below): its
 names are private, and it returns one namespace object holding only what other
 files use (state they read or set is a getter/setter pair). Other files call
 `Ns.fn()`. The only globals are those namespaces (`Core`, `Scroll`, `Links`,
@@ -133,7 +133,11 @@ scope, exactly as the page loads them. The model's shapes (`Plan`, `Item`,
 not under `static/`, so nothing extra is served; the scripts refer to them in
 JSDoc (`/** @type {Plan} */ var S`). Strictness is `strict: false`, so `null`
 passes anywhere and unannotated parameters are `any`; the check catches wrong
-names, missing namespace members and fields the model doesn't have. Element
+names, missing namespace members and fields the model doesn't have. Each
+namespace is returned cast to `Closed<typeof ns>`, a mapped copy of its type:
+tsc leaves a JS object literal's type open, so reading a misspelt member would
+otherwise pass. `tests/types/probe.js` reads a bogus member of every namespace
+under `@ts-expect-error`, so if one goes open again the check fails. Element
 lookups are typed as `El` (any HTML element or field) in that file so the
 page's `querySelector` habits need no casts.
 

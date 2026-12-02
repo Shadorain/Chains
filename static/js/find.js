@@ -135,7 +135,8 @@ document.addEventListener('keydown',e=>{
  if(e.key==='/'){e.preventDefault();e.stopPropagation();qfOpen();return}
  if(e.key==='?'){e.preventDefault();e.stopPropagation();qfShortcuts()}
 },true);
-return {
+const ns={
  qfOpen
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

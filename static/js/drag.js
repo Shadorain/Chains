@@ -320,10 +320,11 @@ document.addEventListener('keydown',/** @param {ElEvent<KeyboardEvent>} e */e=>{
 });
 document.addEventListener('keyup',e=>{if(e.code==='Space')spacePan(false)});
 window.addEventListener('blur',()=>spacePan(false));
-return {
+const ns={
  dragEnd,lkEnd,lnEnd,rowMvEnd,tdEnd,
  // State: other files read and set these through the namespace.
  get ld(){return ld},set ld(v){ld=v},get lnd(){return lnd},set lnd(v){lnd=v},get pan(){return pan},set pan(v){pan=v},
  get rowMv(){return rowMv},set rowMv(v){rowMv=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

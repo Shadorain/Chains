@@ -187,7 +187,8 @@ $('#gridv').addEventListener('keydown',e=>{
  else if((k==='Delete'||k==='Backspace')&&Store.gsel){const it=map[Store.gsel.id];if(it&&canEdit(it,Store.gsel.k)&&Store.gsel.k!=='name'&&Store.gsel.k!=='status'&&Store.gsel.k!=='rel'){e.preventDefault();setCell(it,Store.gsel.k,'')}}
  else if(k.length===1&&!e.ctrlKey&&!e.metaKey&&Store.gsel){const col=GCOLS.find(c=>c.k===Store.gsel.k);if(col&&!col.d&&!['status','rel'].includes(Store.gsel.k)&&canEdit(map[Store.gsel.id],Store.gsel.k)){e.preventDefault();gridEdit(k)}}
 });
-return {
+const ns={
  cellHtml,flagsHtml,renderGrid
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

@@ -277,11 +277,12 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'){const o=document.querySelector('.ov:not([hidden]):not(#cfd)');if(o){if(o.id==='apd')Wiring.apClose();else Core.dlgClose(o);return}if(Wiring.menuOn){Wiring.menuClose(true);return}if(Store.histOpen&&!sel&&!selRel&&!Core.calOpen){Store.histOpen=false;HistV.renderHist();$('#hist-btn').focus();return}if(sel||selRel||Core.calOpen)Editor.closeEditor();else if(fsOn)fullScreen(false)}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();Core.undo()}
 });
-return {
+const ns={
  drApply,DRMIN,exportText,lbHtml,LBMIN,LBNARROW,lbWidth,pnW,stClamp,stHtml,stMin,stOwn,tlBody,tlMax,TLMIN,zClamp,zoomUi,
  // State: other files read and set these through the namespace.
  get lb(){return lb},set lb(v){lb=v},get lbW(){return lbW},set lbW(v){lbW=v},
  get mapZ(){return mapZ},set mapZ(v){mapZ=v},get stD(){return stD},set stD(v){stD=v},
  get stDef(){return stDef},set stDef(v){stDef=v},get tlH(){return tlH},set tlH(v){tlH=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

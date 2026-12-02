@@ -62,7 +62,8 @@ function renderRailRels(){
  $('#rail-rel-n').textContent=C.rel.length;
  $('#rail-rel-l').innerHTML=Core.railRow({on:on(null),attrs:' data-rp=""',name:'All releases'})+C.rel.map(x=>Core.railRow({on:on(x.r.id),attrs:` data-rp="${esc(x.r.id)}" title="${esc(x.r.name)}${x.od?', overdue':x.rk?', at risk':''}"`,dot:`rail-rel-d ${x.r.status}${x.od||x.rk?' bad':''}`,name:esc(x.r.name)||'Untitled release',trail:`${x.done}/${x.ts.length}`})).join('');
 }
-return {
+const ns={
  openRel,relLeft,relLeftShort,relSay,relShow,renderRailRels,renderView
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

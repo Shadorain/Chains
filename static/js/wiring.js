@@ -213,9 +213,10 @@ $('#cf-keep').onclick=async()=>{Core.dlgClose($('#cfd'));await Store.flush(true)
 const ro=new ResizeObserver(()=>{if(C&&Math.abs(Core.views.clientWidth-Store.lastVW)>2)Views.renderView()});
 ro.observe(Core.views);
 Store.boot();
-return {
+const ns={
  apClose,apTab,fltLoad,meBtn,menuClose,menuSet,renderFlt,rowsLoad,verOpen,
  // State: other files read and set these through the namespace.
  get menuOn(){return menuOn},set menuOn(v){menuOn=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();

@@ -192,9 +192,10 @@ function edBack(id,rid,cal){
 Core.dr.addEventListener('toggle',e=>{const k=e.target.dataset?.sec;if(!k)return;if(k==='more')Store.LS.set('planner.edmore',e.target.open?'1':'0');else{edSecs()[k]=e.target.open;Store.LS.set('planner.edsec',JSON.stringify(edSec))}},true);
 let tm=0;
 function soft(){clearTimeout(tm);tm=setTimeout(()=>{Core.recalc();MapV.renderStats();Views.renderRailRels();Views.renderView();Store.save()},180)}
-return {
+const ns={
  closeEditor,featDot,itemChip,openCal,pickList,renderDrawer,soft,tkSay,urlBad,
  // State: other files read and set these through the namespace.
  get edLk(){return edLk},set edLk(v){edLk=v},get edPick(){return edPick},set edPick(v){edPick=v}
 };
+return /** @type {Closed<typeof ns>} */(ns);
 })();
