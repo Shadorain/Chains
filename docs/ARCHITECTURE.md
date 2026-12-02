@@ -73,7 +73,9 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   status, status_category, assignee, due, start, done, parent_key, blocks,
   labels, release}`, `owns(cfg)` (plan fields the tracker decides), and
   `push(cfg, change)` / `create(cfg, item)`. Tables `integrations(id = kind,
-  enabled, can_write, can_create, interval, cfg, token, …)` and
+  enabled, can_write, can_create, interval, cfg, …)` (its `token` column is
+  always empty: tokens live in `<data>/secrets.json`, mode 600, read through
+  `secret_token()`; `init_db()` moves old ones there) and
   `int_pulls(int_id, scope, ts, records, error, error_ts)`, the cached pull.
   `route_int()` handles `/api/integrations…` and `/api/plans/{id}/sync|push`
   outside `LOCK`, taking it only around its own reads and writes; `int_public()`
@@ -82,9 +84,11 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
   so a cloud never gets a CA bundle, self-signed or http option. Nothing calls
   out for a disabled row. `poll_loop()` pulls each scope an open plan links
   to every `interval` minutes. Redirects to another host are refused so the
-  token can't leak; `--integrations-admin-token` is required with
+  token can't leak; an admin token (16+ characters, from the environment,
+  `--integrations-admin-token-file` or the flag) is required with
   `--integrations` and guards the settings PUT (`X-Admin-Token`, compared with
-  `hmac.compare_digest`). Each successful push writes a `changes` row ("Sent
+  `hmac.compare_digest`; `admin_check()` locks a client out after 10 distinct
+  wrong tokens in 15 minutes). Each successful push writes a `changes` row ("Sent
   to Jira: Status", "Created in Jira").
 - **Integration limits**: `int_settings()` requires `https` (unless
   `allow_http`), rejects control characters in token and email, and the PUT

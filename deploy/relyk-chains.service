@@ -18,8 +18,13 @@ WorkingDirectory=/opt/relyk-chains
 ExecStart=/usr/bin/python3 /opt/relyk-chains/server.py
 # Data in /var/lib/relyk-chains; use PLANNER_HOST=0.0.0.0 to let other machines in.
 Environment=PLANNER_DATA=/var/lib/relyk-chains PLANNER_PORT=8080 PYTHONUNBUFFERED=1
+# Integrations: keep the admin token in a root-only file (chmod 600) and hand it over as a credential,
+# never on ExecStart, where every local user can see it in the process list.
+#LoadCredential=admin-token:/etc/relyk-chains/admin-token
+#Environment=PLANNER_INTEGRATIONS=1 PLANNER_INTEGRATIONS_ADMIN_TOKEN_FILE=%d/admin-token
 DynamicUser=yes
 StateDirectory=relyk-chains
+UMask=0077
 Restart=on-failure
 
 [Install]
