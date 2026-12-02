@@ -867,7 +867,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .pk .cd{flex:none;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}
 .pk .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk.off{color:var(--mute);cursor:not-allowed}
-.pk em{font-size:var(--t-sm);font-style:normal;color:var(--red);white-space:nowrap}
+.pk em{font-size:var(--t-sm);font-style:normal;color:var(--mute);white-space:nowrap}
 /* The release editor's "left to release" parts (#70): each lists its items under it when clicked; "Hide the rest" follows. */
 .pk.rhd{padding:var(--s3) 0 0;border:0}
 .sws{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s3);align-items:center}
