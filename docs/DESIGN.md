@@ -80,7 +80,7 @@ plain `1`-`8` order the layers locally; they never meet the page scale.
 ## Colour
 
 Every colour is a step of a [Radix Colors](https://www.radix-ui.com/colors)
-scale (decision 37, refining 35), copied into the top of `app.css` as
+scale (decision 39, refining 35), copied into the top of `app.css` as
 `--<scale>-<step>` (light) and `--<scale>-d<step>` (dark) under an MIT
 attribution; nothing is loaded at runtime. Only the steps in use are kept.
 Radix gives each step a job, and the tokens follow it: 1-2 grounds, 3-5
