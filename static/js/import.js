@@ -21,14 +21,15 @@ const IFIELDS=[
 function parseCSV(text){
  text=text.replace(/^﻿/,'');const first=text.split(/\r?\n/)[0]||'';
  const d=(first.split('\t').length>first.split(',').length)?'\t':(first.split(';').length>first.split(',').length)?';':',';
- const rows=[];let row=[],f='',q=false;
+ // csv() prefixes formula-like cells with ' so spreadsheets show them as text; drop it again here.
+ const rows=[];let row=[],f='',q=false;const cell=v=>/^'[=+\-@]/.test(v)?v.slice(1):v;
  for(let i=0;i<text.length;i++){const c=text[i];
   if(q){if(c==='"'){if(text[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
   else if(c==='"'&&f==='')q=true;
-  else if(c===d){row.push(f);f=''}
-  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(f);rows.push(row);row=[];f=''}
+  else if(c===d){row.push(cell(f));f=''}
+  else if(c==='\n'||c==='\r'){if(c==='\r'&&text[i+1]==='\n')i++;row.push(cell(f));rows.push(row);row=[];f=''}
   else f+=c}
- if(f!==''||row.length){row.push(f);rows.push(row)}
+ if(f!==''||row.length){row.push(cell(f));rows.push(row)}
  return rows.filter(r=>r.some(v=>String(v).trim()!==''));
 }
 const colIdx=s=>{let n=0;for(const ch of s.toUpperCase())n=n*26+(ch.charCodeAt(0)-64);return n-1};
@@ -58,7 +59,9 @@ function pdate(v){
  v=String(v??'').trim();if(!v)return '';
  if(/^\d{4}-\d{2}-\d{2}/.test(v))return v.slice(0,10);
  if(/^\d{4,5}(\.\d+)?$/.test(v)){const n=+v;if(n>20000&&n<80000)return iso(Math.floor(n)-25569)}
- let m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;return iso(Math.round(Date.UTC(y,+m[1]-1,+m[2])/864e5))}
+ // M/D/Y unless the first part can't be a month (then D/M/Y); impossible dates are skipped, not rolled over.
+ let m=v.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);if(m){let y=+m[3];if(y<100)y+=2000;const df=+m[1]>12,mo=df?+m[2]:+m[1],d=df?+m[1]:+m[2];
+  if(mo<1||mo>12||d<1||d>new Date(Date.UTC(y,mo,0)).getUTCDate())return '';return iso(Math.round(Date.UTC(y,mo-1,d)/864e5))}
  m=v.match(/^(\d{1,2})[\/\- ]([A-Za-z]{3})[A-Za-z]*[\/\- ,]+(\d{2,4})/);if(m){const mi=MON.findIndex(x=>x.toLowerCase()===m[2].toLowerCase());let y=+m[3];if(y<100)y+=2000;if(mi>=0)return iso(Math.round(Date.UTC(y,mi,+m[1])/864e5))}
  const t=Date.parse(v);if(!isNaN(t)){const d=new Date(t);return iso(Math.round(Date.UTC(d.getFullYear(),d.getMonth(),d.getDate())/864e5))}
  return '';
@@ -89,10 +92,19 @@ function buildImport(){
   t.key=val(r,'key');if(t.status==='done'&&!t.doneOn&&t.due)t.doneOn='';items.push(t);rowItem[ri]=t;if(t.key)byKey[t.key.toLowerCase()]=t;
  });
  let nl=0,miss=0;
+ // A new link "it waits on src" loops when src already (transitively) waits on it, or on a task under it if it is a feature.
+ // A task also waits on what its feature waits on, as compute() does.
+ const byId=Object.fromEntries(items.map(i=>[i.id,i]));
+ const loops=(src,it)=>{const tg=new Set([it.id]);if(it.type==='feat')for(const t of items)if(t.parent===it.id)tg.add(t.id);
+  const seen=new Set(),st=[src];while(st.length){const n=st.pop();if(!n||seen.has(n.id))continue;seen.add(n.id);if(tg.has(n.id))return true;
+   for(const l of n.deps)st.push(byId[l.id]);const f=n.type==='task'&&byId[n.parent];if(f)for(const l of f.deps)st.push(byId[l.id])}
+  return false};
  rows.forEach((r,ri)=>{const it=rowItem[ri];if(!it||it.type==='obj')return;const v=val(r,'deps');if(!v)return;
   for(const tok of v.split(/[,;\n]+/)){const s=tok.trim();if(!s)continue;const mm=s.match(/([A-Za-z][A-Za-z0-9_]*-\d+|^\d+)\s*(FS|SS|FF|SF)?/i);if(!mm){miss++;continue}
    const src=/^\d+$/.test(mm[1])?rowItem[+mm[1]-1]:byKey[mm[1].toLowerCase()];
-   if(!src||src===it||src.type==='obj'){miss++;continue}if(it.deps.some(d=>d.id===src.id))continue;it.deps.push(link(src.id,(mm[2]||'FS').toUpperCase()));nl++}
+   if(!src||src===it||!['task','ms','ext'].includes(src.type)){miss++;continue}if(it.deps.some(d=>d.id===src.id))continue;
+   if(loops(src,it)){miss++;continue}
+   it.deps.push(link(src.id,(mm[2]||'FS').toUpperCase()));nl++}
  });
  return {items,nl,miss,counts:{obj:items.filter(i=>i.type==='obj').length,feat:items.filter(i=>i.type==='feat').length,task:items.filter(i=>i.type==='task').length}};
 }

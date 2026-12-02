@@ -31,13 +31,14 @@ const Store={
   let d=data;if(copyFrom){const src=await this.get(copyFrom);d=src.data;delete d.sample;name=name||('Copy of '+src.name)}
   d={...(d||blank()),title:name||(d&&d.title)||'Untitled plan'};
   const id='p'+nid(),now=Date.now()/1000,idx=this.lidx(),p={id,name:d.title,created:now,updated:now,updated_by:this.user(),rev:1,archived:false};
-  idx.push(p);this.lput(idx);LS.set('planner.plan.'+id,JSON.stringify(d));return {...p,data:d};
+  // Straight to localStorage (not LS.set) so a full or private-mode store fails the save instead of reporting it saved.
+  localStorage.setItem('planner.plan.'+id,JSON.stringify(d));idx.push(p);localStorage.setItem('planner.index',JSON.stringify(idx));return {...p,data:d};
  },
  async save(id,data,rev,force){
   if(this.mode==='server')return this.api('PUT','api/plans/'+encodeURIComponent(id),{data,base_rev:rev,force:!!force});
-  const idx=this.lidx(),p=idx.find(p=>p.id===id);if(!p)throw new Error('Plan not found');
+  const idx=this.lidx(),p=idx.find(p=>p.id===id);if(!p){const e=new Error('Plan not found');e.status=404;throw e}
   p.updated=Date.now()/1000;p.rev=(p.rev||0)+1;p.name=data.title;p.updated_by=this.user();
-  LS.set('planner.plan.'+id,JSON.stringify(data));this.lput(idx);return {rev:p.rev,updated:p.updated};
+  localStorage.setItem('planner.plan.'+id,JSON.stringify(data));localStorage.setItem('planner.index',JSON.stringify(idx));return {rev:p.rev,updated:p.updated};
  },
  async patch(id,b){
   if(this.mode==='server')return this.api('PATCH','api/plans/'+encodeURIComponent(id),b);
@@ -48,30 +49,43 @@ const Store={
   const all=[];for(const p of [...this.lidx()])all.push(await this.get(p.id));return {exported:Date.now()/1000,plans:all};
  }
 };
-let cur=null,plans=[],archList=[],showArch=false,lastSaved='',saveT=0,saving=false,histOpen=false,sysOpen=false,histTab='changes',view='map',relPage=null,gsel=null,gedit=null,lastVW=0;
+let cur=null,plans=[],archList=[],showArch=false,lastSaved='',saveT=0,histOpen=false,sysOpen=false,histTab='changes',view='map',relPage=null,gsel=null,gedit=null,lastVW=0;
+// Autosave state. savingP: the save in flight, if any. conflicted: a 409 is waiting on the conflict dialog, so autosave
+// holds until Keep mine (flush(true)) or Load theirs (openPlan). goneId: a plan the server says no longer exists.
+let savingP=null,conflicted=false,goneId=null;
 const tmFmt=ts=>{const d=new Date(ts*1000);return d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
 const dtFmt=ts=>{const d=new Date(ts*1000);return d.toLocaleDateString([],{month:'short',day:'numeric'})+' '+tmFmt(ts)};
 const ago=ts=>{const s=Date.now()/1000-ts;return s<60?'just now':s<3600?Math.floor(s/60)+'m ago':s<86400?Math.floor(s/3600)+'h ago':new Date(ts*1000).toLocaleDateString([],{month:'short',day:'numeric'})};
 function setSave(t,cls){const e=$('#save');e.textContent=t;e.className='save'+(cls?' '+cls:'')}
 function save(){
- if(!cur)return;const s=JSON.stringify(S);if(s===lastSaved)return;
+ if(!cur||conflicted||goneId===cur.id)return;const s=JSON.stringify(S);if(s===lastSaved)return;
  setSave('Unsaved changes');clearTimeout(saveT);saveT=setTimeout(flush,900);
  const p=plans.find(p=>p.id===cur.id);if(p&&p.name!==S.title){p.name=S.title;renderPlans()}
 }
+// Resolves once S is saved (or the save failed): waits for a save already in flight, then saves what changed since.
 async function flush(force){
- clearTimeout(saveT);if(!cur||saving)return;const s=JSON.stringify(S);if(s===lastSaved&&!force)return;
- saving=true;setSave('Saving…');const id=cur.id;let retry=false;
+ clearTimeout(saveT);
+ while(savingP)await savingP;
+ if(!cur||goneId===cur.id||(conflicted&&force!==true))return;
+ const s=JSON.stringify(S);if(s===lastSaved&&force!==true)return;
+ conflicted=false;savingP=saveNow(s,force===true);
+ try{await savingP}finally{savingP=null}
+}
+async function saveNow(s,force){
+ setSave('Saving…');const id=cur.id;let again=true;
  try{
-  const r=await Store.save(id,JSON.parse(s),cur.rev,force===true);
-  if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=r.updated}
-  lastSaved=s;const p=plans.find(p=>p.id===id);if(p){p.updated=r.updated;p.name=S.title;p.updated_by=Store.user()}
+  const r=await Store.save(id,JSON.parse(s),cur.rev,force),ts=r.updated||Date.now()/1000;
+  const p=plans.find(p=>p.id===id);if(p){p.updated=ts;p.updated_by=Store.user()}
+  if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=ts;lastSaved=s;if(p)p.name=S.title;$('#cfd').hidden=true;
+   setSave((Store.mode==='server'?'Saved ':'Saved in this browser ')+tmFmt(ts),'ok');if(histOpen&&!r.unchanged)loadHist()}
   plans.sort((a,b)=>b.updated-a.updated);renderPlans();
-  setSave((Store.mode==='server'?'Saved ':'Saved in this browser ')+tmFmt(r.updated),'ok');
-  if(histOpen)loadHist();
  }catch(e){
-  if(e.status===409)conflict(e.body);
-  else{setSave('Not saved: '+(e.message||'cannot reach the server')+'. Retrying…','err');retry=true;saveT=setTimeout(flush,5000)}
- }finally{saving=false;if(!retry&&cur&&JSON.stringify(S)!==lastSaved)save()}
+  again=false;if(!cur||cur.id!==id)return;
+  if(e.status===409){if(!conflicted){conflicted=true;conflict(e.body)}}
+  else if(e.status===404){goneId=id;setSave('Not saved: this plan no longer exists','err');toast('This plan was deleted or is no longer on the server. Export it from the menu to keep your changes.')}
+  else if(!e.status||e.status>=500){setSave('Not saved: '+(e.message||'cannot reach the server')+'. Retrying…','err');saveT=setTimeout(flush,5000)}
+  else setSave('Not saved: '+e.message,'err');
+ }finally{if(again&&cur&&JSON.stringify(S)!==lastSaved)save()}
 }
 window.addEventListener('beforeunload',e=>{if(cur&&JSON.stringify(S)!==lastSaved){flush();e.preventDefault();e.returnValue=''}});
 function conflict(b){
@@ -80,14 +94,15 @@ function conflict(b){
  setSave('Not saved: changed elsewhere','err');
 }
 async function openPlan(id){
- if(cur&&JSON.stringify(S)!==lastSaved)await flush();
- let p;try{p=await Store.get(id)}catch(e){toast('Could not open that plan: '+e.message);return}
- S=norm(p.data)||blank();if(!S.title)S.title=p.name;
+ if(cur)await flush();
+ let p;try{p=await Store.get(id)}catch(e){toast('Could not open that plan: '+e.message);return false}
+ conflicted=false;S=norm(p.data)||blank();if(!S.title)S.title=p.name;
  cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';fltLoad();rowsLoad();
  hist=[];sel=null;selRel=null;relPage=null;calOpen=false;focus=null;gsel=null;gedit=null;tlReset=true;
  lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);
  setSave(p.updated?('Last saved '+dtFmt(p.updated)+(p.updated_by?' by '+p.updated_by:'')):'');
  $('#app').classList.remove('railopen');render();renderPlans();if(histOpen)loadHist();
+ return true;
 }
 async function refreshPlans(){
  try{plans=await Store.list(false);if(showArch)archList=await Store.list(true)}catch(e){}
@@ -112,8 +127,9 @@ async function boot(){
  await Store.init();
  if(!LS.get('planner.user')&&Store.mode==='server')setTimeout(()=>{$('#me').focus();toast('Add your name at the bottom left so history shows who changed what.')},600);
  $('#me').value=LS.get('planner.user')||'';
- try{plans=await Store.list(false)}catch(e){plans=[]}
- if(!plans.length){
+ // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.
+ let listed=true;try{plans=await Store.list(false)}catch(e){plans=[];listed=false;toast('Could not load the plan list: '+e.message)}
+ if(listed&&!plans.length){
   let legacy=null;try{legacy=norm(JSON.parse(LS.get('depmap.v3')))}catch(e){}
   try{
    if(legacy&&!legacy.sample)await Store.create(legacy.title||'My plan',legacy);
@@ -126,7 +142,9 @@ async function boot(){
  if(plans.length)await openPlan((plans.find(p=>p.id===last)||plans[0]).id);
 }
 function download(name,text,type){
- const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'application/json'}));a.download=name;document.body.appendChild(a);a.click();
+ // CSV gets a UTF-8 BOM so Excel reads non-ASCII names correctly.
+ const body=/csv/.test(type||'')?'\ufeff'+text:text;
+ const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([body],{type:type||'application/json'}));a.download=name;document.body.appendChild(a);a.click();
  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
 }
 const fileSafe=s=>String(s||'plan').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)||'plan';
