@@ -54,7 +54,7 @@ function addState(){
 }
 $('#add').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b||b.getAttribute('aria-disabled')==='true')return;const t=b.dataset.add;if(t==='rel')addRel();else if(t==='feat'||t==='task')addItem(t,addHome(t).id);else addItem(t)});
 // View: the map's secondary toggles (Expand all, Collapse features, Critical path, Link tags) and Find.
-// Their own handlers live in board.js; menuSet() closes the menu after any of them runs.
+// Their own handlers live in handlers.js; menuSet() closes the menu after any of them runs.
 $('#vw-find').addEventListener('click',()=>{menuClose(true);qfOpen()});
 $('#note-x').onclick=()=>{if(cur)LS.set('planner.notex.'+cur.id,'1');$('#note').hidden=true};
 function renderFlt(){

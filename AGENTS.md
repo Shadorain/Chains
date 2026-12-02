@@ -87,7 +87,14 @@ scripts are classic `<script src>` files, loaded in this order:
 |---|---|
 | `core.js` | constants, `icn`, `panelHd`, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`/`histPush`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
 | `scroll.js` | sideways scrolling of Map, Grid and Gantt; the page scrolls vertically |
-| `board.js` | link routing, map, timeline, Gantt, Releases tab, summary, editor drawer, `render`/`soft`, actions, drag, CSV and Jira downloads (`csv`, `jiraCsv`) |
+| `links.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`) |
+| `map.js` | summary (`renderStats`), feature colours (`PAL`), row helpers, timeline, map (`renderBoard`) |
+| `editor.js` | editor drawer (`renderDrawer`, `closeEditor`), `render`/`soft` |
+| `actions.js` | actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`, `placeItem`, `go`, `reveal`), CSV and Jira downloads (`csv`, `jiraCsv`) |
+| `drag.js` | map drags: bars, row reordering, drawing and nudging links, timeline bars, panning |
+| `handlers.js` | click and key handlers for the views, releases and drawer fields; toolbar toggles |
+| `sizes.js` | map zoom, resizable Work breakdown column, steps, timeline and side panels; `fullScreen` |
+| `views.js` | `renderView`, `renderGantt`, Releases tab (`openRel`, `renderRelv`, `renderRailRels`, `relSay`) |
 | `store.js` | `LS`, `Store`, autosave (`save`/`flush`), conflict dialog, plan list, `boot` |
 | `grid.js` | Grid view |
 | `history.js` | History panel |
@@ -143,7 +150,7 @@ lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
   the wrong cell.
 - **Steps are computed, never stored.** Don't give steps dates.
 - **Leave link routing shapes alone** unless an issue asks (decision 9).
-- **`board.js` is shared by many features.** Keep PRs small and rebase often.
+- **The map files (`map.js`, `editor.js`, `drag.js`) are shared by many features.** Keep PRs small and rebase often.
 - **Stored names keep "planner" on purpose**: `planner.*` and `depmap.v*`
   storage keys, `planner.db`, `data/`, the `planner-data` volume, `PLANNER_*`
   variables. Renaming them loses people's data. New keys use `planner.`;

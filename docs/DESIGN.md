@@ -12,7 +12,7 @@ open `docs/design-gallery.html` straight from disk.
    table below. The only exceptions: the feature colour palette `PAL` (also
    the legend's feature swatch and the custom-colour wheel), the fixed rail
    colours (also tokens), hairline borders (1-2px), the fixed sizes of status
-   glyphs and map geometry that `board.js` computes in pixels, and small
+   glyphs and map geometry that `map.js` computes in pixels, and small
    optical nudges that line a glyph up with its text.
 2. **Light and dark come from the tokens.** Colours use `light-dark()`; check
    both themes (account menu > Theme) after any change.
@@ -131,7 +131,7 @@ sets `opacity`; that is kept for focus dimming (`.dim`, `.rdn`). Body and hint t
 on the surface they sit on, raised surfaces included; field borders, focus
 rings and glyphs pass 3:1.
 
-Feature colours (`PAL` in `board.js`) keep ten slots and hue families (blue,
+Feature colours (`PAL` in `map.js`) keep ten slots and hue families (blue,
 teal, violet, raspberry, ochre, green, olive, purple, cyan, slate) at one
 lightness and chroma. Plans store the hex, so a colour from the old palette
 (`PAL0`) is shown as the new colour in its slot; any other hex shows as stored.
@@ -230,7 +230,7 @@ with at most one hint under them. A new preference is one `.aprow` in the
 section it belongs to; a hint only where it prevents a mistake, one short line.
 
 ### Item editor `#dr`
-`renderDrawer()` in `board.js` (decision 40). In view: the name, then status
+`renderDrawer()` in `editor.js` (decision 40). In view: the name, then status
 and owner (or the item's equivalents), the state callout, its dates, and its
 links. A link is one `.dep` row (status glyph, name, type tag, state, Edit,
 Remove); Edit (`data-lko`) opens its type, lag, status and note under it
@@ -308,7 +308,7 @@ warning.
 
 ### Item list `.ilist` / `.irow`
 Rows naming linked items, from `itemChip(id, {all, l, pre, meta})` in
-`board.js`: a status glyph (milestones and externals always, every kind with
+`map.js`: a status glyph (milestones and externals always, every kind with
 `all`), a `.lnk` name that opens the item, then a link tag for link `l` or a
 count in `meta`.
 

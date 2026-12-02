@@ -178,7 +178,7 @@ table,input,.gt{font-variant-numeric:tabular-nums}
 
 /* Panel: a side panel sliding in from the right (#dr the editor, Plan settings and Release; .aux History and System
    settings). Its header (.panel-hd, from panelHd()) stays in view while the panel scrolls. Width is a per-viewer preference
-   set by dragging the panel's left edge (.drh, board.js): --drw / --hpw on <html>, kept between the default 440px and
+   set by dragging the panel's left edge (.drh, sizes.js): --drw / --hpw on <html>, kept between the default 440px and
    70% of the window, and never wider than the window. */
 .panel,.drh{--pw:min(100%,max(440px,min(var(--drw,440px),70vw)))}
 .panel.aux,.panel.aux+.drh{--pw:min(100%,max(440px,min(var(--hpw,440px),70vw)))}
@@ -853,7 +853,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .tlh{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4);min-height:34px;padding:var(--s1) var(--s4) var(--s1) var(--s2);background:var(--bg);font-size:var(--t-sm)}
 .tlh>b{font-size:var(--t-sm);font-weight:600}
 .tlh .muted{margin:0;font-size:var(--t-xs)}
-/* The map's timeline scrolls on its own, both ways, within the height board.js gives it; the Gantt's slides with #ganttv (scroll.js). */
+/* The map's timeline scrolls on its own, both ways, within the height sizes.js gives it; the Gantt's slides with #ganttv (scroll.js). */
 .tlb{overflow:auto;position:relative;border-top:1px solid var(--line)}
 .tli{position:relative}
 .tla{position:sticky;top:0;z-index:3;height:42px;background:var(--bg);border-bottom:1px solid var(--hair);display:flex}
@@ -993,7 +993,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .sws{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s3);align-items:center}
 .sw2{width:34px;height:34px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--mute);cursor:pointer;padding:0;display:grid;place-items:center;font-size:var(--t-lg);color:var(--mute);background:var(--bg)}
 .sw2.on{box-shadow:0 0 0 3px var(--ink)}
-/* The custom-colour swatch: a wheel through the PAL feature colours (board.js), so "any colour" reads at a glance. */
+/* The custom-colour swatch: a wheel through the PAL feature colours (map.js), so "any colour" reads at a glance. */
 .sw2.cust{position:relative;overflow:hidden;background:conic-gradient(#b64466,#cd9130,#3b874a,#038586,#3673cb,#725abd,#b64466)}
 .sw2.cust input{position:absolute;inset:-8px;width:50px;height:50px;opacity:0;cursor:pointer}
 
