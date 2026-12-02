@@ -8,6 +8,8 @@ const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // An icon from the sprite in index.html (docs/DESIGN.md, Icons). Decorative: the control carries the label.
 const icn=(n,c='')=>`<svg class="ico${c?' '+c:''}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
+// A control's tooltip and accessible name when they're the same words: both attributes. t is escaped by the caller.
+const tipA=t=>`title="${t}" aria-label="${t}"`;
 // A side panel's header (docs/DESIGN.md, Panel): its title, escaped by the caller, and a close button carrying the panel's own data attribute.
 const panelHd=(title,close,label)=>`<div class="panel-hd"><h2>${title}</h2><button class="btn icon" ${close} aria-label="${label}" title="Close">${icn('x')}</button></div>`;
 // A resize edge (docs/DESIGN.md, Resize edge): cls places it, o is 'v' (drags sideways) or 'h' (up and down). With a
@@ -90,17 +92,17 @@ function sample(){
  a('X4','ext','Shared logging cluster upgrade',{owner:'Ops on-call',team:'Ops team',status:'blocked',due:rd(-2),ref:'OPS-1177',notes:'Upgrade halted on a vendor licence issue. Dashboards cannot ship without it.'});
  // objective 1
  a('1','obj','Stand up data ingest',{owner:'Alex'});
- a('1.1','feat','Connector framework',{color:'#2f6fdb',owner:'Sam',rel:R0});
+ a('1.1','feat','Connector framework',{color:'#3673cb',owner:'Sam',rel:R0});
  a('1.1.1','task','Define source schema contract',{owner:'Sam',status:'done',startBy:rd(-30),due:rd(-25),startedOn:rd(-30),doneOn:rd(-26)});
  a('1.1.2','task','Build connector framework',{owner:'Jo',status:'done',startBy:rd(-25),due:rd(-16),startedOn:rd(-24),doneOn:rd(-13),deps:['1.1.1','M1'],notes:'Finished three days after its due date.'});
  a('1.1.3','task','Framework developer guide',{owner:'Priya',status:'done',startBy:rd(-22),due:rd(-13),startedOn:rd(-20),doneOn:rd(-13),deps:[['1.1.2','FF',0,'auto','Guide can be written alongside, but closes only when the framework is done.']]});
  a('M2','ms','Foundations released',{owner:'Alex',due:rd(-10),deps:['1.1.1','1.1.2','1.1.3'],target:'Sprint 1',notes:'Reached automatically once every input was done.'});
- a('1.2','feat','Source connectors',{color:'#0c8599',owner:'Jo',rel:R1});
+ a('1.2','feat','Source connectors',{color:'#038586',owner:'Jo',rel:R1});
  a('1.2.1','task','Request schema registry access',{owner:'Jo',status:'done',startBy:rd(-9),due:rd(-7),startedOn:rd(-8),doneOn:rd(-7)});
  a('X5','ext','Schema registry access granted',{owner:'Platform service desk',team:'Platform team',status:'pending',due:rd(14),ref:'PLAT-430',deps:['1.2.1'],under:'1.2',notes:'They needed our access request (1.2.1) before they could start. Shown under 1.2 Source connectors, the only feature that needs it.'});
  a('1.2.2','task','Connector for system A',{owner:'Jo',status:'doing',startBy:rd(-6),due:rd(6),startedOn:rd(-4),deps:['1.1.2','X1']});
  a('1.2.3','task','Connector for system B',{owner:'Priya',startBy:rd(10),due:rd(22),rel:R2,deps:['1.1.2',['1.2.2','SS',1,'auto','Start a step after system A starts so the pattern is proven.'],'X5'],notes:'Deferred to R2 at PI planning (this task overrides its feature release).'});
- a('1.3','feat','Validation layer',{color:'#7048e8',owner:'Priya',rel:R1});
+ a('1.3','feat','Validation layer',{color:'#725abd',owner:'Priya',rel:R1});
  a('1.3.1','task','Write validation rules',{owner:'Priya',status:'doing',startBy:rd(-5),due:rd(-1),startedOn:rd(-5),deps:['1.1.1']});
  a('1.3.2','task','Wire validation into pipeline',{owner:'Jo',startBy:rd(8),due:rd(18),deps:['1.2.2','1.3.1','X3']});
  a('1.3.3','task','Reject queue and alerting',{owner:'Sam',startBy:rd(19),due:rd(28),deps:['1.3.2']});
@@ -108,24 +110,24 @@ function sample(){
  a('M3','ms','Ingest pipeline live',{owner:'Alex',due:rd(24),deps:['1.3.3'],target:'Sprint 3'});
  // objective 2
  a('2','obj','Deliver unified query API',{owner:'Lee'});
- a('2.1','feat','Query service',{color:'#c2255c',owner:'Lee',rel:R2});
+ a('2.1','feat','Query service',{color:'#b64466',owner:'Lee',rel:R2});
  a('2.1.1','task','API design review',{owner:'Lee',status:'done',startBy:rd(-20),due:rd(-15),startedOn:rd(-20),doneOn:rd(-16)});
  a('2.1.2','task','Build read model tables',{owner:'Lee',startBy:rd(20),due:rd(34),deps:[['1.3.2','FS',0,'blocked','Schema change request pending with data owners.']]});
  a('2.1.3','task','Query endpoints',{owner:'Max',status:'doing',startBy:rd(-3),due:rd(40),startedOn:rd(-2),deps:['2.1.1',['2.1.2','FF',0,'auto','Endpoints can be built now but only finish once the tables exist.']]});
  a('2.1.4','task','Load and soak test',{owner:'Lee',startBy:rd(44),due:rd(50),earliest:8,deps:[['2.1.3','FS',1,'auto','One step of buffer after endpoints for test data prep.']],notes:'Pinned one step later than its links need, to line up with the perf environment booking.'});
- a('2.2','feat','Access control',{color:'#f59f00',owner:'Max',rel:R2,deps:['X2']});
+ a('2.2','feat','Access control',{color:'#cd9130',owner:'Max',rel:R2,deps:['X2']});
  a('2.2.1','task','Role mapping with security office',{owner:'Max',status:'blocked',startBy:rd(-10),due:rd(8),blocker:'Waiting on the approved role list from the security office'});
  a('2.2.2','task','Enforce row-level access',{owner:'Max',startBy:rd(36),due:rd(46),deps:['2.2.1','2.1.3']});
  a('2.2.3','task','Access audit report',{owner:'Lee',status:'done',startedOn:rd(-4),doneOn:rd(-1),due:rd(48),deps:[['2.2.2','FF']],notes:'Marked done early, before row-level access finished. The FF link flags the conflict.'});
  a('M4','ms','API feature complete',{owner:'Lee',due:rd(60),deps:['2.2.2','2.1.4'],target:'Sprint 5'});
  // objective 3
  a('3','obj','Operational readiness',{owner:'Alex'});
- a('3.1','feat','Monitoring',{color:'#2b8a3e',owner:'Sam',rel:R1});
+ a('3.1','feat','Monitoring',{color:'#3b874a',owner:'Sam',rel:R1});
  a('3.1.1','task','Monitoring requirements',{owner:'Sam',status:'doing',startBy:rd(-7),due:rd(-3),startedOn:rd(-6)});
  a('M5','ms','Monitoring requirements signed off',{owner:'Sam',due:rd(-2),deps:['3.1.1'],target:'Sprint 2',under:'3.1'});
  a('3.1.2','task','Pipeline health dashboards',{owner:'Sam',startBy:rd(2),due:rd(20),deps:['M5','X4']});
  a('3.1.3','task','On-call runbook',{owner:'Alex',status:'doing',startBy:rd(-1),due:rd(36),startedOn:rd(-1),deps:[['3.1.2','FF']],notes:'Drafting now; cannot close until the dashboards are done.'});
- a('3.2','feat','Accreditation package',{color:'#495057',owner:'Alex',rel:R2});
+ a('3.2','feat','Accreditation package',{color:'#535c66',owner:'Alex',rel:R2});
  a('3.2.1','task','Security scan and remediation',{owner:'Lee',startBy:rd(61),due:rd(68),deps:['M4']});
  a('3.2.2','task','Submit package',{owner:'Alex',startBy:rd(69),due:rd(74),deps:['3.2.1','3.1.3']});
  a('M6','ms','Accreditation package submitted',{owner:'Alex',due:rd(78),deps:['3.2.2'],target:'End of PI'});

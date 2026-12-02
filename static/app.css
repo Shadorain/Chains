@@ -2,31 +2,37 @@
    in docs/design-gallery.html. Never hard-code a colour or size in a rule: use a token below, or add one here.
    VOICE work tool: calm, exact, dense
    IDEA an engineer's network sheet: numbered work breakdown on the left, a ruled sequence grid on the right, gates drawn as diamonds on the column lines, every link lettered like a drawing callout
-   COLOUR white ground, black ink, concrete planes; link types ink, blue, amber, magenta; safety yellow for ready and the critical path; signal red only for blocked
+   COLOUR one cool slate family for every neutral and the rail; one blue for action, selection and the SS link; link types ink, blue, teal, violet (all cool, so none reads as a state); safety yellow for ready and the critical path, amber-brown for late, signal red only for blocked, green for done
    TYPE the system UI font stack throughout (offline: no bundled or web fonts)
    LAYOUT plan navigation in the dark left rail; app bar with the plan title; a one-line plan summary; the toolbar directly above the active view
    (map, grid, Gantt or releases); menus and the legend open over the view; side panels slide in from the right, full screen on a phone */
 
 /* ======================================================================= tokens */
 :root{color-scheme:light dark;
- /* Palette. --onyel: ink on safety yellow, the same in both themes. --onfill: text on solid accent, red or orange fills,
-    which are pale in dark mode so they take dark text. --shade: shadow colour, black at half strength in light and full
-    strength in dark so shadows still show on the dark ground; the elevation tokens mix it down to their own strength. */
- --bg:light-dark(#fff,#1a1a19);--ink:light-dark(#151514,#ecece8);--mute:light-dark(#5f5f59,#a8a8a0);
- --line:light-dark(#e6e6e2,#30302d);--hair:light-dark(#dcdfe4,#34342f);
- --pane:light-dark(#f2f2ef,#232321);--chrome:light-dark(#f5f6f8,#20201e);--conc:light-dark(#d8d8d4,#3c3c38);
- --accent:light-dark(#1f5fd6,#7aa7ff);--accentbg:light-dark(#e9f0ff,#1c2944);
- --yel:#ffe600;--onyel:#151514;--onfill:light-dark(#fff,#151514);
- --red:light-dark(#d0241b,#ff6a5c);--redbg:light-dark(#fde9e7,#3d211e);
- --ok:light-dark(#147a37,#5fd08a);--late:light-dark(#b34700,#ff9a3d);
- --FS:var(--ink);--SS:light-dark(#1f5fd6,#86adff);--FF:light-dark(#6b45c9,#b8a2ff);--SF:light-dark(#a6287a,#f08bc9);
+ /* Palette (docs/DESIGN.md, Colour). Picked in OKLCH: neutrals and the rail share one cool slate hue (255-258) at low
+    chroma; text-strength hues sit at L .52-.56 in light and .71-.81 in dark, so no colour shouts over another. States
+    keep wide hue gaps (red 26, late 58, yellow 102, green 150) and the link types stay cool (blue 258, teal 195, violet
+    300) so a line never reads as a state. --onyel: ink on safety yellow, the same in both themes. --onfill: text on
+    solid accent, red or orange fills, which are pale in dark mode so they take dark text. --edge: a field's border,
+    3:1 against the ground. Washes (--accentbg, --redbg) are their colour mixed 9% into the light ground, 20% into the
+    dark one. --shade: shadow colour, black at half strength in light and full strength in dark so shadows still show
+    on the dark ground; the elevation tokens mix it down to their own strength. */
+ --bg:light-dark(#fff,#15171a);--ink:light-dark(#0f1216,#e8ebef);--mute:light-dark(#595e64,#a7abb1);
+ --line:light-dark(#e6e8eb,#2b2e32);--hair:light-dark(#d6d9de,#35383d);--edge:light-dark(#8e9398,#65696f);
+ --pane:light-dark(#f2f4f6,#1d1f23);--chrome:light-dark(#f5f7f9,#1a1c1f);--conc:light-dark(#d2d4d8,#3d4044);
+ --accent:light-dark(#1864cb,#7daff9);--accentbg:light-dark(#eaf1fa,#2a3547);
+ --yel:light-dark(#f7e339,#edd643);--onyel:#0f1216;--onfill:light-dark(#fff,#0f1216);
+ --red:light-dark(#c32327,#f77269);--redbg:light-dark(#faebec,#42292a);
+ --ok:light-dark(#237c40,#72cf8e);--late:light-dark(#a75600,#faaf58);
+ --FS:var(--ink);--SS:var(--accent);--FF:light-dark(#007979,#5ecbcb);--SF:light-dark(#7444b4,#c0a2f5);
  /* Roles. --plan/--planb: timeline plan bars. */
  --plan:color-mix(in srgb,var(--ink) 11%,var(--bg));--planb:color-mix(in srgb,var(--ink) 36%,var(--bg));
  --hover:color-mix(in srgb,var(--ink) 7%,transparent);
  --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:rgb(0 0 0/.42);
- /* The rail (sidebar) is dark in both themes, so its colours are fixed. --brand is PAL[0], also the logo. */
- --rail:#18202f;--railhi:#243047;--railon:#2c3a57;--railline:#334058;--railmute:#9aa6bc;--railink:#e8ecf3;--railfield:#202a3d;
- --railacc:#6ea0ff;--railok:#37b24d;--railwarn:#f59f00;--brand:#2f6fdb;--brandhi:#2a62c4;
+ /* The rail (sidebar) is dark in both themes, so its colours are fixed: the slate hue at low lightness. --brand is the
+    accent itself (also the logo; PAL[0] is the same hue), --railacc the accent's dark-theme value. */
+ --rail:#171e2a;--railhi:#222c3a;--railon:#28374e;--railline:#364050;--railmute:#a4afbe;--railink:#e7ebf2;--railfield:#1f2733;
+ --railacc:#7daff9;--railok:#72cf8e;--railwarn:#faaf58;--brand:#1864cb;--brandhi:#1556b0;
  /* Spacing */
  --s1:2px;--s2:4px;--s3:8px;--s4:12px;--s5:16px;--s6:24px;
  /* Radius */
@@ -43,8 +49,15 @@
  --e2:0 12px 32px color-mix(in srgb,var(--shade) 36%,transparent);
  --e3:0 24px 60px color-mix(in srgb,var(--shade) 50%,transparent);
  /* Focus and motion */
- --focus:2px solid var(--accent);--dur:.18s}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+ --focus:2px solid var(--accent);--dur:.18s;
+ /* Glyphs CSS draws: --chk, the sprite's check as a mask (painted in any colour); --chev, the sprite's chev-down as a
+    select's background in the --mute of the theme in use (a background image can't take currentColor). */
+ --chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+ --chev-l:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23595e64' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+ --chev-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a7abb1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+ --chev:var(--chev-l)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--chev:var(--chev-d)}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--chev:var(--chev-d)}}
 @media(prefers-reduced-motion:reduce){:root{--dur:0s}.dep.flash{animation:none;box-shadow:0 0 0 4px var(--yel)}}
 
 /* ======================================================================= base */
@@ -53,7 +66,7 @@ html,body{margin:0}
 body{background:var(--bg);color:var(--ink);font:var(--t-md)/1.45 var(--font);overflow-x:clip;accent-color:var(--accent);caret-color:var(--accent);scrollbar-color:var(--conc) transparent}
 ::selection{background:var(--accentbg);color:var(--ink)}
 table,input,.gt{font-variant-numeric:tabular-nums}
-button,input,select,textarea{font:inherit;color:inherit}
+:where(button,input,select,textarea){font:inherit;color:inherit}
 :focus-visible{outline:var(--focus);outline-offset:2px}
 .grow{flex:1}
 .ltc{color:var(--late);font-weight:700}
@@ -102,25 +115,31 @@ button,input,select,textarea{font:inherit;color:inherit}
 .seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--accent);color:var(--onfill)}
 .seg>button:disabled{opacity:.4;cursor:default;background:none}
 
-/* Menu: a popover list under its button, opened and closed by menuSet() (wiring.js) for every menu. Items are buttons with
-   role=menuitem; .msub is a second line, kbd.vkb a key hint, hr a divider. .lgd (the legend) shares the popover surface. */
-.menu,.lgd{position:fixed;z-index:40;background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-lg);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
+/* Menu: a popover list under its button, opened and closed by menuSet() (wiring.js) for every menu. One family with the
+   fields: items are --ctl-sm rows at the fields' radius and inset, hover is the --hover tint, keyboard focus the same
+   tint plus the --focus ring drawn inside. Items are buttons with role=menuitem; .msub is a second line, kbd.vkb a key
+   hint, hr a full-width divider, .fh a group heading. .lgd (the legend) shares the popover surface. */
+/* z-index 47: over the side panels (22, 23) and the phone drawer (45, the account menu opens from it), under dialogs (50). */
+.menu,.lgd{position:fixed;z-index:47;background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-lg);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
 .menu[hidden],.lgd[hidden]{display:none}
 .menu:focus,.lgd:focus{outline:none}
-.menu{display:flex;flex-direction:column;min-width:250px;padding:var(--s2)}
-.menu [role^=menuitem]{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s3);padding:var(--s3) var(--s4);border:0;border-radius:var(--r-md);background:none;color:var(--ink);font-size:var(--t-md);text-align:left;cursor:pointer}
+.menu{display:flex;flex-direction:column;gap:1px;min-width:240px;max-width:min(340px,calc(100vw - 16px));padding:var(--s2)}
+.menu [role^=menuitem]{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s3);min-height:var(--ctl-sm);padding:var(--s2) var(--s3);border:0;border-radius:var(--r-md);background:none;color:var(--ink);font-size:var(--t-md);line-height:1.3;text-align:left;cursor:pointer}
 /* A leading icon (16px) sits in the label column's gutter; its .msub line lines up under the label. */
 .menu [role^=menuitem]>.ico{color:var(--mute)}
 .menu [role^=menuitem]:has(>.ico) .msub{padding-left:calc(var(--ico-md) + var(--s3))}
-.menu [role^=menuitem]:hover{background:var(--chrome)}
+.menu [role^=menuitem]:is(:hover,:focus-visible){background:var(--hover)}
+.menu [role^=menuitem]:hover>.ico{color:var(--ink)}
+.menu [role^=menuitem]:focus-visible{outline-offset:-2px}
 .menu [role^=menuitem]:is(:disabled,[aria-disabled=true]){color:var(--mute);cursor:default;background:none}
-.menu .msub{flex-basis:100%;font-size:var(--t-xs);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:280px}
-.menu hr{width:100%;border:0;border-top:1px solid var(--hair);margin:var(--s2) 0}
-/* Toggle items (role=menuitemcheckbox, .vck) show a check; plain items in the same menu line up with their labels. */
-.menu .vck::before{content:'';flex:none;width:var(--ico-md);height:var(--ico-md);background:var(--accent);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;visibility:hidden;--chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")}
+.menu .msub{flex-basis:100%;font-size:var(--t-xs);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu hr{align-self:stretch;margin:var(--s2) calc(-1*var(--s2));border:0;border-top:1px solid var(--line)}
+.menu .fh{margin:var(--s2) var(--s3) var(--s1)}
+/* Toggle items (role=menuitemcheckbox, .vck) show the check the checkboxes use; plain items in the same menu line up with their labels. */
+.menu .vck::before{content:'';flex:none;width:var(--ico-md);height:var(--ico-md);background:var(--accent);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;visibility:hidden}
 .menu .vck[aria-checked=true]::before{visibility:visible}
-.menu:has(.vck) [role=menuitem]{padding-left:calc(var(--s4) + var(--ico-md) + var(--s3))}
-.vkb{margin-left:auto;padding:0 var(--s2);border:1px solid var(--hair);border-radius:var(--r-sm);font:inherit;font-size:var(--t-xs);color:var(--mute)}
+.menu:has(.vck) [role=menuitem]{padding-left:calc(var(--s3) + var(--ico-md) + var(--s3))}
+.vkb{margin-left:auto;padding:0 var(--s2);border:1px solid var(--hair);border-radius:var(--r-sm);background:var(--chrome);font:inherit;font-size:var(--t-xs);color:var(--mute)}
 
 /* Panel: a side panel sliding in from the right (#dr the editor, Plan settings and Release; .aux History and System
    settings). Its header (.panel-hd, from panelHd()) stays in view while the panel scrolls. Width is a per-viewer preference
@@ -137,6 +156,9 @@ button,input,select,textarea{font:inherit;color:inherit}
 :is(.panel,.relp) h3 span{color:var(--mute);font-weight:500}
 .dsay{margin:var(--s3) 0 0;font-size:var(--t-md)}
 .panel-hd+.dsay{margin-top:0}
+/* Scope line at the top of Plan settings: who the settings apply to, and where your own are. */
+.dsay.scope{display:flex;gap:var(--s2);margin-bottom:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r-md);background:var(--pane);color:var(--mute);font-size:var(--t-sm)}
+.dsay.scope>.ico{flex:none;margin-top:2px;color:var(--accent)}
 .drh{display:none;position:fixed;top:0;bottom:0;right:calc(var(--pw) - 6px);width:12px;z-index:22;cursor:col-resize;touch-action:none}
 .panel.open+.drh{display:block}
 .panel.aux+.drh{z-index:23}
@@ -161,7 +183,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .dlg.flush{display:flex;flex-direction:column;padding:0;overflow:hidden}
 .dlg>h2{margin:0 0 var(--s2);font-size:var(--t-xl)}
 .dlg>p{margin:0 0 var(--s3);color:var(--mute)}
-.dlg textarea{display:block;width:100%;height:min(46vh,360px);padding:var(--s3);font:var(--t-sm)/1.4 var(--mono);border:1px solid var(--mute);border-radius:var(--r-sm);background:var(--pane);color:var(--ink)}
+.dlg textarea{height:min(46vh,360px);font:var(--t-sm)/1.4 var(--mono);background:var(--pane)}
 .dlg .panel-hd{position:static;margin:0;padding-left:var(--s5)}
 #ovmsg{color:var(--mute)}
 
@@ -186,12 +208,54 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .chip.st.released{background:var(--ink);color:var(--bg)}
 .chip.ok{color:var(--ok);border-color:var(--ok)}
 
-/* Field: a label wrapping its input, select or textarea; a .hint paragraph may follow. .two puts two fields side by side;
-   .w2 pairs its two children when the panel is wide, and two .two rows inside make one row of four. */
-.field{display:block;margin-top:var(--s4);font-size:var(--t-sm);font-weight:600}
-:is(.field,.drow) :is(input,select,textarea){display:block;width:100%;margin-top:var(--s2);padding:var(--s3);font-size:var(--t-lg);font-weight:400;border:1px solid var(--mute);border-radius:var(--r-sm);background:var(--bg)}
-.field textarea{min-height:76px;resize:vertical}
-.field #f-name{font-size:var(--t-xl);font-weight:700}
+/* Field: one control system for every text, number, date, URL and search input, select and textarea. It is styled by
+   element (zero specificity, :where) so markup built in JS needs no class; controls with a look of their own opt out by
+   class: the plan title (.ttl), the rail search (.rq) and Quick find (.qf-q). --ctl tall in dialogs and menus; inside a
+   .panel (the editor, Plan settings, a release, History) and the Grid it is the compact --ctl-sm. States: hover darkens
+   the --edge border, keyboard or pointer focus draws --focus, disabled sits on --pane, :user-invalid or aria-invalid
+   turns the border red. Selects draw the sprite's chevron (--chev); date pickers and number spinners are themed.
+   .field is the label wrapping a control (the words above it); a .hint paragraph follows it, .ferr inside a hint names
+   a problem. .two puts two fields side by side; .w2 pairs its two children when the panel is wide, and two .two rows
+   inside make one row of four. */
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea){--fh:var(--ctl);display:block;width:100%;min-height:var(--fh);padding:0 var(--s3);border:1px solid var(--edge);border-radius:var(--r-md);background:var(--bg);color:var(--ink);font-size:var(--t-md);font-weight:400;line-height:1.3;transition:border-color var(--dur)}
+:where(.panel,.gt) :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]),select){--fh:var(--ctl-sm)}
+:where(textarea){min-height:84px;padding:var(--s2) var(--s3);line-height:1.45;resize:vertical}
+:where(input,textarea)::placeholder{color:var(--mute);opacity:1}
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea):hover{border-color:var(--mute)}
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea):focus{border-color:var(--accent);outline:var(--focus);outline-offset:-1px}
+:where(input,select,textarea):disabled{border-color:var(--hair);background:var(--pane);color:var(--mute);cursor:not-allowed}
+:where(input,select,textarea):is(:user-invalid,[aria-invalid=true]){border-color:var(--red)}
+:where(input,select,textarea):is(:user-invalid,[aria-invalid=true]):focus{outline-color:var(--red)}
+:where(select){-webkit-appearance:none;appearance:none;padding-right:calc(var(--s3) + var(--ico-md) + var(--s2));background:var(--chev) no-repeat right var(--s3) center/var(--ico-md) var(--bg);text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+:where(select):disabled{background-color:var(--pane)}
+:where(input[type=date]){height:var(--fh);line-height:calc(var(--fh) - 2px)}
+:where(input[type=date])::-webkit-datetime-edit{padding:0;line-height:inherit}
+:where(input[type=date])::-webkit-calendar-picker-indicator{margin:0 calc(-1*var(--s1)) 0 var(--s2);padding:var(--s1);border-radius:var(--r-sm);opacity:.6;cursor:pointer}
+:where(input[type=date])::-webkit-calendar-picker-indicator:hover{opacity:1;background-color:var(--hover)}
+:where(input[type=number])::-webkit-inner-spin-button{opacity:.45}
+:where(input[type=number]):is(:hover,:focus)::-webkit-inner-spin-button{opacity:1}
+:where(input[type=search])::-webkit-search-cancel-button{opacity:.6;cursor:pointer}
+/* Checkbox and radio: the same --edge border, the accent when on, with the sprite's check (or a dot) in --onfill. */
+:where(input[type=checkbox],input[type=radio]){-webkit-appearance:none;appearance:none;flex:none;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1.5px solid var(--edge);border-radius:var(--r-sm);background:var(--bg);vertical-align:-.2em;cursor:pointer;transition:background-color var(--dur),border-color var(--dur)}
+:where(input[type=radio]){border-radius:50%}
+:where(input[type=checkbox])::before{content:'';width:12px;height:12px;background:var(--onfill);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;transform:scale(0);transition:transform var(--dur)}
+:where(input[type=radio])::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--onfill);transform:scale(0);transition:transform var(--dur)}
+:where(input[type=checkbox],input[type=radio]):hover{border-color:var(--mute)}
+:where(input[type=checkbox],input[type=radio]):checked{border-color:var(--accent);background:var(--accent)}
+:where(input[type=checkbox],input[type=radio]):checked::before{transform:none}
+:where(input[type=checkbox],input[type=radio]):disabled{opacity:.45;cursor:not-allowed}
+/* File input: its button is a .btn; the file name beside it is muted. */
+:where(input[type=file]){max-width:100%;color:var(--mute);font-size:var(--t-sm)}
+:where(input[type=file])::file-selector-button{min-height:var(--ctl);margin-right:var(--s3);padding:0 var(--s4);border:1px solid var(--hair);border-radius:var(--r-md);background:var(--bg);color:var(--ink);font:inherit;font-size:var(--t-md);font-weight:600;cursor:pointer}
+:where(input[type=file])::file-selector-button:hover{background:var(--chrome)}
+.field{display:block;margin-top:var(--s4);color:var(--ink);font-size:var(--t-sm);font-weight:600}
+:is(.field,.drow label)>:is(input,select,textarea){margin-top:var(--s2)}
+.field #f-name{min-height:40px;font-size:var(--t-lg);font-weight:700}
+.ferr{color:var(--red);font-weight:600}
+/* A search field: the sprite's search icon inside the box (.srch wraps the input). */
+.srch{position:relative;display:block}
+.srch>.ico{position:absolute;left:var(--s3);top:50%;transform:translateY(-50%);font-size:var(--ico-sm);color:var(--mute);pointer-events:none}
+.srch>input{padding-left:calc(var(--s3) + var(--ico-sm) + var(--s2))}
 .two{display:grid;grid-template-columns:minmax(0,1.6fr) minmax(0,1fr);gap:var(--s3)}
 @container (min-width:680px){.w2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s3)}.w2>.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
@@ -209,11 +273,17 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .irow .dia{margin:0 var(--s2) 0 var(--s4)}
 .irow .muted{margin:0;white-space:nowrap}
 
-/* Disclosure: a collapsed section in a panel (the editor's More options and Change history). */
-.more{margin-top:var(--s5);padding-top:var(--s3);border-top:1px solid var(--line)}
-.more>summary{cursor:pointer;font-weight:700}
-.more>summary .muted{font-weight:400;font-size:var(--t-sm)}
-.more[open]>summary{margin-bottom:var(--s2)}
+/* Disclosure: a collapsed section (the editor's More options and Change history, the import dialog's paste box). Its
+   summary leads with the sprite's chev-right (icn('chev-right','cv')), turned down while open; never the browser's ▶. */
+:is(.more,.impp)>summary{display:flex;align-items:center;gap:var(--s2);min-height:var(--ctl-sm);margin:0 calc(-1*var(--s2));padding:0 var(--s2);border-radius:var(--r-md);list-style:none;cursor:pointer}
+:is(.more,.impp)>summary::-webkit-details-marker{display:none}
+:is(.more,.impp)>summary:hover{background:var(--hover)}
+:is(.more,.impp)>summary>.cv{flex:none;font-size:var(--ico-sm);color:var(--mute);transition:transform var(--dur)}
+:is(.more,.impp)[open]>summary>.cv{transform:rotate(90deg)}
+.more{margin-top:var(--s5);padding-top:var(--s2);border-top:1px solid var(--line)}
+.more>summary{font-weight:700}
+.more>summary .muted{margin:0;font-weight:400;font-size:var(--t-sm)}
+.more[open]>summary{margin-bottom:var(--s1)}
 
 /* KPI tiles: a number and what it counts (a release page). .bad turns the number red. */
 .kpis{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3)}
@@ -234,7 +304,8 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .dot.doing{background:linear-gradient(90deg,var(--ink) 50%,var(--bg) 50%)}
 .dot.ready{background:var(--yel);border-color:var(--onyel)}
 .dot.waiting{border-style:dashed;border-color:var(--mute)}
-.dot.blocked{background:var(--red);border-color:var(--red)}
+/* Blocked carries a no-entry bar as well as its red, so it never depends on telling red from done green. */
+.dot.blocked{background:linear-gradient(var(--onfill) 0 0) center/60% 2px no-repeat var(--red);border-color:var(--red)}
 .dot.lchain{border-color:var(--late);border-width:2px}
 .dot.chain{border-color:var(--red)}
 .dia{width:calc(10px*var(--z,1));height:calc(10px*var(--z,1));margin:0 calc(10px*var(--z,1));transform:rotate(45deg)}
@@ -303,8 +374,8 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .rail-rel-d.released{background:var(--railmute)}
 .rail-rel-d.bad{border-color:var(--late);background:var(--late)}
 
-/* App bar: rail toggle (phones), plan title, quiet save state and As of; then History, Settings, More and the account
-   button. Every control is a --ctl-sm .btn.quiet so the right cluster shares one height and rhythm. */
+/* App bar: the open plan only (decision 32). Rail toggle (phones), plan title, quiet save state and As of; then History
+   and More (Plan settings first). Every control is a --ctl-sm .btn.quiet so the right cluster shares one height and rhythm. */
 .appbar{position:sticky;top:0;z-index:16;display:flex;align-items:center;gap:var(--s2);min-height:52px;padding:var(--s2) var(--s5);background:var(--bg);border-bottom:1px solid var(--hair)}
 .appbar>.btn{flex:none;min-height:var(--ctl-sm);font-size:var(--t-sm)}
 .appbar>.btn.quiet{color:var(--mute)}
@@ -321,21 +392,44 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .save.pend::before{background:var(--mute)}
 .appbar .asof{font-weight:500}
 .appbar .asof .ico{font-size:var(--ico-sm)}
-/* Account button: initials in a round avatar (a person icon until a name is set, with a small dot asking for one). */
-.avb{position:relative;flex:none;display:inline-grid;place-items:center;width:var(--ctl-sm);height:var(--ctl-sm);margin-left:var(--s1);padding:0;border:0;border-radius:50%;background:none;cursor:pointer}
-.avi{display:grid;place-items:center;width:26px;height:26px;border-radius:50%;background:var(--accentbg);color:var(--accent);font-size:var(--t-xs);font-weight:700;letter-spacing:.02em}
+/* Rail footer (decision 32): you and the app, pinned to the bottom of the rail (and of the phone drawer) however far
+   the plan list scrolls. The account button shows the initials in a round avatar and the name (a person icon, "Add your
+   name" and a small dot until one is set) and opens the account menu upward; the gear opens Settings (#apd). */
+.rail-ft{position:sticky;bottom:calc(-1*var(--s4));z-index:1;display:flex;align-items:center;gap:var(--s2);margin:auto calc(-1*var(--s4)) calc(-1*var(--s4));padding:var(--s3) var(--s4);background:var(--rail);border-top:1px solid var(--railline)}
+.rail-me{position:relative;flex:1;display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl);padding:0 var(--s3) 0 var(--s1);border:0;border-radius:var(--r-md);background:none;color:inherit;font-size:var(--t-sm);font-weight:600;text-align:left;cursor:pointer}
+.rail-me:hover,.rail-me[aria-expanded=true]{background:var(--railhi)}
+.rail-mn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.rail-me.nudge .rail-mn{color:var(--railmute);font-weight:500}
+.rail-me>.cv{font-size:var(--ico-sm);color:var(--railmute)}
+.avi{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--railon);color:var(--railink);font-size:var(--t-xs);font-weight:700;letter-spacing:.02em}
 .avi .ico{font-size:var(--ico-md)}
-.avb:hover .avi,.avb[aria-expanded=true] .avi{box-shadow:0 0 0 2px var(--hover)}
-.avb.nudge::after{content:'';position:absolute;top:2px;right:2px;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 2px var(--bg)}
+.rail-me.nudge::after{content:'';position:absolute;top:5px;left:25px;width:8px;height:8px;border-radius:50%;background:var(--railacc);box-shadow:0 0 0 2px var(--rail)}
+.rail-ft>.btn.icon{width:var(--ctl);min-height:var(--ctl);border-color:transparent;font-size:var(--t-lg)}
 .menu.acct{min-width:280px;padding:var(--s2) var(--s4) var(--s4)}
 .menu.acct .field{margin-top:var(--s3)}
-.menu.acct .field input{font-size:var(--t-md)}
 .menu.acct .fh{margin:var(--s4) 0 var(--s2)}
-.menu.acct hr{margin:var(--s4) 0 var(--s3)}
+.menu.acct hr{margin:var(--s4) calc(-1*var(--s4)) var(--s3)}
+.acct-all{align-self:flex-start;margin-top:var(--s3)}
 .seg.thm{display:flex}.seg.thm>button{flex:1;justify-content:center}
 .conn{display:flex;align-items:center;gap:var(--s2);font-size:var(--t-sm);color:var(--mute)}
 .conn .ico{color:var(--ok)}
 .conn.off .ico{color:var(--late)}
+/* Settings dialog (#apd): app scope, so a dialog over everything rather than a plan's side panel. Sections are ruled
+   groups; .ckf is a checkbox field: the box, then its label with a hint under it. */
+.dlg.aps{width:min(520px,100%);padding-top:var(--s3)}
+.aps-hd{display:flex;align-items:center;justify-content:space-between;margin-right:calc(-1*var(--s3))}
+.aps-hd h2{margin:0;font-size:var(--t-xl)}
+.aps-say{margin:0 0 var(--s2);color:var(--mute)}
+.aps section{padding:var(--s4) 0;border-top:1px solid var(--line)}
+.aps section:first-of-type{margin-top:var(--s3)}
+.aps h3{margin:0 0 var(--s2);font-size:var(--t-xs);font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.aps section>.field:first-child{margin-top:0}
+.aps .seg.thm{max-width:320px}
+.aps>.btns{justify-content:flex-end;margin-top:0;padding-top:var(--s4);border-top:1px solid var(--line)}
+.ckf{display:flex;align-items:flex-start;gap:var(--s3);margin-top:var(--s3);font-size:var(--t-md);font-weight:600;cursor:pointer}
+.ckf>input{margin-top:3px}
+.ckf .hint{display:block;margin-top:var(--s1);font-weight:400}
+.field>.srch{margin-top:var(--s2)}
 
 /* Toolbar: one row directly above the view (decision 16), sticky under the app bar; it scrolls sideways rather than wrap.
    Labelled controls (view tabs, Filter, Add, View) keep their words; Undo, zoom, Legend and Full screen are icon-only. */
@@ -368,10 +462,10 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 /* Filter menu: status checkboxes with counts, quick picks and a note. */
 .menu.fl{min-width:280px;padding:var(--s3)}
 .fh{margin:var(--s1) var(--s2) var(--s2);font-size:var(--t-xs);font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
-.fo{display:flex;align-items:center;padding:var(--s2) var(--s3);border-radius:var(--r-md);cursor:pointer}
-.fo:hover{background:var(--chrome)}
-.fo input{flex:none;width:16px;height:16px;margin:0 var(--s2) 0 0;accent-color:var(--accent)}
-.fo .dot{margin:0 var(--s3) 0 var(--s2)}
+.fo{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:0 var(--s3);border-radius:var(--r-md);cursor:pointer}
+.fo:hover{background:var(--hover)}
+.fo:focus-within:has(:focus-visible){background:var(--hover)}
+.fo .dot{margin:0}
 .fo .fl1{flex:1}
 .fo .fc{margin-left:var(--s3);color:var(--mute);font-size:var(--t-sm);font-variant-numeric:tabular-nums}
 .fq{display:flex;flex-wrap:wrap;gap:var(--s2);padding:var(--s2)}
@@ -766,10 +860,10 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .dst.satisfied{color:var(--mute)}
 .dst.blocked{color:var(--red)}
 .drow{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,.7fr) minmax(0,1.2fr);gap:var(--s3)}
-.drow label{font-size:var(--t-sm);font-weight:600}
+.drow label{display:block;margin-top:var(--s3);font-size:var(--t-sm);font-weight:600}
 .pick{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm);margin-top:var(--s3)}
 .pk{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s3);border-bottom:1px solid var(--line);font-size:var(--t-md);cursor:pointer}
-.pk input{width:18px;height:18px;flex:none;accent-color:var(--ink)}
+.pk input{margin:0}
 .pk .cd{flex:none;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}
 .pk .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk.off{color:var(--mute);cursor:not-allowed}
@@ -779,7 +873,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .sws{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s3);align-items:center}
 .sw2{width:34px;height:34px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--mute);cursor:pointer;padding:0;display:grid;place-items:center;font-size:var(--t-lg);color:var(--mute);background:var(--bg)}
 .sw2.on{box-shadow:0 0 0 3px var(--ink)}
-.sw2.cust{position:relative;overflow:hidden;background:conic-gradient(#e03131,#f59f00,#2b8a3e,#0c8599,#2f6fdb,#7048e8,#c2255c,#e03131)}
+.sw2.cust{position:relative;overflow:hidden;background:conic-gradient(#b64466,#cd9130,#3b874a,#038586,#3673cb,#725abd,#b64466)}
 .sw2.cust input{position:absolute;inset:-8px;width:50px;height:50px;opacity:0;cursor:pointer}
 
 /* ======================================================================= legend contents */
@@ -810,9 +904,9 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .lgd .xb{display:inline-block;width:30px}
 .lgd .sp{display:inline-block;width:52px;height:16px}
 .lgd .gapl,.lgd .fcs{display:inline-block;height:20px}
-/* #2f6fdb is PAL[0], the first feature colour */
-.lgd .fcs.lgf{background:#2f6fdb}
-.lgd .b.lgf{--fc:inset 0 4px 0 #2f6fdb}
+/* #3673cb is PAL[0], the first feature colour */
+.lgd .fcs.lgf{background:#3673cb}
+.lgd .b.lgf{--fc:inset 0 4px 0 #3673cb}
 .lgd .tlp{position:static;overflow:visible;z-index:auto}
 .lgd .tk,.lgd .tsum{display:inline-block;width:40px}
 .lgd .tk .sg{left:3px;right:3px}
@@ -895,7 +989,8 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .gt td.ro{color:var(--mute)}
 .gt td.sel{box-shadow:inset 0 0 0 2px var(--accent)}
 .gt td.editing{padding:var(--s1) var(--s2);overflow:visible}
-.gt td input,.gt td select{width:100%;min-width:120px;height:32px;font-size:var(--t-md);border:1.5px solid var(--accent);border-radius:var(--r-sm);padding:0 var(--s2);background:var(--bg);color:var(--ink)}
+/* A cell editor is the compact field, already focused, filling its cell. */
+.gt td :is(input,select){min-width:120px}
 .gt .gcar{display:inline-flex;justify-content:center;vertical-align:-.15em;width:18px;color:var(--mute);cursor:pointer}
 .gt .gcd{color:var(--mute);margin-right:var(--s3);font-weight:400;font-variant-numeric:tabular-nums}
 .gt .gcd.idk{display:inline-block;max-width:12em;overflow:hidden;text-overflow:ellipsis;vertical-align:top}
@@ -916,10 +1011,9 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 /* import dialog */
 .imt{display:grid;grid-template-columns:minmax(0,15em) minmax(0,16em) minmax(0,1fr);gap:var(--s3) var(--s4);align-items:center}
 .imt label{font-size:var(--t-md);font-weight:600}
-.imt select{min-height:36px;font-size:var(--t-md);border:1px solid var(--mute);border-radius:var(--r-sm);padding:0 var(--s2);background:var(--bg);color:var(--ink)}
 .imex{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .impp{margin-top:var(--s3)}
-.impp>summary{cursor:pointer;font-size:var(--t-md);color:var(--accent)}
+.impp>summary{color:var(--accent);font-weight:600}
 
 /* ======================================================================= quick find and keyboard shortcuts (find.js) */
 .qf-dlg{width:min(640px,100%);max-height:70vh}

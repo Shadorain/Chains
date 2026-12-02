@@ -137,7 +137,7 @@ function renderStats(){
  const xd=C.exts.filter(x=>C.done(x.id)).length,xo=C.exts.filter(x=>!C.done(x.id)),xbad=xo.some(x=>C.df[x.id]?.od||C.df[x.id]?.rk);
  const n=C.order.length,nd=c.done||0,pct=n?Math.min(nd<n?99:100,Math.round(nd/n*100)):0,pr=k=>`data-focus="${k}" aria-pressed="${focus===k}"`;
  const segs=[['done','done'],['doing','in progress'],['ready','ready now'],['waiting','waiting'],['blocked','blocked']].filter(([k])=>c[k]);
- const bar=n?`<div class="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">${segs.map(([k,l])=>`<button class="pbs ${k}" style="flex-grow:${c[k]}" ${pr(k)} title="${c[k]} ${l}" aria-label="${c[k]} ${l}"></button>`).join('')}</div>`:'';
+ const bar=n?`<div class="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">${segs.map(([k,l])=>`<button class="pbs ${k}" style="flex-grow:${c[k]}" ${pr(k)} ${tipA(`${c[k]} ${l}`)}></button>`).join('')}</div>`:'';
  const meta=[C.mss.length?`${mr} of ${C.mss.length} milestones`:'',C.exts.length?`<button class="pmx" ${pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">${xd} of ${C.exts.length} externals delivered</button>`:''].filter(Boolean).join(' · ');
  const chip=(k,cls,html,tip)=>`<button class="chip alert ${cls}" ${pr(k)} title="${tip}. Click to highlight them"><span>${html}</span></button>`,s=(v,one,many)=>v===1?one:many;
  const chips=[
@@ -161,8 +161,10 @@ function renderStats(){
  if(document.activeElement!==ttl)ttl.value=S.title;
  renderFlt();
 }
-const PAL=['#2f6fdb','#0c8599','#7048e8','#c2255c','#f59f00','#2b8a3e','#5c940d','#9c36b5','#1098ad','#495057'],okc=v=>/^#[0-9a-fA-F]{6}$/.test(String(v??''))?String(v):'';
-const fcol=n=>{const f=n.type==='feat'?n:n.type==='obj'?null:map[n.parent]?.type==='feat'?map[n.parent]:null;return f&&okc(f.color)};
+// Feature colours (docs/DESIGN.md, Colour): one lightness and chroma, the same hue families in the same places. Plans
+// store the literal hex, so PAL0, the palette before the retune (decision 33), shows as the swatch in its place.
+const PAL=['#3673cb','#038586','#725abd','#b64466','#cd9130','#3b874a','#708c34','#93499e','#4391b1','#535c66'],PAL0=['#2f6fdb','#0c8599','#7048e8','#c2255c','#f59f00','#2b8a3e','#5c940d','#9c36b5','#1098ad','#495057'],palNow=c=>{const i=PAL0.indexOf(c);return i<0?c:PAL[i]},okc=v=>/^#[0-9a-fA-F]{6}$/.test(String(v??''))?String(v):'';
+const fcol=n=>{const f=n.type==='feat'?n:n.type==='obj'?null:map[n.parent]?.type==='feat'?map[n.parent]:null;return f&&palNow(okc(f.color))};
 const fcs=n=>{const c=fcol(n);return c?`<i class="fcs ${n.type}" style="background:${c}"></i>`:''};
 const featsOf=o=>(kids[o.id]||[]).filter(f=>f.type==='feat');
 const featDone=f=>{const ts=tasksUnder(f);return ts.length>0&&ts.every(t=>t.status==='done')};
@@ -217,14 +219,14 @@ function renderTimeline(rows,W,LW,full,flat){
    const what=done?'Done':n.status==='doing'?'In progress':n.status==='blocked'?'Blocked':'Not started';
    const tip=esc(`${C.lbl[n.id]} ${n.name}. ${what}. `+[tipD('Start by',n.startBy),tipD('due',n.due),tipD('started',n.startedOn),tipD('done',n.doneOn)].filter(Boolean).join(', ')+(f.od?`. ${days(f.od)} past due`:'')+(f.ls?`. Should have started ${days(f.ls)} ago`:''));
    const seg=(base)=>segs.map(([a,b,c])=>`<i class="sg ${c}" style="left:${X(a)-base}px;width:${Math.max(4,(b-a+1)*ppd)}px"></i>`).join('');
-   if(s0!==null)bars+=`<div class="tk${n.status==='blocked'||C.eff[n.id]==='blocked'?' blk':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" title="${tip}" style="left:${X(s0)}px;width:${Math.max(6,(e0-s0+1)*ppd)}px;top:${y+6}px">${seg(X(s0))}<i class="th l" data-h="s"></i><i class="th r" data-h="e"></i></div>`;
+   if(s0!==null)bars+=`<div class="tk${n.status==='blocked'||C.eff[n.id]==='blocked'?' blk':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" role="button" tabindex="0" ${tipA(`${tip}`)} style="left:${X(s0)}px;width:${Math.max(6,(e0-s0+1)*ppd)}px;top:${y+6}px">${seg(X(s0))}<i class="th l" data-h="s"></i><i class="th r" data-h="e"></i></div>`;
    else if(segs.length)bars+=`<div class="tko" data-id="${esc(n.id)}" title="${tip}" style="left:0;top:${y+6}px">${seg(0)}</div>`;
   }else if(n.type==='ms'||n.type==='ext'){
    const d=dn(n.due),dd=n.type==='ext'&&n.status==='delivered'?dn(n.doneOn):null,cls=n.type==='ms'?'dia':'xq';
    const tip=esc(`${C.lbl[n.id]} ${n.name}. ${LBL[C.eff[n.id]]}. ${[tipD(n.type==='ms'?'Due':'Expected',n.due),tipD('delivered',dd!==null?n.doneOn:'')].filter(Boolean).join(', ')}${f.od?`. ${days(f.od)} past due`:''}`);
    if(d!==null&&dd!==null&&d!==dd)bars+=`<i class="tln" style="left:${X(Math.min(d,dd))+ppd/2}px;width:${Math.abs(dd-d)*ppd}px;top:${y+14}px"></i>`;
-   if(d!==null)bars+=`<span class="tmk${f.od?' od':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" title="${tip}. Drag to change the date" style="left:${X(d)+ppd/2-8}px;top:${y+7}px"><span class="${cls} ${dd!==null?'':C.eff[n.id]}"></span></span>`;
-   if(dd!==null)bars+=`<span class="tmk" data-id="${esc(n.id)}" title="${tip}" style="left:${X(dd)+ppd/2-8}px;top:${y+7}px"><span class="${cls} delivered"></span></span>`;
+   if(d!==null)bars+=`<span class="tmk${f.od?' od':''}" data-id="${esc(n.id)}" data-tdrag="${esc(n.id)}" role="button" tabindex="0" aria-label="${tip}" title="${tip}. Drag to change the date" style="left:${X(d)+ppd/2-8}px;top:${y+7}px"><span class="${cls} ${dd!==null?'':C.eff[n.id]}"></span></span>`;
+   if(dd!==null)bars+=`<span class="tmk" data-id="${esc(n.id)}" role="button" tabindex="0" ${tipA(`${tip}`)} style="left:${X(dd)+ppd/2-8}px;top:${y+7}px"><span class="${cls} delivered"></span></span>`;
   }else{
    const ds=tlDates(n);if(ds.length){
     const a=Math.min(...ds),b=Math.max(...ds),ob=n.type==='obj',ts=tasksUnder(n),x=X(a),wd=Math.max(6,(b-a+1)*ppd);
@@ -234,7 +236,7 @@ function renderTimeline(rows,W,LW,full,flat){
     else{unit=ts.length===1?'task':'tasks';tot=ts.length;nd=ts.filter(t=>t.status==='done').length;late=ts.filter(t=>C.df[t.id]?.od||C.df[t.id]?.ls).length;risk=ts.filter(t=>C.df[t.id]?.rk&&!C.df[t.id]?.od).length;past=relPast(n)}
     const pct=tot?Math.round(nd/tot*100):0;
     const info=`<b>${nd} of ${tot} ${unit} done</b> · ${fr(a,b)}${late?` · <span class="ltc">${late}${ob?(late===1?' feature':' features')+' with late work':' late'}</span>`:''}${risk?` · <span class="ltc">${risk}${ob?(risk===1?' feature':' features'):''} at risk</span>`:''}${past?` · <span class="ltc">${ob?`${past} ${past===1?'feature ends':'features end'} after release due`:`ends after ${esc(past.name)} due ${fd(dn(past.due))}`}</span>`:''}`;
-    bars+=`<div class="tsum ${n.type}${late||past?' late':''}" data-id="${esc(n.id)}" title="${cd} ${esc(n.name)}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}" style="left:${x}px;width:${wd}px;top:${y+(ob?8:10)}px"><i style="width:${pct}%"></i>${!ob&&fcol(n)?`<b class="cap" style="background:${fcol(n)}"></b>`:''}</div><span class="tsl" style="left:${x+wd+10}px;top:${y+6}px">${info}</span>`;
+    bars+=`<div class="tsum ${n.type}${late||past?' late':''}" data-id="${esc(n.id)}" role="button" tabindex="0" title="${cd} ${esc(n.name)}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}" style="left:${x}px;width:${wd}px;top:${y+(ob?8:10)}px"><i style="width:${pct}%"></i>${!ob&&fcol(n)?`<b class="cap" style="background:${fcol(n)}"></b>`:''}</div><span class="tsl" style="left:${x+wd+10}px;top:${y+6}px">${info}</span>`;
    }
   }
  });
@@ -326,7 +328,7 @@ function renderBoard(){
   const relN=it.type==='task'?S.releases.find(r=>r.id===C.relOf[it.id])?.name:it.type==='feat'?S.releases.find(r=>r.id===it.rel)?.name:'';
   const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${esc(it.id)}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${icn(it.collapsed?'chev-right':'chev-down')}</button>`;
   // "+" at the end of objective and feature rows adds a feature or task under it (styled in app.css: hover/focus on mouse, always on touch).
-  const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">${icn('plus')}</button>`:'';
+  const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" ${tipA(`Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}`)}>${icn('plus')}</button>`:'';
   // Priority rows (#73): a task shows its rank and its feature (pill), as there are no feature rows. Only tasks drag there.
   const rk=PM&&C.rank[it.id],fp=PM&&it.type==='task'&&map[it.parent],fpl=fp?`<i class="fpl" title="Feature: ${esc(C.lbl[fp.id])} ${esc(fp.name)}"${fcol(it)?` style="--fpc:${fcol(it)}"`:''}><b>${esc(C.lbl[fp.id])}</b><span>${esc(fp.name)||'Untitled'}</span></i>`:'';
   L+=`<div class="lr ${it.type}${PM?' pm':''}${on}${dim}${rdn(it.id)}" data-id="${esc(it.id)}" role="button" tabindex="0" aria-label="${rowLbl(it)}" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}${PM&&it.type!=='task'?'':`<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to ${PM?'change its priority':'reorder'}. Or use Move up and Move down in its editor" aria-hidden="true">${icn('grip')}</span>`}${rk?`<span class="prk" title="Priority ${rk}">${rk} ·</span>`:''}${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${fpl}${dirPill(it.id)}${prePill(it.id)}${lrMeta(it,ef)}${add}</div>`;
@@ -435,7 +437,7 @@ function renderBoard(){
   const rgc=x=>`rgl ${x.r.status}${x.od?' late':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}`;
   const ty=rcol?(RRH-1-15*zf)/2:5*zf;let M='';
   gs.forEach((g,j)=>{
-   g.xs.forEach((x,i)=>{M+=`<i class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${g.gx-zf}px;top:${ty+15*zf}px;height:${RRH-1-ty-15*zf}px"></i><button class="rmk ${x.r.status}${x.od?' late':x.rk?' risk':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}" aria-label="${tip(x)}" style="left:${g.l+i*(TW+TG)}px;top:${ty}px"></button>`});
+   g.xs.forEach((x,i)=>{M+=`<i class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${g.gx-zf}px;top:${ty+15*zf}px;height:${RRH-1-ty-15*zf}px"></i><button class="rmk ${x.r.status}${x.od?' late':x.rk?' risk':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" ${tipA(`${tip(x)}`)} style="left:${g.l+i*(TW+TG)}px;top:${ty}px"></button>`});
    if(rcol)return;
    const lx=g.l+g.w+5*zf,mx=(gs[j+1]?gs[j+1].l-8*zf:gw-4*zf)-lx,one=g.xs.length===1;
    M+=`<div class="rml" aria-hidden="true" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span>${x.od||x.rk?`<span class="ltc">${st(x)}</span>`:st(x)}${x.r.status==='released'?'':' · '+relLeftShort(x)}</span></span>`).join('')}</div>`;
@@ -481,10 +483,11 @@ function msDates(it){
 function calForm(){
  const k=S.itemIds==='key',a=okUrl(S.ticketUrl),ex=S.items.map(tkKey).find(x=>x&&!okUrl(x))||'UDM-123';
  return `${panelHd('Plan settings','data-act="close"','Close plan settings')}
+ <p class="dsay scope">${icn('info')}<span>For everyone on this plan. Your own name, theme and map preferences are in <button class="lnk inl" data-appset>Settings</button> at the foot of the sidebar.</span></p>
  <p class="dsay">Late starts, overdue work and risks are worked out as of the status date.</p>
  <label class="field">Status date<input id="c-asof" data-cf="asof" type="date" value="${esc(S.cal.asof)}"></label><p class="hint">Leave it blank to use today, ${fd(dn(todayIso()))}.</p>
  <label class="field">Item IDs<select id="c-ids" data-pf="itemIds"><option value="outline"${k?'':' selected'}>Outline numbers (1.2.3)</option><option value="key"${k?' selected':''}>Ticket keys (UDM-123)</option></select></label><p class="hint">With ticket keys, features and tasks show their ticket key in place of the outline number. Ones without a key keep their number. Objectives, milestones and external items always keep theirs.</p>
- <label class="field">Ticket link address<input id="c-tku" data-pf="ticketUrl" type="url" value="${esc(S.ticketUrl)}" placeholder="e.g. https://jira.example/browse/" autocomplete="off"></label><p class="hint">${a?`Ticket keys open in a new tab. ${esc(ex)} opens ${esc(a+encodeURIComponent(ex))}`:S.ticketUrl?'<span class="ltc">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed':'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text'}. An item\'s link override always wins.</p>
+ <label class="field">Ticket link address<input id="c-tku" data-pf="ticketUrl" type="url" value="${esc(S.ticketUrl)}"${S.ticketUrl&&!a?' aria-invalid="true"':''} placeholder="e.g. https://jira.example/browse/" autocomplete="off"></label><p class="hint">${a?`Ticket keys open in a new tab. ${esc(ex)} opens ${esc(a+encodeURIComponent(ex))}`:S.ticketUrl?'<span class="ferr">Only http:// and https:// addresses work.</span> Ticket keys stay plain text until this is fixed':'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text'}. An item\'s link override always wins.</p>
  ${mapSet()}`;
 }
 // The map's layout settings (#53): task box width and label, and the steps' own widths.
@@ -496,11 +499,12 @@ function mapSet(){
 }
 // Link override for an item's ticket, and a line that opens the ticket (or says why it can't).
 // tkSay() is also called while typing, so the line keeps up with the key and override fields.
+const urlBad=it=>{const v=String(it.url||'').trim();return !!v&&!okUrl(v)};
 function tkSay(it){
- const u=tkUrl(it),k=tkKey(it),v=String(it.url||'').trim();
- return v&&!okUrl(v)?'<span class="ltc">Only http:// and https:// links work.</span>':u?`<a class="tkl" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open ${k?esc(k):'ticket'} in a new tab</a>`:k?'Set a ticket link address in <button class="lnk inl" data-cal="0">plan settings</button>, or a link override here, to open this ticket from the plan.':'Leave it blank to use the plan\'s ticket link address.';
+ const u=tkUrl(it),k=tkKey(it);
+ return urlBad(it)?'<span class="ferr">Only http:// and https:// links work.</span>':u?`<a class="tkl" href="${esc(u)}" target="_blank" rel="noopener noreferrer">Open ${k?esc(k):'ticket'} in a new tab</a>`:k?'Set a ticket link address in <button class="lnk inl" data-cal="0">plan settings</button>, or a link override here, to open this ticket from the plan.':'Leave it blank to use the plan\'s ticket link address.';
 }
-const tkField=it=>`<label class="field">Link override<input id="f-url" data-f="url" type="url" value="${esc(it.url)}" placeholder="Optional full https:// link" autocomplete="off"></label><p class="hint" id="f-tkl">${tkSay(it)}</p>`;
+const tkField=it=>`<label class="field">Link override<input id="f-url" data-f="url" type="url" value="${esc(it.url)}"${urlBad(it)?' aria-invalid="true"':''} placeholder="Optional full https:// link" autocomplete="off"></label><p class="hint" id="f-tkl">${tkSay(it)}</p>`;
 function openCal(k){sel=null;selRel=null;calOpen=true;calStep=k||null;render();if(k){const el=document.getElementById('srow-'+k);if(el)el.scrollIntoView({block:'nearest'})}}
 const icon=d=>map[d].type==='feat'||map[d].type==='obj'?'':map[d].type==='ext'?`<span class="xq ${C.eff[d]}"></span>`:map[d].type==='ms'?`<span class="dia ${C.eff[d]}"></span>`:`<span class="dot ${C.eff[d]}"></span>`;
 const nameOf=d=>`${esc(C.lbl[d])} ${esc(map[d].name)}`;
@@ -532,7 +536,7 @@ function pickList(it){
 function depBlock(it,title){
  const ls=C.own(it),inh=it.type==='task'?C.links(it).filter(l=>!it.deps.includes(l)):[],out=C.succL[it.id]||[];
  return `<h3>${title} <span>${ls.length}</span></h3><div class="ilist">${ls.map(l=>depCard(it,l)).join('')||(inh.length?'':'<p class="muted">No dependencies.</p>')}</div>${inh.length?`<p class="hint">From feature ${esc(C.lbl[it.parent])} (edit there):</p><div class="ilist">${inh.map(l=>itemChip(l.id,{all:true,l})).join('')}</div>`:''}
- <label class="field">Add or remove links<input id="f-q" type="search" placeholder="Search tasks, milestones, external" value="${esc(q)}" autocomplete="off"></label><div id="pick" class="pick">${pickList(it)}</div><p class="hint">New links start as FS. Change the type above.</p>
+ <label class="field">Add or remove links<span class="srch">${icn('search')}<input id="f-q" type="search" placeholder="Search tasks, milestones, external" value="${esc(q)}" autocomplete="off"></span></label><div id="pick" class="pick">${pickList(it)}</div><p class="hint">New links start as FS. Change the type above.</p>
  ${it.type==='feat'?'':`<h3>Unlocks <span>${out.length}</span></h3>`}<div class="ilist">${it.type==='feat'?'':out.map(({n,l})=>itemChip(n.id,{all:true,l})).join('')||(it.type==='feat'?'':'<p class="muted">Nothing waits on this yet.</p>')}</div>`;
 }
 const heldBy=id=>[...upOf([id])].filter(d=>C.eff[d]==='blocked');
@@ -572,7 +576,7 @@ function renderDrawer(){
   h=`${panelHd(`${kind} ${esc(C.lbl[it.id]||'')}`,'data-act="close"','Close editor')}
   <label class="field">Name<input id="f-name" data-f="name" value="${esc(it.name)}"></label>
   <div class="two">${it.type!=='ms'&&it.type!=='ext'?`<label class="field">Ticket key<input id="f-key" data-f="key" value="${esc(it.key||'')}" placeholder="e.g. UDM-1031"></label>`:''}<label class="field">${it.type==='ext'?'Contact':'Owner'}<input id="f-owner" data-f="owner" value="${esc(it.owner)}" placeholder="${it.type==='ext'?'Who to ask on their side':'Unassigned'}"></label></div>`;
-  const moreBox=more.length?`<details class="more" id="ed-more"${LS.get('planner.edmore')==='1'?' open':''}><summary>More options${mo.length?` <span class="muted">· ${mo.join(', ')}</span>`:''}</summary>${more.join('')}</details>`:'';
+  const moreBox=more.length?`<details class="more" id="ed-more"${LS.get('planner.edmore')==='1'?' open':''}><summary>${icn('chev-right','cv')}More options${mo.length?` <span class="muted">· ${mo.join(', ')}</span>`:''}</summary>${more.join('')}</details>`:'';
   if(it.type==='task'){
    const s=C.step[it.id],ef=C.eff[it.id],ls=C.links(it);
    const sw=ls.filter(l=>l.type[1]==='S'&&!C.sat(l)),fw=ls.filter(l=>l.type[1]==='F'&&!C.sat(l)),bl=ls.filter(l=>l.st==='blocked');
@@ -584,7 +588,7 @@ function renderDrawer(){
    <label class="field">External blocker<input id="f-blocker" data-f="blocker" value="${esc(it.blocker)}" placeholder="Something outside this plan"></label></div>
    ${w.length?`<div class="info warn">Status breaks ${w.length===1?'a link':w.length+' links'}: ${w.map(l=>`this is ${l.type[1]==='S'?'started':'done'} but ${esc(C.lbl[l.id])} has not ${l.type[0]==='S'?'started':'finished'} (${l.type})`).join('; ')}.</div>`:''}
    <div class="two"><label class="field">Priority<input id="f-prio" type="number" min="1" step="1" inputmode="numeric" value="${C.rank[it.id]||''}" placeholder="Not prioritized"></label><p class="hint" style="align-self:end">${C.rank[it.id]?`${C.rank[it.id]} of ${Object.keys(C.rank).length} prioritized.`:'Not prioritized.'} 1 comes first; blank takes it off the list.</p></div>
-   <div class="two"><label class="field">Feature<select id="f-parent" data-f="parent">${feats}</select></label><label class="field">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,`<option value="">Same as feature (${frn?esc(frn):'none'})</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`)}</select></label></div>${taskDates(it,moveRow(it))}`+depBlock(it,'Depends on');
+   <div class="w2"><label class="field">Feature<select id="f-parent" data-f="parent">${feats}</select></label><label class="field">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,`<option value="">Same as feature (${frn?esc(frn):'none'})</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`)}</select></label></div>${taskDates(it,moveRow(it))}`+depBlock(it,'Depends on');
   }else if(it.type==='ms'){
    const ls=C.links(it),dd=ls.filter(C.sat).length,ef=C.eff[it.id];
    h+=`<div class="info${held(it.id)?' blocked':''}"><b>Gate after step ${C.step[it.id]}</b>. ${ef==='reached'?(it.status==='done'?'Marked as reached':'Reached: every link is satisfied'):ls.length?`Open: ${dd} of ${ls.length} links satisfied`:'Open: add what it requires, or mark it reached'}.${ef==='reached'?'':heldTxt(heldBy(it.id))+lateTxt(it.id)}${C.crit.has(it.id)?'<br>On the critical path.':''}</div>
@@ -602,7 +606,7 @@ function renderDrawer(){
    const waits=[...new Set(ts.flatMap(t=>ids(t)).filter(d=>!own.has(d)).map(d=>C.isP(d)?d:map[d].parent))];
    const feeds=[...new Set(ts.flatMap(t=>C.succ[t.id]||[]).filter(d=>!own.has(d)).map(d=>C.isP(d)?d:map[d].parent))];
    const over=ts.filter(t=>t.rel).length;
-   h+=`<label class="field">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,'<option value="">No release</option>')}</select></label><div class="field">Color<div class="sws" role="group" aria-label="Feature color">${PAL.map(c=>`<button class="sw2${it.color===c?' on':''}" data-col="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${it.color===c}"></button>`).join('')}<label class="sw2 cust${it.color&&!PAL.includes(it.color)?' on':''}" title="Pick any color"><input type="color" id="f-color" data-f="color" value="${okc(it.color)||'#2f6fdb'}" aria-label="Custom color"></label><button class="sw2${it.color?'':' on'}" data-col="" aria-label="No color" title="No color" aria-pressed="${!it.color}">${icn('x')}</button></div></div>${over?`<p class="hint">${over} ${over===1?'task sets':'tasks set'} its own release.</p>`:''}
+   h+=`<label class="field">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,'<option value="">No release</option>')}</select></label><div class="field">Color<div class="sws" role="group" aria-label="Feature color">${PAL.map(c=>`<button class="sw2${palNow(it.color)===c?' on':''}" data-col="${c}" style="background:${c}" aria-label="Color ${c}" aria-pressed="${palNow(it.color)===c}"></button>`).join('')}<label class="sw2 cust${it.color&&!PAL.includes(palNow(it.color))?' on':''}" title="Pick any color"><input type="color" id="f-color" data-f="color" value="${palNow(okc(it.color))||PAL[0]}" aria-label="Custom color"></label><button class="sw2${it.color?'':' on'}" data-col="" ${tipA('No color')} aria-pressed="${!it.color}">${icn('x')}</button></div></div>${over?`<p class="hint">${over} ${over===1?'task sets':'tasks set'} its own release.</p>`:''}
    <div class="info"><b>${ts.length} ${ts.length===1?'task':'tasks'}</b>${ts.length?`, steps ${Math.min(...ss)} to ${Math.max(...ss)}, ${ts.filter(t=>t.status==='done').length} done`:''}</div>
    ${depBlock(it,'Feature depends on')}<p class="hint">Every task in this feature waits on these links.</p>
    <h3>Waits on, all tasks <span>${waits.length}</span></h3><div class="ilist">${waits.map(d=>itemChip(d)).join('')||'<p class="muted">No outside dependencies.</p>'}</div>
@@ -617,7 +621,7 @@ function renderDrawer(){
   }
   h+=`<label class="field">Notes<textarea id="f-notes" data-f="notes" placeholder="Acceptance criteria, links, ticket numbers">${esc(it.notes)}</textarea></label>
   ${moreBox}
-  <details class="more" data-ih="${esc(it.id)}"><summary>Change history</summary><div class="ihl"><p class="muted">Loading…</p></div></details>
+  <details class="more" data-ih="${esc(it.id)}"><summary>${icn('chev-right','cv')}Change history</summary><div class="ihl"><p class="muted">Loading…</p></div></details>
   <div class="acts">${pm?`<button class="btn" data-act="up" title="Move up the priority order"${C.rank[it.id]===1?' disabled':''}>Move up</button><button class="btn" data-act="down" title="Move down the priority order"${C.rank[it.id]?'':' disabled'}>Move down</button>`:'<button class="btn" data-act="up">Move up</button><button class="btn" data-act="down">Move down</button>'}<button class="btn danger" data-act="del">Delete ${kind.toLowerCase()}</button></div>`;
  }
  dr.innerHTML=h;dr.classList.add('open');dr.scrollTop=sc;
@@ -632,7 +636,7 @@ function closeEditor(){const a=document.activeElement,back=!!a&&a!==dr&&dr.conta
 function edBack(id,rid,cal){
  const qs=(r,s)=>r.querySelector(s);
  const el=id?(view==='gantt'?qs($('#ganttv'),`.tll[data-id="${id}"]`):view==='grid'?$('#gridv'):view==='map'?qs(grid,`.lr[data-id="${id}"]`):null)
-  :rid?(view==='map'&&qs(grid,`.rmk[data-rmk="${rid}"]`))||(view==='rel'&&qs($('#relv'),'[data-act="rel-edit"]'))||qs($('#rail-rel-l'),`[data-rp="${rid}"]`):cal?$('#set-btn'):null;
+  :rid?(view==='map'&&qs(grid,`.rmk[data-rmk="${rid}"]`))||(view==='rel'&&qs($('#relv'),'[data-act="rel-edit"]'))||qs($('#rail-rel-l'),`[data-rp="${rid}"]`):cal?$('#more-btn'):null;
  if(el&&!el.closest('[hidden]'))el.focus({preventScroll:true});
 }
 // The editor's More options stays open or closed for this viewer (decision 29). Capture phase: toggle doesn't bubble.
@@ -1093,9 +1097,10 @@ views.addEventListener('click',e=>{
  if(el){sel=sel===el.dataset.id&&dr.classList.contains('open')?null:el.dataset.id;selRel=null;q='';render();return}
  if(sel||selRel||calOpen)closeEditor();
 });
+// Enter or Space selects a focused row, link tag or Gantt bar (.tk, .tmk, .tsum), as a click does.
 views.addEventListener('keydown',e=>{
  if(e.target.closest('#gridv'))return;
- if(!(e.key==='Enter'||e.key===' '))return;const el=e.target.closest('.lr,.tll,.lk');if(!el||e.target!==el)return;e.preventDefault();
+ if(!(e.key==='Enter'||e.key===' '))return;const el=e.target.closest('.lr,.tll,.lk,.tk,.tmk,.tsum');if(!el||e.target!==el)return;e.preventDefault();
  if(el.dataset.tog){const k=TOGK[el.dataset.tog];S[k]=!S[k];render();return}
  // A link tag opens its link in the editor, ready to change its type.
  if(el.dataset.lk){go(el.dataset.lk,el.dataset.from);document.getElementById('lt-'+el.dataset.from)?.focus();return}
@@ -1138,7 +1143,7 @@ dr.addEventListener('input',e=>{
  pushPend();
  if(rf){const r=S.releases.find(r=>r.id===selRel);if(r)r[rf]=t.value}
  else if(lk){const l=map[sel]?.deps.find(x=>x.id===lk);if(l)l.note=t.value}
- else{const it=map[sel];if(!it)return;if(f==='earliest')it.earliest=+t.value>0?Math.floor(+t.value):null;else it[f]=t.value;if(f==='key'||f==='ref'||f==='url'){const p=$('#f-tkl');if(p)p.innerHTML=tkSay(it)}}
+ else{const it=map[sel];if(!it)return;if(f==='earliest')it.earliest=+t.value>0?Math.floor(+t.value):null;else it[f]=t.value;if(f==='key'||f==='ref'||f==='url'){const p=$('#f-tkl');if(p)p.innerHTML=tkSay(it);if(f==='url')t.toggleAttribute('aria-invalid',urlBad(it))}}
  S.sample=false;soft();
 });
 dr.addEventListener('change',e=>{
