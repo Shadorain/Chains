@@ -616,7 +616,7 @@ try {
   // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
   {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
     await sleep(1500); const sv = await (await fetch(url)).json();
-    await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: sv.data, base_rev: sv.rev})});
+    await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: {...sv.data, title: sv.data.title + ' (theirs)'}, base_rev: sv.rev})});
     let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT' && String(u).includes('api/plans/')) puts++; return f0(u, o)};
     $('#grid .lr.task').click(); await sleep(30);
     const f = $('#f-name'); f.focus(); f.value = 'Conflict edit'; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true}));
