@@ -9,6 +9,8 @@ import json
 import shutil
 import sqlite3
 import ssl
+import subprocess
+import sys
 import os
 import tempfile
 import threading
@@ -22,7 +24,7 @@ from urllib.parse import parse_qs, urlparse
 from test_server import ROOT, start_server, stop_server
 
 TOKEN = "s3cret-token-never-echoed"
-ADM = "adm-test-token"
+ADM = "adm-test-token-0123"
 TLS_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "tls")
 CAT = {"To Do": "new", "In Progress": "indeterminate", "Done": "done"}
 
@@ -249,9 +251,14 @@ class JiraTest(Base):
         j = self.setup_jira(token="", interval=15)
         self.assertTrue(j["has_token"])
         self.assertEqual(j["interval"], 15)
+        # It lives in the owner-only secrets file, not in planner.db (whose copies and backups travel further).
         con = sqlite3.connect(os.path.join(self.tmp, "planner.db"))
-        self.assertEqual(con.execute("SELECT token FROM integrations WHERE id='jira'").fetchone()[0], TOKEN)
+        self.assertEqual(con.execute("SELECT token FROM integrations WHERE id='jira'").fetchone()[0], "")
         con.close()
+        with open(os.path.join(self.tmp, "secrets.json"), encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["tokens"]["jira"], TOKEN)
+        if os.name == "posix":
+            self.assertEqual(os.stat(os.path.join(self.tmp, "secrets.json")).st_mode & 0o777, 0o600)
         # A failing call's message doesn't carry it either.
         self.setup_jira(token="wrong")
         code, j, raw = self.call("POST", "/api/integrations/jira/test")
@@ -486,6 +493,15 @@ class JiraTest(Base):
         code, log, _ = self.call("GET", "/api/plans/%s/changes" % pid)
         self.assertEqual((log[0]["field"], log[0]["old"], log[0]["new"]), ("Live sync", "jira: project = PLAT", "jira: project = OPS"))
 
+    def test_archived_plan_sync_says_so(self):
+        self.setup_jira()
+        pid = self.new_plan()
+        self.call("PATCH", "/api/plans/" + pid, {"archived": True})
+        code, j, _ = self.call("POST", "/api/plans/%s/sync" % pid)
+        self.assertEqual(code, 409)
+        self.assertIn("archived", j["error"])
+        self.assertEqual(self.fake.reqs, [])
+
 
 class FakeGit:
     """Fake GitHub (/repos/…, /user) and GitLab (/api/v4/…) on one port; every request logged."""
@@ -503,9 +519,11 @@ class FakeGit:
                 n = int(self.headers.get("Content-Length") or 0)
                 body = json.loads(self.rfile.read(n)) if n else None
                 fake.reqs.append((method, self.path, dict(self.headers), body))
-                gl = self.path.startswith("/api/v4/")
+                # A self-managed GitLab may live under a sub-path such as https://host/gitlab.
+                path = self.path[len("/gitlab"):] if self.path.startswith("/gitlab/") else self.path
+                gl = path.startswith("/api/v4/")
                 ok = (self.headers.get("PRIVATE-TOKEN") == TOKEN) if gl else (self.headers.get("Authorization") == "Bearer " + TOKEN)
-                code, obj = (fake.gitlab if gl else fake.github)(method, urlparse(self.path), body) if ok else (401, {"message": "Bad credentials"})
+                code, obj = (fake.gitlab if gl else fake.github)(method, urlparse(path), body) if ok else (401, {"message": "Bad credentials"})
                 raw = json.dumps(obj).encode()
                 self.send_response(code)
                 self.send_header("Content-Type", "application/json")
@@ -531,6 +549,9 @@ class FakeGit:
 
     def reset(self):
         ms = {"number": 3, "title": "v1.0"}
+        self.milestones = [ms, {"number": 9, "title": "v2"}]
+        self.subs = {1: [2, 3]}
+        self.bad_users = False  # GitLab's user search answers without ids
         self.gh = {
             1: dict(number=1, title="Checkout epic", state="open", labels=[], milestone=ms, sub_issues_summary={"total": 2}),
             2: dict(number=2, title="Cart page", state="open", labels=[{"name": "in progress"}], assignee={"login": "kim"}, milestone=ms),
@@ -563,18 +584,21 @@ class FakeGit:
             return 404, {"message": "Not Found"}
         p = p[3:]
         url = lambda n: "https://gh.example/acme/shop/issues/%d" % n
+        # Lists come 100 a page (per_page), like GitHub's.
+        per = int(q.get("per_page", 30))
+        page = lambda out: out[(int(q.get("page", 1)) - 1) * per:int(q.get("page", 1)) * per]
         if p == ["milestones"]:
-            return 200, [{"number": 3, "title": "v1.0"}, {"number": 9, "title": "v2"}]
+            return 200, page(self.milestones)
         if p == ["issues"] and method == "GET":
-            out = [dict(i, html_url=url(i["number"])) for i in self.gh.values()
-                   if "milestone" not in q or (i.get("milestone") or {}).get("number") == int(q["milestone"])]
-            return 200, out if q.get("page", "1") == "1" else []
+            out = [dict(self.gh[k], html_url=url(k)) for k in sorted(self.gh)
+                   if "milestone" not in q or (self.gh[k].get("milestone") or {}).get("number") == int(q["milestone"])]
+            return 200, page(out)
         if p == ["issues"] and method == "POST":
             n = max(self.gh) + 1
             self.gh[n] = dict(number=n, title=body["title"], state="open", labels=[])
             return 201, {"number": n, "html_url": url(n)}
         if len(p) == 3 and p[2] == "sub_issues":
-            return 200, [self.gh[2], self.gh[3]] if p[1] == "1" else []
+            return 200, page([self.gh[k] for k in self.subs.get(int(p[1]), [])])
         if len(p) == 2 and method == "PATCH":
             i = self.gh[int(p[1])]
             if "state" in body:
@@ -592,6 +616,8 @@ class FakeGit:
         if path == "groups/55/epics/2":
             return 200, {"iid": 2, "title": "Discovery", "state": "opened", "web_url": "https://gl.example/groups/acme/-/epics/2"}
         if path == "users":
+            if self.bad_users:
+                return 200, [{"name": "Ana Ruiz", "username": "ana"}]
             return 200, [{"id": 31, "name": "Ana Ruiz", "username": "ana"}] if "ana" in q.get("search", "").lower() else []
         pre = "projects/acme%2Fshop/issues"
         if not u.path.startswith("/api/v4/" + pre):
@@ -723,6 +749,55 @@ class GitTest(Base):
         code, log, _ = self.call("GET", "/api/plans/%s/changes" % pid)
         self.assertIn(("t7", "Sent to GitLab: Status", "Tester"), {(c["item_id"], c["field"], c["user"]) for c in log})
         self.setup_git("gitlab", can_write=False)
+
+    def test_malformed_push_reply_fails_one_field_and_keeps_the_rest(self):
+        self.setup_git("gitlab", can_write=True, project="acme/shop")
+        pid = self.plan_for("gitlab", "acme/shop")
+        self.call("POST", "/api/plans/%s/sync" % pid)
+        self.git.bad_users = True
+        code, j, _ = self.call("POST", "/api/plans/%s/push" % pid, {
+            "changes": [{"item_id": "t7", "assignee": "Ana Ruiz", "due": "2027-04-04"}]})
+        self.assertEqual(code, 200, j)
+        res = {r["field"]: r for r in j["results"]}
+        self.assertEqual((res["assignee"]["ok"], res["due"]["ok"]), (False, True))
+        self.assertIn("could not read", res["assignee"]["error"])
+        self.assertEqual(self.git.gl[7]["due_date"], "2027-04-04")
+        code, log, _ = self.call("GET", "/api/plans/%s/changes" % pid)
+        fields = {c["field"] for c in log if c["item_id"] == "t7"}
+        self.assertIn("Sent to GitLab: Due", fields)
+        self.assertNotIn("Sent to GitLab: Assignee", fields)
+        self.setup_git("gitlab", can_write=False)
+
+    def test_gitlab_under_a_sub_path_keeps_its_keys(self):
+        for i in list(self.git.gl.values()) + [l for ls in self.git.gl_links.values() for l in ls]:
+            i["web_url"] = i["web_url"].replace("gl.example/", "gl.example/gitlab/")
+        self.setup_git("gitlab", base_url=self.git.url + "/gitlab", can_write=True)
+        try:
+            pid = self.plan_for("gitlab", "acme/shop")
+            code, st, _ = self.call("POST", "/api/plans/%s/sync" % pid)
+            self.assertEqual(code, 200, st)
+            by = {r["key"]: r for r in st["records"]}
+            self.assertEqual(sorted(by), ["acme&2", "acme/shop#7", "acme/shop#8"])
+            self.assertEqual(by["acme/shop#7"]["blocks"], ["acme/shop#8"])
+            code, j, _ = self.call("POST", "/api/plans/%s/push" % pid, {"changes": [{"item_id": "t7", "due": "2027-05-05"}]})
+            self.assertEqual((code, [r["ok"] for r in j["results"]]), (200, [True]), j)
+            self.assertEqual(self.git.gl[7]["due_date"], "2027-05-05")
+        finally:
+            self.setup_git("gitlab", base_url=self.git.url, can_write=False)
+
+    def test_github_pages_issues_milestones_and_sub_issues_past_100(self):
+        far = {"number": 500, "title": "Far"}
+        self.git.milestones = [{"number": n, "title": "m%d" % n} for n in range(1, 121)] + [far]
+        self.git.gh = {n: dict(number=n, title="I%d" % n, state="open", labels=[], milestone=far) for n in range(1, 152)}
+        self.git.gh[1]["sub_issues_summary"] = {"total": 150}
+        self.git.subs = {1: list(range(2, 152))}
+        self.setup_git("github")
+        code, st, _ = self.call("POST", "/api/plans/%s/sync" % self.plan_for("github", "acme/shop milestone:Far"))
+        self.assertEqual(code, 200, st)
+        self.assertEqual(len(st["records"]), 151)
+        self.assertTrue(all(r["parent_key"] == "acme/shop#1" for r in st["records"] if r["key"] != "acme/shop#1"))
+        pages = lambda what: sorted(parse_qs(urlparse(r[1]).query)["page"][0] for r in self.git.reqs if urlparse(r[1]).path.endswith(what))
+        self.assertEqual((pages("/milestones"), pages("/issues"), pages("/sub_issues")), (["1", "2"], ["1", "2"], ["1", "2"]))
 
     def test_repositories_are_held_to_the_allow_list_and_paths_stay_inside(self):
         self.setup_git("github", allow="acme/web, other")
@@ -920,7 +995,7 @@ class AdminTokenSourceTest(unittest.TestCase):
 
     def test_flag_token_says_so(self):
         tmp = tempfile.mkdtemp(prefix="planner-int-")
-        proc, port = start_server(tmp, "--integrations", "--integrations-admin-token=flag-token-123")
+        proc, port = start_server(tmp, "--integrations", "--integrations-admin-token=flag-token-1234567")
         try:
             with urllib.request.urlopen("http://127.0.0.1:%d/api/integrations" % port, timeout=10) as r:
                 j = json.loads(r.read())
@@ -928,6 +1003,67 @@ class AdminTokenSourceTest(unittest.TestCase):
         finally:
             stop_server(proc)
             shutil.rmtree(tmp, ignore_errors=True)
+
+    def test_token_file_and_flag_warning(self):
+        tmp = tempfile.mkdtemp(prefix="planner-int-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        path = os.path.join(tmp, "admin-token")
+        with open(path, "w") as fh:
+            fh.write("file-token-abcdef12\n")
+        os.chmod(path, 0o600)
+        proc, port = start_server(os.path.join(tmp, "data"), "--integrations", "--integrations-admin-token-file", path,
+                                  env={"PLANNER_INTEGRATIONS_ADMIN_TOKEN": ""})
+        try:
+            req = urllib.request.Request("http://127.0.0.1:%d/api/integrations" % port, headers={"X-Admin-Token": "file-token-abcdef12"})
+            with urllib.request.urlopen(req, timeout=10) as r:
+                j = json.loads(r.read())
+            self.assertEqual((j["admin_ok"], j["admin_from"]), (True, "file"))
+        finally:
+            stop_server(proc)
+        r = subprocess.run([sys.executable, os.path.join(ROOT, "server.py"), "--port", "0", "--data", os.path.join(tmp, "d2"),
+                            "--integrations", "--integrations-admin-token", "short"], capture_output=True, text=True, timeout=20,
+                           env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
+        self.assertNotEqual(r.returncode, 0)
+        self.assertIn("shows the token", r.stderr)
+        self.assertIn("16 characters", r.stderr)
+
+    def test_short_tokens_only_for_installs_that_had_one(self):
+        tmp = tempfile.mkdtemp(prefix="planner-int-")
+        self.addCleanup(shutil.rmtree, tmp, True)
+        start = lambda tok: subprocess.run(
+            [sys.executable, os.path.join(ROOT, "server.py"), "--port", "0", "--data", tmp, "--integrations", "--backups", "0",
+             "--host", "127.0.0.1"], capture_output=True, text=True, timeout=5,
+            env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=tok, PLANNER_QUIET="1"))
+        r = start("twelve-chars")
+        self.assertIn("16 characters", r.stderr)  # a new install
+        os.remove(os.path.join(tmp, "secrets.json"))
+        # An install from before the minimum, with integrations set up: its 12-character token still starts it.
+        con = sqlite3.connect(os.path.join(tmp, "planner.db"))
+        con.execute("INSERT INTO integrations(id,token) VALUES('jira','t')")
+        con.commit()
+        con.close()
+        proc, port = start_server(tmp, "--integrations", env={"PLANNER_INTEGRATIONS_ADMIN_TOKEN": "twelve-chars"})
+        stop_server(proc)
+        self.assertIn("16 characters", start("other-twelve").stderr)
+        proc, port = start_server(tmp, "--integrations", env={"PLANNER_INTEGRATIONS_ADMIN_TOKEN": "twelve-chars"})
+        stop_server(proc)
+
+
+class AdminLockoutTest(Base):
+    def get(self, tok):
+        return self.call("GET", "/api/integrations", headers={"X-Admin-Token": tok})[1]
+
+    def test_wrong_admin_tokens_lock_a_client_out(self):
+        # One stale token sent again and again is not guessing.
+        for _ in range(15):
+            self.assertFalse(self.get("stale-token-from-yesterday")["admin_ok"])
+        self.assertTrue(self.get(ADM)["admin_ok"])
+        for n in range(10):
+            self.assertFalse(self.get("guess-%d" % n)["admin_ok"])
+        j = self.get(ADM)
+        self.assertEqual((j["admin_ok"], j["admin_locked"]), (False, True))
+        code, j, _ = self.call("PUT", "/api/integrations/jira", {"interval": 0})
+        self.assertEqual((code, j.get("locked")), (429, True))
 
 
 if __name__ == "__main__":

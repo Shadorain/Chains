@@ -70,6 +70,10 @@ WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # Plan keys that are only how one viewer looks at the plan; changing them alone is not an edit.
 VIEW_KEYS = ("view", "relOpen", "msCollapsed", "extCollapsed", "relCollapsed", "tl", "sample")
 BACKUP_RE = re.compile(r"^planner-\d{4}-\d{2}-\d{2}\.db$")
+# Integration tokens live here, not in planner.db, so copies of the database (backups, a file sent for support)
+# never carry them. {"tokens": {kind: token}, "admin": sha256 of a grandfathered short admin token}.
+SECRETS_FILE = "secrets.json"
+SECRETS = {"tokens": {}}
 
 
 def db():
@@ -79,8 +83,53 @@ def db():
     return con
 
 
+def private(path):
+    """Owner-only. The umask covers new files; this fixes ones made before it was set, and by older versions."""
+    try:
+        os.chmod(path, 0o600)
+    except FileNotFoundError:
+        pass
+
+
+def secrets_save(new):
+    """Write the secrets file atomically, mode 600, then make it current. Callers hold LOCK (or run before serving)."""
+    global SECRETS
+    path = os.path.join(CFG["data"], SECRETS_FILE)
+    tmp = path + ".part"
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w", encoding="utf-8") as fh:
+        json.dump(new, fh)
+    private(tmp)  # the mode above only applies when the file is new
+    os.replace(tmp, path)
+    SECRETS = new
+
+
+def secret_token(kind):
+    return SECRETS["tokens"].get(kind, "")
+
+
+def set_secret_token(kind, tok):
+    if tok != secret_token(kind):
+        toks = {k: v for k, v in SECRETS["tokens"].items() if k != kind}
+        if tok:
+            toks[kind] = tok
+        secrets_save(dict(SECRETS, tokens=toks))
+
+
 def init_db():
+    """Create or upgrade planner.db and load the secrets file. Returns True for an install that used integrations
+    before tokens moved out of the database (its admin token may predate the 16-character minimum)."""
+    global SECRETS
     os.makedirs(CFG["data"], exist_ok=True)
+    path = os.path.join(CFG["data"], SECRETS_FILE)
+    try:
+        with open(path, encoding="utf-8") as fh:
+            s = json.load(fh)
+        SECRETS = {"tokens": {k: v for k, v in (s.get("tokens") or {}).items() if isinstance(v, str) and v},
+                   "admin": s.get("admin") or ""}
+        fresh = False
+    except FileNotFoundError:
+        SECRETS, fresh = {"tokens": {}}, True
     with db() as con:
         con.execute("PRAGMA journal_mode=WAL")
         con.executescript(SCHEMA)
@@ -88,6 +137,26 @@ def init_db():
         # When a version row was first made, so autosave merging can't slide forever.
         if "created" not in [c[1] for c in con.execute("PRAGMA table_info(versions)")]:
             con.execute("ALTER TABLE versions ADD COLUMN created REAL")
+        old = {r["id"]: r["token"] for r in con.execute("SELECT id,token FROM integrations WHERE token!=''")}
+        used = fresh and con.execute("SELECT 1 FROM integrations LIMIT 1").fetchone() is not None
+    if old:
+        # Move tokens to the secrets file first, so a crash in between loses nothing; a token already there is newer.
+        secrets_save(dict(SECRETS, tokens=dict(old, **SECRETS["tokens"])))
+        con = db()
+        try:
+            with con:
+                con.execute("UPDATE integrations SET token=''")
+            # Rewrite the file so the old token bytes don't linger in free pages or the WAL.
+            con.execute("VACUUM")
+            con.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        finally:
+            con.close()
+    elif fresh:
+        secrets_save(SECRETS)
+    for suffix in ("", "-wal", "-shm"):
+        private(os.path.join(CFG["data"], "planner.db" + suffix))
+    private(path)
+    return used
 
 
 # ------------------------------------------------------------------- backups
@@ -113,6 +182,8 @@ def backup_now(today=None):
     names = sorted((n for n in os.listdir(folder) if BACKUP_RE.match(n)), reverse=True)
     for n in names[keep:]:
         os.remove(os.path.join(folder, n))
+    for n in names[:keep]:
+        private(os.path.join(folder, n))
     return path
 
 
@@ -410,8 +481,9 @@ def save_plan(con, pid, data, user, note=None, force_version=False):
 # -------------------------------------------------------------- integrations
 # Live links to issue trackers (Jira; more providers register in INT_KINDS). Nothing here opens a connection unless
 # the server was started with --integrations (CFG["integrations"]); _http() checks it again on every call. Each
-# provider has one row in `integrations` (its kind is its id). Tokens stay in that table: int_public() never returns
-# them, only has_token. Pulls are cached per (provider, scope) in int_pulls so every browser sees the same result.
+# provider has one row in `integrations` (its kind is its id). Tokens live in the secrets file (secret_token()), never
+# in that table: int_public() never returns them, only has_token. Pulls are cached per (provider, scope) in int_pulls so
+# every browser sees the same result.
 
 class IntError(Exception):
     """A provider call failed; the message is safe to show (it never holds the token)."""
@@ -553,6 +625,19 @@ def _rec(**kw):
          "due": "", "start": "", "done": "", "parent_key": "", "blocks": [], "labels": [], "release": ""}
     r.update(kw)
     return r
+
+
+def _step(out, label, field, fn):
+    """Run one write and record (field, ok, error). A reply of the wrong shape fails only that field, so the
+    writes that did land still reach the change log."""
+    try:
+        fn()
+        out.append((field, True, ""))
+    except IntError as e:
+        out.append((field, False, str(e)))
+    except Exception as e:  # log only its type: the message could quote the reply
+        sys.stderr.write("integration %s: unexpected reply (%s)\n" % (label, type(e).__name__))
+        out.append((field, False, "%s sent a reply the server could not read" % label))
 
 
 class Jira:
@@ -710,16 +795,10 @@ class Jira:
     def push(cls, cfg, ch):
         """Apply one item's changes. Returns [(field, ok, error)]."""
         key, out = ch["key"], []
+        step = lambda field, fn: _step(out, cls.label, field, fn)
         if not cls.KEY_RE.match(key):
             return [("key", False, "%s is not a Jira key" % key)]
         k = quote(key)
-
-        def step(field, fn):
-            try:
-                fn()
-                out.append((field, True, ""))
-            except IntError as e:
-                out.append((field, False, str(e)))
 
         if "status" in ch:
             def tr():
@@ -858,12 +937,25 @@ class GitHub:
         return "Connected as %s" % ((cls._call(cfg, "GET", "user") or {}).get("login") or "unknown user")
 
     @classmethod
+    def _all(cls, cfg, path, what):
+        """Every page of a GitHub list (100 a page), up to INT_PAGES pages or INT_MAX entries."""
+        out = []
+        for page in range(1, INT_PAGES + 1):
+            got = cls._call(cfg, "GET", "%s%sper_page=100&page=%d" % (path, "&" if "?" in path else "?", page)) or []
+            if not isinstance(got, list):
+                raise IntError("GitHub answered with something other than a list of %s" % what)
+            out += got
+            if len(got) < 100 or len(out) >= INT_MAX:
+                break
+        return out
+
+    @classmethod
     def pull(cls, cfg, scope):
         repo, ms = _ref_scope(scope, ("repository", "owner/repo"))
         _git_allowed(cfg, repo, cls.label)
         q = {"state": "all", "per_page": 100}
         if ms:
-            all_ms = cls._call(cfg, "GET", "repos/%s/milestones?state=all&per_page=100" % repo) or []
+            all_ms = cls._all(cfg, "repos/%s/milestones?state=all" % repo, "milestones")
             hit = [m for m in all_ms if isinstance(m, dict) and m.get("title") == ms]
             if not hit:
                 raise IntError("No milestone called %s in %s" % (ms, repo))
@@ -890,7 +982,7 @@ class GitHub:
             if ((i.get("sub_issues_summary") or {}).get("total") or 0) > 0:
                 key = "%s#%d" % (repo, i["number"])
                 recs[key]["type"] = "Epic"
-                for s in cls._call(cfg, "GET", "repos/%s/issues/%d/sub_issues?per_page=100" % (repo, i["number"])) or []:
+                for s in cls._all(cfg, "repos/%s/issues/%d/sub_issues" % (repo, i["number"]), "sub-issues"):
                     sk = "%s#%s" % (repo, s.get("number") if isinstance(s, dict) else "")
                     if sk in recs:
                         recs[sk]["parent_key"] = key
@@ -902,13 +994,7 @@ class GitHub:
         if not ref:
             return [("key", False, "%s is not a GitHub issue reference" % ch["key"])]
         path, out = "repos/%s/issues/%s" % ref, []
-
-        def step(field, fn):
-            try:
-                fn()
-                out.append((field, True, ""))
-            except IntError as e:
-                out.append((field, False, str(e)))
+        step = lambda field, fn: _step(out, cls.label, field, fn)
 
         if "status" in ch:
             def st():
@@ -974,8 +1060,13 @@ class GitLab:
         return "Connected as %s" % (me.get("name") or me.get("username") or "unknown user")
 
     @staticmethod
-    def _key(i):
-        m = re.search(r"/([^/]+(?:/[^/]+)*)/-/(?:issues|work_items)/(\d+)", urlparse(i.get("web_url") or "").path)
+    def _key(cfg, i):
+        """group/project#iid from an issue's web_url, below the base URL's own path (GitLab under https://host/gitlab)."""
+        path = urlparse(i.get("web_url") or "").path
+        pre = urlparse(cfg.get("base_url") or "").path.rstrip("/")
+        if pre and path.startswith(pre + "/"):
+            path = path[len(pre):]
+        m = re.match(r"/([^/]+(?:/[^/]+)*)/-/(?:issues|work_items)/(\d+)", path)
         return "%s#%s" % (m.group(1), m.group(2)) if m else ""
 
     @classmethod
@@ -996,7 +1087,7 @@ class GitLab:
                 break
         recs, epics = [], {}
         for i in issues[:INT_MAX]:
-            key = cls._key(i)
+            key = cls._key(cfg, i)
             if not key:
                 continue
             labels = [str(l) for l in i.get("labels") or []]
@@ -1006,8 +1097,8 @@ class GitLab:
                 epics[ek] = ep
             blocks = []
             for l in cls._call(cfg, "GET", "projects/%s/issues/%d/links" % (pq, _num(i.get("iid")))) or []:
-                if isinstance(l, dict) and l.get("link_type") == "blocks" and cls._key(l):
-                    blocks.append(cls._key(l))
+                if isinstance(l, dict) and l.get("link_type") == "blocks" and cls._key(cfg, l):
+                    blocks.append(cls._key(cfg, l))
             a = i.get("assignees") or ([i["assignee"]] if i.get("assignee") else [])
             recs.append(_rec(key=key, url=i.get("web_url") or "", title=i.get("title") or "", type=i.get("issue_type") or "issue",
                              status=i.get("state", ""), status_category=_git_cat(i.get("state"), labels),
@@ -1041,13 +1132,7 @@ class GitLab:
         if not ref:
             return [("key", False, "%s is not a GitLab issue reference" % ch["key"])]
         path, out = "projects/%s/issues/%s" % (quote(ref[0], safe=""), ref[1]), []
-
-        def step(field, fn):
-            try:
-                fn()
-                out.append((field, True, ""))
-            except IntError as e:
-                out.append((field, False, str(e)))
+        step = lambda field, fn: _step(out, cls.label, field, fn)
 
         if "status" in ch:
             def st():
@@ -1078,7 +1163,7 @@ class GitLab:
         if _day(it.get("due")):
             body["due_date"] = _day(it["due"])
         r = cls._call(cfg, "POST", "projects/%s/issues" % quote(cfg["project"], safe=""), body) or {}
-        key = cls._key(r)
+        key = cls._key(cfg, r)
         if not key:
             raise IntError("GitLab did not return the new issue")
         return key, r.get("web_url") or ""
@@ -1130,7 +1215,7 @@ def int_effective(kind, cfg):
 def int_cfg(r):
     """Settings plus token, for provider calls only."""
     c = int_effective(r["id"], json.loads(r["cfg"] or "{}"))
-    c["token"] = r["token"] or ""
+    c["token"] = secret_token(r["id"])
     return c
 
 
@@ -1141,7 +1226,7 @@ def int_public(kind, r):
     out = {"kind": kind, "label": p.label, "scope_hint": p.scope_hint, "fields": list(p.fields), "hints": p.hints,
            "enabled": bool(r and r["enabled"]),
            "can_write": bool(r and r["can_write"]), "can_create": bool(r and r["can_create"]),
-           "interval": r["interval"] if r else 0, "has_token": bool(r and r["token"]),
+           "interval": r["interval"] if r else 0, "has_token": bool(secret_token(kind)),
            "updated": r["updated"] if r else None, "updated_by": r["updated_by"] if r else None,
            "tested": json.loads(r["tested"]) if r and r["tested"] else None,
            "deployments": [list(d) for d in p.deployments], "cloud_base": p.cloud_base}
@@ -1247,9 +1332,11 @@ def int_pull(kind, scope, manual=False):
                         con.execute("INSERT OR REPLACE INTO int_pulls(int_id,scope,ts,records,error,error_ts) VALUES(?,?,?,?,NULL,NULL)",
                                     (kind, scope, now, json.dumps(recs, separators=(",", ":"))))
                     else:
-                        con.execute("INSERT INTO int_pulls(int_id,scope,error,error_ts) VALUES(?,?,?,?) "
-                                    "ON CONFLICT(int_id,scope) DO UPDATE SET error=excluded.error,error_ts=excluded.error_ts",
-                                    (kind, scope, err, now))
+                        # Not an upsert: ON CONFLICT … DO UPDATE needs SQLite 3.24, newer than some Python 3.8 builds.
+                        if not con.execute("UPDATE int_pulls SET error=?,error_ts=? WHERE int_id=? AND scope=?",
+                                           (err, now, kind, scope)).rowcount:
+                            con.execute("INSERT INTO int_pulls(int_id,scope,error,error_ts) VALUES(?,?,?,?)",
+                                        (kind, scope, err, now))
             finally:
                 con.close()
     finally:
@@ -1357,6 +1444,61 @@ def _ip_literal(name):
 def _name_ok(name):
     """A host name this server answers to. DNS rebinding needs a DNS name, so IP literals are always fine."""
     return bool(name) and (name == "localhost" or _ip_literal(name) or name in CFG["allowed"])
+
+
+def _origin_ok(o, host):
+    """A write's Origin: the page this server served (exact Host match), an allowed name, or this machine. Not any IP,
+    as for Host: a page on another address is another site."""
+    if host is not None and o.netloc.lower() == host.strip().lower():
+        return True
+    name = o.hostname
+    if not name:
+        return False
+    if name == "localhost" or name in CFG["allowed"]:
+        return True
+    try:
+        return ipaddress.ip_address(name).is_loopback
+    except ValueError:
+        return False
+
+
+ADMIN_TRIES = 10               # distinct wrong admin tokens one client may send per window
+ADMIN_WINDOW = 15 * 60         # seconds; after ADMIN_TRIES the client is locked out until the window ends
+ADMIN_FAILS = {}               # client address -> [time of its first failure, {sha256 of each wrong token}]
+ADMIN_GUARD = threading.Lock()
+
+
+def admin_check(client, got):
+    """"ok", "wrong" or "locked" for the admin token a client sent. Only distinct wrong tokens count, so a tab
+    re-sending one stale token doesn't lock its admin out; guessing needs new ones."""
+    t = CFG["admin_token"]
+    if not t or not got:
+        return "wrong"
+    now = time.time()
+    with ADMIN_GUARD:
+        f = ADMIN_FAILS.get(client)
+        if f and now - f[0] >= ADMIN_WINDOW:
+            del ADMIN_FAILS[client]
+        elif f and len(f[1]) >= ADMIN_TRIES:
+            return "locked"
+    if hmac.compare_digest(got.encode("utf-8"), t.encode("utf-8")):
+        with ADMIN_GUARD:
+            ADMIN_FAILS.pop(client, None)
+        return "ok"
+    h = hashlib.sha256(got.encode("utf-8")).digest()
+    with ADMIN_GUARD:
+        if len(ADMIN_FAILS) > 10000:
+            for k in [k for k, v in ADMIN_FAILS.items() if now - v[0] >= ADMIN_WINDOW]:
+                del ADMIN_FAILS[k]
+        f = ADMIN_FAILS.setdefault(client, [now, set()])
+        if h in f[1]:
+            return "wrong"
+        f[1].add(h)
+        n = len(f[1])
+    sys.stderr.write("%s wrong integrations admin token from %s (%d of %d)\n" % (time.strftime("%H:%M:%S"), client, n, ADMIN_TRIES))
+    if n >= ADMIN_TRIES:
+        sys.stderr.write("%s %s locked out of the admin token for %d minutes\n" % (time.strftime("%H:%M:%S"), client, ADMIN_WINDOW // 60))
+    return "wrong"
 
 
 def _view_strip(d):
@@ -1467,9 +1609,7 @@ class Api(BaseHTTPRequestHandler):
             if method in WRITE_METHODS:
                 origin = self.headers.get("Origin")
                 if origin is not None:
-                    o = urlparse(origin.strip())
-                    same = host is not None and o.netloc.lower() == host.strip().lower()
-                    if origin.strip() == "null" or not (same or _name_ok(o.hostname)):
+                    if origin.strip() == "null" or not _origin_ok(urlparse(origin.strip()), host):
                         return 403, "Cross-site request refused"
         except ValueError:  # urlparse refuses malformed bracketed hosts
             return 403, "Host not allowed"
@@ -1576,7 +1716,9 @@ class Api(BaseHTTPRequestHandler):
                     return {"rev": rev, "updated": ts, "changes": n}, 200
                 if method == "PATCH":
                     if "archived" in b:
-                        con.execute("UPDATE plans SET archived=? WHERE id=?", (1 if b["archived"] else 0, pid))
+                        if not isinstance(b["archived"], bool):
+                            return err(400, "archived must be true or false")
+                        con.execute("UPDATE plans SET archived=? WHERE id=?", (int(b["archived"]), pid))
                         con.execute("INSERT INTO changes(plan_id,rev,ts,user,item_id,item_type,item_name,field,old,new) VALUES(?,?,?,?,?,?,?,?,?,?)",
                                     (pid, r["rev"], time.time(), user, "plan", "plan", r["name"], "Archived" if b["archived"] else "Restored from archive", "", ""))
                     if b.get("name"):
@@ -1609,7 +1751,10 @@ class Api(BaseHTTPRequestHandler):
                 d["data"] = json.loads(v["data"])
                 return d, 200
             if rest == ["restore"] and method == "POST":
-                v = con.execute("SELECT * FROM versions WHERE plan_id=? AND id=?", (pid, b.get("version_id"))).fetchone()
+                vid = b.get("version_id")
+                if isinstance(vid, bool) or not isinstance(vid, int):
+                    return err(400, "version_id must be a whole number")
+                v = con.execute("SELECT * FROM versions WHERE plan_id=? AND id=?", (pid, vid)).fetchone()
                 if not v:
                     return err(404, "Version not found")
                 note = "Restored version from %s" % time.strftime("%b %d %H:%M", time.localtime(v["ts"]))
@@ -1631,12 +1776,11 @@ class Api(BaseHTTPRequestHandler):
         return err(404, "Unknown endpoint")
 
     # ------------------------------------------------------------ integrations
-    def admin_ok(self):
+    def admin_state(self):
         # main() refuses --integrations without an admin token, so there is always one to match.
-        t = CFG["admin_token"]
         # Surrounding spaces are a copy-and-paste slip, never part of a token (main() strips the server's copy too).
-        got = (self.headers.get("X-Admin-Token") or "").strip()
-        return bool(t) and hmac.compare_digest(got.encode("utf-8"), t.encode("utf-8"))
+        # Behind a reverse proxy every client shares the proxy's address, so a lockout there locks out everyone.
+        return admin_check(self.client_address[0], (self.headers.get("X-Admin-Token") or "").strip())
 
     def route_int(self, method, p, q, b):
         """Integration endpoints. Returns (body, status); provider calls run without LOCK."""
@@ -1654,9 +1798,10 @@ class Api(BaseHTTPRequestHandler):
 
         if p == ["integrations"] and method == "GET":
             items = tx(lambda con: [int_public(k, int_row(con, k)) for k in INT_KINDS]) if CFG["integrations"] else []
+            st = self.admin_state()
             # admin_from says where whoever runs the server set the token, so a wrong one can be checked there.
-            return {"enabled": CFG["integrations"], "admin": bool(CFG["admin_token"]), "admin_ok": self.admin_ok(),
-                    "admin_from": CFG["admin_from"], "items": items}, 200
+            return {"enabled": CFG["integrations"], "admin": bool(CFG["admin_token"]), "admin_ok": st == "ok",
+                    "admin_locked": st == "locked", "admin_from": CFG["admin_from"], "items": items}, 200
         if not CFG["integrations"]:
             return err(403, "Integrations are off on this server. Start it with --integrations to turn them on.")
         if p[0] == "integrations":
@@ -1665,14 +1810,18 @@ class Api(BaseHTTPRequestHandler):
                 return err(404, "Unknown integration")
             kind = p[1]
             if len(p) == 2 and method == "PUT":
-                if not self.admin_ok():
+                st = self.admin_state()
+                if st == "locked":
+                    return err(429, "Too many wrong admin tokens from this computer. Try again in %d minutes."
+                               % (ADMIN_WINDOW // 60), admin=True, locked=True)
+                if st != "ok":
                     return err(403, "Changing integrations needs the admin token", admin=True)
 
                 def put(con):
                     r = int_row(con, kind)
                     cfg, tok, moved = int_settings(kind, json.loads(r["cfg"]) if r else {}, b)
                     # A stored token never follows the base URL to another scheme or host.
-                    keep = (r["token"] if r else "") if not moved and not b.get("clear_token") else ""
+                    keep = secret_token(kind) if not moved and not b.get("clear_token") else ""
                     token = tok if tok is not None else keep
                     on = bool(b["enabled"]) if "enabled" in b else bool(r and r["enabled"])
                     can_w = bool(b["can_write"]) if "can_write" in b else bool(r and r["can_write"])
@@ -1687,8 +1836,10 @@ class Api(BaseHTTPRequestHandler):
                         raise ValueError("Enter the email of the Jira Cloud account the API token belongs to")
                     con.execute("INSERT OR REPLACE INTO integrations(id,enabled,can_write,can_create,interval,cfg,token,updated,updated_by,tested) "
                                 "VALUES(?,?,?,?,?,?,?,?,?,?)",
-                                (kind, int(on), int(can_w), int(can_c), iv, json.dumps(cfg), token, time.time(), user,
+                                (kind, int(on), int(can_w), int(can_c), iv, json.dumps(cfg), "", time.time(), user,
                                  r["tested"] if r else None))
+                    # After the row, so a failed save rolls it back; the token column stays empty (see SECRETS_FILE).
+                    set_secret_token(kind, token)
                     return int_public(kind, int_row(con, kind))
                 return tx(put), 200
             if p[2:] == ["test"] and method == "POST":
@@ -1702,12 +1853,15 @@ class Api(BaseHTTPRequestHandler):
                     res = {"ok": True, "message": prov.test(cfg), "ts": time.time()}
                 except IntError as e:
                     res = {"ok": False, "message": str(e), "ts": time.time()}
+                except Exception as e:  # a reply of the wrong shape
+                    sys.stderr.write("integration %s: unexpected reply (%s)\n" % (kind, type(e).__name__))
+                    res = {"ok": False, "message": "%s sent a reply the server could not read" % prov.label, "ts": time.time()}
                 tx(lambda con: con.execute("UPDATE integrations SET tested=? WHERE id=?", (json.dumps(res), kind)))
                 return res, 200
             return err(404, "Unknown endpoint")
         # /plans/{id}/sync and /plans/{id}/push: the plan's link is its optional `sync` field {int, scope}.
         pid = p[1]
-        r = tx(lambda con: con.execute("SELECT data,rev FROM plans WHERE id=?", (pid,)).fetchone())
+        r = tx(lambda con: con.execute("SELECT data,rev,archived FROM plans WHERE id=?", (pid,)).fetchone())
         if not r:
             return err(404, "Plan not found")
         link = json.loads(r["data"]).get("sync")
@@ -1721,6 +1875,9 @@ class Api(BaseHTTPRequestHandler):
         if p[2] == "sync" and method == "POST":
             if not scope.strip():
                 return err(400, "Enter which issues to follow in Plan settings > Live sync.")
+            # Archived plans don't count toward the scopes pulled (int_links), so say why instead of "too many scopes".
+            if r["archived"]:
+                return err(409, "This plan is archived. Restore it from the archive to sync it.")
             def links(con):
                 ls = int_links(con)
                 int_prune(con, ls)
@@ -1804,6 +1961,10 @@ class Api(BaseHTTPRequestHandler):
                     log.append((it, "Created in %s" % prov.label, "", key))
                 except IntError as e:
                     results.append({"item_id": c["item_id"], "key": "", "field": "create", "ok": False, "error": str(e)})
+                except Exception as e:  # a reply of the wrong shape: the issue may exist, but this can't say which
+                    sys.stderr.write("integration %s: unexpected reply (%s)\n" % (kind, type(e).__name__))
+                    results.append({"item_id": c["item_id"], "key": "", "field": "create", "ok": False,
+                                    "error": "%s sent a reply the server could not read" % prov.label})
             now = time.time()
             # Every successful write is in the plan's change log, under the person who sent it.
             tx(lambda con: con.executemany(
@@ -1846,12 +2007,17 @@ def main():
     ap.add_argument("--integrations", action="store_true", default=os.environ.get("PLANNER_INTEGRATIONS") == "1",
                     help="Allow live links to Jira and other trackers. Off by default: without it the server makes no outside calls")
     ap.add_argument("--integrations-admin-token", default=os.environ.get("PLANNER_INTEGRATIONS_ADMIN_TOKEN", ""),
-                    help="Required with --integrations: changing integration settings (and turning on writing) needs this token")
+                    help="Required with --integrations: changing integration settings (and turning on writing) needs this token. "
+                         "Prefer PLANNER_INTEGRATIONS_ADMIN_TOKEN or --integrations-admin-token-file: a flag shows in the process list")
+    ap.add_argument("--integrations-admin-token-file", default=os.environ.get("PLANNER_INTEGRATIONS_ADMIN_TOKEN_FILE", ""),
+                    help="Read the admin token from this file (keep it readable only by the account running the server)")
     ap.add_argument("--integrations-pull-timeout", type=int, default=int(os.environ.get("PLANNER_INTEGRATIONS_PULL_TIMEOUT", "120")),
                     help="Seconds one sync may take in total before the server gives up on it")
     ap.add_argument("--integrations-sync-gap", type=int, default=int(os.environ.get("PLANNER_INTEGRATIONS_SYNC_GAP", "30")),
                     help="Seconds between two manual syncs of the same issues")
     a = ap.parse_args()
+    # Everything the server writes (planner.db, its WAL, backups, the secrets file) is for its own account only.
+    os.umask(0o077)
     CFG["data"] = os.path.abspath(a.data)
     CFG["coalesce"] = a.coalesce
     extra = {h.strip().lower() for h in a.allowed_hosts.split(",") if h.strip()}
@@ -1862,14 +2028,40 @@ def main():
     CFG["integrations"] = a.integrations
     CFG["admin_token"] = a.integrations_admin_token.strip()
     flag = any(x == "--integrations-admin-token" or x.startswith("--integrations-admin-token=") for x in sys.argv[1:])
-    CFG["admin_from"] = "flag" if flag else "env" if CFG["admin_token"] else ""
+    if a.integrations_admin_token_file:
+        if CFG["admin_token"]:
+            sys.exit("Give the admin token one way: --integrations-admin-token-file, or the token itself, not both.")
+        try:
+            with open(a.integrations_admin_token_file, encoding="utf-8") as fh:
+                CFG["admin_token"] = fh.read().strip()
+            loose = os.name == "posix" and os.stat(a.integrations_admin_token_file).st_mode & 0o077
+        except (OSError, UnicodeDecodeError) as e:
+            sys.exit("Can't read the admin token file %s: %s" % (a.integrations_admin_token_file, e))
+        if loose:
+            sys.stderr.write("warning: %s can be read by other users; chmod 600 it.\n" % a.integrations_admin_token_file)
+    elif flag:
+        sys.stderr.write("warning: --integrations-admin-token shows the token to every user of this machine in the process "
+                         "list. Use PLANNER_INTEGRATIONS_ADMIN_TOKEN or --integrations-admin-token-file instead.\n")
+    CFG["admin_from"] = ("file" if a.integrations_admin_token_file else "flag" if flag
+                         else "env" if CFG["admin_token"] else "")
     CFG["pull_timeout"] = max(5, a.integrations_pull_timeout)
     CFG["sync_gap"] = max(0, a.integrations_sync_gap)
+    short = ("--integrations needs an admin token of at least 16 characters, from PLANNER_INTEGRATIONS_ADMIN_TOKEN or "
+             "--integrations-admin-token-file (--integrations-admin-token also works, but shows it in the process list). "
+             "Without it anyone who can open the app could point the server at another address or turn writing on. "
+             "Make one with: python3 -c \"import secrets; print(secrets.token_urlsafe(24))\"")
     if a.integrations and len(CFG["admin_token"]) < 8:
-        sys.exit("--integrations needs --integrations-admin-token (or PLANNER_INTEGRATIONS_ADMIN_TOKEN) of at least "
-                 "8 characters: without it anyone who can open the app could point the server at another address "
-                 "or turn writing on.")
-    init_db()
+        sys.exit(short)
+    used = init_db()
+    if a.integrations and len(CFG["admin_token"]) < 16:
+        # Tokens of 8 to 15 characters were allowed before; an install that already used integrations keeps the
+        # one it had (remembered by hash), but a new or changed token must be 16 or more.
+        h = hashlib.sha256(CFG["admin_token"].encode("utf-8")).hexdigest()
+        if used:
+            secrets_save(dict(SECRETS, admin=h))
+        if SECRETS.get("admin") != h:
+            sys.exit(short)
+        sys.stderr.write("warning: the integrations admin token is shorter than 16 characters. Replace it with a longer one.\n")
     if a.backups > 0:
         backup_safely()
         threading.Thread(target=backup_loop, name="backups", daemon=True).start()
