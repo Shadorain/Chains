@@ -79,7 +79,7 @@ const heldTxt=list=>list.length?`<br>Held up by: ${list.map(d=>`<button class="l
 function renderDrawer(){
  const it=sel&&map[sel],rx=selRel&&C.rel.find(x=>x.r.id===selRel);
  if(!it&&!rx&&!calOpen){dr.classList.remove('open');dr.innerHTML='';return}
- const sc=dr.scrollTop,ae=document.activeElement,act=dr.contains(ae)?ae.id:'',aa=!act&&dr.contains(ae)?ae.dataset.act:'';
+ const ae=document.activeElement,aa=dr.contains(ae)&&ae.dataset.act;
  let h='';
  if(calOpen)h=calForm();
  else if(rx){
@@ -175,10 +175,9 @@ function renderDrawer(){
   <details class="more" data-ih="${esc(it.id)}"><summary>${icn('chev-right','cv')}Change history</summary><div class="ihl"><p class="muted">Loading…</p></div></details></div>
   <div class="acts">${pm?`<button class="btn" data-act="up" title="Move up the priority order"${C.rank[it.id]===1?' disabled':''}>Move up</button><button class="btn" data-act="down" title="Move down the priority order"${C.rank[it.id]?'':' disabled'}>Move down</button>`:'<button class="btn" data-act="up">Move up</button><button class="btn" data-act="down">Move down</button>'}<button class="btn danger" data-act="del" title="Delete this ${kind.toLowerCase()}">Delete</button></div>`;
  }
- dr.innerHTML=h;dr.classList.add('open');dr.scrollTop=sc;
- if(act){const el=document.getElementById(act);if(el&&dr.contains(el))el.focus()}
- // A focused action button with no id (Move up, Earlier step…) keeps focus across the redraw, or its pair takes it once it's disabled.
- else if(aa){const el=dr.querySelector(`[data-act="${aa}"]`),pr={up:'down',down:'up',mvl:'mvr',mvr:'mvl','rg-l':'rg-r','rg-r':'rg-l'}[aa],alt=pr&&dr.querySelector(`[data-act="${pr}"]`);(el&&!el.disabled?el:alt||el)?.focus()}
+ dr.classList.add('open');
+ // An action button that is now disabled (Move up at the top…) hands focus to its pair.
+ if(!redraw(dr,h)&&aa){const pr={up:'down',down:'up',mvl:'mvr',mvr:'mvl','rg-l':'rg-r','rg-r':'rg-l'}[aa];if(pr)dr.querySelector(`[data-act="${pr}"]`)?.focus()}
 }
 function render(){if(sel||selRel)calOpen=false;if((sel||selRel||calOpen)&&histOpen){histOpen=false;renderHist()}S.view=view;recalc();renderStats();renderRailRels();renderView();renderDrawer();save()}
 // Closes the editor (an item, a release or Plan settings). A field still in focus is blurred first, so its change handler

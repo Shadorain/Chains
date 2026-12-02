@@ -85,7 +85,7 @@ scripts are classic `<script src>` files, loaded in this order:
 
 | File | What's there |
 |---|---|
-| `core.js` | constants, `icn`, `panelHd`, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`/`histPush`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
+| `core.js` | constants, `icn`, `panelHd`, `redraw` (re-render keeping focus and typing), date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`/`histPush`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
 | `scroll.js` | sideways scrolling of Map, Grid and Gantt; the page scrolls vertically |
 | `links.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`) |
 | `map.js` | summary (`renderStats`), feature colours (`PAL`), row helpers, timeline, map (`renderBoard`) |
@@ -142,10 +142,12 @@ lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
 - **Handlers on `#views` ignore `#gridv` and detached targets**
   (`if(!e.target.isConnected||e.target.closest('#gridv'))return;`):
   re-renders replace `innerHTML`.
-- **Re-rendering destroys focus.** Restore it as `renderDrawer()` and
-  `renderFlt()` do, and never call `render()` from a field's `input`/`change`
-  while the user is still in it. Chrome fires `change` on each date segment;
-  use `soft()`.
+- **Re-rendering destroys focus.** A panel that rebuilds its markup uses
+  `redraw(el, html)` from `core.js`, never `el.innerHTML=`: it keeps focus,
+  caret, a value being typed, scroll and open `<details>`. Give focusable
+  controls an id or a `data-*` key so it can find them again. Still never
+  call `render()` from a field's `input`/`change` while the user is in it:
+  Chrome fires `change` on each date segment; use `soft()`.
 - **Each grid cell editor keeps its own local `G`.** A shared one committed
   the wrong cell.
 - **Steps are computed, never stored.** Don't give steps dates.

@@ -28,9 +28,9 @@ function renderStats(){
  // The status date sits in the header next to Last saved; phones hide that, so the summary carries its own copy there.
  const asTx=`As of ${fd(C.T)}${S.cal.asof?' (set)':''}`,asTip=(S.cal.asof?'Status date, set in Plan settings':'Status date: today')+'. Late, overdue and at-risk are worked out as of this date. Click to change it';
  const tal=$('#tal');tal.classList.toggle('open',smryOpen);
- tal.innerHTML=`<div class="tpg">${bar}<span class="ptx">${n?`<b>${nd} of ${n}</b> ${s(n,'task','tasks')} done · ${pct}%`:'No tasks yet'}</span>${meta?`<span class="pmeta"><span>${meta}</span></span>`:''}<button class="pmx asof" data-cal="0" title="${asTip}">${asTx}</button></div>`+
+ redraw(tal,`<div class="tpg">${bar}<span class="ptx">${n?`<b>${nd} of ${n}</b> ${s(n,'task','tasks')} done · ${pct}%`:'No tasks yet'}</span>${meta?`<span class="pmeta"><span>${meta}</span></span>`:''}<button class="pmx asof" data-cal="0" title="${asTip}">${asTx}</button></div>`+
   (chips.length?`<button class="chip amore" aria-expanded="${smryOpen}" aria-controls="att">${chips.length} need attention ${icn('chev-down')}</button>`:'')+
-  `<div class="att${chips.length?' has':''}" id="att" role="group" aria-label="Needs attention">${chips.join('')||`<span class="aok">${icn('check')}Nothing blocked or late</span>`}</div>`;
+  `<div class="att${chips.length?' has':''}" id="att" role="group" aria-label="Needs attention">${chips.join('')||`<span class="aok">${icn('check')}Nothing blocked or late</span>`}</div>`);
  const ab=$('#asof-btn');ab.innerHTML=icn('calendar')+asTx;ab.title=asTip;
  $('#undo').disabled=!hist.length;
  $('#note').hidden=!S.sample||!!(cur&&LS.get('planner.notex.'+cur.id));
