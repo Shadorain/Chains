@@ -71,10 +71,10 @@ function renderGrid(){
   n++;const it=r,lvl=gsort?0:lvlOf(it);
   const cells=GCOLS.map((c,ci)=>{
    const ed=canEdit(it,c.k),on=gsel&&gsel.id===it.id&&gsel.k===c.k;
-   if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${it.id}">${icn(it.collapsed?'chev-right':'chev-down')}</span>`:'<span class="gcar"></span>';
-    return `<td class="nmc ed${on?' sel':''}" data-id="${it.id}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${kindGlyph(it)}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="muted">Untitled</span>'}</td>`}
-   return `<td class="${ed?'ed':'ro'}${on?' sel':''}" data-id="${it.id}" data-k="${c.k}">${cellHtml(it,c.k)}</td>`}).join('');
-  return `<tr class="${it.type}"><td class="rn" data-open="${it.id}" title="Open in editor">${n}</td>${cells}</tr>`;
+   if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${esc(it.id)}">${icn(it.collapsed?'chev-right':'chev-down')}</span>`:'<span class="gcar"></span>';
+    return `<td class="nmc ed${on?' sel':''}" data-id="${esc(it.id)}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${kindGlyph(it)}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="muted">Untitled</span>'}</td>`}
+   return `<td class="${ed?'ed':'ro'}${on?' sel':''}" data-id="${esc(it.id)}" data-k="${c.k}">${cellHtml(it,c.k)}</td>`}).join('');
+  return `<tr class="${it.type}"><td class="rn" data-open="${esc(it.id)}" title="Open in editor">${n}</td>${cells}</tr>`;
  }).join('');
  el.innerHTML=`<table class="gt"><thead>${head}</thead><tbody>${body}</tbody></table>`+HSB;
  hsFit('grid');
