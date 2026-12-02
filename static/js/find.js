@@ -90,6 +90,7 @@ const QF_KEYS=[
  ['↑ ↓, Enter','Choose and open a match in Quick find'],
  ['Esc','Close a dialog, menu or the editor; cancel a drag; leave full screen'],
  ['Ctrl/⌘ + Z','Undo the last change (outside text fields)'],
+ ['L','Show or hide dependency lines on the map'],
  ['T','Show or hide link tags on the map'],
  ['Hold Space + drag','Pan the map'],
  ['Ctrl/⌘ + wheel, or pinch','Zoom the map'],
