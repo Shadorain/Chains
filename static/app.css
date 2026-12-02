@@ -18,7 +18,7 @@
  --accent:light-dark(#1f5fd6,#7aa7ff);--accentbg:light-dark(#e9f0ff,#1c2944);
  --yel:#ffe600;--onyel:#151514;--onfill:light-dark(#fff,#151514);
  --red:light-dark(#d0241b,#ff6a5c);--redbg:light-dark(#fde9e7,#3d211e);
- --ok:light-dark(#17853b,#5fd08a);--late:light-dark(#e05a00,#ff9a3d);
+ --ok:light-dark(#147a37,#5fd08a);--late:light-dark(#b34700,#ff9a3d);
  --FS:var(--ink);--SS:light-dark(#1f5fd6,#86adff);--FF:light-dark(#6b45c9,#b8a2ff);--SF:light-dark(#a6287a,#f08bc9);
  /* Roles. --plan/--planb: timeline plan bars. */
  --plan:color-mix(in srgb,var(--ink) 11%,var(--bg));--planb:color-mix(in srgb,var(--ink) 36%,var(--bg));
@@ -263,6 +263,11 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .rail .btn.icon:hover{color:#fff}
 .rail .btn[aria-pressed=true]{background:var(--railon);color:#fff;border-color:transparent}
 .brand{display:flex;align-items:center;gap:var(--s3);padding:var(--s1) var(--s3) var(--s2);font-size:var(--t-lg)}
+.brand h1{margin:0;font-size:inherit;font-weight:700;line-height:inherit}
+/* Skip link: off screen until focused, then the first thing on the page. */
+.skip{position:fixed;left:var(--s3);top:var(--s3);z-index:60;padding:var(--s2) var(--s4);background:var(--bg);color:var(--accent);border:1px solid var(--hair);border-radius:var(--r-md);box-shadow:var(--e2);font-weight:600;transform:translateY(calc(-100% - var(--s4)))}
+.skip:focus{transform:none}
+#views:focus{outline:none}
 /* The mark (index.html, also the favicon): a mirrored K, since Relyk is Kyler backwards, drawn as two predecessors joining into one bar at a milestone gate. */
 .logo{flex:none;width:24px;height:24px}
 .rail-acts{display:grid;grid-template-columns:1fr auto;gap:var(--s2)}
@@ -493,11 +498,11 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .lr .ow{flex:0 1 auto;min-width:6ch;max-width:8em;overflow:hidden;text-overflow:ellipsis;font-size:calc(var(--t-xs)*var(--z,1));color:var(--mute);font-weight:400}
 .lr>.chip{flex:none}
 @container wbs (max-width:299px){.lr .ow{display:none}}
-.car{flex:none;width:calc(24px*var(--z,1));height:calc(24px*var(--z,1));padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--mute);cursor:pointer;font-size:calc(var(--t-md)*var(--z,1));display:grid;place-items:center}
+.car{flex:none;width:max(24px,calc(24px*var(--z,1)));height:max(24px,calc(24px*var(--z,1)));padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--mute);cursor:pointer;font-size:calc(var(--t-md)*var(--z,1));display:grid;place-items:center}
 .car:hover{background:var(--hover);color:var(--ink)}
 /* "+" on objective and feature rows: adds a feature or task. Touch screens always show it in the row. With a mouse it shows
    on hover or keyboard focus, over the owner and release tag (hidden meanwhile), so nothing shifts. */
-.lra{flex:none;display:grid;place-items:center;width:calc(22px*var(--z,1));height:calc(22px*var(--z,1));padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--mute);font-size:calc(var(--t-md)*var(--z,1));cursor:pointer}
+.lra{flex:none;display:grid;place-items:center;width:max(24px,calc(24px*var(--z,1)));height:max(24px,calc(24px*var(--z,1)));padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--mute);font-size:calc(var(--t-md)*var(--z,1));cursor:pointer}
 .lra:hover{background:var(--hover);color:var(--accent)}
 @media(hover:hover){
  .lr .lra{position:absolute;right:calc(8px*var(--z,1));top:50%;transform:translateY(-50%);opacity:0}
@@ -579,15 +584,17 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .hrl{position:relative;border-top:1px solid var(--line)}
 .lr.rlh{z-index:4;height:100%;border-bottom:0}
 .rlg{position:absolute;top:0;bottom:0}
-.rmk{position:absolute;z-index:2;display:inline-block;width:calc(18px*var(--z,1));height:calc(15px*var(--z,1));padding:0;border:0;background:none;cursor:pointer;--rs:var(--ink);--rf:var(--bg)}
+/* The triangle is 18 by 15 (at 100%); padding grows the button to a 24px-tall target (21px wide, so neighbours don't
+   overlap) and the negative margin keeps the triangle where it was. */
+.rmk{--rpx:calc(1.5px*var(--z,1));--rpy:calc(4.5px*var(--z,1));position:absolute;z-index:2;display:inline-block;box-sizing:content-box;width:calc(18px*var(--z,1));height:calc(15px*var(--z,1));padding:var(--rpy) var(--rpx);margin:calc(-1*var(--rpy)) calc(-1*var(--rpx));border:0;background:none;cursor:pointer;--rs:var(--ink);--rf:var(--bg)}
 .rmk::before,.rmk::after{content:'';position:absolute;clip-path:polygon(0 0,100% 0,50% 100%)}
-.rmk::before{inset:0;background:var(--rs)}
-.rmk::after{inset:calc(2px*var(--z,1)) calc(3.5px*var(--z,1)) calc(3.9px*var(--z,1));background:var(--rf)}
+.rmk::before{inset:var(--rpy) var(--rpx);background:var(--rs)}
+.rmk::after{inset:calc(var(--rpy) + 2px*var(--z,1)) calc(var(--rpx) + 3.5px*var(--z,1)) calc(var(--rpy) + 3.9px*var(--z,1));background:var(--rf)}
 .rmk.active{--rf:linear-gradient(90deg,var(--ink) 50%,var(--bg) 50%)}
 .rmk.released{--rf:var(--ink)}
 .rmk.risk{--rs:var(--late)}
 .rmk.late{--rs:var(--late);--rf:var(--late)}
-.rmk.on{outline:2px solid var(--ink);outline-offset:2px}
+.rmk.on{outline:2px solid var(--ink);outline-offset:0}
 .rmk:hover{filter:brightness(1.15)}
 .rml{position:absolute;z-index:1;overflow:hidden;font-size:calc(var(--t-xs)*var(--z,1));line-height:calc(16px*var(--z,1));color:var(--mute)}
 .rmn{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
@@ -797,7 +804,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .lgd .b:hover{filter:none}
 .lgd .lgw>.mk{margin:0 var(--s2)}
 .lgd .lgw>.dia{margin:0 var(--s1)}
-.lgd .lgw>.rmk{margin:0 var(--s1)}
+.lgd .lgw>.rmk{--rpx:0px;--rpy:0px;margin:0 var(--s1)}
 .lgd .rgl{display:inline-block;height:20px}
 .lgd .lk,.lgd .lk:hover{transform:none}
 .lgd .xb{display:inline-block;width:30px}

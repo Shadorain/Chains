@@ -97,7 +97,7 @@ try {
 
   // link tags are off by default (#66): a selected item's chain and the line under the pointer still show theirs
   const press = (k, el = d) => el.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
-  const tags = () => $$('#grid .tp.lk'), tagsOn = () => $('#tags').getAttribute('aria-pressed') === 'true';
+  const tags = () => $$('#grid .tp.lk'), tagsOn = () => $('#tags').getAttribute('aria-checked') === 'true';
   ok(!tags().length && !tagsOn() && !w.localStorage.getItem('planner.tags'), 'a fresh browser opens the map with link tags off');
   {const over = el => el.dispatchEvent(new (w.PointerEvent || w.MouseEvent)('pointerover', {bubbles: true})), h = $('#grid .lnh');
     over(h); const t = $('#grid .tp.lk.tgh');
@@ -703,8 +703,23 @@ try {
     $('#rows-sw [data-rows=tree]').click(); await sleep(50);
     ok(rowIds() === breakdown && !$('#exp').disabled && Object.keys(w.localStorage).some(k => k.startsWith('planner.rows.') && w.localStorage.getItem(k) === 'tree'), 'back on Breakdown the rows are as before, and the choice is remembered for this plan')}
 
+  // keyboard paths: view tabs move with arrow keys; dialogs and the editor give focus back to where it was
+  {const tab = v => $(`.tabs [data-view=${v}]`), key = (k, el) => el.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
+    tab('map').click(); await sleep(30); tab('map').focus(); key('ArrowRight', tab('map')); await sleep(50);
+    ok(d.activeElement === tab('grid') && tab('grid').getAttribute('aria-selected') === 'true' && !$('#gridv').hidden && tab('grid').tabIndex === 0 && tab('map').tabIndex === -1, 'ArrowRight on the Map tab moves focus to Grid and shows it');
+    key('Home', tab('grid')); await sleep(50);
+    ok(d.activeElement === tab('map') && !$('#board').hidden, 'Home goes back to the first tab');
+    const more = $('#more-btn'); more.focus(); $('[data-m=impjson]').click(); await sleep(30);
+    ok(!$('#ov').hidden && d.activeElement === $('#ovx'), 'a dialog takes focus when it opens');
+    key('Escape', d); await sleep(30);
+    ok($('#ov').hidden && d.activeElement === more, 'Esc closes the dialog and focus goes back to its opener');
+    const row = $('#grid .lr.task[data-id]'), id = row.dataset.id; row.focus(); key('Enter', row); await sleep(50);
+    ok(d.activeElement === $('#f-name'), 'Enter on a row opens it with focus in the editor');
+    key('Escape', $('#f-name')); await sleep(50);
+    ok(!$('#dr').classList.contains('open') && d.activeElement?.dataset.id === id, 'closing the editor puts focus back on its row')}
+
   // the app is named Relyk Chains (#63): title, sidebar and download names; a backup saved under the old name still imports
-  ok(d.title === 'Relyk Chains' && $('.brand b').textContent === 'Relyk Chains', 'tab title and sidebar say Relyk Chains');
+  ok(d.title === 'Relyk Chains' && $('.brand h1').textContent === 'Relyk Chains', 'tab title and sidebar heading say Relyk Chains');
   {const got = [], click = w.HTMLAnchorElement.prototype.click;
     w.URL.createObjectURL = () => 'blob:smoke'; w.URL.revokeObjectURL = () => {};
     w.HTMLAnchorElement.prototype.click = function () {if (this.download) got.push(this.download); else click.call(this)};

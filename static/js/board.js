@@ -157,7 +157,7 @@ function renderStats(){
  const ab=$('#asof-btn');ab.innerHTML=icn('calendar')+asTx;ab.title=asTip;
  $('#undo').disabled=!hist.length;
  $('#note').hidden=!S.sample||!!(cur&&LS.get('planner.notex.'+cur.id));
- for(const [s,on] of [['#crit',critOn],['#tags',tagsOn]]){const b=$(s);b.setAttribute('aria-pressed',on);b.setAttribute('aria-checked',on)}
+ for(const [s,on] of [['#crit',critOn],['#tags',tagsOn]])$(s).setAttribute('aria-checked',on);
  if(document.activeElement!==ttl)ttl.value=S.title;
  renderFlt();
 }
@@ -173,6 +173,8 @@ const objCount=o=>{const fs=featsOf(o);return {n:fs.length,d:fs.filter(featDone)
 const rowPad=(lvl,W,zf)=>(14+lvl*(W<600?10:18))*zf;
 // A collapsible section row in the Work breakdown (Milestones, External dependencies, Releases): tog is its TOGK key.
 const secRow=(tog,cls,open,name,meta,style,extra='',attrs='')=>`<div class="lr ${cls}" data-tog="${tog}" role="button" tabindex="0" aria-expanded="${open}"${attrs} style="${style}"><span class="car" aria-hidden="true">${icn(open?'chev-down':'chev-right')}</span><span class="nm">${name}</span><span class="ow">${meta}</span>${extra}</div>`;
+// A row's accessible name: kind, ID, name and state, which the map and Gantt otherwise show only by colour and shape.
+const rowLbl=n=>{const ts=n.type==='obj'||n.type==='feat'?tasksUnder(n):null,f=C.df[n.id]||{};return esc(`${KIND[n.type]} ${C.lbl[n.id]} ${n.name||'Untitled'}: ${ts?`${ts.filter(t=>t.status==='done').length} of ${ts.length} tasks done`:LBL[C.eff[n.id]]}${f.od?`, overdue ${days(f.od)}`:f.ls?`, late start ${days(f.ls)}`:''}${f.rk&&!f.od?', at risk':''}${!ts&&held(n.id)?', held up by blocked work':''}`)};
 function tlDates(n){
  if(n.type==='task')return [n.startBy,n.startedOn,n.due,n.doneOn].map(dn).filter(v=>v!==null);
  if(n.type==='ms')return [dn(n.due)].filter(v=>v!==null);
@@ -204,7 +206,7 @@ function renderTimeline(rows,W,LW,full,flat){
  list.forEach((n,i)=>{
   const y=i*RH2,lvl=flat?0:lvlOf(n),cd=esc(C.lbl[n.id]);
   const ic=n.type==='task'?`<span class="dot ${C.eff[n.id]}" style="margin:0 2px 0 6px;width:9px;height:9px"></span>`:n.type==='ms'?`<span class="dia ${C.eff[n.id]}" style="margin:0 4px 0 8px;width:8px;height:8px"></span>`:n.type==='ext'?`<span class="xq ${C.eff[n.id]}" style="margin:0 4px 0 6px;width:10px;height:10px"></span>`:'';
-  lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${esc(n.id)}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${ic}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
+  lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${esc(n.id)}" role="button" tabindex="0" aria-label="${rowLbl(n)}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${ic}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
   const f=C.df[n.id]||{};
   if(n.type==='task'){
    const sb=dn(n.startBy),du=dn(n.due),st=dn(n.startedOn),dd=dn(n.doneOn),done=n.status==='done',started=done||n.status==='doing'||st!==null;
@@ -327,7 +329,7 @@ function renderBoard(){
   const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">${icn('plus')}</button>`:'';
   // Priority rows (#73): a task shows its rank and its feature (pill), as there are no feature rows. Only tasks drag there.
   const rk=PM&&C.rank[it.id],fp=PM&&it.type==='task'&&map[it.parent],fpl=fp?`<i class="fpl" title="Feature: ${esc(C.lbl[fp.id])} ${esc(fp.name)}"${fcol(it)?` style="--fpc:${fcol(it)}"`:''}><b>${esc(C.lbl[fp.id])}</b><span>${esc(fp.name)||'Untitled'}</span></i>`:'';
-  L+=`<div class="lr ${it.type}${PM?' pm':''}${on}${dim}${rdn(it.id)}" data-id="${esc(it.id)}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}${PM&&it.type!=='task'?'':`<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to ${PM?'change its priority':'reorder'}" aria-hidden="true">${icn('grip')}</span>`}${rk?`<span class="prk" title="Priority ${rk}">${rk} ·</span>`:''}${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${fpl}${dirPill(it.id)}${prePill(it.id)}${lrMeta(it,ef)}${add}</div>`;
+  L+=`<div class="lr ${it.type}${PM?' pm':''}${on}${dim}${rdn(it.id)}" data-id="${esc(it.id)}" role="button" tabindex="0" aria-label="${rowLbl(it)}" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}${PM&&it.type!=='task'?'':`<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to ${PM?'change its priority':'reorder'}. Or use Move up and Move down in its editor" aria-hidden="true">${icn('grip')}</span>`}${rk?`<span class="prk" title="Priority ${rk}">${rk} ·</span>`:''}${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${fpl}${dirPill(it.id)}${prePill(it.id)}${lrMeta(it,ef)}${add}</div>`;
   if(it.type==='task'){
    const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bL(s),bR(s)];pt[it.id]={l:bL(s),r:bR(s),y:cy(i),h,row:i};
    const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',rxP.has(it.id)?'rpre':'',rdn(it.id),cdir(it.id),on,dim].join(' ');
@@ -405,7 +407,7 @@ function renderBoard(){
    const ov=(dx,dy,hw,hh)=>Math.max(0,hw-Math.abs(dx))*Math.max(0,hh-Math.abs(dy))/100;
    const hit=(x,y)=>{let v=0;for(const t of tgs)if(t[3]!==li)v+=ov(t[0]-x,t[1]-y,(t[2]+w)/2+3,TH);for(const [px,py,a] of tips)v+=(a?6:1)*ov(px-x,py-y,w/2+(a?9:3),TH/2+(a?5:0));return v};
    tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free,hit);return [Math.max(w/2+3-X0,x0),y]};
-   const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${esc(n.id)}" data-from="${esc(l.id)}" title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
+   const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${esc(n.id)}" data-from="${esc(l.id)}"${hv?'':` role="button" tabindex="0" aria-label="Edit link: ${esc(tip)}"`} title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
    if(tagsOn||r>0){const p=tg(pts);if(!dim.includes('hid'))tgs.push([...p,w,li]);T+=span(p)}else th=()=>span(tg(pts),true)}
   lines.push({l,n,draw,R,tg,th,i:li});
   if(hd)continue;
@@ -436,7 +438,7 @@ function renderBoard(){
    g.xs.forEach((x,i)=>{M+=`<i class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${g.gx-zf}px;top:${ty+15*zf}px;height:${RRH-1-ty-15*zf}px"></i><button class="rmk ${x.r.status}${x.od?' late':x.rk?' risk':''}${selRel===x.r.id?' on':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}" aria-label="${tip(x)}" style="left:${g.l+i*(TW+TG)}px;top:${ty}px"></button>`});
    if(rcol)return;
    const lx=g.l+g.w+5*zf,mx=(gs[j+1]?gs[j+1].l-8*zf:gw-4*zf)-lx,one=g.xs.length===1;
-   M+=`<div class="rml" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span>${x.od||x.rk?`<span class="ltc">${st(x)}</span>`:st(x)}${x.r.status==='released'?'':' · '+relLeftShort(x)}</span></span>`).join('')}</div>`;
+   M+=`<div class="rml" aria-hidden="true" style="left:${lx}px;top:${4*zf}px;max-width:${Math.max(0,mx)}px">${g.xs.map(x=>`<span class="rmn${one?' r2':''}${dimR(x)?' dim':''}" data-rmk="${esc(x.r.id)}" title="${tip(x)}"><b>${esc(nm(x))}</b> <span>${x.od||x.rk?`<span class="ltc">${st(x)}</span>`:st(x)}${x.r.status==='released'?'':' · '+relLeftShort(x)}</span></span>`).join('')}</div>`;
   });
   RL.forEach(x=>{if(x.at)BG+=`<div class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${bx(x.at)-zf}px;height:${H}px"></div>`});
   const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
@@ -538,7 +540,7 @@ const heldTxt=list=>list.length?`<br>Held up by: ${list.map(d=>`<button class="l
 function renderDrawer(){
  const it=sel&&map[sel],rx=selRel&&C.rel.find(x=>x.r.id===selRel);
  if(!it&&!rx&&!calOpen){dr.classList.remove('open');dr.innerHTML='';return}
- const sc=dr.scrollTop,act=document.activeElement?.id;
+ const sc=dr.scrollTop,ae=document.activeElement,act=dr.contains(ae)?ae.id:'',aa=!act&&dr.contains(ae)?ae.dataset.act:'';
  let h='';
  if(calOpen)h=calForm();
  else if(rx){
@@ -620,11 +622,19 @@ function renderDrawer(){
  }
  dr.innerHTML=h;dr.classList.add('open');dr.scrollTop=sc;
  if(act){const el=document.getElementById(act);if(el&&dr.contains(el))el.focus()}
+ // A focused action button with no id (Move up, Earlier step…) keeps focus across the redraw, or its pair takes it once it's disabled.
+ else if(aa){const el=dr.querySelector(`[data-act="${aa}"]`),pr={up:'down',down:'up',mvl:'mvr',mvr:'mvl','rg-l':'rg-r','rg-r':'rg-l'}[aa],alt=pr&&dr.querySelector(`[data-act="${pr}"]`);(el&&!el.disabled?el:alt||el)?.focus()}
 }
 function render(){if(sel||selRel)calOpen=false;if((sel||selRel||calOpen)&&histOpen){histOpen=false;renderHist()}S.view=view;recalc();renderStats();renderRailRels();renderView();renderDrawer();save()}
-// Closes the editor (an item, a release or Plan settings). A field still in focus is blurred first, so its
-// change handler commits it before the drawer is emptied.
-function closeEditor(){const a=document.activeElement;if(a&&a!==dr&&dr.contains(a))a.blur();sel=null;selRel=null;calOpen=false;render()}
+// Closes the editor (an item, a release or Plan settings). A field still in focus is blurred first, so its change handler
+// commits it before the drawer is emptied. When focus was in the editor it goes back to where the editor was opened from.
+function closeEditor(){const a=document.activeElement,back=!!a&&a!==dr&&dr.contains(a),was=[sel,selRel,calOpen];if(back)a.blur();sel=null;selRel=null;calOpen=false;render();if(back)edBack(...was)}
+function edBack(id,rid,cal){
+ const qs=(r,s)=>r.querySelector(s);
+ const el=id?(view==='gantt'?qs($('#ganttv'),`.tll[data-id="${id}"]`):view==='grid'?$('#gridv'):view==='map'?qs(grid,`.lr[data-id="${id}"]`):null)
+  :rid?(view==='map'&&qs(grid,`.rmk[data-rmk="${rid}"]`))||(view==='rel'&&qs($('#relv'),'[data-act="rel-edit"]'))||qs($('#rail-rel-l'),`[data-rp="${rid}"]`):cal?$('#set-btn'):null;
+ if(el&&!el.closest('[hidden]'))el.focus({preventScroll:true});
+}
 // The editor's More options stays open or closed for this viewer (decision 29). Capture phase: toggle doesn't bubble.
 dr.addEventListener('toggle',e=>{if(e.target.id==='ed-more')LS.set('planner.edmore',e.target.open?'1':'0')},true);
 function soft(){clearTimeout(tm);tm=setTimeout(()=>{recalc();renderStats();renderRailRels();renderView();save()},180)}
@@ -1085,8 +1095,10 @@ views.addEventListener('click',e=>{
 });
 views.addEventListener('keydown',e=>{
  if(e.target.closest('#gridv'))return;
- if(!(e.key==='Enter'||e.key===' '))return;const el=e.target.closest('.lr');if(!el||e.target!==el)return;e.preventDefault();
+ if(!(e.key==='Enter'||e.key===' '))return;const el=e.target.closest('.lr,.tll,.lk');if(!el||e.target!==el)return;e.preventDefault();
  if(el.dataset.tog){const k=TOGK[el.dataset.tog];S[k]=!S[k];render();return}
+ // A link tag opens its link in the editor, ready to change its type.
+ if(el.dataset.lk){go(el.dataset.lk,el.dataset.from);document.getElementById('lt-'+el.dataset.from)?.focus();return}
  sel=el.dataset.id;selRel=null;q='';render();const n=$('#f-name');if(n)n.focus();
 });
 $('#relv').addEventListener('click',e=>{
@@ -1475,7 +1487,8 @@ document.addEventListener('keydown',e=>{
 // ======================================================================= views
 function renderView(){
  board.hidden=view!=='map';$('#gridv').hidden=view!=='grid';$('#ganttv').hidden=view!=='gantt';$('#relv').hidden=view!=='rel';
- document.querySelectorAll('.tabs [data-view]').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===view));
+ // View tabs (APG tabs): the chosen one is the only tab stop; arrow keys move between them (wiring.js).
+ document.querySelectorAll('.tabs [data-view]').forEach(b=>{const on=b.dataset.view===view;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});
  const rv=view==='rel';for(const s of ['#flt-btn','#vw-btn','#exp','#col','#crit','#tags'])$(s).disabled=rv;if(rv&&(menuOn==='flt'||menuOn==='vwl'))menuSet(menuOn,false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
  // The map's Rows switch (#73) shows only on the map. Priority rows have no objective or feature rows to expand or collapse.
  const pr=view==='map'&&prioRows;$('#rows-sw').hidden=$('#rows-sep').hidden=view!=='map';

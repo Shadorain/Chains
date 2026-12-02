@@ -130,10 +130,10 @@ function gridEdit(initial){
  const col=GCOLS.find(c=>c.k===k);let inp;
  if(k==='status'){const opts=it.type==='task'?[['todo','Not started'],['doing','In progress'],['done','Done'],['blocked','Blocked']]:it.type==='ms'?[['todo','When links are met'],['done','Mark as reached']]:XS;
   inp=`<select>${opts.map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select>`}
- else if(k==='rel')inp=`<select>${it.type==='task'?`<option value="">Same as feature</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`:'<option value="">No release</option>'}${S.releases.map(r=>`<option value="${r.id}"${it.rel===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`;
+ else if(k==='rel')inp=`<select>${it.type==='task'?`<option value="">Same as feature</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`:'<option value="">No release</option>'}${S.releases.map(r=>`<option value="${esc(r.id)}"${it.rel===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`;
  else if(col.d)inp=`<input type="date" value="${esc(it[k]||'')}">`;
  else{const v=initial!==undefined?initial:cellVal(it,k);inp=`<input type="text"${k==='prio'?' inputmode="numeric" placeholder="Not prioritized"':''} value="${esc(v)}"${k==='deps'?' placeholder="e.g. 1.2.2, X3 SS+1, UDM-1031"':''}>`}
- td.classList.add('editing');td.innerHTML=inp;const e=td.firstChild,G={id:it.id,k,el:e,done:false};gedit=G;
+ td.classList.add('editing');td.innerHTML=inp;const e=td.firstChild,G={id:it.id,k,el:e,done:false};gedit=G;e.setAttribute('aria-label',`${col.l}, ${C.lbl[it.id]} ${it.name||'Untitled'}`);
  e.focus();if(e.select&&initial===undefined&&e.type==='text')e.select();else if(e.type==='text'){const n=e.value.length;e.setSelectionRange(n,n)}
  const commit=(mv)=>{if(G.done)return;G.done=true;const val=e.value;if(gedit===G)gedit=null;
   const before=JSON.stringify(S);const cur2=cellVal(it,k);
