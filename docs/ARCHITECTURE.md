@@ -122,7 +122,7 @@ only use names from its own file or an earlier one.
 
 | File | What's there |
 |---|---|
-| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), `icn()`, `panelHd()`, date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `histPush`/`mut`/`undo`, `compute()` (including `C.rank`, each ranked task's priority from 1), `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, the map's row mode (`prioRows`) and `prioPut()`, `selChain()`, `focusSet()`, ticket links (`tkUrl`, `okUrl`, `tkHtml`, `tkSay`) |
+| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), `icn()`, `panelHd()`, `redraw()`, date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `histPush`/`mut`/`undo`, `compute()` (including `C.rank`, each ranked task's priority from 1), `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, the map's row mode (`prioRows`) and `prioPut()`, `selChain()`, `focusSet()`, ticket links (`tkUrl`, `okUrl`, `tkHtml`, `tkSay`) |
 | `js/scroll.js` | sideways scrolling of Map, Grid and Gantt (`HSV`, `hsGet`/`hsSet`, `hsFit`, `hsReveal`, `.hsb` scrollbar), wheel/touch handling, `stickTops()` |
 | `js/links.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`) |
 | `js/map.js` | summary (`renderStats`), feature colours (`PAL`), row helpers, timeline, map (`renderBoard`) |
@@ -405,6 +405,16 @@ selectors) and rewrites every reference to it.
   unless `panelSig()` changed. Drags, presses that moved > 6px and keyboard
   clicks keep it open. Every editor close goes through `closeEditor()`, which
   blurs the focused field first so its change commits.
+- **Re-rendering panels**: the drawer, filter menu, summary, History, Releases
+  page and Settings > Integrations cards rebuild with `redraw(el, html,
+  opts)` (core.js), not `innerHTML`. It puts back focus (by id, else the
+  element's `data-*` attribute path, else its position under the nearest keyed
+  ancestor), the caret and selection, a value typed but not yet committed
+  (from `input` until `change`; `opts.keepDirty` keeps every such field, not
+  only the focused one), `scrollTop` of `el` and its descendants with an id,
+  and open `<details>` with an id or `data-*` key. It returns the refocused
+  element, or null. The map, Grid and Gantt canvases keep their own scroll
+  handling.
 - Editor: primary fields first; link override, pinned step and *Show under* in
   `details#ed-more` (open state `planner.edmore`; decision 32).
 - **Quick find** (`find.js`): a modal `.ov.top` dialog searching items and

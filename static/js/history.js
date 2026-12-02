@@ -10,22 +10,22 @@ async function loadHist(more){
  try{
   if(histTab==='versions'){
    const vs=await Store.api('GET',`api/plans/${encodeURIComponent(cur.id)}/versions?limit=300`);
-   el.innerHTML=vs.length?vs.map((v,i)=>`<div class="hv"><div><b>${esc(v.note||'Autosaved edits')}</b>${i===0?' <span class="chip ok">Current</span>':''}</div><div class="muted">${esc(v.user||'')} · ${esc(dtFmt(v.ts))} · ${v.nchanges} ${v.nchanges===1?'change':'changes'}</div><div class="btns">${i===0?'':`<button class="btn sm" data-restore="${v.id}">Restore</button>`}<button class="btn sm" data-vdl="${v.id}">Download</button></div></div>`).join(''):'<p class="muted">No versions yet. Save version names one you can come back to.</p>';
+   redraw(el,vs.length?vs.map((v,i)=>`<div class="hv"><div><b>${esc(v.note||'Autosaved edits')}</b>${i===0?' <span class="chip ok">Current</span>':''}</div><div class="muted">${esc(v.user||'')} · ${esc(dtFmt(v.ts))} · ${v.nchanges} ${v.nchanges===1?'change':'changes'}</div><div class="btns">${i===0?'':`<button class="btn sm" data-restore="${v.id}">Restore</button>`}<button class="btn sm" data-vdl="${v.id}">Download</button></div></div>`).join(''):'<p class="muted">No versions yet. Save version names one you can come back to.</p>');
   }else{
    const before=more?`&before=${more}`:'';
    const cs=await Store.api('GET',`api/plans/${encodeURIComponent(cur.id)}/changes?limit=150${before}`);
    const html=cs.map(c=>`<div class="hc"><div class="hcm"><b>${esc(c.user||'')}</b> <span class="muted">${esc(dtFmt(c.ts))}</span></div><div>${c.item_type&&c.item_type!=='plan'?`<span class="muted">${esc(c.item_type)}</span> `:''}${map[c.item_id]?`<button class="lnk inl" data-go="${esc(c.item_id)}">${esc(c.item_name)}</button>`:`<b>${esc(c.item_name)}</b>`}: ${esc(c.field)}${(c.old||c.new)&&!['Created','Deleted','Plan created'].includes(c.field)?` <span class="hold">${esc(c.old||'empty')}</span> ${icn('chev-right','harr')} <span class="hnew">${esc(c.new||'empty')}</span>`:''}</div></div>`).join('');
-   if(more){el.querySelector('.hmore')?.remove();el.insertAdjacentHTML('beforeend',html)}else el.innerHTML=html||'<p class="muted">No changes recorded yet.</p>';
+   if(more){el.querySelector('.hmore')?.remove();el.insertAdjacentHTML('beforeend',html)}else redraw(el,html||'<p class="muted">No changes recorded yet.</p>');
    if(cs.length===150)el.insertAdjacentHTML('beforeend',`<button class="btn hmore" data-hmore="${cs[cs.length-1].id}">Load older changes</button>`);
   }
  }catch(e){el.innerHTML=`<p class="muted">Could not load history: ${esc(e.message)}</p>`}
 }
 function renderHist(){
  const hp=$('#hp');hp.classList.toggle('open',histOpen);$('#hist-btn').setAttribute('aria-pressed',String(histOpen));if(!histOpen){hp.innerHTML='';return}
- hp.innerHTML=`${panelHd('History','data-hp="close"','Close history')}
+ redraw(hp,`${panelHd('History','data-hp="close"','Close history')}
  <p class="dsay">Every save is recorded. Autosaves from one person within two minutes are grouped into one version.</p>
  <div class="btns">${segHtml('Show','ht',[['changes','Change log'],['versions','Versions']],histTab)}<span class="grow"></span><button class="btn" id="ver-btn" title="Name this point so you can find it here and restore it later"${Store.mode==='server'?'':' disabled'}>Save version</button></div>
- <div id="hpl"><p class="muted">Loading…</p></div>`;
+ <div id="hpl"><p class="muted">Loading…</p></div>`);
  loadHist();
 }
 $('#hp').addEventListener('click',async e=>{

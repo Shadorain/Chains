@@ -633,6 +633,15 @@ try {
     ok($('#f-notes').value === 'Typed before clicking away', 'notes typed before clicking away are saved');
     $('#undo').click(); await sleep(30);
     ok($('#f-notes').value === n0, 'undo restores the notes');
+    // redraw(): an edit elsewhere re-renders the editor mid-typing; the text, focus and caret stay.
+    {const typeIn = (sel, v, at) => {const f = $(sel); f.focus(); f.value = v; f.setSelectionRange(at, at); f.dispatchEvent(new w.Event('input', {bubbles: true}))};
+      typeIn('#f-name', 'Half-typed nam', 4); w.eval(`mut(()=>{S.items[0].owner='Redraw'})`); await sleep(30);
+      ok($('#f-name').value === 'Half-typed nam' && d.activeElement === $('#f-name') && $('#f-name').selectionStart === 4, 'typing the name survives a re-render from another edit, with focus and caret');
+      typeIn('#f-notes', 'Notes mid-sentence', 6); w.eval(`render()`); await sleep(30);
+      ok($('#f-notes').value === 'Notes mid-sentence' && d.activeElement === $('#f-notes') && $('#f-notes').selectionStart === 6, 'typing the notes survives a forced render, with focus and caret');
+      const s = $('#f-status'); s.focus(); s.value = s.value === 'doing' ? 'todo' : 'doing'; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(30);
+      ok(d.activeElement === $('#f-status') && d.activeElement !== s, 'changing the status re-renders the editor and focus stays on the status select');
+      $('#undo').click(); $('#undo').click(); $('#undo').click(); $('#undo').click(); await sleep(30)}
     pclick($('[data-view=grid]')); await sleep(30);
     ok(!open() && !$('#gridv').hidden, 'clicking a view tab closes the editor and switches the view');
     pclick($('[data-view=map]')); await sleep(30);
@@ -893,6 +902,8 @@ try {
       const s = gh().querySelector('[data-ion]'); s.focus(); s.checked = true; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400);
       ok(!gp('cloud').hidden && gp('cloud').querySelector('input[readonly]').value === 'https://api.github.com' && !gp('cloud').querySelector('[data-ik=base_url]') && !gp('cloud').querySelector('[data-ik=email]') && gp('cloud').querySelector('[data-ik=token]'), 'GitHub.com shows its fixed API address read only, and a token');
       ok(card().querySelector('[data-ik=allow]').value === 'TYPED' && d.activeElement === gh().querySelector('[data-ion]'), 'switching GitHub on redraws only its card: Jira keeps what was typed and focus stays on the switch');
+      w.eval('intRender()');
+      ok(card().querySelector('[data-ik=allow]').value === 'TYPED' && card().hasAttribute('data-dirty'), 'redrawing every card keeps what was typed in one and its unsaved mark');
       gh().querySelector('[data-idep=server]').click(); await sleep(20);
       ok(gp('cloud').hidden && gp('server').querySelector('[data-ik=base_url]').placeholder === 'https://github.example.mil/api/v3' && gp('server').querySelector('[data-ik=ca_file]') && [...gh().querySelectorAll('[data-idep]')].map(b => b.textContent).join('|') === 'GitHub.com|Enterprise Server', 'the Enterprise Server tab swaps in its own address and the certificate options');
       const t = gh().querySelector('[data-ion]'); t.checked = false; t.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400);
@@ -912,6 +923,10 @@ try {
     ok([...$('#c-sync').options].some(o => o.value === 'jira'), 'Plan settings > Live sync offers Jira once it is on');
     $('#c-sync').value = 'jira'; $('#c-sync').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);
     ok($('#c-scope') && $('#dr [data-sa=push]').disabled && /Read only/.test($('#dr').textContent) && /No projects are allowed/.test($('#dr').textContent), 'linking the plan asks which issues; Send changes stays off while Jira is read only, and it says nothing syncs until an admin allows projects');
+    {const f = $('#c-scope'); f.focus(); f.value = 'PROJ-TYP'; f.setSelectionRange(3, 3); f.dispatchEvent(new w.Event('input', {bubbles: true}));
+      w.eval('INTG=null'); await w.eval('syncCheck()'); await sleep(30);
+      ok($('#c-scope') !== f && $('#c-scope').value === 'PROJ-TYP' && d.activeElement === $('#c-scope') && $('#c-scope').selectionStart === 3, 'Plan settings keeps typing, focus and caret across the minute tick');
+      $('#c-scope').value = ''; $('#c-scope').dispatchEvent(new w.Event('input', {bubbles: true}))}
     $('#dr [data-act=close]').click(); await sleep(30);
     // A pull goes through the import's matcher: epics become features, Blocks become links; the same pull again changes nothing.
     const rec = (key, title, type, cat, o = {}) => ({key, title, type, status: '', status_category: cat, assignee: '', due: '', start: '', done: '', parent_key: '', blocks: [], labels: [], release: '', url: 'http://jira.example/browse/' + key, ...o});

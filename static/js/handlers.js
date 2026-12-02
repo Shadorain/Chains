@@ -45,10 +45,8 @@ $('#relv').addEventListener('click',e=>{
 $('#tal').addEventListener('click',e=>{
  if(e.target.closest('[data-cal]')){openCal(null);return}
  const m=e.target.closest('.amore');if(m){smryOpen=!smryOpen;$('#tal').classList.toggle('open',smryOpen);m.setAttribute('aria-expanded',smryOpen);return}
- const b=e.target.closest('[data-focus]');if(!b)return;const k=b.dataset.focus,cl=b.classList[0],had=document.activeElement===b;
+ const b=e.target.closest('[data-focus]');if(!b)return;const k=b.dataset.focus;
  focus=focus===k?null:k;sel=null;selRel=null;render();
- // render() rebuilds the summary; keep keyboard focus on the same control
- if(had)$('#tal').querySelector(`.${cl}[data-focus="${k}"]`)?.focus();
 });
 $('#asof-btn').addEventListener('click',()=>openCal(null));
 dr.addEventListener('focusin',e=>{const d=e.target.dataset;if(d.f||d.rf||d.lk)pend=JSON.stringify(S)});

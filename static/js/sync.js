@@ -60,16 +60,11 @@ function intLockHtml(locked){
 }
 // The line under a card's buttons: a message, else the last test's result.
 const intStat=(p,m)=>m?esc(m):p.tested?`${p.tested.ok?icn('check'):icn('alert')}${esc(p.tested.message)} (${esc(ago(p.tested.ts))})`:'';
-// The focused card control as a selector, so a redraw can put focus back on its replacement.
-function intFocusSel(){
- const a=document.activeElement,c=a&&a.closest&&a.closest('#ap-intb [data-int]');if(!c)return '';
- const k=`[data-int="${c.dataset.int}"] `;return a.dataset.ia?k+`[data-ia="${a.dataset.ia}"]`:a.matches('[data-ion]')?k+'[data-ion]':'';
-}
-function intFocusBack(sel){const n=sel&&$('#ap-intb '+sel);if(n&&!n.disabled)n.focus()}
-// Redraws one card from INTG, so what is typed in the other cards stays.
+// Redraws one card from INTG, so what is typed in the other cards stays. Its own edits are saved or dropped by now.
 function intCardRedraw(kind){
  const c=$(`#ap-intb [data-int="${kind}"]`),p=INTG&&INTG.items.find(x=>x.kind===kind);if(!c||!p)return;
- const f=intFocusSel();c.outerHTML=intCard(p,INTG.admin&&!INTG.admin_ok);intFocusBack(f);
+ const t=document.createElement('template');t.innerHTML=intCard(p,INTG.admin&&!INTG.admin_ok);const n=t.content.firstElementChild;
+ c.className=n.className;delete c.dataset.dirty;redraw(c,n.innerHTML);
 }
 function intRender(){
  const b=$('#ap-intb');if(!b)return;
@@ -77,12 +72,14 @@ function intRender(){
  if(!INTG){b.innerHTML='<p class="hint">Loading…</p>';return}
  if(!INTG.enabled){b.innerHTML='<p class="hint">Off on this server, so it calls no other system. To use Jira, GitHub or GitLab, an administrator starts the server with <code>--integrations</code> (or <code>PLANNER_INTEGRATIONS=1</code>) and an admin token.</p>';return}
  const locked=INTG.admin&&!INTG.admin_ok;
- const f=intFocusSel();
- b.innerHTML=`${INTG.admin?intLockHtml(locked):''}
- <p class="hint">The server makes every call and keeps the tokens. Trackers start read only; one that is off gets no calls.</p>${INTG.items.map(p=>intCard(p,locked)).join('')}`;
- intFocusBack(f);
+ // Typed values and each card's unsaved mark survive, so locking or a refused save loses no one's edits.
+ const dirty=[...b.querySelectorAll('[data-dirty]')].map(c=>c.dataset.int);
+ redraw(b,`${INTG.admin?intLockHtml(locked):''}
+ <p class="hint">The server makes every call and keeps the tokens. Trackers start read only; one that is off gets no calls.</p>${INTG.items.map(p=>intCard(p,locked)).join('')}`,{keepDirty:true});
+ for(const k of dirty)b.querySelector(`[data-int="${k}"]`)?.setAttribute('data-dirty','');
 }
-async function intOpen(){intWarned=false;intRender();await intLoad();intRender()}
+// Opening Settings starts from the server's values: edits dropped on the last close must not come back with the redraw.
+async function intOpen(){intWarned=false;$('#ap-intb').textContent='';intRender();await intLoad();intRender()}
 // Done, × and Escape: a card with unsaved edits holds the dialog once and says so; closing again drops the edits.
 // Cards switched on but never saved (intOn) are forgotten on close too.
 let intWarned=false;
@@ -178,19 +175,18 @@ function syncRun(st,manual){
  toast(`From ${st.label}: ${add} added, ${upd} updated. Undo puts it back.${gs}`);
 }
 // Background: on opening a plan and every minute, take a newer cached pull. Not while someone is typing in a field,
-// since applying re-renders.
+// since applying changes the plan under them. Refreshing Plan settings is safe: redraw() keeps what is being typed.
 const syncOn=()=>Store.mode==='server'&&cur&&S.sync&&S.sync.int&&INTG&&INTG.enabled;
 // Only for a pull of the plan's current integration and scope: one fetched before the scope changed is dropped.
 const syncFor=st=>st.int===S.sync?.int&&st.scope===S.sync?.scope;
 const syncBusy=()=>document.activeElement&&document.activeElement.matches('input,textarea,select')&&!document.activeElement.closest('.ov');
 async function syncCheck(){
  if(Store.mode!=='server')return;
- if(!INTG){await intLoad();if(INTG&&calOpen&&!syncBusy())renderDrawer()}
+ if(!INTG){await intLoad();if(INTG&&calOpen)renderDrawer()}
  if(!syncOn()||conflicted||!S.sync.scope)return;
  const pid=cur.id;let st;try{st=await Store.api('GET',`api/plans/${encodeURIComponent(pid)}/sync`)}catch(e){return}
  if(!cur||cur.id!==pid||!syncFor(st))return;syncSt=st;
- const busy=syncBusy();
- if(st.ts&&String(st.ts)!==LS.get(syncSeenKey())&&!busy)syncRun(st,false);else if(calOpen&&!busy)renderDrawer();
+ if(st.ts&&String(st.ts)!==LS.get(syncSeenKey())&&!syncBusy())syncRun(st,false);else if(calOpen)renderDrawer();
 }
 function syncOpen(){syncSt=null;syncCheck()}
 setInterval(()=>{if(document.visibilityState!=='hidden')syncCheck()},60000);

@@ -35,6 +35,45 @@ document.addEventListener('keydown',e=>{
  if(!fs.length)return;const a=document.activeElement,i=fs.indexOf(a);
  if(!w.contains(a)||(e.shiftKey?i<=0:i===fs.length-1)){e.preventDefault();fs[e.shiftKey?fs.length-1:0].focus()}
 });
+// redraw(el, html, opts): replaces el's content like innerHTML, then puts back what that would lose (AGENTS.md, Gotchas):
+// focus, the caret and selection, a value typed but not yet committed, scroll positions and open <details>. With
+// opts.keepDirty every field typed in since its last commit keeps its value, not only the focused one. Returns the
+// element focus went back to, or null. Elements are matched by key: an id, else their data-* attribute path, else child
+// positions up to the nearest keyed ancestor, all relative to el. No morphing: the new markup simply wins elsewhere.
+// A field is mid-edit from its first input until its change event commits it. Capture phase, so page handlers that
+// commit and redraw on change already see the field as committed.
+const rdTyped=new WeakSet();
+document.addEventListener('input',e=>rdTyped.add(e.target),true);
+document.addEventListener('change',e=>rdTyped.delete(e.target),true);
+// The key of n inside root: {s,i} is the i-th match of selector s inside the previous step, {i} its i-th child.
+function rdKey(n,root){
+ const k=[];let pos=true;
+ for(;n&&n!==root;n=n.parentElement){
+  const a=n.id?{name:'id',value:n.id}:[...n.attributes].find(a=>a.name.startsWith('data-'));
+  if(a){k.push({n,s:`[${a.name}="${a.value.replace(/["\\]/g,'\\$&')}"]`});pos=false;if(n.id)break}
+  else if(pos)k.push({n,i:[...n.parentElement.children].indexOf(n)});
+ }
+ k.reverse();let sc=root;
+ for(const x of k){if(x.s)x.i=[...sc.querySelectorAll(x.s)].indexOf(x.n);sc=x.n;delete x.n}
+ return k;
+}
+const rdFind=(k,root)=>k.reduce((c,x)=>c&&(x.s?c.querySelectorAll(x.s)[x.i]:c.children[x.i]),root);
+const rdVal=(n,v)=>{const p=n.type==='checkbox'||n.type==='radio'?'checked':'value';if(v===undefined)return n[p];n[p]=v};
+function redraw(el,html,o={}){
+ const a=document.activeElement,f=a&&a!==el&&el.contains(a)?a:null,fk=f&&rdKey(f,el);
+ // Number and date inputs have no caret; reading or setting one there throws in some browsers.
+ let cr=null;try{if(f&&typeof f.selectionStart==='number')cr=[f.selectionStart,f.selectionEnd,f.selectionDirection]}catch(e){}
+ const keep=[...(o.keepDirty?el.querySelectorAll('input,textarea,select'):f?[f]:[])].filter(n=>rdTyped.has(n)).map(n=>[rdKey(n,el),rdVal(n)]);
+ const scr=[...el.querySelectorAll('[id]')].filter(n=>n.scrollTop).map(n=>[rdKey(n,el),n.scrollTop]),top=el.scrollTop;
+ const det=[...el.querySelectorAll('details')].filter(n=>n.id||[...n.attributes].some(a=>a.name.startsWith('data-'))).map(n=>[rdKey(n,el),n.open]);
+ el.innerHTML=html;
+ for(const [k,v] of keep){const n=rdFind(k,el);if(n&&rdVal(n)!==v){rdVal(n,v);rdTyped.add(n)}}
+ for(const [k,v] of det){const n=rdFind(k,el);if(n&&n.open!==v)n.open=v}
+ el.scrollTop=top;for(const [k,v] of scr){const n=rdFind(k,el);if(n)n.scrollTop=v}
+ const n=fk&&rdFind(fk,el);if(!n||n.disabled)return null;
+ n.focus({preventScroll:true});if(cr)try{n.setSelectionRange(...cr)}catch(e){}
+ return n;
+}
 let uid=Date.now()%1e6;
 const nid=()=>'i'+(uid++).toString(36)+Math.random().toString(36).slice(2,5);
 const TYPES={FS:'Finish to start',SS:'Start to start',FF:'Finish to finish',SF:'Start to finish'};

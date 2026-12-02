@@ -56,7 +56,7 @@ function relPageHtml(x){
  <section><h3>Needed from outside <span>${x.up.length}</span></h3>${chips(x.up,'This release depends only on its own work.')}${x.xt.length?`<h3>Waiting on external teams <span>${x.xt.length}</span></h3>${chips(x.xt,'')}`:''}</section>
  <section><h3>Notes</h3>${r.notes.trim()?`<p class="relp-nt">${esc(r.notes)}</p>`:'<p class="muted">No notes. Add scope or release criteria with Edit release.</p>'}</section></div></div>`;
 }
-function renderRelv(){const x=relPage&&C.rel.find(x=>x.r.id===relPage);$('#relv').innerHTML=x?relPageHtml(x):relListHtml()}
+function renderRelv(){const x=relPage&&C.rel.find(x=>x.r.id===relPage);redraw($('#relv'),x?relPageHtml(x):relListHtml())}
 function renderRailRels(){
  const on=id=>view==='rel'&&relPage===id;
  $('#rail-rel-n').textContent=C.rel.length;
