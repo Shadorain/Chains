@@ -178,9 +178,10 @@ function tlDates(n){
  if(n.type==='feat'||n.type==='obj')return tasksUnder(n).flatMap(tlDates);
  return [];
 }
-function renderTimeline(rows,W,LW,full){
+// flat: the map's Priority rows (#73), where every label sits at the left edge.
+function renderTimeline(rows,W,LW,full,flat){
  const tl=S.tl,z=ZO[tl.zoom],T=C.T;
- const list=rows.filter(r=>r.type!=='msh'&&r.type!=='exth'&&(!tl.only||tlDates(r).length));
+ const list=rows.filter(r=>r.type!=='msh'&&r.type!=='exth'&&r.type!=='nph'&&(!tl.only||tlDates(r).length));
  const all=[...list.flatMap(tlDates),...S.releases.map(r=>dn(r.due)).filter(v=>v!==null),T];
  const lo0=Math.min(...all),hi0=Math.max(...all);
  const mY=n=>{const d=dObj(n);return MON[d.getUTCMonth()]+' '+d.getUTCFullYear()};
@@ -198,7 +199,7 @@ function renderTimeline(rows,W,LW,full){
  const tx=X(T)+ppd/2;gl+=`<i class="tlt" style="left:${tx-1}px" title="Today, ${fd(T)}"></i>`;
  const tipD=(l,v)=>v?`${l} ${fd(dn(v))}`:'';
  list.forEach((n,i)=>{
-  const y=i*RH2,lvl=lvlOf(n),cd=esc(C.lbl[n.id]);
+  const y=i*RH2,lvl=flat?0:lvlOf(n),cd=esc(C.lbl[n.id]);
   const ic=n.type==='task'?`<span class="dot ${C.eff[n.id]}" style="margin:0 2px 0 6px;width:9px;height:9px"></span>`:n.type==='ms'?`<span class="dia ${C.eff[n.id]}" style="margin:0 4px 0 8px;width:8px;height:8px"></span>`:n.type==='ext'?`<span class="xq ${C.eff[n.id]}" style="margin:0 4px 0 6px;width:10px;height:10px"></span>`:'';
   lab+=`<div class="tlrow"><div class="tll ${n.type}" data-id="${n.id}" style="width:${LW}px;padding-left:${6+lvl*14}px">${fcs(n)}${ic}<span class="cd${idk(n.id)}">${cd}</span><span class="nm">${esc(n.name)||'Untitled'}</span></div></div>`;
   const f=C.df[n.id]||{};
@@ -280,7 +281,8 @@ function renderBoard(){
  const SH=Math.round(50*zf),RRH=RL.length?Math.round((rcol?30:8+16*Math.max(2,...[...rgs.values()].map(g=>g.length)))*zf):0;
  // With a release selected (rx), F is its tasks and the unfinished work they wait on (rx.need). The outside part (rxP) is
  // outlined (.b.rpre) and gets a Needed pill and tooltip; the release's done tasks show quieter (rdn).
- const rows=rowsVisible(),TL=renderTimeline(rows,W,LW),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),SC=selChain();
+ // PM: Priority rows (#73). Only the rows differ: steps, bars and links are those of the Breakdown rows.
+ const PM=prioRows,rows=rowsVisible({prio:PM}),TL=renderTimeline(rows,W,LW,false,PM),H=Math.max(rows.length,1)*RH,F=focusSet(),rx=selRel&&C.rel.find(x=>x.r.id===selRel),SC=selChain();
  const rxP=new Set(rx&&F?[...rx.need].filter(d=>!rx.ids.has(d)):[]),rxN=rx?esc(rx.r.name||'Untitled release'):'',rdn=id=>rx&&F&&rx.ids.has(id)&&C.done(id)?' rdn':'';
  const preTip=id=>rxP.has(id)?`. Needed for ${rxN}, outside the release`:'';
  const prePill=id=>rxP.has(id)?`<i class="fdir rpre" title="Needed for ${rxN}: not in the release, but it must be done before the release can ship">Needed</i>`:'';
@@ -290,7 +292,7 @@ function renderBoard(){
  const dirPill=id=>{const c=cdir(id);return c?`<i class="fdir ${c}" title="${c==='fup'?`Upstream: ${esc(C.lbl[sel])} waits on this`:`Downstream: this waits on ${esc(C.lbl[sel])}`}">${c==='fup'?'Up':'Down'}${LW0<300?'':'stream'}</i>`:''};
  const ri={};rows.forEach((r,i)=>ri[r.id]=i);const kinds=rows.map(r=>r.type),occ=[];
  const free=(r,x,w)=>{const o=occ[r];return !o||x+w/2+3<o[0]||x-w/2-3>o[1]};
- const anc=id=>{if(id in ri)return ri[id];const n=map[id];if(!n)return -1;if(n.type==='ms'&&!n.parent)return ri.__ms??-1;if(n.type==='ext'&&!n.parent)return ri.__ext??-1;let p=map[n.parent];while(p&&!(p.id in ri))p=map[p.parent];return p?ri[p.id]:-1};
+ const anc=id=>{if(id in ri)return ri[id];const n=map[id];if(!n)return -1;if(n.type==='ms'&&(PM||!n.parent))return ri.__ms??-1;if(n.type==='ext'&&(PM||!n.parent))return ri.__ext??-1;let p=map[n.parent];while(p&&!(p.id in ri))p=map[p.parent];return p?ri[p.id]:-1};
  const per=Array(N+2).fill(0),lateS=Array(N+2).fill(0);C.order.forEach(t=>{if(FV&&!FV.has(t.id))return;per[C.step[t.id]]++;const f=C.df[t.id];if(f.ls||f.od)lateS[C.step[t.id]]++});
  const grpIn=it=>!F||tasksUnder(it).some(t=>F.has(t.id));
  const cy=i=>i*RH+RH/2;
@@ -303,22 +305,26 @@ function renderBoard(){
  rows.forEach((it,i)=>{
   const y=i*RH;
   // Section headers count and, when collapsed, mark only the items in their section (not those shown under an objective or feature).
-  if(it.type==='exth'){BG+=`<div class="rbg exth" style="top:${y}px;height:${RH}px"></div>`;const xs=C.exts.filter(x=>!x.parent),xd=xs.filter(x=>C.done(x.id)).length;L+=`<div class="lr exth" data-tog="__ext" role="button" tabindex="0" aria-expanded="${!S.extCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${S.extCollapsed?'▸':'▾'}</span><span class="nm">External dependencies</span><span class="ow">${xd} of ${xs.length} delivered</span></div>`;if(S.extCollapsed)xs.filter(x=>!FV||FV.has(x.id)).forEach(x=>B+=xMark(x,i,false));return}
+  if(it.type==='exth'){BG+=`<div class="rbg exth" style="top:${y}px;height:${RH}px"></div>`;const xs=C.exts.filter(x=>PM||!x.parent),xd=xs.filter(x=>C.done(x.id)).length;L+=`<div class="lr exth" data-tog="__ext" role="button" tabindex="0" aria-expanded="${!S.extCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${S.extCollapsed?'▸':'▾'}</span><span class="nm">External dependencies</span><span class="ow">${xd} of ${xs.length} delivered</span></div>`;if(S.extCollapsed)xs.filter(x=>!FV||FV.has(x.id)).forEach(x=>B+=xMark(x,i,false));return}
+  // Priority rows (#73): the divider over the tasks with no priority yet. Dropping a task under it takes it off the list.
+  if(it.type==='nph'){BG+=`<div class="rbg nph" style="top:${y}px;height:${RH}px"></div>`;const n=C.order.filter(t=>!C.rank[t.id]).length;L+=`<div class="lr nph" title="Tasks with no priority yet, in outline order. Drag a task here to take it off the priority list" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="nm">Not prioritized</span><span class="ow">${n} ${n===1?'task':'tasks'}</span></div>`;return}
   BG+=`<div class="rbg ${it.type}" style="top:${y}px;height:${RH}px"></div>`;
   if(it.type==='msh'){
-   const ms=C.mss.filter(m=>!m.parent),mr=ms.filter(m=>C.done(m.id)).length;
+   const ms=C.mss.filter(m=>PM||!m.parent),mr=ms.filter(m=>C.done(m.id)).length;
    L+=`<div class="lr msh" data-tog="__ms" role="button" tabindex="0" aria-expanded="${!S.msCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${S.msCollapsed?'▸':'▾'}</span><span class="nm">Milestones</span><span class="ow">${mr} of ${ms.length} reached</span></div>`;
    if(S.msCollapsed)ms.filter(m=>!FV||FV.has(m.id)).forEach(m=>B+=msMark(m,i));
    return;
   }
-  const lvl=lvlOf(it),cd=esc(C.lbl[it.id]),pad=rowPad(lvl,W,zf);
+  const lvl=PM?0:lvlOf(it),cd=esc(C.lbl[it.id]),pad=rowPad(lvl,W,zf);
   const dim=(it.type==='task'||it.type==='ms'||it.type==='ext'?F&&!F.has(it.id):!grpIn(it))?' dim':'',on=sel===it.id?' on':'';
   const ef=C.eff[it.id],chn=(it.type==='task'||it.type==='ms'||it.type==='ext')&&held(it.id)?' chain':'';
   const relN=it.type==='task'?S.releases.find(r=>r.id===C.relOf[it.id])?.name:it.type==='feat'?S.releases.find(r=>r.id===it.rel)?.name:'';
   const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${it.id}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${it.collapsed?'▸':'▾'}</button>`;
   // "+" at the end of objective and feature rows adds a feature or task under it (styled in app.css: hover/focus on mouse, always on touch).
   const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${it.id}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
-  L+=`<div class="lr ${it.type}${on}${dim}${rdn(it.id)}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">⋮⋮</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${dirPill(it.id)}${prePill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
+  // Priority rows (#73): a task shows its rank and its feature (pill), as there are no feature rows. Only tasks drag there.
+  const rk=PM&&C.rank[it.id],fp=PM&&it.type==='task'&&map[it.parent],fpl=fp?`<i class="fpl" title="Feature: ${esc(C.lbl[fp.id])} ${esc(fp.name)}"${fcol(it)?` style="--fpc:${fcol(it)}"`:''}><b>${esc(C.lbl[fp.id])}</b><span>${esc(fp.name)||'Untitled'}</span></i>`:'';
+  L+=`<div class="lr ${it.type}${PM?' pm':''}${on}${dim}${rdn(it.id)}" data-id="${it.id}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}${PM&&it.type!=='task'?'':`<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to ${PM?'change its priority':'reorder'}" aria-hidden="true">⋮⋮</span>`}${rk?`<span class="prk" title="Priority ${rk}">${rk} ·</span>`:''}${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${fpl}${dirPill(it.id)}${prePill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="rp" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="rp" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
   if(it.type==='task'){
    const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bL(s),bR(s)];pt[it.id]={l:bL(s),r:bR(s),y:cy(i),h,row:i};
    const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',rxP.has(it.id)?'rpre':'',rdn(it.id),cdir(it.id),on,dim].join(' ');
@@ -356,13 +362,17 @@ function renderBoard(){
  for(const n of [...C.mss,...C.exts,...C.order,...C.feats])for(const l of C.own(n)){
   if(n.type==='feat'&&!tasksUnder(n).length)continue;
   if(FV&&(!FV.has(l.id)||!FV.has(n.id)))continue;
-  const ra=anc(l.id),rb=anc(n.id);if(ra<0||rb<0||ra===rb)continue;
-  // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins,
-  // then one whose ends are both on screen. A link to an item hidden in a collapsed row draws to that row, untagged.
-  // A link nudged differently draws on its own, nudged off the same automatic route (rts[k0]).
-  const vis=l.id in ri&&n.id in ri,k0=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[n.id]+'.'+l.type,k=k0+'|'+nzSig(l.nudge),r=SC?rank(l,n):0;if(k in seen){const o=seen[k];if(r>o.r||(r===o.r&&vis&&!o.vis))Object.assign(o,{l,n,r,vis});continue}
-  const t=rts[k0]??={a:port(l.id,l.type[0],ra,false),b:port(n.id,l.type[1],rb,true),ln:{}};
-  ls.push(seen[k]={l,n,r,vis,t});
+  // m is the row end the line draws to: n itself, or with Priority rows (no feature rows, #73) each task shown of feature n.
+  const ra=anc(l.id);if(ra<0)continue;
+  for(const m of PM&&n.type==='feat'?tasksUnder(n).filter(t=>t.id in ri):[n]){
+   const rb=anc(m.id);if(rb<0||ra===rb)continue;
+   // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins,
+   // then one whose ends are both on screen. A link to an item hidden in a collapsed row draws to that row, untagged.
+   // A link nudged differently draws on its own, nudged off the same automatic route (rts[k0]).
+   const vis=l.id in ri&&m.id in ri,k0=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[m.id]+'.'+l.type,k=k0+'|'+nzSig(l.nudge),r=SC?rank(l,m):0;if(k in seen){const o=seen[k];if(r>o.r||(r===o.r&&vis&&!o.vis))Object.assign(o,{l,n,m,r,vis});continue}
+   const t=rts[k0]??={a:port(l.id,l.type[0],ra,false),b:port(m.id,l.type[1],rb,true),ln:{}};
+   ls.push(seen[k]={l,n,m,r,vis,t});
+  }
  }
  // Every automatic route once, hidden chain links included so selecting doesn't move lines: spread the ends on each
  // edge, then give parallel pieces their own lanes, within the free space between steps (x: gap(), plus how much
@@ -379,12 +389,12 @@ function renderBoard(){
  // adds while the pointer is on the line, placed then against the tags already showing.
  // With a release selected, a link shows only when both its ends are highlighted (F); the rest are hidden too (lhid).
  const lhid=(l,n,r)=>SC?!r:!!(rx&&F)&&!(inF(l.id)&&inF(n.id));
- let U='',NH='';const lines=[],tgs=[],TH=16*zf+5,tips=ls.filter(o=>!lhid(o.l,o.n,o.r)).flatMap(o=>[[...o.pts[0],0],[...o.pts[o.pts.length-1],1]]);
- for(const {l,n,r,vis,draw,R,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
-  const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od,hd=lhid(l,n,r);
-  const dim=hd?' hid':!SC&&F&&!(inF(l.id)&&inF(n.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}${r>0?' cl':''}${r>1?' cl1':''}`;
+ let U='',NH='';const lines=[],tgs=[],TH=16*zf+5,tips=ls.filter(o=>!lhid(o.l,o.m,o.r)).flatMap(o=>[[...o.pts[0],0],[...o.pts[o.pts.length-1],1]]);
+ for(const {l,n,m,r,vis,draw,R,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
+  const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od,hd=lhid(l,m,r);
+  const dim=hd?' hid':!SC&&F&&!(inF(l.id)&&inF(m.id))?' dim':'',cls=`${l.type}${bk?' bk':''}${sat?' sat':''}${ov?' ovd':''}${dim}${r>0?' cl':''}${r>1?' cl1':''}`;
   const tip=`${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag?`, lag ${lagTxt(l)}`:''}, ${linkState(l)}${ov?`, ${C.lbl[l.id]} is overdue`:''}`,li=lines.length;
-  if(critOn&&(n.type==='feat'?tasksUnder(n).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+n.id)))U+=`<path class="e u${dim}" data-li="${li}" d="${pa}"/>`;
+  if(critOn&&(m.type==='feat'?tasksUnder(m).some(t=>C.critE.has(l.id+'>'+t.id)):C.critE.has(l.id+'>'+m.id)))U+=`<path class="e u${dim}" data-li="${li}" d="${pa}"/>`;
   E+=`<path class="e ${cls}" data-li="${li}" d="${pa}" marker-end="url(#m${bk?'bk':sat?'ok':ov?'ovd':l.type}${r>0?'c':''})"><title>${esc(tip)}</title></path>`;
   let tg=null,th=null;
   if(vis){const tx=l.st==='blocked'?tag(l):l.type+lagTxt(l),w=(tx.length*8+10)*zf;
@@ -540,7 +550,8 @@ function renderDrawer(){
   <label class="f">Notes<textarea id="f-notes" data-rf="notes" placeholder="Scope, release criteria, links">${esc(r.notes)}</textarea></label>
   <div class="acts"><button class="btn" data-act="del-rel">Delete release</button></div>`;
  }else{
-  const kind=KIND[it.type];
+  // pm: Priority rows on the map (#73), where a task's Move up and Move down step through the priority order (prioMove).
+  const kind=KIND[it.type],pm=view==='map'&&prioRows&&it.type==='task';
   h=`<div class="dh"><span>${kind} ${esc(C.lbl[it.id]||'')}</span><button class="x" data-act="close" aria-label="Close editor">×</button></div>
   <label class="f">Name<input id="f-name" data-f="name" value="${esc(it.name)}"></label>
   ${['task','feat','obj'].includes(it.type)?`<label class="f">Ticket key<input id="f-key" data-f="key" value="${esc(it.key||'')}" placeholder="e.g. UDM-1031"></label>${tkField(it)}`:''}
@@ -557,6 +568,7 @@ function renderDrawer(){
    <div class="w2"><label class="f">Status<select id="f-status" data-f="status">${[['todo','Not started'],['doing','In progress'],['done','Done'],['blocked','Blocked']].map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select></label>
    <label class="f">External blocker<input id="f-blocker" data-f="blocker" value="${esc(it.blocker)}" placeholder="Something outside this plan"></label></div>
    <label class="f">Feature<select id="f-parent" data-f="parent">${feats}</select></label>
+   <div class="two"><label class="f">Priority<input id="f-prio" type="number" min="1" step="1" inputmode="numeric" value="${C.rank[it.id]||''}" placeholder="Not prioritized"></label><p class="none" style="align-self:end">${C.rank[it.id]?`${C.rank[it.id]} of ${Object.keys(C.rank).length} prioritized.`:'Not prioritized.'} 1 comes first; blank takes it off the list.</p></div>
    <div class="two"><label class="f">Release<select id="f-rel" data-f="rel">${relOpts(it.rel,`<option value="">Same as feature (${frn?esc(frn):'none'})</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`)}</select></label><label class="f">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputmode="numeric" value="${it.earliest||''}" placeholder="Auto"></label></div>${taskDates(it)}`+depBlock(it,'Depends on');
   }else if(it.type==='ms'){
    const ls=C.links(it),dd=ls.filter(C.sat).length,ef=C.eff[it.id];
@@ -590,7 +602,7 @@ function renderDrawer(){
   }
   h+=`<label class="f">Notes<textarea id="f-notes" data-f="notes" placeholder="Acceptance criteria, links, ticket numbers">${esc(it.notes)}</textarea></label>
   <details class="ih" data-ih="${it.id}"><summary>Change history</summary><div class="ihl"><p class="none">Loading…</p></div></details>
-  <div class="acts"><button class="btn" data-act="up">Move up</button><button class="btn" data-act="down">Move down</button><button class="btn" data-act="del">Delete ${kind.toLowerCase()}</button></div>`;
+  <div class="acts">${pm?`<button class="btn" data-act="up" title="Move up the priority order"${C.rank[it.id]===1?' disabled':''}>Move up</button><button class="btn" data-act="down" title="Move down the priority order"${C.rank[it.id]?'':' disabled'}>Move down</button>`:'<button class="btn" data-act="up">Move up</button><button class="btn" data-act="down">Move down</button>'}<button class="btn" data-act="del">Delete ${kind.toLowerCase()}</button></div>`;
  }
  dr.innerHTML=h;dr.classList.add('open');dr.scrollTop=sc;
  if(act){const el=document.getElementById(act);if(el&&dr.contains(el))el.focus()}
@@ -658,7 +670,7 @@ function del(id){
  const gone=new Set([id]),back=new Set();let ch=true;
  while(ch){ch=false;for(const i of S.items)if(i.parent&&gone.has(i.parent)&&!gone.has(i.id)){if(i.type==='ms'||i.type==='ext')back.add(i);else{gone.add(i.id);ch=true}}}
  const bl=[...back],ms=bl.some(i=>i.type==='ms'),xs=bl.some(i=>i.type==='ext'),names=bl.map(i=>C.lbl[i.id]).join(', ');
- mut(()=>{bl.forEach(i=>i.parent=null);if(ms)S.msCollapsed=false;if(xs)S.extCollapsed=false;S.items=S.items.filter(i=>!gone.has(i.id));S.items.forEach(i=>i.deps=i.deps.filter(l=>!gone.has(l.id)));sel=null});
+ mut(()=>{bl.forEach(i=>i.parent=null);if(ms)S.msCollapsed=false;if(xs)S.extCollapsed=false;S.items=S.items.filter(i=>!gone.has(i.id));S.items.forEach(i=>i.deps=i.deps.filter(l=>!gone.has(l.id)));S.prio=S.prio.filter(x=>!gone.has(x));sel=null});
  if(bl.length)toast(`${names} ${bl.length===1?'was':'were'} shown under it and ${bl.length===1?'is':'are'} back in ${ms&&xs?'their sections':ms?'the Milestones section':'the External dependencies section'} at the top.`);
 }
 // Puts item id under parent p (null: top level), just before or after sibling ref, or last when ref is
@@ -672,8 +684,19 @@ function move(id,dir){
  const it=map[id],sib=S.items.filter(i=>i.parent===it.parent&&i.type===it.type),o=sib[sib.indexOf(it)+dir];if(!o)return;
  mut(()=>placeItem(id,it.parent,o.id,dir>0));
 }
+// Priority rows (#73): Move up and Move down step a task past the ranked task shown before or after it. A task not yet
+// ranked moves up to the end of the list; the last one moves down off it.
+function prioMove(id,dir){
+ const vis=rowsVisible({prio:true}).filter(r=>r.type==='task'&&C.rank[r.id]).map(r=>r.id),p=S.prio.filter(x=>C.rank[x]),i=vis.indexOf(id);
+ let at;
+ if(!C.rank[id]){if(dir>0)return;at=p.length}
+ else if(i<0)return;
+ else if(dir<0){if(!i)return;at=p.indexOf(vis[i-1])}
+ else at=i===vis.length-1?null:p.indexOf(vis[i+1]);
+ mut(()=>prioPut(id,at));
+}
 function go(id,from){
- const n=map[id];if(!n)return;if(n.type==='ms'&&!n.parent)S.msCollapsed=false;if(n.type==='ext'&&!n.parent)S.extCollapsed=false;let p=n;while(p&&(p=map[p.parent]))p.collapsed=false;
+ const n=map[id],top=!n?.parent||view==='map'&&prioRows;if(!n)return;if(n.type==='ms'&&top)S.msCollapsed=false;if(n.type==='ext'&&top)S.extCollapsed=false;let p=n;while(p&&(p=map[p.parent]))p.collapsed=false;
  sel=id;selRel=null;q='';render();reveal(id);
  if(from){const el=document.getElementById('dep-'+from);if(el){el.scrollIntoView({block:'center'});el.classList.add('flash')}}
 }
@@ -743,7 +766,7 @@ const rowUnder=(n,a)=>{for(let p=map[n.parent];p;p=map[p.parent])if(p===a)return
 const rowNo=it=>'Not here: '+(it.type==='task'?'tasks go inside a feature':it.type==='feat'?'features go inside an objective':it.type==='obj'?'objectives go between objectives':`it stays ${it.parent?'under '+C.lbl[it.parent]:'in its section'}. Show under in its editor moves it`);
 views.addEventListener('pointerdown',e=>{
  if(e.button!==0||view!=='map'||!e.target.isConnected)return;
- const el=e.target.closest('.labels>.lr[data-id]');if(!el||!map[el.dataset.id])return;
+ const el=e.target.closest('.labels>.lr[data-id]');if(!el||!map[el.dataset.id]||prioRows&&map[el.dataset.id].type!=='task')return;
  rowMv={id:el.dataset.id,el,lab:el.parentNode,y0:e.clientY,cy:e.clientY,pid:e.pointerId,on:false,raf:0};
 });
 // Drop spots for it among the visible rows: before or after a row of its type ("after" is below
@@ -763,17 +786,29 @@ function rowSlots(it,rows){
  });
  return {by,spans};
 }
+// Priority rows (#73): drop spots before each ranked task shown and after the last one, and one under the "Not prioritized"
+// divider, which takes the task off the list. at is the task's index in the list without it (null: off the list). Over a
+// ranked row the nearer edge is the spot; anywhere under the divider, the divider's.
+function prSlots(it,rows){
+ const RH=geo.RH,by=new Map(),spans=[],p=S.prio.filter(x=>C.rank[x]),q=p.filter(x=>x!==it.id),di=rows.findIndex(r=>r.type==='nph');
+ const add=(y,at)=>{const o={y,at,same:at===null?!C.rank[it.id]:p.indexOf(it.id)===at,txt:at===null?'Take it off the priority list':`Move to priority ${at+1}`};by.set(y,o);return o};
+ let last=-1;
+ rows.forEach((n,i)=>{if(n.type==='task'&&C.rank[n.id]){add(i*RH,n.id===it.id?p.indexOf(it.id):q.indexOf(n.id));spans.push([i*RH,(i+1)*RH]);last=i}});
+ if(last<0)add(di*RH,q.length);else add((last+1)*RH,rows[last].id===it.id?p.indexOf(it.id):q.indexOf(rows[last].id)+1);
+ spans.push([(di+1)*RH,rows.length*RH,add((di+1)*RH,null)]);
+ return {by,spans};
+}
 function rowSlotAt(m,y){
- const sp=m.spans.find(([a,b])=>y>=a&&y<b);if(sp)return m.by.get(y-sp[0]<sp[1]-y?sp[0]:sp[1]);
+ const sp=m.spans.find(([a,b])=>y>=a&&y<b);if(sp)return sp[2]||m.by.get(y-sp[0]<sp[1]-y?sp[0]:sp[1]);
  let s=null,bd=geo.RH*.75;for(const o of m.by.values()){const d=Math.abs(o.y-y);if(d<bd){bd=d;s=o}}return s;
 }
 function rowMvStart(m){
- const it=map[m.id],rows=rowsVisible(),i=rows.findIndex(r=>r.id===m.id),els=[...m.lab.children].filter(c=>c.classList.contains('lr'));
+ const it=map[m.id],rows=rowsVisible({prio:prioRows}),i=rows.findIndex(r=>r.id===m.id),els=[...m.lab.children].filter(c=>c.classList.contains('lr'));
  if(i<0||els.length!==rows.length){rowMv=null;return}
  let j=i;while(j+1<rows.length&&rowUnder(rows[j+1],it))j++;
  m.on=true;try{m.el.setPointerCapture(m.pid)}catch(_){}
  m.blk=els.slice(i,j+1);m.blk.forEach(r=>r.classList.add('rmv'));m.lo=-i*geo.RH;m.hi=(rows.length-j-1)*geo.RH;
- m.ly0=m.y0-m.lab.getBoundingClientRect().top;Object.assign(m,rowSlots(it,rows));m.x=rowPad(lvlOf(it),lastW,mapZ);
+ m.ly0=m.y0-m.lab.getBoundingClientRect().top;m.pr=prioRows;Object.assign(m,(m.pr?prSlots:rowSlots)(it,rows));m.x=rowPad(m.pr?0:lvlOf(it),lastW,mapZ);
  m.ln=document.createElement('div');m.ln.innerHTML='<span></span>';m.lab.appendChild(m.ln);
  grid.classList.add('rowdrag');lkHide();
 }
@@ -791,7 +826,7 @@ function rowMvAt(){
  const y=m.cy-m.lab.getBoundingClientRect().top,dy=Math.max(m.lo,Math.min(m.hi,y-m.ly0));m.blk.forEach(el=>el.style.transform=`translateY(${dy}px)`);
  const s=rowSlotAt(m,y);
  m.tgt=s;m.ln.className='rdl'+(s?'':' bad');m.ln.style.cssText=`top:${s?s.y:y}px;left:${m.x}px`;
- m.ln.firstChild.textContent=s?(s.same?'No change':s.ref?`Move to ${s.after?'after':'before'} ${C.lbl[s.ref]}`:`Move into ${C.lbl[s.p]}`):rowNo(map[m.id]);
+ m.ln.firstChild.textContent=s?(s.same?'No change':s.txt||(s.ref?`Move to ${s.after?'after':'before'} ${C.lbl[s.ref]}`:`Move into ${C.lbl[s.p]}`)):m.pr?'Not here: drop it between tasks, or under Not prioritized':rowNo(map[m.id]);
  if(v&&scrollY!==sy)m.raf=requestAnimationFrame(rowMvAt);
 }
 // esc: the button is still down, so the click that follows its release is swallowed too.
@@ -802,6 +837,7 @@ function rowMvEnd(cancel,esc){
  else setTimeout(()=>{noClick=false},0);
  const s=m.tgt,it=map[m.id];
  if(cancel||!s||s.same||!it){render();return}
+ if(m.pr){mut(()=>prioPut(it.id,s.at));return}
  const np=s.p!==(it.parent||null);
  mut(()=>{placeItem(it.id,s.p,s.ref,s.after);if(np&&map[s.p])map[s.p].collapsed=false});
 }
@@ -1074,6 +1110,8 @@ dr.addEventListener('input',e=>{
 dr.addEventListener('change',e=>{
  const t=e.target,f=t.dataset.f;
  if(t.id==='f-rhide'){relHide=t.checked?selRel:null;render();return}
+ // Priority (#73): typing n puts the task nth and shifts the rest down; blank takes it off the list.
+ if(t.id==='f-prio'){const v=t.value.trim(),n=Math.floor(+v),r=C.rank[sel]||null;if(!map[sel]||(v?!(n>0)||n===r:!r)){render();return}mut(()=>prioPut(sel,v?n-1:null));return}
  if(t.dataset.rf==='status'){const r=S.releases.find(r=>r.id===selRel);if(r)mut(()=>{r.status=t.value});return}
  if(t.dataset.cf){const f=t.dataset.cf;mut(()=>{S.cal[f]=f==='len'?Math.max(1,Math.min(120,Math.round(+t.value)||14)):okd(t.value)});return}
  if(t.dataset.pf==='itemIds'){mut(()=>{S.itemIds=t.value==='key'?'key':'outline'});return}
@@ -1109,7 +1147,7 @@ dr.addEventListener('click',e=>{
  else if(a==='rg-l'||a==='rg-r'||a==='rg-x'){const x=C.rel.find(x=>x.r.id===selRel);if(x)moveRelGate(x.r.id,a==='rg-x'?x.land:x.at+(a==='rg-l'?-1:1))}
  else if(a==='add-task')addItem('task',sel);
  else if(a==='add-feat')addItem('feat',sel);
- else if(a==='up'||a==='down')move(sel,a==='up'?-1:1);
+ else if(a==='up'||a==='down')(view==='map'&&prioRows&&map[sel]?.type==='task'?prioMove:move)(sel,a==='up'?-1:1);
  else if(a==='del'){const it=map[sel],n=tasksUnder(it).length;arm(b,it.type==='task'||it.type==='ms'||it.type==='ext'?'Click again to delete':`Delete with ${n} ${n===1?'task':'tasks'}?`,()=>del(sel))}
  else if(a==='del-rel'){const id=selRel;arm(b,'Click again: tasks keep their place',()=>mut(()=>{S.releases=S.releases.filter(r=>r.id!==id);S.items.forEach(i=>{if(i.rel===id)i.rel=''});selRel=null}))}
 });
@@ -1387,7 +1425,7 @@ function fullScreen(on){
 }
 $('#fs-btn').onclick=()=>fullScreen(!fsOn);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn)fullScreen(false)});
-const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,stepW:S.stepW,taskW:S.taskW,taskLabel:S.taskLabel,cal:S.cal,releases:S.releases,items:S.items},null,1);
+const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,stepW:S.stepW,taskW:S.taskW,taskLabel:S.taskLabel,cal:S.cal,releases:S.releases,prio:S.prio,items:S.items},null,1);
 const _unused_json=()=>ov('Export plan','Copy this and keep it somewhere safe. Paste it into Import to restore the plan or hand it to someone else.',JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,cal:S.cal,releases:S.releases,items:S.items},null,1),'json');
 const _unused_csv=()=>ov('Export CSV','One row per milestone, objective, feature, task and release. Links read like "1.2.2 FS", "1.1.3 SS+1" or "1.2.2 FS blocked". Paste into Excel, or save as .csv for a Jira import.',csv(),'csv');
 
@@ -1413,6 +1451,10 @@ function renderView(){
  board.hidden=view!=='map';$('#gridv').hidden=view!=='grid';$('#ganttv').hidden=view!=='gantt';$('#relv').hidden=view!=='rel';
  document.querySelectorAll('.tabs [data-view]').forEach(b=>b.setAttribute('aria-selected',b.dataset.view===view));
  const rv=view==='rel';for(const s of ['#flt-btn','#exp','#col','#crit','#tags'])$(s).disabled=rv;if(rv)fltMenu(false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
+ // The map's Rows switch (#73) shows only on the map. Priority rows have no objective or feature rows to expand or collapse.
+ const pr=view==='map'&&prioRows;$('#rows-sw').hidden=$('#rows-sep').hidden=view!=='map';
+ for(const b of $('#rows-sw').querySelectorAll('[data-rows]'))b.setAttribute('aria-pressed',String((b.dataset.rows==='prio')===prioRows));
+ for(const s of ['#exp','#col']){const b=$(s);if(pr)b.disabled=true;b.title=pr?'Priority rows have no objectives or features to expand or collapse':''}
  $('#lgd').dataset.view=view==='map'||view==='gantt'?view:'list';$('#lgd-on').textContent={map:'Dependency map',grid:'Grid',gantt:'Gantt',rel:'Releases'}[view];
  lastVW=views.clientWidth;
  if(view==='map')renderBoard();else if(view==='grid')renderGrid();else if(view==='gantt')renderGantt();else renderRelv();

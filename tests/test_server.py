@@ -156,6 +156,30 @@ class ServerTest(unittest.TestCase):
             ("Step 12 width", "default", "200px"), ("Step 3 width", "default", "420px"),
             ("Task box shows", "ID and name", "Ticket key only"), ("Task box width", "Fill the step", "140px")])
 
+    def test_priority_order_is_kept_and_logged_once_per_save(self):
+        p = self.new_plan("Prio")
+        d = plan()
+        d["items"] += [{"id": "t2", "type": "task", "parent": "f1", "name": "Two", "key": "UDM-2", "deps": []},
+                       {"id": "t3", "type": "task", "parent": "f1", "name": "Three", "deps": []}]
+        rev = p["rev"]
+
+        def save(prio, items=None):
+            nonlocal rev
+            code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": dict(d, prio=prio, items=items or d["items"]), "base_rev": rev})
+            self.assertEqual(code, 200)
+            rev = r["rev"]
+            code, ch = self.call("GET", "/api/plans/%s/changes" % p["id"])
+            return [(c["item_id"], c["field"], c["old"], c["new"]) for c in ch if c["rev"] == rev and "Prio" in c["field"]]
+
+        self.assertEqual(save(["t1", "t2", "t3"]), [("plan", "Priority order", "None", "1 Task, 2 UDM-2, 3 Three")])
+        # One task moved: the line is on that task. Two neighbours swapping log the one that went up.
+        self.assertEqual(save(["t1", "t3", "t2"]), [("t3", "Priority", "3", "2")])
+        self.assertEqual(save(["t1", "t3"]), [("t2", "Priority", "3", "Not prioritized")])
+        code, got = self.call("GET", "/api/plans/" + p["id"])
+        self.assertEqual(got["data"]["prio"], ["t1", "t3"])
+        # Deleting a ranked task logs the deletion only.
+        self.assertEqual(save(["t3"], [i for i in d["items"] if i["id"] != "t1"]), [])
+
     def test_conflict_on_stale_rev(self):
         p = self.new_plan()
         self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="A"), "base_rev": p["rev"]})
