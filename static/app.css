@@ -383,7 +383,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .rail-rel-d.released{background:var(--railmute)}
 .rail-rel-d.bad{border-color:var(--late);background:var(--late)}
 
-/* App bar: the open plan only (decision 32). Rail toggle (phones), plan title, quiet save state and As of; then History
+/* App bar: the open plan only (decision 34). Rail toggle (phones), plan title, quiet save state and As of; then History
    and More (Plan settings first). Every control is a --ctl-sm .btn.quiet so the right cluster shares one height and rhythm. */
 .appbar{position:sticky;top:0;z-index:var(--z-appbar);display:flex;align-items:center;gap:var(--s2);min-height:52px;padding:var(--s2) var(--s5);background:var(--bg);border-bottom:1px solid var(--hair)}
 .appbar>.btn{flex:none;min-height:var(--ctl-sm);font-size:var(--t-sm)}
@@ -401,7 +401,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .save.pend::before{background:var(--mute)}
 .appbar .asof{font-weight:500}
 .appbar .asof .ico{font-size:var(--ico-sm)}
-/* Rail footer (decision 32): you and the app, pinned to the bottom of the rail (and of the phone drawer) however far
+/* Rail footer (decision 34): you and the app, pinned to the bottom of the rail (and of the phone drawer) however far
    the plan list scrolls. The account button shows the initials in a round avatar and the name (a person icon, "Add your
    name" and a small dot until one is set) and opens the account menu upward; the gear opens Settings (#apd). */
 .rail-ft{position:sticky;bottom:calc(-1*var(--s4));z-index:1;display:flex;align-items:center;gap:var(--s2);margin:auto calc(-1*var(--s4)) calc(-1*var(--s4));padding:var(--s3) var(--s4);background:var(--rail);border-top:1px solid var(--railline)}

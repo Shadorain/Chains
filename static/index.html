@@ -58,7 +58,7 @@
   <nav id="plans" class="plans" aria-label="Plan list"></nav>
  </details><button class="btn icon sm rarch" id="show-arch" aria-pressed="false" aria-label="Show archived plans" title="Show archived plans"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button></div>
  <details class="rsec" id="rail-rel" data-ls="planner.relrail" open><summary><svg class="ico cv" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Releases</span><span id="rail-rel-n"></span></summary><nav class="rail-rel-l" id="rail-rel-l" aria-label="Releases in this plan"></nav></details>
- <!-- Rail footer: you and this app, not the open plan (decision 32). Pinned to the bottom of the rail. -->
+ <!-- Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. -->
  <div class="rail-ft">
   <button class="rail-me" id="acct-btn" aria-haspopup="true" aria-expanded="false" aria-controls="acct" aria-label="Your name and theme" title="Your name and theme"><span class="avi" id="avi"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg></span><span class="rail-mn" id="me-n">Add your name</span><svg class="ico cv" aria-hidden="true"><use href="#i-chev-up"/></svg></button>
   <button class="btn icon sm" id="app-set" aria-label="Settings" title="Settings: you, this browser and the server"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></button>
@@ -86,7 +86,7 @@
    <p class="fh" aria-hidden="true">This plan</p>
    <button data-m="plan" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>Plan settings<span class="msub">For everyone: status date, IDs, links, layout</span></button><hr>
    <button data-m="dup" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>Duplicate plan</button>
-   <button data-m="json" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download plan (JSON)</button><button data-m="csv" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download CSV</button><hr>
+   <button data-m="json" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download plan (JSON)</button><button data-m="csv" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download CSV</button><button data-m="jira" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download for Jira (CSV)</button><hr>
    <button data-m="arch" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg>Archive plan</button>
   </div>
  </header>
@@ -242,7 +242,7 @@
  <div id="impmap"></div>
  <div class="btns"><button class="btn pri" id="impgo" disabled>Import</button><button class="btn" id="impclose">Cancel</button></div>
 </div></div>
-<!-- App settings (decision 32): the viewer's own preferences, kept in this browser, plus where plans are stored. Plan settings are per plan, in More. -->
+<!-- App settings (decision 34): the viewer's own preferences, kept in this browser, plus where plans are stored. Plan settings are per plan, in More. -->
 <div id="apd" class="ov" hidden><div class="dlg aps" role="dialog" aria-modal="true" aria-labelledby="aph">
  <div class="aps-hd"><h2 id="aph">Settings</h2><button class="btn icon" id="ap-x" aria-label="Close settings" title="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
  <p class="aps-say">Yours, in this browser. They don't change any plan or what anyone else sees. Settings for the open plan are under <b>More</b> &gt; <b>Plan settings</b>.</p>

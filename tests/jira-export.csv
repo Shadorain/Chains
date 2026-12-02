@@ -1,0 +1,9 @@
+Summary,Issue key,Issue id,Issue Type,Status,Status Category,Priority,Assignee,Sprint,Sprint,Fix Version/s,Fix Version/s,Labels,Labels,Due date,Start date,Original estimate,Parent,Parent summary,Outward issue link (Blocks),Outward issue link (Blocks),Outward issue link (Relates),Inward issue link (Blocks),Description
+Customer self-service,INI-1,10001,Initiative,In Progress,In Progress,Medium,Dana Lee,,,,,,,,,,,,,,,,Let customers manage their own accounts.
+Account portal,PLAT-10,10010,Epic,In Progress,In Progress,High,Dana Lee,,,R1,,portal,,,,,10001,Customer self-service,,,,,
+Login page,PLAT-11,10011,Story,Done,Done,High,Priya Shah,PLAT Sprint 1,PLAT Sprint 2,R1,,portal,frontend,15/Jan/27 12:00 AM,05/Jan/27 12:00 AM,28800,10010,Account portal,PLAT-12,PLAT-21,,,"Single sign-on, with ""remember me""."
+Profile page,PLAT-12,10012,Story,In Review,In Progress,Medium,Sam Ortiz,PLAT Sprint 2,,R1,R2,portal,,29/Jan/27 12:00 AM,,14400,10010,Account portal,,,,,
+Profile avatar upload,PLAT-13,10013,Sub-task,To Do,To Do,Low,Sam Ortiz,,,,,,,,,,10012,Profile page,,,,,
+Billing,PLAT-20,10020,Epic,To Do,To Do,Medium,,,,,,,,,,,,,,,,,
+Invoice list,PLAT-21,10021,Story,Blocked,In Progress,Medium,Lee Wong,,,R2,,,,12/Feb/27 12:00 AM,,,10020,Billing,,,PLAT-11,,
+Fix typo on sign-in,PLAT-30,10030,Bug,To Do,To Do,Lowest,,,,,,,,,,,,,,,,"PLAT-21,PLAT-99",

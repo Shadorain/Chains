@@ -101,8 +101,9 @@ $('#more').addEventListener('click',async e=>{
  else if(m==='plan'){openCal(null);$('#c-ids')?.focus()}
  else if(m==='json')download('relyk-chains-'+fileSafe(S.title)+'.json',exportText());
  else if(m==='csv')download('relyk-chains-'+fileSafe(S.title)+'.csv',csv(),'text/csv');
+ else if(m==='jira')download('relyk-chains-'+fileSafe(S.title)+'-jira.csv',jiraCsv(),'text/csv');
 });
-// App-scoped plan actions live in Settings > Plans (decision 34); resetting lines acts on the map, so it's in View.
+// App-scoped plan actions live in Settings > Plans (decision 36); resetting lines acts on the map, so it's in View.
 $('#ap-backup').onclick=async()=>{try{const all=await Store.exportAll();download('relyk-chains-backup-'+todayIso()+'.json',JSON.stringify(all))}catch(err){toast(err.message)}};
 $('#ap-sample').onclick=async()=>{dlgClose($('#apd'));await newPlan(sample(),'Sample plan')};
 $('#unnudge').onclick=()=>{const ls=S.items.flatMap(i=>i.deps.filter(l=>l.nudge));if(!ls.length){toast('No lines have been moved by hand.');return}mut(()=>ls.forEach(l=>delete l.nudge));toast(`${ls.length===1?'1 line is':ls.length+' lines are'} back on automatic routing. Undo brings ${ls.length===1?'it':'them'} back.`)};
@@ -129,7 +130,7 @@ function meBtn(){
  $('#avi').innerHTML=ini?esc(ini):icn('user');$('#me-n').textContent=n||'Add your name';b.classList.toggle('nudge',!n);
  b.title=n?`${n}: your name, theme and connection`:'Add your name, and choose a theme';b.setAttribute('aria-label',b.title);
 }
-// Settings (decision 32): the viewer's own preferences and where plans are kept, from the rail's footer or the account
+// Settings (decision 34): the viewer's own preferences and where plans are kept, from the rail's footer or the account
 // menu. Plan settings (openCal) stay with the plan, under More.
 function appSet(){
  if(menuOn)menuClose(true);$('#app').classList.remove('railopen');

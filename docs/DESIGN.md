@@ -79,7 +79,7 @@ plain `1`-`8` order the layers locally; they never meet the page scale.
 
 ## Colour
 
-One palette, picked in OKLCH (decision 33). Every neutral and the rail share
+One palette, picked in OKLCH (decision 35). Every neutral and the rail share
 one cool slate hue (255-258) at low chroma. One blue does action, selection,
 focus, the brand and the SS link. Text-strength colours sit in one lightness
 band per theme (L .52-.56 light, .71-.81 dark), so none shouts over another.

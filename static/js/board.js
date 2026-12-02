@@ -162,7 +162,7 @@ function renderStats(){
  renderFlt();
 }
 // Feature colours (docs/DESIGN.md, Colour): one lightness and chroma, the same hue families in the same places. Plans
-// store the literal hex, so PAL0, the palette before the retune (decision 33), shows as the swatch in its place.
+// store the literal hex, so PAL0, the palette before the retune (decision 35), shows as the swatch in its place.
 const PAL=['#3673cb','#038586','#725abd','#b64466','#cd9130','#3b874a','#708c34','#93499e','#4391b1','#535c66'],PAL0=['#2f6fdb','#0c8599','#7048e8','#c2255c','#f59f00','#2b8a3e','#5c940d','#9c36b5','#1098ad','#495057'],palNow=c=>{const i=PAL0.indexOf(c);return i<0?c:PAL[i]},okc=v=>/^#[0-9a-fA-F]{6}$/.test(String(v??''))?String(v):'';
 const fcol=n=>{const f=n.type==='feat'?n:n.type==='obj'?null:map[n.parent]?.type==='feat'?map[n.parent]:null;return f&&palNow(okc(f.color))};
 const fcs=n=>{const c=fcol(n);return c?`<i class="fcs ${n.type}" style="background:${c}"></i>`:''};
@@ -642,7 +642,7 @@ function edBack(id,rid,cal){
   :rid?(view==='map'&&qs(grid,`.rmk[data-rmk="${rid}"]`))||(view==='rel'&&qs($('#relv'),'[data-act="rel-edit"]'))||qs($('#rail-rel-l'),`[data-rp="${rid}"]`):cal?$('#more-btn'):null;
  if(el&&!el.closest('[hidden]'))el.focus({preventScroll:true});
 }
-// The editor's More options stays open or closed for this viewer (decision 29). Capture phase: toggle doesn't bubble.
+// The editor's More options stays open or closed for this viewer (decision 32). Capture phase: toggle doesn't bubble.
 dr.addEventListener('toggle',e=>{if(e.target.id==='ed-more')LS.set('planner.edmore',e.target.open?'1':'0')},true);
 function soft(){clearTimeout(tm);tm=setTimeout(()=>{recalc();renderStats();renderRailRels();renderView();save()},180)}
 
@@ -758,6 +758,31 @@ function csv(){
  }
  for(const x of C.rel)out.push(['','Release',x.r.name,'',x.r.name,x.r.target,RST[x.r.status],`${x.done} of ${x.ts.length} done`,x.land||'',x.up.map(d=>C.lbl[d]).join('; '),'','',x.r.notes,'',x.r.due,'','',x.od?`Overdue ${days(x.od)}`:x.rk?`At risk: ${x.rk} due after release`:'']);
  return out.map(r=>r.map(qv).join(',')).join('\n');
+}
+// Jira download: a file for Jira's CSV importer, one row per item, parents first. Issue Id numbers the rows and
+// Parent holds the parent's Issue Id. FS links become Blocks links; what Jira can't hold (steps, lag, other link
+// types, milestones, externals) goes in labels and in the description below JMARK, which import drops again.
+function jiraCsv(){
+ const qv=v=>{v=String(v??'');return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const rn=id=>S.releases.find(r=>r.id===id)?.name||'';
+ const tree=(kids.root||[]).filter(x=>x.type==='obj').flatMap(o=>[o,...(kids[o.id]||[]).filter(f=>f.type==='feat').flatMap(f=>[f,...(kids[f.id]||[]).filter(t=>t.type==='task')])]);
+ const rows=[...tree,...C.mss,...C.exts],num={},blocks={},extra={};rows.forEach((n,i)=>num[n.id]=i+1);
+ for(const n of rows)for(const l of n.deps){if(!num[l.id]||l.id===n.id)continue;
+  if(l.type==='FS')(blocks[l.id]??=[]).push(num[n.id]);
+  if(l.type!=='FS'||l.lag||l.st==='blocked'||l.note)(extra[n.id]??=[]).push(`Depends on ${C.lbl[l.id]} ${map[l.id].name} (${tag(l)})${l.note?': '+l.note:''}`)}
+ const JST={todo:'To Do',doing:'In Progress',done:'Done',blocked:'Blocked'};
+ const status=n=>{if(n.type==='task')return JST[n.status];if(n.type==='ms')return n.status==='done'?'Done':'To Do';if(n.type==='ext')return n.status==='delivered'?'Done':'To Do';
+  const ts=tasksUnder(n);return ts.length&&ts.every(t=>t.status==='done')?'Done':ts.some(t=>t.status!=='todo')?'In Progress':'To Do'};
+ const more=n=>[...(n.type==='task'?[`Step ${C.step[n.id]}`]:n.type==='ms'?[`Milestone after step ${C.step[n.id]}`]:[]),
+  ...(n.type==='ext'?[`External dependency: ${XSL[n.status]}${n.team?', team '+n.team:''}${n.ref?', their ticket '+n.ref:''}`]:[]),
+  ...(n.blocker?.trim()?['Blocked by: '+n.blocker.trim()]:[]),...(extra[n.id]||[])];
+ const lab=n=>n.type==='ms'?['relyk-milestone']:n.type==='ext'?['relyk-external']:[];
+ const nl=Math.max(1,...rows.map(n=>lab(n).length)),nb=Math.max(1,...rows.map(n=>(blocks[n.id]||[]).length)),pad=(a,k)=>[...a,...Array(k-a.length).fill('')];
+ const out=[['Issue Id','Parent','Issue Type','Summary','Status','Assignee','Start date','Due date','Fix Version/s',...Array(nl).fill('Labels'),...Array(nb).fill('Outward issue link (Blocks)'),'Description','Issue key','Relyk Chains id']];
+ for(const n of rows){const m=more(n);
+  out.push([num[n.id],(n.type==='feat'||n.type==='task')&&num[n.parent]||'',{obj:'Initiative',feat:'Epic'}[n.type]||'Task',n.name,status(n),n.owner,n.startBy||'',n.due||'',n.type==='task'?rn(C.relOf[n.id]):n.type==='feat'?rn(n.rel):'',
+   ...pad(lab(n),nl),...pad(blocks[n.id]||[],nb),[n.notes.trim(),m.length?JMARK+'\n'+m.join('\n'):''].filter(Boolean).join('\n\n'),n.key||'',n.id])}
+ return out.map(r=>r.map(qv).join(',')).join('\r\n');
 }
 
 views.addEventListener('pointerdown',e=>{

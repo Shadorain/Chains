@@ -79,11 +79,11 @@ only use names from its own file or an earlier one.
 |---|---|
 | `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), `icn()`, `panelHd()`, date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `histPush`/`mut`/`undo`, `compute()` (including `C.rank`, each ranked task's priority from 1), `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, the map's row mode (`prioRows`) and `prioPut()`, `selChain()`, `focusSet()`, ticket links (`tkUrl`, `okUrl`, `tkHtml`, `tkSay`) |
 | `js/scroll.js` | sideways scrolling of Map, Grid and Gantt (`HSV`, `hsGet`/`hsSet`, `hsFit`, `hsReveal`, `.hsb` scrollbar), wheel/touch handling, `stickTops()` |
-| `js/board.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, editor drawer (`renderDrawer`, `closeEditor`), `render`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`, `placeItem`), all map drags, `renderView`, `renderGantt`, releases (`openRel`, `renderRelv`, `renderRailRels`, `relSay`), `fullScreen` |
+| `js/board.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, editor drawer (`renderDrawer`, `closeEditor`), `render`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`, `placeItem`), all map drags, `renderView`, `renderGantt`, releases (`openRel`, `renderRelv`, `renderRailRels`, `relSay`), `fullScreen`, downloads (`csv`, `jiraCsv`) |
 | `js/store.js` | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush`, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, downloads, `boot` |
 | `js/grid.js` | `GCOLS`, `GEDIT`, `cellHtml`, `renderGrid`, keyboard moves, `setCell`, `findRef`, `parseDeps` |
 | `js/history.js` | History panel: change log and versions (`loadHist`, `renderHist`) |
-| `js/import.js` | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing, `buildImport` |
+| `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing (including Jira exports), `buildImport`, `impMatch`/`impApply` (re-import updates matched items). The Jira download, `jiraCsv`, sits next to `csv` in `board.js` |
 | `js/find.js` | Quick find (`qfOpen`; Ctrl/Cmd+K or `/`) and the keyboard shortcuts dialog (`?`) |
 | `js/wiring.js` | menus (`menuSet`, `placeMenu`, `menuOn`), filter menu (`renderFlt`), account menu (`meBtn`, `setTheme`), `addState`, Save version (`verOpen`), click-outside closing (`panelSig`), rail and tabs; ends with `boot()` |
 
@@ -202,7 +202,7 @@ selectors) and rewrites every reference to it.
 - **Summary** (`renderStats()` → `#tal`): a status bar (`.pbs` per non-zero
   task status), "N of M tasks done · %", muted milestone and external counts,
   and in `.att` one `.chip.alert` per non-zero problem (coloured text with a
-  dot, spaced apart; decision 30). Bar parts, problems and the externals count
+  dot, spaced apart; decision 33). Bar parts, problems and the externals count
   carry `data-focus` and toggle `focus`. It also fills the header's *As of*
   button (`#asof-btn`). Phones fold the problems behind `.amore`
   (`smryOpen`, view only).
@@ -323,7 +323,7 @@ selectors) and rewrites every reference to it.
   all, Collapse features, Critical path, Link tags, Reset line positions, Find
   an item), then what you change: *Add* (objective, feature, task, milestone,
   external, release) and Undo, then zoom (map only), Legend and Full screen
-  (decision 34). It never wraps;
+  (decision 36). It never wraps;
   it scrolls sideways, so menus are `position: fixed` via `placeMenu()`.
 - *Add > Feature/Task* go under the selection, else the last objective or
   feature (`addHome()`); `addState()` shows where, or disables with a hint.
@@ -346,7 +346,7 @@ selectors) and rewrites every reference to it.
   clicks keep it open. Every editor close goes through `closeEditor()`, which
   blurs the focused field first so its change commits.
 - Editor: primary fields first; link override, pinned step and *Show under* in
-  `details#ed-more` (open state `planner.edmore`; decision 29).
+  `details#ed-more` (open state `planner.edmore`; decision 32).
 - **Quick find** (`find.js`): a modal `.ov.top` dialog searching items and
   releases by name, ID, key or owner (first `QF_MAX` hits); `?` opens the
   shortcuts list. While open, a capture-phase keydown handler keeps keys from

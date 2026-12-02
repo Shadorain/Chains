@@ -9,15 +9,31 @@ Nothing is downloaded at install or run time. The server uses only the Python 3
 standard library (3.8 or newer), and the page uses system fonts and no outside
 scripts.
 
-## Run it
+## Air-gapped / offline install
 
-```sh
-python3 server.py            # or ./start.sh, or double-click start.bat on Windows
-```
+The only thing the machine needs is Python 3.8 or newer (Windows: the offline
+installer from python.org). Nothing else is downloaded, ever.
 
-Then open http://localhost:8080. Data goes to `data/planner.db` next to `server.py`.
+1. **Copy**: on a connected machine, run `python3 scripts/make-bundle.py` (or
+   take the zip from a release). Carry `relyk-chains-<version>.zip` across on a
+   USB stick and unzip it anywhere.
+2. **Run**: double-click `start.bat` on Windows, or run `./start.sh` on macOS
+   and Linux.
+3. **Open**: your browser opens http://localhost:8080 by itself. Plans are saved
+   in `data/planner.db` in that folder.
 
-Options (each also has an environment variable):
+No Python at all? Open `static/index.html` in a browser. It works for one person,
+but plans stay in that browser and there is no version history.
+
+To keep it running in the background, starting by itself:
+
+- **Linux**: `deploy/relyk-chains.service` (systemd, system or user; steps inside).
+- **Windows**: double-click `deploy/install-windows-task.bat` (Task Scheduler, no admin).
+- **macOS**: `deploy/com.relyk.chains.plist` (launchd; steps inside).
+
+## Options
+
+`python3 server.py` takes these; `start.sh` and `start.bat` pass them along.
 
 | Flag | Variable | Default | What it does |
 |---|---|---|---|
@@ -27,6 +43,7 @@ Options (each also has an environment variable):
 | `--coalesce` | `PLANNER_COALESCE_SECONDS` | `120` | Autosaves from one person within this many seconds of the version's first save are grouped into one version |
 | `--backups` | `PLANNER_BACKUPS` | `14` | Daily copies of `planner.db` to keep in `<data>/backups/` (`planner-YYYY-MM-DD.db`); `0` turns them off |
 | `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
+| `--open` | | off | Open the app in the default browser (the start scripts turn it on when there is a desktop) |
 
 Opening `static/index.html` straight from disk also works, but then plans are
 kept only in that browser and there is no version history.
@@ -37,12 +54,13 @@ kept only in that browser and there is no version history.
 docker compose up -d --build     # http://localhost:8080
 ```
 
-Data lives in the `planner-data` volume (the name is from before the rename, so
-existing data carries over). On an air-gapped network:
+The image is `python:3.12-alpine` plus `server.py` and `static/`, running as a
+non-root user. Data lives in the `planner-data` volume (the name is from before
+the rename, so existing data carries over). On an air-gapped network:
 
 1. On a connected machine: `docker build -t relyk-chains:1.0.0 .` then `docker save relyk-chains:1.0.0 -o relyk-chains.tar`.
 2. Carry `relyk-chains.tar` across and run `docker load -i relyk-chains.tar`.
-3. `docker run -d -p 127.0.0.1:8080:8080 -v planner-data:/data --name relyk-chains relyk-chains:1.0.0`
+3. `docker run -d --restart unless-stopped -p 127.0.0.1:8080:8080 -v planner-data:/data --name relyk-chains relyk-chains:1.0.0`
 
 If your registry already has an approved Python image, build against it instead:
 `docker build --build-arg BASE_IMAGE=<your-python-image> -t relyk-chains:1.0.0 .`
@@ -86,6 +104,63 @@ If your registry already has an approved Python image, build against it instead:
   dependency lines after fixed-width bars.
 - The account menu's *Theme* picks System (follow your computer), Light or
   Dark. It is saved in your browser, not in the plan.
+
+## Moving plans to and from Jira
+
+Everything goes through files; the app never talks to Jira itself, so it still
+works on a network with no Jira access.
+
+**From Jira.** In Jira (Cloud or Data Center), search for the issues you want and
+choose *Export* > *Export CSV (all fields)*. In Relyk Chains, choose *Import* and
+pick the file. The app recognises a Jira export and fills in the column choices:
+
+| Jira column | Becomes |
+|---|---|
+| Issue Type *Epic* | a feature |
+| an issue that is the parent of an epic (an Initiative, for example) | an objective |
+| Story, Task, Bug and other issues | tasks, under their epic |
+| Sub-task | a task in the same feature as its parent (plans have three levels) |
+| Parent / Parent id / Epic Link / Parent summary | where the item goes |
+| Outward and Inward issue link (Blocks) | finish-to-start dependencies |
+| Assignee | owner |
+| Status Category (To Do, In Progress, Done) | status; a status named like "Blocked" stays Blocked |
+| Start date, Due date | Start by, Due |
+| Fix Version/s | releases (the first one, if an issue has several) |
+| Issue key | ticket key |
+| Description | notes |
+
+Issues with no epic go under *Ungrouped*. Before you import, the dialog lists
+what it will create and what it will leave out and why, such as Sprint,
+Priority, estimates and other link types, which have no place in a plan.
+
+**Importing again.** Choose *Import into* > *This plan* to bring a newer export
+into a plan you already have. Items are matched by ticket key (or, for files
+the app wrote, by its own id), so they are updated rather than copied. Matched
+items take the file's names, owners, dates, status and release, and gain any
+new links. They are not moved to another feature or objective, and items that
+are not in the file are left alone.
+
+**To Jira.** *More* > *Download for Jira (CSV)* saves
+`relyk-chains-<plan name>-jira.csv` for Jira's CSV importer. Rows come parents
+first. *Issue Id* numbers each row and *Parent* holds the parent's Issue Id:
+objectives are written as *Initiative*, features as *Epic*, tasks as *Task*.
+Each finish-to-start dependency is an *Outward issue link (Blocks)* on the
+item that must finish first. Owners go in *Assignee*. Dates go in *Start date*
+and *Due date* as `yyyy-MM-dd`, so set that date format in the importer.
+Releases go in *Fix Version/s*. In the importer, map *Parent* to Parent and
+the Blocks columns to the *Blocks* link. Leave *Issue key* and *Relyk Chains id*
+unmapped; they let the app match the file if you import it back.
+
+Jira can't hold some of the plan. Those parts are written as follows:
+
+- Steps, lag, start-to-start, finish-to-finish and start-to-finish links,
+  link notes and blocked links: listed as text at the end of the description,
+  under `-- Relyk Chains --`. They are not Jira links.
+- Milestones and external dependencies: plain *Task* rows labelled
+  `relyk-milestone` or `relyk-external`, with their team and ticket in the
+  description. Importing the file back turns them into milestones and
+  externals again.
+- Feature and objective status: worked out from their tasks.
 
 ## Backups
 

@@ -7,6 +7,7 @@ install and no internet needed. Data lives in one SQLite file.
     python3 server.py                 # http://127.0.0.1:8080
     python3 server.py --port 9000 --data /srv/planner-data
     python3 server.py --host 0.0.0.0  # let other machines on the network in
+    python3 server.py --open          # also open it in the default browser
 
 Environment variables PLANNER_HOST, PLANNER_PORT, PLANNER_DATA,
 PLANNER_COALESCE_SECONDS and PLANNER_BACKUPS do the same (the Docker image
@@ -719,6 +720,7 @@ def main():
                     help="Daily copies of planner.db to keep in <data>/backups (0 turns backups off)")
     ap.add_argument("--allowed-hosts", default=os.environ.get("PLANNER_ALLOWED_HOSTS", ""),
                     help="Comma list of extra host names the server answers to (e.g. behind a proxy); * allows any")
+    ap.add_argument("--open", action="store_true", help="Open the app in the default browser once it is running")
     a = ap.parse_args()
     CFG["data"] = os.path.abspath(a.data)
     CFG["coalesce"] = a.coalesce
@@ -739,6 +741,9 @@ def main():
     shown = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host
     print("Relyk Chains %s running at http://%s:%d  (data: %s)" % (VERSION, shown, a.port, CFG["data"]), flush=True)
     print("Press Ctrl+C to stop.", flush=True)
+    if a.open:
+        import webbrowser
+        webbrowser.open("http://%s:%d/" % (shown, a.port))
     try:
         srv.serve_forever()
     except KeyboardInterrupt:

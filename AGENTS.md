@@ -24,6 +24,9 @@ More detail:
   how anything looks. `docs/design-gallery.html` shows every component.
 - `docs/BACKLOG.md`: planned work, one issue per item.
 
+Personal, machine-specific notes go in `AGENTS.local.md` at the main
+checkout's root (gitignored). Read it if it exists.
+
 ## Hard rules
 
 1. **No runtime dependencies.** `server.py` is Python 3.8+ standard library
@@ -40,7 +43,7 @@ More detail:
 4. **Plan edits go through `mut(fn)`** so Undo, autosave, versions and the
    change log see them. View-only state (filters, zoom, scroll) doesn't.
 5. **Escape everything from plan data that goes into HTML** with `esc()`,
-   ids included. `norm()` also limits ids to `[\w-]{1,64}`; don't loosen it.
+   ids included. `norm()` also limits ids to `[\w-]{1,64}`, since imported plans can carry any string; don't loosen it.
 6. **Use the design tokens.** No hard-coded colours, sizes, radii or shadows
    (the feature palette `PAL` excepted); colours use `light-dark()` so both
    themes work. Reuse `.btn`, `.seg`, `.menu`, `.panel`, `.dlg`, `.chip`,
@@ -53,7 +56,7 @@ More detail:
 ## Run it
 
 ```sh
-python3 server.py --port 8090 --data .data-dev   # one port and folder per worktree
+python3 server.py --port 8090 --data .data-dev   # one port and folder per checkout
 ```
 
 Open `http://localhost:8090`, then *Settings* (gear at the foot of the sidebar) > *New sample plan*. The sample
@@ -82,13 +85,13 @@ scripts are classic `<script src>` files, loaded in this order:
 
 | File | What's there |
 |---|---|
-| `core.js` | constants, `icn`, `panelHd`, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`/`histPush`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, `selChain`, `focusSet` |
+| `core.js` | constants, `icn`, `panelHd`, date helpers, model (`mk`, `sample`, `blank`, `norm`), `mut`/`undo`/`histPush`, `compute`, `relStats`, `calc`, `recalc`, filter, `rowsVisible`, priority rows (`prioRows`, `prioPut`), `selChain`, `focusSet` |
 | `scroll.js` | sideways scrolling of Map, Grid and Gantt; the page scrolls vertically |
-| `board.js` | link routing, map, timeline, Gantt, Releases tab, summary, editor drawer, `render`/`soft`, actions, drag |
+| `board.js` | link routing, map, timeline, Gantt, Releases tab, summary, editor drawer, `render`/`soft`, actions, drag, CSV and Jira downloads (`csv`, `jiraCsv`) |
 | `store.js` | `LS`, `Store`, autosave (`save`/`flush`), conflict dialog, plan list, `boot` |
 | `grid.js` | Grid view |
 | `history.js` | History panel |
-| `import.js` | CSV and `.xlsx` import |
+| `import.js` | CSV, `.xlsx` and Jira CSV import; re-import updates matched items (`impMatch`/`impApply`) |
 | `find.js` | Quick find (Ctrl/Cmd+K, `/`) and the shortcuts panel (`?`) |
 | `wiring.js` | menus (`menuSet`), filter, account menu, dialogs, rail, tabs; calls `boot()`, so it loads last |
 
@@ -144,8 +147,13 @@ lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
   storage keys, `planner.db`, `data/`, the `planner-data` volume, `PLANNER_*`
   variables. Renaming them loses people's data. New keys use `planner.`;
   everything people see says **Relyk Chains**.
-- **Parallel agents in worktrees:** use absolute paths (a tool's cwd may be
-  another checkout), and stop only servers you started, never by pattern.
+- **Worktrees live in `.wt/<branch>`** inside the main checkout (gitignored),
+  for example `wt switch -c <branch>` with worktrunk's `worktree-path =
+  "{{ repo_path }}/.wt/{{ branch | sanitize }}"`, or
+  `git worktree add .wt/<name> -b <branch>`. Give each its own server port
+  and `--data` folder.
+- **Parallel agents:** use absolute paths (a tool's cwd may be another
+  checkout), and stop only servers you started, never by pattern.
 
 ## Working style
 
@@ -163,4 +171,5 @@ lookup and children, `sel`/`selRel` what the editor shows, `view`, `relPage`,
 - One issue per branch; note other findings in the PR instead of fixing them.
 - Commits: short imperative subject. PRs use the template and say
   `Closes #<n>`.
-- Never commit `data/`, `.data-*/`, `backups/`, `*.db*`, `node_modules/`.
+- Never commit `data/`, `.data-*/`, `backups/`, `*.db*`, `node_modules/`,
+  `.wt/` or `AGENTS.local.md`.
