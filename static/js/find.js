@@ -1,6 +1,9 @@
 // Quick find (Ctrl/Cmd+K or /) and the Keyboard shortcuts panel (?). Both are modal dialogs built on first use.
 // While one is open, a capture-phase keydown handler takes every key, so the map's Esc, T, Space and Ctrl+Z don't
 // act on the page underneath.
+// Classic script, no modules. Private to this file except the Find namespace it returns; other files use
+// Find.name. Load-time code may use only earlier files' namespaces (AGENTS.md, Globals).
+var Find=(()=>{
 const QF_MAX=50;
 let qfEl=null,qfKeys=null,qfHits=[],qfAt=0;
 const qfTyping=()=>{const a=document.activeElement;return !!a&&(/INPUT|TEXTAREA|SELECT/.test(a.tagName)||a.isContentEditable)};
@@ -12,11 +15,11 @@ function qfMake(id,label,inner){
  w.addEventListener('mousedown',e=>{if(e.target===w)qfClose()});
  document.body.appendChild(w);return w;
 }
-function qfClose(){const w=qfOpenDlg();if(w)dlgClose(w)}
+function qfClose(){const w=qfOpenDlg();if(w)Core.dlgClose(w)}
 
 // ----------------------------------------------------------------------- quick find
 function qfOpen(){
- if(qfKeys&&!qfKeys.hidden)dlgClose(qfKeys);
+ if(qfKeys&&!qfKeys.hidden)Core.dlgClose(qfKeys);
  if(!qfEl){
   qfEl=qfMake('qf','Quick find',`<input id="qf-q" class="qf-q" type="text" role="combobox" aria-expanded="true" aria-controls="qf-list" aria-autocomplete="list" aria-label="Find an item or release by name, ID, ticket key or owner" autocomplete="off" spellcheck="false" placeholder="Name, ID, ticket key or owner">
 <ul id="qf-list" class="qf-list" role="listbox" aria-label="Matches"></ul><p class="qf-foot"><span class="qf-fk"><kbd>↑</kbd><kbd>↓</kbd> choose · </span><kbd>Enter</kbd> open · <kbd>Esc</kbd> close · <kbd>?</kbd> all shortcuts</p>`);
@@ -26,7 +29,7 @@ function qfOpen(){
   ls.addEventListener('click',e=>{const li=e.target.closest('[data-qi]');if(li)qfPick(+li.dataset.qi)});
   ls.addEventListener('mousemove',e=>{const li=e.target.closest('[data-qi]');if(li&&+li.dataset.qi!==qfAt){qfAt=+li.dataset.qi;qfMark()}});
  }
- const q=$('#qf-q');q.value='';dlgOpen(qfEl,q);qfRun();
+ const q=$('#qf-q');q.value='';Core.dlgOpen(qfEl,q);qfRun();
 }
 // Everything findable in the open plan: items in outline order, then releases.
 function qfPool(){
@@ -34,13 +37,13 @@ function qfPool(){
  const out=[],ord={};let i=0;
  const walk=p=>(kids[p]||[]).forEach(n=>{ord[n.id]=i++;walk(n.id)});walk('root');
  for(const n of [...S.items].sort((a,b)=>(ord[a.id]??1e9)-(ord[b.id]??1e9))){
-  const code=C.code[n.id]||'',lbl=C.lbl[n.id]||code,ts=n.type==='obj'||n.type==='feat'?tasksUnder(n):null;
-  const st=ts?`${ts.filter(t=>t.status==='done').length}/${ts.length} done`:LBL[C.eff[n.id]]||'';
+  const code=C.code[n.id]||'',lbl=C.lbl[n.id]||code,ts=n.type==='obj'||n.type==='feat'?Core.tasksUnder(n):null;
+  const st=ts?`${ts.filter(t=>t.status==='done').length}/${ts.length} done`:Core.LBL[C.eff[n.id]]||'';
   out.push({kind:'item',id:n.id,type:n.type,code:lbl,name:n.name||'',owner:n.owner||'',st,
-   hay:[n.name,lbl,code,tkKey(n),n.owner,n.team,KIND[n.type]].join('\n').toLowerCase()});
+   hay:[n.name,lbl,code,Core.tkKey(n),n.owner,n.team,Core.KIND[n.type]].join('\n').toLowerCase()});
  }
- for(const r of S.releases)out.push({kind:'rel',id:r.id,code:'',name:r.name||'Untitled release',owner:'',st:RST[r.status]||'',
-  hay:[r.name,'release',r.target,RST[r.status]].join('\n').toLowerCase()});
+ for(const r of S.releases)out.push({kind:'rel',id:r.id,code:'',name:r.name||'Untitled release',owner:'',st:Core.RST[r.status]||'',
+  hay:[r.name,'release',r.target,Core.RST[r.status]].join('\n').toLowerCase()});
  return out;
 }
 // Every word must appear somewhere (case-insensitive); name and ID hits rank first.
@@ -58,7 +61,7 @@ function qfRun(){
 }
 function qfIcon(h){
  if(h.kind==='rel')return `<span class="qf-ic">${icn('flag')}</span>`;
- return `<span class="qf-ic">${kindGlyph(h)||icn(h.type==='obj'?'tree':'gantt')}</span>`;
+ return `<span class="qf-ic">${MapV.kindGlyph(h)||icn(h.type==='obj'?'tree':'gantt')}</span>`;
 }
 // Escaped text with each matched word wrapped in <mark>.
 function qfHi(s,ws){
@@ -75,11 +78,11 @@ function qfMark(){
 }
 function qfPick(i){
  const h=qfHits[i];if(!h)return;
- dlgClose(qfEl,false);
- if(h.kind==='rel'){openRel(h.id);selRel=h.id;render();return}
+ Core.dlgClose(qfEl,false);
+ if(h.kind==='rel'){Views.openRel(h.id);selRel=h.id;render();return}
  // Releases page shows no items: go back to the map, as the tab does.
- if(view==='rel'){view='map';tlReset=true;gsel=null}
- go(h.id);
+ if(view==='rel'){view='map';Core.tlReset=true;Store.gsel=null}
+ Actions.go(h.id);
  $('#f-name')?.focus();
 }
 
@@ -102,13 +105,13 @@ const QF_KEYS=[
  ['↑ ↓ on the Add button','Open the Add menu'],
 ];
 function qfShortcuts(){
- if(qfEl&&!qfEl.hidden)dlgClose(qfEl);
+ if(qfEl&&!qfEl.hidden)Core.dlgClose(qfEl);
  if(!qfKeys){
-  qfKeys=qfMake('qf-keys','Keyboard shortcuts',`${panelHd('Keyboard shortcuts','data-qfx','Close')}
+  qfKeys=qfMake('qf-keys','Keyboard shortcuts',`${Core.panelHd('Keyboard shortcuts','data-qfx','Close')}
 <dl class="qf-kl">${QF_KEYS.map(([k,d])=>`<dt>${k.split(/(, or |, | \+ )/).map((p,i)=>i%2?esc(p):`<kbd>${esc(p)}</kbd>`).join('')}</dt><dd>${esc(d)}</dd>`).join('')}</dl>`);
   qfKeys.querySelector('[data-qfx]').addEventListener('click',qfClose);
  }
- dlgOpen(qfKeys,qfKeys.querySelector('[data-qfx]'));
+ Core.dlgOpen(qfKeys,qfKeys.querySelector('[data-qfx]'));
 }
 
 document.addEventListener('keydown',e=>{
@@ -132,3 +135,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='/'){e.preventDefault();e.stopPropagation();qfOpen();return}
  if(e.key==='?'){e.preventDefault();e.stopPropagation();qfShortcuts()}
 },true);
+return {
+ qfOpen
+};
+})();

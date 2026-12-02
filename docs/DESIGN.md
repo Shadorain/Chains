@@ -23,8 +23,7 @@ open `docs/design-gallery.html` straight from disk.
 4. **Class names are global and short names collide.** Before adding a class,
    search `app.css` and `static/js/*.js` for it (`.ghost`, for example, is the
    map's drag ghost). Modifiers are short words on the same element
-   (`.btn.pri`), not BEM (`btn--primary`). Before adding a top-level JS name,
-   search `static/js` too.
+   (`.btn.pri`), not BEM (`btn--primary`).
 5. **Map text scales with the map zoom**: write
    `calc(var(--t-sm)*var(--z,1))`. Outside the map `--z` is unset, so the same
    rule works everywhere.

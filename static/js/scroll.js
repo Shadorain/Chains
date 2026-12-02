@@ -8,16 +8,19 @@
 // restyle all of it). A thin native scrollbar (.hsb), sticky at the bottom of the window while the box is on
 // screen, is kept in step both ways. Wheel deltaX, Shift+wheel and sideways touch swipes go through hsSet();
 // so do the map's pan, zoom, edge auto-scroll and column resizes (drag.js, sizes.js).
+// Classic script, no modules. Private to this file except the Scroll namespace it returns; other files use
+// Scroll.name. Load-time code may use only earlier files' namespaces (AGENTS.md, Globals).
+var Scroll=(()=>{
 const HSV={map:{x:0},grid:{x:0},gantt:{x:0}};
-const hsBox=k=>k==='map'?board:$('#'+k+'v');
+const hsBox=k=>k==='map'?Core.board:$('#'+k+'v');
 // The element that slides; the pinned columns that stay (they never need hsReveal()); the one whose right edge
 // is where the sliding part starts to show.
-const hsCnt=k=>k==='map'?grid:hsBox(k).querySelector(k==='grid'?'.gt':'.tli');
+const hsCnt=k=>k==='map'?Core.grid:hsBox(k).querySelector(k==='grid'?'.gt':'.tli');
 const HSPIN={map:'.labels,.corner,.lr.rlh,.tl',grid:'.rn,.nmc',gantt:'.tlc,.tll'},HSEDGE={map:'.corner',grid:'th.nmc',gantt:'.tlc'};
 // The scrollbar's markup; the Grid and Gantt add it after their content on every render, the map's is in index.html.
 const HSB='<div class="hsb" hidden aria-hidden="true" tabindex="-1"><i></i></div>';
 // The map keeps its board between renders, so its scrollbar goes in once here; Grid and Gantt add HSB on each render.
-board.insertAdjacentHTML('beforeend',HSB);
+Core.board.insertAdjacentHTML('beforeend',HSB);
 const hsGet=k=>HSV[k].x;
 // Scrolls view k sideways to x, clamped to its content, and returns where it landed. Takes effect at once,
 // so code that reads positions right after (getBoundingClientRect) sees the new place.
@@ -49,7 +52,7 @@ function hsStop(){cancelAnimationFrame(hsRaf);hsRaf=0}
 function hsTouchMove(e){
  const t=hsT;if(!t||e.pointerId!==t.id)return;
  const dx=e.clientX-t.x0;
- if(!t.on){if(Math.abs(dx)<6)return;if(drag||ld||lnd||td||lb||stD||pan||rowMv?.on){hsT=null;return}rowMv=null;t.on=true}
+ if(!t.on){if(Math.abs(dx)<6)return;if(Core.drag||Drag.ld||Drag.lnd||Core.td||Sizes.lb||Sizes.stD||Drag.pan||Drag.rowMv?.on){hsT=null;return}Drag.rowMv=null;t.on=true}
  hsSet(t.k,t.s0-dx);
  const dt=e.timeStamp-t.t;if(dt>0)t.v=.8*(t.lx-e.clientX)/dt+.2*t.v;t.t=e.timeStamp;t.lx=e.clientX;
 }
@@ -86,3 +89,7 @@ for(const k of Object.keys(HSV)){
 // (the app bar is hidden there, so it measures 0).
 function stickTops(){const a=$('.appbar').offsetHeight,t=$('.toolbar').offsetHeight,s=document.documentElement.style;s.setProperty('--ab',a+'px');s.setProperty('--stk',a+t+'px')}
 {const o=new ResizeObserver(stickTops);o.observe($('.appbar'));o.observe($('.toolbar'));stickTops()}
+return {
+ HSB,hsFit,hsGet,hsReveal,hsSet
+};
+})();

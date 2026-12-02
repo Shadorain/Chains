@@ -1,7 +1,7 @@
 // Relyk Chains: link routing (poly, route, fanOut, laneOut, xings, tagAt).
-// Classic script, no modules. Top-level names are shared globals across static/js/*.js;
-// load order is set in index.html.
-
+// Classic script, no modules. Private to this file except the Links namespace it returns; other files use
+// Links.name. Load-time code may use only earlier files' namespaces (AGENTS.md, Globals).
+var Links=(()=>{
 function poly(p){
  const pts=p.filter((q,i)=>i===0||Math.abs(q[0]-p[i-1][0])+Math.abs(q[1]-p[i-1][1])>.5);
  let d=`M${pts[0][0]},${pts[0][1]}`;
@@ -123,3 +123,7 @@ function tagAt(pts,w,RH,kinds,free,hit){
  }
  return best;
 }
+return {
+ fanOut,laneOut,poly,route,tagAt
+};
+})();
