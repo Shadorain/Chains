@@ -7,10 +7,13 @@ open `docs/design-gallery.html` straight from disk.
 
 ## Rules
 
-1. **Never hard-code a colour, size, radius, shadow or duration.** Use a token.
-   If none fits, add one to `:root` at the top of `app.css` and to the table
-   below. The only exceptions: the feature colour palette `PAL`, the fixed rail
-   colours (also tokens), and map geometry that `board.js` computes in pixels.
+1. **Never hard-code a colour, size, radius, shadow, layer or duration.** Use a
+   token. If none fits, add one to `:root` at the top of `app.css` and to the
+   table below. The only exceptions: the feature colour palette `PAL` (also
+   the legend's feature swatch and the custom-colour wheel), the fixed rail
+   colours (also tokens), hairline borders (1-2px), the fixed sizes of status
+   glyphs and map geometry that `board.js` computes in pixels, and small
+   optical nudges that line a glyph up with its text.
 2. **Light and dark come from the tokens.** Colours use `light-dark()`; check
    both themes (account menu > Theme) after any change.
 3. **Reuse a component before writing a new rule.** A new button is `.btn` plus
@@ -40,15 +43,39 @@ open `docs/design-gallery.html` straight from disk.
 | States | `--ok` done/satisfied, `--late` overdue/late, `--red` and `--redbg` blocked, `--yel` ready/critical, `--onyel`, `--onfill` text on a solid fill | status colours |
 | Links | `--FS` ink, `--SS` the accent blue, `--FF` teal, `--SF` violet | link type colours, all cool so none reads as a state |
 | Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour | |
-| Rail | `--rail --railhi --railon --railline --railmute --railink --railfield --railacc --railok --railwarn --brand --brandhi` | the dark sidebar (same in both themes): the neutrals' slate hue, dark; `--brand` is the accent, `--railacc` its dark value |
+| Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar (same in both themes): the neutrals' slate hue, dark; `--railstrong` white for hover and pressed text, `--brand` is the accent, `--railacc` its dark value |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px | padding, margin, gap |
 | Radius | `--r-sm` 3px, `--r-md` 6px, `--r-lg` 8px, `--r-pill`; `50%` only for round glyphs | corners |
 | Type | `--t-xs` 12, `--t-sm` 13, `--t-md` 14 (body), `--t-lg` 16 (inputs, headings), `--t-xl` 20 (title, dialog heading), `--t-2xl` 24 (close glyph); `--font`, `--mono` | font sizes |
-| Controls | `--ctl` 36px, `--ctl-sm` 30px | button heights |
+| Controls | `--ctl` 36px, `--ctl-sm` 30px | button heights, and table rows in the Grid and on a release page |
 | Elevation | `--e1` lifted while dragged, `--e2` menus/popovers/toast, `--e3` dialogs and panels | box-shadow |
+| Rings | `--ring-on` a pressed part of the summary bar, `--crit-halo` the yellow critical-path halo | box-shadow drawn as a ring |
+| Layers | see below | z-index |
 | Focus | `--focus` | `outline` on `:focus-visible` |
 | Motion | `--dur` (0s with reduced motion) | transitions |
+
+### Layers
+
+One z-index scale for the page, lowest first. Use the token; never a bare
+number for anything that floats over the page.
+
+| Token | Value | What |
+|---|---|---|
+| `--z-toolbar` | 15 | the sticky toolbar |
+| `--z-appbar` | 16 | the sticky app bar |
+| `--z-panel` | 22 | side panels (`#dr`) and their resize edge |
+| `--z-panel-aux` | 23 | History and other `.panel.aux`, over the editor |
+| `--z-rail` | 30 | the rail |
+| `--z-scrim` | 44 | the phone drawer's backdrop |
+| `--z-drawer` | 45 | the rail as the phone drawer |
+| `--z-menu` | 47 | menus and the legend, over panels and the drawer |
+| `--z-dlg` | 50 | dialogs |
+| `--z-toast` | 60 | toasts and the skip link |
+
+Inside a view (`.board`, `.ganttv` and `.gridv` each isolate their own
+stack) and inside one component (a panel's sticky header, the rail footer),
+plain `1`-`8` order the layers locally; they never meet the page scale.
 
 ## Colour
 
@@ -234,8 +261,8 @@ control carries the label. Sizes: `--ico-sm` 14px (carets, inline), `--ico-md`
 16px (buttons, menu items), `--ico-lg` 20px (`.btn.icon`). Names: plus, minus,
 upload, download, search, archive, history, settings, more, user, filter, undo,
 view, zoom-in, zoom-out, info, maximize, minimize, x, check, chev-down/-up/-left/-right,
-grip, map, grid, gantt, flag, calendar, link, unlink, trash, copy, sun, moon,
-monitor, server, alert, clock, eye, eye-off, pin, lock, menu. Add a new one as a
+grip, map, grid, gantt, flag, calendar, link, copy, sun, moon, monitor, server,
+alert, menu, tree, rank. Add a new one as a
 `<symbol>` in the same style. Icons replace text stand-ins (×, ▾, ✓, ←); status
 glyphs below are data marks, not icons.
 
