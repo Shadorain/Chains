@@ -36,14 +36,14 @@ open `docs/design-gallery.html` straight from disk.
 
 | Group | Tokens | Use |
 |---|---|---|
-| Ground | `--bg` page, `--pane` light band, `--chrome` toolbar and table heads, `--conc` concrete fill | surfaces |
-| Lines | `--line` row rules and menu dividers, `--hair` borders of buttons, cards and popovers, `--edge` field and checkbox borders (3:1) | borders |
+| Ground | `--bg` page, `--chrome` toolbar and table heads, `--pane` light band, `--raised` ground of menus, the legend, dialogs and side panels (a step above the page in dark), `--raised2` a band inside them, `--conc` concrete fill | surfaces |
+| Lines | `--line` row rules and menu dividers, `--hair` borders of buttons and cards, `--rim` the border of menus, the legend, dialogs and side panels (3:1 against the dark page), `--edge` field and checkbox borders (3:1) | borders |
 | Text | `--ink`, `--mute` | body and secondary text |
-| Accent | `--accent`, `--accentbg` | selection, primary buttons, focus, links |
-| States | `--ok` done/satisfied, `--late` overdue/late, `--red` and `--redbg` blocked, `--yel` ready/critical, `--onyel`, `--onfill` text on a solid fill | status colours |
+| Accent | `--accent`, `--accentbg`; `--solid`, `--solidhi`, `--onsolid` | the accent (step 11) for selection, focus and links; the solid fill (step 9, white text) for the primary button, the selected tab or segment and a ticked box |
+| States | `--ok` done/satisfied, `--late` overdue/late, `--red` and `--redbg` blocked, `--yel` ready/critical, `--onyel`, `--onfill` text on a state or accent fill | status colours |
 | Links | `--FS` ink, `--SS` the accent blue, `--FF` teal, `--SF` violet | link type colours, all cool so none reads as a state |
 | Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour | |
-| Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar (same in both themes): the neutrals' slate hue, dark; `--railstrong` white for hover and pressed text, `--brand` is the accent, `--railacc` its dark value |
+| Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar (same in both themes): Indigo's dark grounds under Slate's dark borders and text; `--railstrong` white for hover and pressed text, `--brand` is Indigo 9, `--railacc` the accent's dark value |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px | padding, margin, gap |
 | Radius | `--r-sm` 3px, `--r-md` 6px, `--r-lg` 8px, `--r-pill`; `50%` only for round glyphs | corners |
@@ -79,32 +79,60 @@ plain `1`-`8` order the layers locally; they never meet the page scale.
 
 ## Colour
 
-One palette, picked in OKLCH (decision 35). Every neutral and the rail share
-one cool slate hue (255-258) at low chroma. One blue does action, selection,
-focus, the brand and the SS link. Text-strength colours sit in one lightness
-band per theme (L .52-.56 light, .71-.81 dark), so none shouts over another.
+Every colour is a step of a [Radix Colors](https://www.radix-ui.com/colors)
+scale (decision 37, refining 35), copied into the top of `app.css` as
+`--<scale>-<step>` (light) and `--<scale>-d<step>` (dark) under an MIT
+attribution; nothing is loaded at runtime. Only the steps in use are kept.
+Radix gives each step a job, and the tokens follow it: 1-2 grounds, 3-5
+component grounds and hover, 6-8 borders, 9-10 solid fills, 11-12 text.
 
-| Role | Light | Dark | Hue |
+| Token | Scale | Light step | Dark step |
 |---|---|---|---|
-| `--accent` (= `--SS`, `--brand`) | `#1864cb` | `#7daff9` | 258 |
-| `--red` blocked | `#c32327` | `#f77269` | 26 |
-| `--late` overdue, late | `#a75600` | `#faaf58` | 58 |
-| `--yel` ready, critical | `#f7e339` | `#edd643` | 102 |
-| `--ok` done | `#237c40` | `#72cf8e` | 150 |
-| `--FF` | `#007979` | `#5ecbcb` | 195 |
-| `--SF` | `#7444b4` | `#c0a2f5` | 300 |
-| `--rail` | `#171e2a` | same | 258 |
+| `--bg` | Slate | 1 | 1 |
+| `--chrome` | Slate | 2 | 2 |
+| `--pane` | Slate | 3 | 3 |
+| `--raised` (menus, dialogs, panels) | Slate | 1 | 3 |
+| `--raised2` (a band inside them) | Slate | 3 | 4 |
+| `--plan` / `--planb` | Slate | 4 / 8 | 4 / 8 |
+| `--hover` | Slate alpha | a4 | a4 |
+| `--line` / `--hair` / `--conc` | Slate | 6 / 7 / 7 | 6 / 7 / 7 |
+| `--rim` (menu, dialog, panel border) | Slate | 7 | 8 |
+| `--edge` (field borders, 3:1) | Slate | 9 | 9 |
+| `--mute` / `--ink` | Slate | 11 / 12 | 11 / 12 |
+| `--accent` (= `--SS`) | Indigo | 11 | 11 |
+| `--accentbg` | Indigo | 3 | 3 |
+| `--solid` / `--solidhi` (= `--brand` / `--brandhi`) | Indigo | 9 / 10 | 9 / 10 |
+| `--red` / `--redbg` blocked | Red | 11 / 3 | 11 / 3 |
+| `--late` overdue, late | Brown / Orange | Brown 11 | Orange 11 |
+| `--yel` ready, critical | Yellow | 9 | 9 |
+| `--ok` done | Grass | 11 | 11 |
+| `--FF` | Teal | 11 | 11 |
+| `--SF` | Violet | 11 | 11 |
+| `--rail` / `--railhi` / `--railon` | Indigo (dark) | 2 / 3 / 4 | same |
+| `--railline` / `--railmute` / `--railink` | Slate (dark) | 9 / 11 / 12 | same |
 
-States keep wide hue gaps and a second cue: blocked is a thick red outline or a
-dot with a white bar, waiting is dashed, ready has a yellow square, late is a
-side tick or dashed chip. Washes (`--accentbg`, `--redbg`) are their colour
-mixed 9% into the light ground, 20% into the dark one. Text passes AA on the
-ground and its washes; field borders and glyphs pass 3:1.
+Departures from the step roles, each for contrast: `--edge` is step 9
+because step 8 is under 3:1 against the ground; light `--late` is Brown 11
+because Amber 11 and Orange 11 fall under 4.5:1 on `--chrome` and `--pane`,
+and dark `--late` is Orange 11 because dark Amber 11 is yellow and would read
+as ready. Blue 9 fails 4.5:1 under white text, so the accent is Indigo, whose
+step 9 passes in both themes.
+
+Menus, the legend, dialogs and side panels redefine `--bg`, `--pane` and
+`--chrome` to `--raised` and `--raised2`, so in dark mode they sit a step
+above the page (shadows barely show on a dark ground) and everything inside
+them follows. States keep wide hue gaps and a second cue: blocked is a thick
+red outline or a dot with a white bar, waiting is dashed, ready has a yellow
+square, late is a side tick or dashed chip. Body and hint text pass AA 4.5:1
+on the surface they sit on, raised surfaces included; field borders, focus
+rings and glyphs pass 3:1.
 
 Feature colours (`PAL` in `board.js`) keep ten slots and hue families (blue,
 teal, violet, raspberry, ochre, green, olive, purple, cyan, slate) at one
 lightness and chroma. Plans store the hex, so a colour from the old palette
 (`PAL0`) is shown as the new colour in its slot; any other hex shows as stored.
+`PAL` stays as it is under the Radix palette: its mid-tones sit between the
+scales' step 9 and 11 and carry white text, so none clashes with a state.
 
 ## Components
 

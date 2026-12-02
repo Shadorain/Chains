@@ -9,30 +9,50 @@
 
 /* ======================================================================= tokens */
 :root{color-scheme:light dark;
- /* Palette (docs/DESIGN.md, Colour). Picked in OKLCH: neutrals and the rail share one cool slate hue (255-258) at low
-    chroma; text-strength hues sit at L .52-.56 in light and .71-.81 in dark, so no colour shouts over another. States
-    keep wide hue gaps (red 26, late 58, yellow 102, green 150) and the link types stay cool (blue 258, teal 195, violet
-    300) so a line never reads as a state. --onyel: ink on safety yellow, the same in both themes. --onfill: text on
-    solid accent, red or orange fills, which are pale in dark mode so they take dark text. --edge: a field's border,
-    3:1 against the ground. Washes (--accentbg, --redbg) are their colour mixed 9% into the light ground, 20% into the
-    dark one. --shade: shadow colour, black at half strength in light and full strength in dark so shadows still show
-    on the dark ground; the elevation tokens mix it down to their own strength. */
- --bg:light-dark(#fff,#15171a);--ink:light-dark(#0f1216,#e8ebef);--mute:light-dark(#595e64,#a7abb1);
- --line:light-dark(#e6e8eb,#2b2e32);--hair:light-dark(#d6d9de,#35383d);--edge:light-dark(#8e9398,#65696f);
- --pane:light-dark(#f2f4f6,#1d1f23);--chrome:light-dark(#f5f7f9,#1a1c1f);--conc:light-dark(#d2d4d8,#3d4044);
- --accent:light-dark(#1864cb,#7daff9);--accentbg:light-dark(#eaf1fa,#2a3547);
- --yel:light-dark(#f7e339,#edd643);--onyel:#0f1216;--onfill:light-dark(#fff,#0f1216);
- --red:light-dark(#c32327,#f77269);--redbg:light-dark(#faebec,#42292a);
- --ok:light-dark(#237c40,#72cf8e);--late:light-dark(#a75600,#faaf58);
- --FS:var(--ink);--SS:var(--accent);--FF:light-dark(#007979,#5ecbcb);--SF:light-dark(#7444b4,#c0a2f5);
- /* Roles. --plan/--planb: timeline plan bars. */
- --plan:color-mix(in srgb,var(--ink) 11%,var(--bg));--planb:color-mix(in srgb,var(--ink) 36%,var(--bg));
- --hover:color-mix(in srgb,var(--ink) 7%,transparent);
- --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:rgb(0 0 0/.42);
- /* The rail (sidebar) is dark in both themes, so its colours are fixed: the slate hue at low lightness. --brand is the
-    accent itself (also the logo; PAL[0] is the same hue), --railacc the accent's dark-theme value. */
- --rail:#171e2a;--railhi:#222c3a;--railon:#28374e;--railline:#364050;--railmute:#a4afbe;--railink:#e7ebf2;--railfield:#1f2733;
- --railstrong:#fff;--railacc:#7daff9;--brand:#1864cb;--brandhi:#1556b0;
+ /* Radix Colors scales, steps this sheet uses (light, then -dN for dark). Radix Colors, MIT License, Copyright (c)
+    2021 Radix, github.com/radix-ui/colors; values copied from @radix-ui/colors 3.0.0, nothing is loaded at runtime.
+    Step roles: 1-2 grounds, 3-5 component grounds and hover, 6-8 borders, 9-10 solid fills, 11-12 text. */
+ --slate-1:#fcfcfd;--slate-2:#f9f9fb;--slate-3:#f0f0f3;--slate-4:#e8e8ec;--slate-6:#d9d9e0;--slate-7:#cdced6;
+ --slate-8:#b9bbc6;--slate-9:#8b8d98;--slate-11:#60646c;--slate-12:#1c2024;--slate-a4:#00002d17;
+ --slate-d1:#111113;--slate-d2:#18191b;--slate-d3:#212225;--slate-d4:#272a2d;--slate-d6:#363a3f;--slate-d7:#43484e;
+ --slate-d8:#5a6169;--slate-d9:#696e77;--slate-d11:#b0b4ba;--slate-d12:#edeef0;--slate-da4:#d3edf81d;
+ --indigo-3:#edf2fe;--indigo-9:#3e63dd;--indigo-10:#3358d4;--indigo-11:#3a5bc7;
+ --indigo-d2:#141726;--indigo-d3:#182449;--indigo-d4:#1d2e62;--indigo-d10:#5472e4;--indigo-d11:#9eb1ff;
+ --red-3:#feebec;--red-11:#ce2c31;--red-d3:#3b1219;--red-d11:#ff9592;
+ --brown-11:#815e46;--orange-d11:#ffa057;--grass-11:#2a7e3b;--grass-d11:#71d083;--yellow-9:#ffe629;
+ --teal-11:#008573;--teal-d11:#0bd8b6;--violet-11:#6550b9;--violet-d11:#baa7ff;
+ /* Palette (docs/DESIGN.md, Colour): every token is a Radix step. Neutrals are Slate; the accent, brand and SS link
+    Indigo; states Red (blocked), Brown/Orange (late), Yellow (ready, critical), Grass (done); link types ink, Indigo,
+    Teal and Violet, all cool, so a line never reads as a state. Text-strength colours are step 11, which Radix
+    tunes to 4.5:1 on its grounds. Late is Brown 11 in light (Amber and Orange 11 miss 4.5:1 on --chrome and --pane)
+    and Orange 11 in dark (dark Amber 11 is yellow and would read as ready). --edge: a field's border, step 9 since
+    step 8 is under 3:1 against the ground. --solid/--onsolid:
+    the primary button, the selected tab and a ticked box, Indigo 9 with white text in both themes. --onfill: text on
+    the step-11 fills (red, late, the accent as a fill), pale in dark mode so they take dark text. --onyel: ink on
+    safety yellow, the same in both themes. --raised/--raised2: the ground and inner ground of menus, dialogs and
+    side panels, which sit a step above the page in dark mode (shadows barely show there); see .menu. --rim: their
+    border, 3:1 against the dark page. --shade: shadow colour, the elevation tokens mix it down to their own strength. */
+ --bg:light-dark(var(--slate-1),var(--slate-d1));--chrome:light-dark(var(--slate-2),var(--slate-d2));
+ --pane:light-dark(var(--slate-3),var(--slate-d3));--raised:light-dark(var(--slate-1),var(--slate-d3));
+ --raised2:light-dark(var(--slate-3),var(--slate-d4));--rim:light-dark(var(--slate-7),var(--slate-d8));
+ --ink:light-dark(var(--slate-12),var(--slate-d12));--mute:light-dark(var(--slate-11),var(--slate-d11));
+ --line:light-dark(var(--slate-6),var(--slate-d6));--hair:light-dark(var(--slate-7),var(--slate-d7));
+ --edge:light-dark(var(--slate-9),var(--slate-d9));--conc:light-dark(var(--slate-7),var(--slate-d7));
+ --accent:light-dark(var(--indigo-11),var(--indigo-d11));--accentbg:light-dark(var(--indigo-3),var(--indigo-d3));
+ --solid:var(--indigo-9);--solidhi:light-dark(var(--indigo-10),var(--indigo-d10));--onsolid:#fff;
+ --yel:var(--yellow-9);--onyel:var(--slate-12);--onfill:light-dark(#fff,var(--slate-d1));
+ --red:light-dark(var(--red-11),var(--red-d11));--redbg:light-dark(var(--red-3),var(--red-d3));
+ --ok:light-dark(var(--grass-11),var(--grass-d11));--late:light-dark(var(--brown-11),var(--orange-d11));
+ --FS:var(--ink);--SS:var(--accent);--FF:light-dark(var(--teal-11),var(--teal-d11));--SF:light-dark(var(--violet-11),var(--violet-d11));
+ /* Roles. --plan/--planb: timeline plan bars. --hover: Slate's alpha step 4, so it shows on any ground. */
+ --plan:light-dark(var(--slate-4),var(--slate-d4));--planb:light-dark(var(--slate-8),var(--slate-d8));
+ --hover:light-dark(var(--slate-a4),var(--slate-da4));
+ --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:light-dark(rgb(0 0 0/.4),rgb(0 0 0/.6));
+ /* The rail (sidebar) is dark in both themes, so its colours are fixed: Indigo's dark grounds (2-4) under Slate's dark
+    borders and text. --brand is Indigo 9 (also the logo; PAL[0] is a close blue), --railacc the accent's dark value. */
+ --rail:var(--indigo-d2);--railhi:var(--indigo-d3);--railon:var(--indigo-d4);--railline:var(--slate-d9);
+ --railmute:var(--slate-d11);--railink:var(--slate-d12);--railfield:var(--slate-d1);
+ --railstrong:#fff;--railacc:var(--indigo-d11);--brand:var(--indigo-9);--brandhi:var(--indigo-10);
  /* Spacing */
  --s1:2px;--s2:4px;--s3:8px;--s4:12px;--s5:16px;--s6:24px;
  /* Radius */
@@ -61,8 +81,8 @@
  /* Glyphs CSS draws: --chk, the sprite's check as a mask (painted in any colour); --chev, the sprite's chev-down as a
     select's background in the --mute of the theme in use (a background image can't take currentColor). */
  --chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
- --chev-l:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23595e64' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
- --chev-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23a7abb1' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+ --chev-l:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2360646c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+ --chev-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b4ba' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
  --chev:var(--chev-l)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--chev:var(--chev-d)}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]){--chev:var(--chev-d)}}
@@ -94,8 +114,8 @@ table,input,.gt{font-variant-numeric:tabular-nums}
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:var(--ctl);padding:0 var(--s4);border:1px solid var(--hair);border-radius:var(--r-md);background:var(--bg);color:var(--ink);font-size:var(--t-md);font-weight:600;line-height:1.2;white-space:nowrap;cursor:pointer;text-decoration:none}
 .btn:hover{background:var(--chrome)}
 .btn:disabled{opacity:.4;cursor:default;background:var(--bg)}
-.btn.pri{background:var(--accent);border-color:var(--accent);color:var(--onfill)}
-.btn.pri:hover{background:color-mix(in srgb,var(--accent) 86%,var(--ink))}
+.btn.pri{background:var(--solid);border-color:var(--solid);color:var(--onsolid)}
+.btn.pri:hover{background:var(--solidhi)}
 .btn.quiet{border-color:transparent;background:none;padding:0 var(--s3)}
 .btn.quiet:hover{background:var(--hover)}
 .btn.quiet:disabled{background:none}
@@ -120,14 +140,17 @@ table,input,.gt{font-variant-numeric:tabular-nums}
 .seg{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1);background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-lg)}
 .seg>button{display:inline-flex;align-items:center;gap:var(--s2);min-height:calc(var(--ctl-sm) - 2px);padding:0 var(--s3);border:0;border-radius:var(--r-md);background:none;color:var(--mute);font-size:var(--t-sm);font-weight:600;white-space:nowrap;cursor:pointer}
 .seg>button:hover{color:var(--ink);background:var(--hover)}
-.seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--accent);color:var(--onfill)}
+.seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--solid);color:var(--onsolid)}
 .seg>button:disabled{opacity:.4;cursor:default;background:none}
 
 /* Menu: a popover list under its button, opened and closed by menuSet() (wiring.js) for every menu. One family with the
    fields: items are --ctl-sm rows at the fields' radius and inset, hover is the --hover tint, keyboard focus the same
    tint plus the --focus ring drawn inside. Items are buttons with role=menuitem; .msub is a second line, kbd.vkb a key
    hint, hr a full-width divider, .fh a group heading. .lgd (the legend) shares the popover surface. */
-.menu,.lgd{position:fixed;z-index:var(--z-menu);background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-lg);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
+/* Raised surfaces (menus, the legend, dialogs, side panels) take --raised as their ground, so everything inside that
+   paints --bg, --pane or --chrome (buttons, fields, callouts) sits on it rather than on the page's ground. */
+.menu,.lgd,.dlg,.panel{--bg:var(--raised);--pane:var(--raised2);--chrome:var(--raised2)}
+.menu,.lgd{position:fixed;z-index:var(--z-menu);background:var(--bg);border:1px solid var(--rim);border-radius:var(--r-lg);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
 .menu[hidden],.lgd[hidden]{display:none}
 .menu:focus,.lgd:focus{outline:none}
 .menu{display:flex;flex-direction:column;gap:1px;min-width:240px;max-width:min(340px,calc(100vw - 16px));padding:var(--s2)}
@@ -155,7 +178,7 @@ table,input,.gt{font-variant-numeric:tabular-nums}
    70% of the window, and never wider than the window. */
 .panel,.drh{--pw:min(100%,max(440px,min(var(--drw,440px),70vw)))}
 .panel.aux,.panel.aux+.drh{--pw:min(100%,max(440px,min(var(--hpw,440px),70vw)))}
-.panel{position:fixed;top:0;right:0;bottom:0;z-index:var(--z-panel);width:var(--pw);overflow:auto;padding:0 var(--s5) 40px;background:var(--bg);border-left:1px solid var(--hair);transform:translateX(105%);visibility:hidden;transition:transform var(--dur) ease-out,visibility 0s var(--dur);container-type:inline-size}
+.panel{position:fixed;top:0;right:0;bottom:0;z-index:var(--z-panel);width:var(--pw);overflow:auto;padding:0 var(--s5) 40px;background:var(--bg);border-left:1px solid var(--rim);transform:translateX(105%);visibility:hidden;transition:transform var(--dur) ease-out,visibility 0s var(--dur);container-type:inline-size}
 .panel.aux{z-index:var(--z-panel-aux)}
 .panel.open{transform:none;visibility:visible;box-shadow:var(--e3);transition:transform var(--dur) ease-out}
 .panel-hd{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:var(--s4);margin:0 calc(-1*var(--s5)) var(--s3);padding:var(--s2) var(--s2) var(--s2) var(--s5);background:var(--bg);border-bottom:1px solid var(--line)}
@@ -186,7 +209,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .ov{position:fixed;inset:0;z-index:var(--z-dlg);display:grid;place-items:center;padding:var(--s5);background:var(--scrim)}
 .ov.top{place-items:start center;padding-top:12vh}
 .ov[hidden]{display:none}
-.dlg{width:min(680px,100%);max-height:90vh;overflow:auto;padding:var(--s5) var(--s6) var(--s6);background:var(--bg);color:var(--ink);border:1px solid var(--hair);border-radius:var(--r-lg);box-shadow:var(--e3)}
+.dlg{width:min(680px,100%);max-height:90vh;overflow:auto;padding:var(--s5) var(--s6) var(--s6);background:var(--bg);color:var(--ink);border:1px solid var(--rim);border-radius:var(--r-lg);box-shadow:var(--e3)}
 .dlg.wide{width:min(860px,100%)}
 .dlg.flush{display:flex;flex-direction:column;padding:0;overflow:hidden}
 .dlg>h2{margin:0 0 var(--s2);font-size:var(--t-xl)}
@@ -246,10 +269,10 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 /* Checkbox and radio: the same --edge border, the accent when on, with the sprite's check (or a dot) in --onfill. */
 :where(input[type=checkbox],input[type=radio]){-webkit-appearance:none;appearance:none;flex:none;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1.5px solid var(--edge);border-radius:var(--r-sm);background:var(--bg);vertical-align:-.2em;cursor:pointer;transition:background-color var(--dur),border-color var(--dur)}
 :where(input[type=radio]){border-radius:50%}
-:where(input[type=checkbox])::before{content:'';width:12px;height:12px;background:var(--onfill);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;transform:scale(0);transition:transform var(--dur)}
-:where(input[type=radio])::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--onfill);transform:scale(0);transition:transform var(--dur)}
+:where(input[type=checkbox])::before{content:'';width:12px;height:12px;background:var(--onsolid);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;transform:scale(0);transition:transform var(--dur)}
+:where(input[type=radio])::before{content:'';width:6px;height:6px;border-radius:50%;background:var(--onsolid);transform:scale(0);transition:transform var(--dur)}
 :where(input[type=checkbox],input[type=radio]):hover{border-color:var(--mute)}
-:where(input[type=checkbox],input[type=radio]):checked{border-color:var(--accent);background:var(--accent)}
+:where(input[type=checkbox],input[type=radio]):checked{border-color:var(--solid);background:var(--solid)}
 :where(input[type=checkbox],input[type=radio]):checked::before{transform:none}
 :where(input[type=checkbox],input[type=radio]):disabled{opacity:.45;cursor:not-allowed}
 /* File input: its button is a .btn; the file name beside it is muted. */
