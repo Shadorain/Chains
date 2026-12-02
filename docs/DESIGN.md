@@ -178,8 +178,11 @@ check mark, drawn by CSS with `--chk`, the checkboxes' check). Items are
 `--ctl-sm` rows at the fields' radius; hover and keyboard focus share the
 `--hover` tint (focus adds the ring inside), `hr` dividers run full width in
 `--line` and `p.fh` heads a group, so menus read as one family with fields.
-Items are optionally led by a 16px icon where it aids scanning
-(Duplicate copy, Archive archive, Download download), `.msub` a second line, `kbd.vkb` a key hint, `hr` a divider.
+Group with a `p.fh` head (*Download*, *Rows*, *Lines*, *Work*, *Checkpoints*)
+rather than dividers between every few items; keep `hr` for the one item set
+apart (Archive, Find) and `.msub` for a fact that changes (where Add puts a
+task), not for a description. Items are optionally led by a 16px icon where it
+aids scanning (Duplicate copy, Archive archive, Download download), `kbd.vkb` a key hint.
 The Legend `.lgd` is the same kind of popover. **Any new menu: add the button
 and the list to `index.html`; no new JS is needed to open or close it.**
 
@@ -198,6 +201,35 @@ and stays in view while the panel scrolls. Section headings are `h3` (a count
 in a `span`), the footer actions an `.acts` row. Esc or a click outside closes
 it, and focus goes back to the row it was opened from. Width is dragged on its
 left edge (`.drh`, a Resize edge).
+
+### Settings dialog `#apd`
+The app-scope dialog (decision 40): a header (title, one muted line, close), a
+section list on the left (`.aps-nav`, a vertical `role="tablist"`; a 2×2 grid
+of tabs on phones), one section (`.aps-pn`, `role="tabpanel"`) at a time, and
+Done at the foot. It keeps one height, so switching sections doesn't jump, and
+opens on the last section shown (`planner.apsec`). Arrow keys, Home and End move
+along the list. `apNav()` builds the list from each `section[data-apsec]` in the
+dialog, in markup order: `data-aplabel` is the tab's name and `data-apicon` its
+icon, so a new section is markup only; a heading first in such a section is for
+screen readers only. Inside a section, `.aprow` is a muted label column and its
+control (stacked on phones), and `.apacts` the section's actions at its foot
+with at most one hint under them. A new preference is one `.aprow` in the
+section it belongs to; a hint only where it prevents a mistake, one short line.
+
+### Item editor `#dr`
+`renderDrawer()` in `board.js` (decision 40). In view: the name, then status
+and owner (or the item's equivalents), the state callout, its dates, and its
+links. A link is one `.dep` row (status glyph, name, type tag, state, Edit,
+Remove); Edit (`data-lko`) opens its type, lag, status and note under it
+(`.dbody`), and a note shows as one muted line while closed. *Add link* opens the
+search picker (`#pickw`); ticking adds a link, unticking removes one. Everything
+else goes in `.edsecs`, a ruled list of collapsed sections built with
+`edBox(key, title, body, summary)`: *Details*, *Step and dates* (tasks) or
+*Gate* (milestones and externals), *Waits on and feeds* (features), *Notes*,
+*More options* and *Change history*. Each remembers its open state per viewer
+(`planner.edsec`; *More options* uses `planner.edmore`), and its summary names
+what is set inside, so a value is never out of sight. The footer `.acts` row has
+Move up and Move down on the left and Delete on the right.
 
 ### Resize edge `.sep`
 A 12px strip on an edge that drags to resize (panel widths, the Work breakdown
@@ -269,11 +301,11 @@ count in `meta`.
 ### Check row `.fo` / `.pk`
 A checkbox whose whole row is its label, from `checkRow(cls, inputAttrs,
 innerHtml)` in `core.js`: the Filter menu (`.fo`), the editor's link picker
-and *Hide the rest* (`.pk`).
+behind *Add link* and *Hide the rest* (`.pk`).
 
 ### Disclosure `.more`
-A collapsed section (`details.more > summary`): the editor's *More options*
-and *Change history*; `.impp` is the import dialog's paste box. The summary
+A collapsed section (`details.more > summary`): the editor's sections
+(`edBox`) and *Change history*; `.impp` is the import dialog's paste box. The summary
 starts with `icn('chev-right','cv')`, turned down while open; the browser's
 marker is hidden.
 
