@@ -65,7 +65,7 @@ time can only use names from its own file or an earlier one.
 | `js/store.js` (`// ===== storage`) | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush` autosave, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, `boot` |
 | `js/grid.js` (`// ----- grid`) | `GCOLS`, `GEDIT`, `cellHtml`, `gridRows`, `renderGrid`, keyboard moves, `gridEdit`, `setCell`, `parseDeps` |
 | `js/history.js` (`// ===== history`) | change log and versions panel (`loadHist`, `renderHist`) |
-| `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing, `buildImport` |
+| `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing (including Jira exports), `buildImport`, `impMatch`/`impApply` (re-import updates matched items). The Jira download, `jiraCsv`, sits next to `csv` in `board.js` |
 | `js/wiring.js` (`// ===== wiring`) | menus (Settings and More in the app bar, the toolbar's Add menu with arrow-key support, `placeMenu` for toolbar menus), filter menu (`renderFlt`, `fltLoad`, `fltSave`), the System settings panel (`sysPanel`, `setTheme`), dialogs, rail (including the release list) and tabs; ends with `boot()`, so it loads last |
 
 ### Data model (plan JSON, `S`)

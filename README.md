@@ -101,6 +101,63 @@ If your registry already has an approved Python image, build against it instead:
 - *Settings* > *System settings* > *Theme* picks Light, Dark or System (follow
   your computer). It is saved in your browser, not in the plan.
 
+## Moving plans to and from Jira
+
+Everything goes through files; the app never talks to Jira itself, so it still
+works on a network with no Jira access.
+
+**From Jira.** In Jira (Cloud or Data Center), search for the issues you want and
+choose *Export* > *Export CSV (all fields)*. In Relyk Chains, choose *Import* and
+pick the file. The app recognises a Jira export and fills in the column choices:
+
+| Jira column | Becomes |
+|---|---|
+| Issue Type *Epic* | a feature |
+| an issue that is the parent of an epic (an Initiative, for example) | an objective |
+| Story, Task, Bug and other issues | tasks, under their epic |
+| Sub-task | a task in the same feature as its parent (plans have three levels) |
+| Parent / Parent id / Epic Link / Parent summary | where the item goes |
+| Outward and Inward issue link (Blocks) | finish-to-start dependencies |
+| Assignee | owner |
+| Status Category (To Do, In Progress, Done) | status; a status named like "Blocked" stays Blocked |
+| Start date, Due date | Start by, Due |
+| Fix Version/s | releases (the first one, if an issue has several) |
+| Issue key | ticket key |
+| Description | notes |
+
+Issues with no epic go under *Ungrouped*. Before you import, the dialog lists
+what it will create and what it will leave out and why, such as Sprint,
+Priority, estimates and other link types, which have no place in a plan.
+
+**Importing again.** Choose *Import into* > *This plan* to bring a newer export
+into a plan you already have. Items are matched by ticket key (or, for files
+the app wrote, by its own id), so they are updated rather than copied. Matched
+items take the file's names, owners, dates, status and release, and gain any
+new links. They are not moved to another feature or objective, and items that
+are not in the file are left alone.
+
+**To Jira.** *More* > *Download for Jira (CSV)* saves
+`relyk-chains-<plan name>-jira.csv` for Jira's CSV importer. Rows come parents
+first. *Issue Id* numbers each row and *Parent* holds the parent's Issue Id:
+objectives are written as *Initiative*, features as *Epic*, tasks as *Task*.
+Each finish-to-start dependency is an *Outward issue link (Blocks)* on the
+item that must finish first. Owners go in *Assignee*. Dates go in *Start date*
+and *Due date* as `yyyy-MM-dd`, so set that date format in the importer.
+Releases go in *Fix Version/s*. In the importer, map *Parent* to Parent and
+the Blocks columns to the *Blocks* link. Leave *Issue key* and *Relyk Chains id*
+unmapped; they let the app match the file if you import it back.
+
+Jira can't hold some of the plan. Those parts are written as follows:
+
+- Steps, lag, start-to-start, finish-to-finish and start-to-finish links,
+  link notes and blocked links: listed as text at the end of the description,
+  under `-- Relyk Chains --`. They are not Jira links.
+- Milestones and external dependencies: plain *Task* rows labelled
+  `relyk-milestone` or `relyk-external`, with their team and ticket in the
+  description. Importing the file back turns them into milestones and
+  externals again.
+- Feature and objective status: worked out from their tasks.
+
 ## Backups
 
 Copy `planner.db` while the server is stopped, or use the backup download while
