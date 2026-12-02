@@ -36,6 +36,8 @@ try {
     loaded = new Promise(r => w.addEventListener('load', r));
   }});
   const w = dom.window, d = w.document, $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+  // Plan settings live in More (decision 32).
+  const planSet = () => {$('#more-btn').click(); $('#more [data-m=plan]').click()};
   await loaded; await sleep(1200);
   ok($('#conn').textContent.includes('local server'), 'page talks to the server');
 
@@ -186,7 +188,7 @@ try {
     ok(ws()[0] === c0 && ws()[1] === c0 + 60 && !w.localStorage.getItem('planner.stepw'), 'Shift+double-click resets the default width');
     await dragEdge(3, -1000); await dragEdge(4, 2000);
     ok(ws()[3] === 60 && ws()[4] === c0 + 2000, 'a step stops at 60px and has no maximum');
-    $('#set-btn').click(); await sleep(30);
+    planSet(); await sleep(30);
     ok($('#dr').textContent.includes('3 steps have their own width'), 'Plan settings counts the steps with their own width');
     $('#dr [data-act=st-reset]').click(); await sleep(30);
     ok(ws().every(x => x === c0) && $('#dr [data-act=st-reset]').disabled, 'Plan settings > Reset step widths puts every step back to the default');
@@ -217,6 +219,9 @@ try {
   ok(shown('#lgd .tk.blk') && !shown('#lgd .tp.SF') && !shown('#lgd .b.blocked'), 'Legend in Gantt shows Gantt bars, not map links or bars');
   $('#tal').click(); await sleep(20);
   ok($('#lgd').hidden, 'a click outside closes the legend');
+  {const k = $('#ganttv .tk[data-id]'), id = k.dataset.id; k.focus(); k.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(30);
+    ok(k.tabIndex === 0 && $('#dr').classList.contains('open') && $('#dr .panel-hd h2').textContent.length && $$('#ganttv .tsum[tabindex="0"], #ganttv .tmk[tabindex="0"]').length > 1, `Enter on a focused Gantt bar opens it (${id})`);
+    $('#dr [data-act=close]').click(); await sleep(30)}
   $('[data-view=map]').click(); await sleep(50);
   // milestones and externals: pin to a later gate, reset to auto, undo
   const x2 = () => $$('#grid .xk').find(e => e.title.startsWith('X2')), bar221 = () => $$('#grid .b').find(b => b.querySelector('.cd').textContent === '2.2.1').style.left;
@@ -363,7 +368,7 @@ try {
     row('1.1.2').click(); await sleep(30);
     const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
     $('#dr [data-act=close]').click(); await sleep(30);
-    $('#set-btn').click(); await sleep(30);
+    planSet(); await sleep(30);
     ok($('#dr').classList.contains('open') && $('#c-ids'), 'Settings opens the plan settings');
     const s = $('#c-ids'); s.value = 'key'; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
     ok(bar('UDM-1031') && !bar('1.1.2') && !row('UDM-1031').querySelector('.ky') && row('1') && row('M1'), 'Ticket keys shows a task\'s key in place of its outline number; objectives and milestones keep theirs');
@@ -373,7 +378,7 @@ try {
     td().dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20);
     const inp = td().querySelector('input'); inp.value = 'udm-1031 ss'; inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(50);
     ok(td().textContent === 'UDM-1031 SS', 'typing a key and link type in the grid links to it');
-    $('[data-view=map]').click(); $('#set-btn').click(); await sleep(30);
+    $('[data-view=map]').click(); planSet(); await sleep(30);
     const s2 = $('#c-ids'); s2.value = 'outline'; s2.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
     ok(bar('1.1.2') && row('1.1.2').querySelector('.ky')?.textContent === 'UDM-1031', 'Outline numbers brings the numbers back');
     $('#dr [data-act=close]').click(); for (let i = 0; i < 4; i++) $('#undo').click(); await sleep(50)}
@@ -381,7 +386,7 @@ try {
   // Ticket link address: keys become links that open in a new tab; clearing it makes them plain text again
   {const row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c), ky = () => row('1.1.2').querySelector('.ky');
     const tkt = () => $$('#gridv td[data-k=key]').find(t => t.parentNode.querySelector('.gcd')?.textContent === '1.1.2');
-    const setAddr = async v => {$('#set-btn').click(); await sleep(30); const a = $('#c-tku'); a.focus(); a.value = v; a.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50); $('#dr [data-act=close]').click(); await sleep(30)};
+    const setAddr = async v => {planSet(); await sleep(30); const a = $('#c-tku'); a.focus(); a.value = v; a.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50); $('#dr [data-act=close]').click(); await sleep(30)};
     const noNav = e => {if (e.target.closest?.('a[href]')) e.preventDefault()}; w.addEventListener('click', noNav, true);
     row('1.1.2').click(); await sleep(30);
     const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
@@ -411,7 +416,7 @@ try {
   // the lines spread into the free room after them and can be nudged across it; bars can show just the ticket key
   {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), box = b => [parseFloat(b.style.left), parseFloat(b.style.width)];
     const ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width)), c0 = ws()[0];
-    const setPlan = async (sel, v) => {if (!$(sel)) {$('#set-btn').click(); await sleep(30)} const s = $(sel); s.focus(); s.value = v; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
+    const setPlan = async (sel, v) => {if (!$(sel)) {planSet(); await sleep(30)} const s = $(sel); s.focus(); s.value = v; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
     await setPlan('#c-tw', 'fixed');
     ok($('#c-twpx')?.value === '140' && $$('#grid .b').every(b => box(b)[1] === 140), 'Task box width: Fixed makes every task bar 140px wide');
     await setPlan('#c-twpx', '100');
@@ -637,6 +642,22 @@ try {
   ok(thm() === 'light,light,light', 'Light overrides and is remembered');
   $('#acct [data-thm=system]').click(); await sleep(20);
   ok(thm() === 'system,system,system' && !d.documentElement.hasAttribute('data-theme'), 'System hands control back to the OS setting');
+  // Rail footer and the Settings split (decision 32)
+  ok($('.rail-ft #acct-btn') && $('.rail-ft #app-set') && !$('.appbar #acct-btn') && !$('#set-btn'), 'the account button and Settings sit in the rail footer, not the app bar');
+  ok($('#me-n').textContent === 'Smoke test', 'the rail footer shows your name');
+  $('#acct-set').click(); await sleep(20);
+  ok($('#acct').hidden && !$('#apd').hidden && $('#ap-me').value === 'Smoke test' && $('#ap-conn').textContent.includes('local server'), 'All settings opens app Settings with your name and the connection');
+  {const t0 = $('#ap-tags').checked; $('#ap-tags').click(); await sleep(20);
+    ok(w.localStorage.getItem('planner.tags') === (t0 ? '' : '1') && $('#tags').getAttribute('aria-checked') === String(!t0), 'Settings > Show link tags is the same preference as View > Link tags');
+    $('#ap-tags').click(); await sleep(20)}
+  $('#apd [data-thm=dark]').click(); await sleep(20);
+  ok(d.documentElement.dataset.theme === 'dark' && $('#acct [data-thm=dark]').getAttribute('aria-pressed') === 'true', 'the theme in Settings and the account menu stay in step');
+  $('#apd [data-thm=system]').click(); $('#ap-done').click(); await sleep(20);
+  ok($('#apd').hidden && !$('#dr').classList.contains('open'), 'Settings is a dialog, not the plan\'s side panel');
+  planSet(); await sleep(30);
+  ok($('#dr').classList.contains('open') && $('#dr .panel-hd h2').textContent === 'Plan settings' && $('#dr .dsay.scope'), 'More > Plan settings opens the plan-scoped panel, which says it is for everyone');
+  $('#dr [data-act=close]').click(); await sleep(30);
+  $('#acct-btn').click(); await sleep(20);
   $('#grid .b').click(); await sleep(30);
   ok($('#acct').hidden && $('#dr').classList.contains('open'), 'opening an item closes the account menu');
   {const mo = () => $('#ed-more');

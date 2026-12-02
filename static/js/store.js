@@ -6,7 +6,7 @@
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const Store={
  mode:'local',
- async init(){if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api/health',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ok)this.mode='server'}}catch(e){}}},
+ async init(){if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api/health',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ok){this.mode='server';this.ver=j.version||''}}}catch(e){}}},
  user(){return (LS.get('planner.user')||'').trim()||'me'},
  async api(method,url,body){
   const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-User':encodeURIComponent(this.user())},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
@@ -113,10 +113,14 @@ function renderPlans(){
  $('#plans').innerHTML=list.map(p=>`<div class="pl${cur&&p.id===cur.id?' on':''}" data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"><span class="pdot"></span><span class="pn">${esc(p.name)||'Untitled plan'}</span><span class="pt">${esc(ago(p.updated))}</span>${showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''}</div>`).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
  $('#plans-h').textContent=showArch?'Archived plans':'Plans';$('#plans-n').textContent=(showArch?archList:plans).length;
  {const b=$('#show-arch'),l=showArch?'Back to plans':'Show archived plans';b.setAttribute('aria-pressed',showArch);b.setAttribute('aria-label',l);b.title=l}
- const c=$('#conn');c.className='conn'+(Store.mode==='server'?'':' off');
- c.innerHTML=icn(Store.mode==='server'?'server':'alert')+(Store.mode==='server'?'Saved on the local server':'Saved in this browser only');
- c.title=Store.mode==='server'?'Plans, versions and the change log are kept in planner.db':'Run server.py to keep plans on disk with versions and history';
+ connSet();
  $('#hist-btn').disabled=false;
+}
+// Where plans are kept: one line in the account menu and in Settings (every .conn), plus Settings' longer note.
+function connSet(){
+ const sv=Store.mode==='server';
+ for(const c of document.querySelectorAll('.conn')){c.classList.toggle('off',!sv);c.innerHTML=icn(sv?'server':'alert')+(sv?'Saved on the local server':'Saved in this browser only');c.title=sv?'Plans, versions and the change log are kept in planner.db':'Run server.py to keep plans on disk with versions and history'}
+ $('#ap-store').textContent=sv?`Plans, every saved version and the change log are kept in planner.db by the Relyk Chains server${Store.ver?' '+Store.ver:''} at ${location.host}.`:'Plans are kept in this browser only: no versions or history, and clearing the browser\'s data deletes them. Run server.py to keep them on disk.';
 }
 async function newPlan(data,name){
  await flush();

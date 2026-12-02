@@ -3,7 +3,7 @@
 <script>/* Apply the saved theme before the first paint so the page never flashes the other one. Block-scoped so no global leaks into the page scripts. */try{const t=localStorage.getItem('planner.theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}</script>
 <title>Relyk Chains</title>
 <link rel="stylesheet" href="app.css">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%232f6fdb'/%3E%3Cg fill='%23fff'%3E%3Crect x='10' y='10' width='7' height='7' rx='1'/%3E%3Crect x='10' y='31' width='7' height='7' rx='1'/%3E%3Crect x='29' y='10' width='6' height='28' rx='1'/%3E%3C/g%3E%3Cpath d='M13.5 13.5L30 24L13.5 34.5' fill='none' stroke='%23fff' stroke-width='3.5'/%3E%3Cpath d='M32 18.5L37.5 24L32 29.5L26.5 24Z' fill='%23fff' stroke='%232f6fdb' stroke-width='2'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%231864cb'/%3E%3Cg fill='%23fff'%3E%3Crect x='10' y='10' width='7' height='7' rx='1'/%3E%3Crect x='10' y='31' width='7' height='7' rx='1'/%3E%3Crect x='29' y='10' width='6' height='28' rx='1'/%3E%3C/g%3E%3Cpath d='M13.5 13.5L30 24L13.5 34.5' fill='none' stroke='%23fff' stroke-width='3.5'/%3E%3Cpath d='M32 18.5L37.5 24L32 29.5L26.5 24Z' fill='%23fff' stroke='%231864cb' stroke-width='2'/%3E%3C/svg%3E">
 </head><body>
 <!-- Icon paths adapted from Lucide, ISC License -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -57,14 +57,27 @@
 </defs></svg>
 <a class="skip" href="#views">Skip to the plan</a>
 <div class="app" id="app">
-<aside class="rail" id="rail" aria-label="Plans and releases">
- <div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#2f6fdb"/><g fill="#fff"><rect x="10" y="10" width="7" height="7" rx="1"/><rect x="10" y="31" width="7" height="7" rx="1"/><rect x="29" y="10" width="6" height="28" rx="1"/></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" fill="#fff" stroke="#2f6fdb" stroke-width="2"/></svg><h1>Relyk Chains</h1></div>
+<aside class="rail" id="rail" aria-label="Plans, releases and settings">
+ <div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#1864cb"/><g fill="#fff"><rect x="10" y="10" width="7" height="7" rx="1"/><rect x="10" y="31" width="7" height="7" rx="1"/><rect x="29" y="10" width="6" height="28" rx="1"/></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" fill="#fff" stroke="#1864cb" stroke-width="2"/></svg><h1>Relyk Chains</h1></div>
  <div class="rail-acts"><button class="btn pri" id="new-plan"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New plan</button><button class="btn" id="imp-file" title="Import a CSV, Excel or plan file"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>Import</button></div>
  <label class="rqw"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="plan-q" class="rq" type="search" placeholder="Search plans" aria-label="Search plans" autocomplete="off"></label>
  <div class="rsh"><details class="rsec" id="rail-plans" data-ls="planner.plansrail" open><summary><svg class="ico cv" aria-hidden="true"><use href="#i-chev-right"/></svg><span id="plans-h">Plans</span><span id="plans-n"></span></summary>
   <nav id="plans" class="plans" aria-label="Plan list"></nav>
  </details><button class="btn icon sm rarch" id="show-arch" aria-pressed="false" aria-label="Show archived plans" title="Show archived plans"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button></div>
  <details class="rsec" id="rail-rel" data-ls="planner.relrail" open><summary><svg class="ico cv" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Releases</span><span id="rail-rel-n"></span></summary><nav class="rail-rel-l" id="rail-rel-l" aria-label="Releases in this plan"></nav></details>
+ <!-- Rail footer: you and this app, not the open plan (decision 32). Pinned to the bottom of the rail. -->
+ <div class="rail-ft">
+  <button class="rail-me" id="acct-btn" aria-haspopup="true" aria-expanded="false" aria-controls="acct" aria-label="Your name and theme" title="Your name and theme"><span class="avi" id="avi"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg></span><span class="rail-mn" id="me-n">Add your name</span><svg class="ico cv" aria-hidden="true"><use href="#i-chev-up"/></svg></button>
+  <button class="btn icon sm" id="app-set" aria-label="Settings" title="Settings: you, this browser and the server"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg></button>
+ </div>
+ <div class="menu acct" id="acct" hidden tabindex="-1" aria-label="You, in this browser">
+  <label class="field">Your name<input id="me" placeholder="Shown in history" autocomplete="name"></label>
+  <p class="hint">Shown next to your changes in History.</p>
+  <p class="fh" id="thm-l">Theme</p>
+  <div class="seg thm" role="group" aria-labelledby="thm-l"><button data-thm="system"><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg>System</button><button data-thm="light"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button data-thm="dark"><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
+  <hr><div id="conn" class="conn"></div>
+  <button class="btn sm acct-all" id="acct-set"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>All settings</button>
+ </div>
 </aside>
 <div class="scrim" id="scrim"></div>
 <main class="main">
@@ -75,22 +88,15 @@
   <button class="btn quiet asof" id="asof-btn" data-cal="0"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg>As of</button>
   <span class="grow"></span>
   <button class="btn quiet" id="hist-btn" aria-label="History" title="Change log and saved versions"><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><span class="bl">History</span></button>
-  <button class="btn quiet" id="set-btn" aria-label="Settings" title="Plan settings: apply to this plan, for everyone"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg><span class="bl">Settings</span></button>
-  <button class="btn quiet icon" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more" aria-label="More" title="More: plan files, import and export"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
+  <button class="btn quiet icon" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more" aria-label="More" title="More: plan settings, plan files, import and export"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
   <div class="menu" id="more" hidden role="menu" aria-label="More">
+   <p class="fh" aria-hidden="true">This plan</p>
+   <button data-m="plan" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg>Plan settings<span class="msub">For everyone: status date, IDs, links, layout</span></button><hr>
    <button data-m="dup" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>Duplicate plan</button><button data-m="arch" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg>Archive plan</button><hr>
    <button data-m="csvimp" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>Import CSV or Excel</button><button data-m="impjson" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>Import plan file (JSON)</button><hr>
    <button data-m="json" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download plan (JSON)</button><button data-m="csv" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download CSV</button><button data-m="backup" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download backup of every plan</button><hr>
    <button data-m="sample" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New sample plan</button><hr>
    <button data-m="unnudge" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg>Reset all line positions</button>
-  </div>
-  <button class="avb" id="acct-btn" aria-haspopup="true" aria-expanded="false" aria-controls="acct" aria-label="Your name and theme" title="Your name and theme"><span class="avi" id="avi"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg></span></button>
-  <div class="menu acct" id="acct" hidden tabindex="-1" aria-label="You, in this browser">
-   <label class="field" for="me">Your name<input id="me" placeholder="Shown in history" autocomplete="name"></label>
-   <p class="hint">Shown next to your changes in History.</p>
-   <p class="fh" id="thm-l">Theme</p>
-   <div class="seg thm" role="group" aria-labelledby="thm-l"><button data-thm="system"><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg>System</button><button data-thm="light"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button data-thm="dark"><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
-   <hr><div id="conn" class="conn"></div>
   </div>
  </header>
  <div class="content">
@@ -226,7 +232,7 @@
  </div>
  <p class="fltsum" id="fltsum" role="status" hidden></p>
  <div id="views" tabindex="-1">
-  <div id="board" class="board" role="tabpanel" aria-labelledby="tab-map"><div id="grid" class="grid"></div><div class="hsb" hidden aria-hidden="true" tabindex="-1"><i></i></div></div>
+  <div id="board" class="board" role="tabpanel" aria-labelledby="tab-map"><div id="grid" class="grid"></div></div>
   <div id="gridv" class="gridv" tabindex="0" hidden role="tabpanel" aria-labelledby="tab-grid"></div>
   <div id="ganttv" class="ganttv" hidden role="tabpanel" aria-labelledby="tab-gantt"></div>
   <div id="relv" class="relv" hidden role="tabpanel" aria-labelledby="tab-rel"></div>
@@ -242,9 +248,24 @@
  <h2 id="impt">Import from CSV or Excel</h2>
  <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from Relyk Chains also works. Choose a file, check which column feeds each field, then import.</p>
  <div class="btns"><input type="file" id="impf" accept=".csv,.tsv,.txt,.xlsx,.json" aria-label="Choose a CSV, Excel or plan file"><span id="impmsg" class="muted" role="status"></span></div>
- <details class="impp"><summary>Or paste CSV text</summary><textarea id="impx" spellcheck="false" aria-label="CSV text" style="height:140px"></textarea><div class="btns"><button class="btn" id="impparse">Read pasted text</button></div></details>
+ <details class="impp"><summary><svg class="ico cv" aria-hidden="true"><use href="#i-chev-right"/></svg>Or paste CSV text</summary><textarea id="impx" spellcheck="false" aria-label="CSV text" style="height:140px"></textarea><div class="btns"><button class="btn" id="impparse">Read pasted text</button></div></details>
  <div id="impmap"></div>
  <div class="btns"><button class="btn pri" id="impgo" disabled>Import</button><button class="btn" id="impclose">Cancel</button></div>
+</div></div>
+<!-- App settings (decision 32): the viewer's own preferences, kept in this browser, plus where plans are stored. Plan settings are per plan, in More. -->
+<div id="apd" class="ov" hidden><div class="dlg aps" role="dialog" aria-modal="true" aria-labelledby="aph">
+ <div class="aps-hd"><h2 id="aph">Settings</h2><button class="btn icon" id="ap-x" aria-label="Close settings" title="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
+ <p class="aps-say">Yours, in this browser. They don't change any plan or what anyone else sees. Settings for the open plan are under <b>More</b> &gt; <b>Plan settings</b>.</p>
+ <section><h3>You</h3>
+  <label class="field">Your name<input id="ap-me" placeholder="Shown in history" autocomplete="name"></label><p class="hint">Shown next to your changes in History.</p></section>
+ <section><h3 id="ap-thm-l">Theme</h3>
+  <div class="seg thm" role="group" aria-labelledby="ap-thm-l"><button data-thm="system"><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg>System</button><button data-thm="light"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button data-thm="dark"><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div><p class="hint">System follows your computer's light or dark setting.</p></section>
+ <section><h3>Map</h3>
+  <label class="ckf"><input type="checkbox" id="ap-tags"><span>Show link tags<span class="hint">Letter every line with its type and lag. Same as <b>View</b> &gt; <b>Link tags</b> or T.</span></span></label>
+  <label class="ckf"><input type="checkbox" id="ap-edmore"><span>Open <i>More options</i> in the editor<span class="hint">Show the link override, pinned step and <i>Show under</i> fields without a click.</span></span></label>
+  <div class="btns"><button class="btn" id="ap-lay">Reset sizes and zoom</button></div><p class="hint">Puts the side panel widths, the Work breakdown column, step widths you set with Shift+drag, the timeline height and the map zoom back to their defaults.</p></section>
+ <section><h3>Storage</h3><div id="ap-conn" class="conn"></div><p class="hint" id="ap-store"></p></section>
+ <div class="btns"><button class="btn pri" id="ap-done">Done</button></div>
 </div></div>
 <div id="cfd" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="cfh"><h2 id="cfh">This plan changed somewhere else</h2><p id="cft"></p><p>Load the saved copy to see their changes (your unsaved edits are dropped), or keep yours and save over it. Either way, both copies stay in the version history.</p><div class="btns"><button class="btn pri" id="cf-load">Load saved copy</button><button class="btn" id="cf-keep">Keep mine and save</button></div></div></div>
 <div id="vdl" class="ov" hidden><div class="dlg" role="dialog" aria-modal="true" aria-labelledby="vdh"><h2 id="vdh">Save a named version</h2><p>Name this point so you can find it in History and restore it later.</p><label class="field">Version name<input id="vdn" placeholder="e.g. Baseline after PI planning"></label><div class="btns"><button class="btn pri" id="vd-save">Save version</button><button class="btn" id="vd-close">Cancel</button></div></div></div>

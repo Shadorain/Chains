@@ -3,7 +3,7 @@
 // load order is set in index.html.
 
 // ====================================================================== wiring
-// Menus: every popover (More, the account menu, Filter, Add, View and the Legend) opens and closes through menuSet(). Its
+// Menus: every popover (More, the account menu in the rail's footer, Filter, Add, View and the Legend) opens and closes through menuSet(). Its
 // button names it with aria-haspopup and aria-controls. One is open at a time; a click outside or Esc closes it and Esc
 // puts focus back on its button. In a role=menu list, arrow keys, Home and End move through the items, Tab leaves, and
 // ArrowDown or ArrowUp on the button opens it on the first or last item. Popovers are position:fixed so the toolbar's
@@ -12,7 +12,8 @@ let menuOn=null;
 const menuBtn=id=>document.querySelector(`[aria-haspopup][aria-controls="${id}"]`);
 const menuItems=id=>[...$('#'+id).querySelectorAll('[role^=menuitem]:not(:disabled)')];
 const isMenu=id=>$('#'+id).getAttribute('role')==='menu';
-function placeMenu(m,b){if(m.hidden)return;const r=b.getBoundingClientRect();m.style.top=r.bottom+6+'px';m.style.maxHeight=Math.max(160,innerHeight-r.bottom-14)+'px';m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px'}
+// One whose button sits low (the account menu, at the foot of the rail) opens upward when there's more room above.
+function placeMenu(m,b){if(m.hidden)return;const r=b.getBoundingClientRect(),below=innerHeight-r.bottom-14,up=m.scrollHeight>below&&r.top-14>below;m.style.maxHeight=Math.max(160,up?r.top-14:below)+'px';m.style.top=(up?r.top-6-m.offsetHeight:r.bottom+6)+'px';m.style.left=Math.max(8,Math.min(r.left,innerWidth-m.offsetWidth-8))+'px'}
 function menuSet(id,open,last){
  if(open&&menuOn&&menuOn!==id)menuSet(menuOn,false);
  const m=$('#'+id),b=menuBtn(id);m.hidden=!open;b.setAttribute('aria-expanded',String(open));
@@ -97,6 +98,7 @@ $('#more').addEventListener('click',async e=>{
  const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;
  if(m==='dup'){await flush();try{const p=await Store.create(null,null,cur.id);plans.unshift(p);await openPlan(p.id);toast('Copied. You are now editing the copy.')}catch(err){toast(err.message)}}
  else if(m==='arch'){await flush();try{await Store.patch(cur.id,{archived:true});plans=plans.filter(p=>p.id!==cur.id);cur=null;if(plans.length)await openPlan(plans[0].id);else await newPlan(blank(),'Untitled plan');toast('Plan archived. Find it with the archive button next to Plans in the sidebar.')}catch(err){toast(err.message)}}
+ else if(m==='plan'){openCal(null);$('#c-ids')?.focus()}
  else if(m==='csvimp')openImport();
  else if(m==='impjson')ov('Import plan file','Paste a plan file downloaded from Relyk Chains (JSON). It opens as a new plan.','','imp');
  else if(m==='json')download('relyk-chains-'+fileSafe(S.title)+'.json',exportText());
@@ -105,7 +107,6 @@ $('#more').addEventListener('click',async e=>{
  else if(m==='sample')await newPlan(sample(),'Sample plan');
  else if(m==='unnudge'){const ls=S.items.flatMap(i=>i.deps.filter(l=>l.nudge));if(!ls.length){toast('No lines have been moved by hand.');return}mut(()=>ls.forEach(l=>delete l.nudge));toast(`${ls.length===1?'1 line is':ls.length+' lines are'} back on automatic routing. Undo brings ${ls.length===1?'it':'them'} back.`)}
 });
-$('#set-btn').onclick=()=>{openCal(null);$('#c-ids')?.focus()};
 $('#plans').addEventListener('click',async e=>{
  const u=e.target.closest('[data-unarch]');
  if(u){e.stopPropagation();try{await Store.patch(u.dataset.unarch,{archived:false});archList=archList.filter(p=>p.id!==u.dataset.unarch);plans=await Store.list(false);renderPlans();toast('Plan restored to the list.')}catch(err){toast(err.message)}return}
@@ -116,14 +117,36 @@ $('#plan-q').addEventListener('input',renderPlans);
 $('#show-arch').onclick=async()=>{showArch=!showArch;$('#rail-plans').open=true;if(showArch){try{archList=await Store.list(true)}catch(e){archList=[]}}renderPlans()};
 $('#new-plan').onclick=async()=>{await newPlan(blank(),'Untitled plan');ttl.focus();ttl.select()};
 $('#imp-file').onclick=()=>{$('#app').classList.remove('railopen');openImport()};
-$('#me').addEventListener('input',meBtn);
-$('#me').addEventListener('change',()=>{LS.set('planner.user',$('#me').value.trim());toast('Name saved. Your next changes will show it in History.')});
-// The account button: the viewer's initials, or a person icon with a small dot while no name is set.
+// Your name: in the account menu and in Settings, both kept in step and saved per browser.
+for(const id of ['me','ap-me']){
+ const f=$('#'+id);
+ f.addEventListener('input',()=>{for(const o of [$('#me'),$('#ap-me')])if(o!==f)o.value=f.value;meBtn()});
+ f.addEventListener('change',()=>{LS.set('planner.user',f.value.trim());toast('Name saved. Your next changes will show it in History.')});
+}
+// The account button at the foot of the rail: the viewer's initials and name, or a person icon with a small dot and
+// "Add your name" while no name is set.
 function meBtn(){
  const n=$('#me').value.trim(),ini=n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),b=$('#acct-btn');
- $('#avi').innerHTML=ini?esc(ini):icn('user');b.classList.toggle('nudge',!n);
- b.title=n?`${n}: your name and theme`:'Add your name, and choose a theme';b.setAttribute('aria-label',b.title);
+ $('#avi').innerHTML=ini?esc(ini):icn('user');$('#me-n').textContent=n||'Add your name';b.classList.toggle('nudge',!n);
+ b.title=n?`${n}: your name, theme and connection`:'Add your name, and choose a theme';b.setAttribute('aria-label',b.title);
 }
+// Settings (decision 32): the viewer's own preferences and where plans are kept, from the rail's footer or the account
+// menu. Plan settings (openCal) stay with the plan, under More.
+function appSet(){
+ if(menuOn)menuSet(menuOn,false);$('#app').classList.remove('railopen');
+ $('#ap-me').value=$('#me').value;$('#ap-tags').checked=tagsOn;$('#ap-edmore').checked=LS.get('planner.edmore')==='1';connSet();
+ dlgOpen($('#apd'),$('#ap-me'));
+}
+$('#app-set').onclick=appSet;$('#acct-set').onclick=appSet;
+document.addEventListener('click',e=>{if(e.target.closest('[data-appset]'))appSet()});
+$('#ap-x').onclick=$('#ap-done').onclick=()=>dlgClose($('#apd'));
+$('#ap-tags').onchange=e=>{tagsOn=e.target.checked;LS.set('planner.tags',tagsOn?'1':'');render()};
+$('#ap-edmore').onchange=e=>{LS.set('planner.edmore',e.target.checked?'1':'0');const d=$('#ed-more');if(d)d.open=e.target.checked};
+$('#ap-lay').onclick=()=>{
+ for(const k of ['lbw','stepw','tlh','mapzoom'])LS.set('planner.'+k,'');
+ lbW=null;stDef=null;tlH=null;mapZ=1;for(const k in pnW){pnW[k]=null;LS.set('planner.'+k,'');drApply(k)}
+ render();zoomUi();toast('Sizes and zoom are back to their defaults.');
+};
 $('#rail-tg').onclick=()=>$('#app').classList.toggle('railopen');
 $('#scrim').onclick=()=>$('#app').classList.remove('railopen');
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;view=b.dataset.view;if(view==='rel')relPage=null;tlReset=true;gsel=null;render();if(view==='grid')$('#gridv').focus({preventScroll:true})});
@@ -138,16 +161,16 @@ tagsOn=LS.get('planner.tags')==='1';
 {const v=parseFloat(LS.get('planner.stepw'));stDef=Number.isFinite(v)?stClamp(v):null}
 {const v=parseFloat(LS.get('planner.tlh'));tlH=Number.isFinite(v)?Math.max(TLMIN,Math.round(v)):null}
 for(const k in pnW){const v=parseFloat(LS.get('planner.'+k));pnW[k]=Number.isFinite(v)?Math.max(DRMIN,Math.round(v)):null;drApply(k)}
-// Theme: a per-viewer preference in the account menu, kept in this browser and never in the plan. System (no
+// Theme: a per-viewer preference in the account menu and Settings, kept in this browser and never in the plan. System (no
 // data-theme) follows the OS live through CSS color-scheme; the inline script in index.html applies the saved
 // choice before the first paint.
 function setTheme(t){
  if(t!=='light'&&t!=='dark')t='system';const r=document.documentElement;
  if(t==='system')delete r.dataset.theme;else r.dataset.theme=t;
- syncSeg($('#acct'),'thm',t);
+ for(const r of [$('#acct'),$('#apd')])syncSeg(r,'thm',t);
 }
 setTheme(LS.get('planner.theme'));
-$('#acct').addEventListener('click',e=>{const b=e.target.closest('[data-thm]');if(b){setTheme(b.dataset.thm);LS.set('planner.theme',b.dataset.thm)}});
+for(const r of [$('#acct'),$('#apd')])r.addEventListener('click',e=>{const b=e.target.closest('[data-thm]');if(b){setTheme(b.dataset.thm);LS.set('planner.theme',b.dataset.thm)}});
 $('#hist-btn').onclick=()=>{histOpen=!histOpen;if(histOpen&&(sel||selRel||calOpen))closeEditor();renderHist()};
 // Save version lives at the top of the History panel; versions need the server.
 function verOpen(){if(Store.mode!=='server'){toast('Named versions need the local server.');return}$('#vdn').value='';dlgOpen($('#vdl'),$('#vdn'))}
