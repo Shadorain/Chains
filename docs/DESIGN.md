@@ -36,14 +36,14 @@ open `docs/design-gallery.html` straight from disk.
 
 | Group | Tokens | Use |
 |---|---|---|
-| Ground | `--bg` page, `--pane` light band, `--chrome` toolbar and table heads, `--conc` concrete fill | surfaces |
-| Lines | `--line` row rules and menu dividers, `--hair` borders of buttons, cards and popovers, `--edge` field and checkbox borders (3:1) | borders |
+| Ground | `--bg` page, `--chrome` toolbar and table heads, `--pane` light band, `--raised` ground of menus, the legend, dialogs and side panels (a step above the page in dark), `--raised2` a band inside them, `--conc` concrete fill | surfaces |
+| Lines | `--line` row rules and menu dividers, `--hair` borders of buttons and cards, `--rim` the border of menus, the legend, dialogs and side panels (3:1 against the dark page), `--edge` field and checkbox borders (3:1) | borders |
 | Text | `--ink`, `--mute` | body and secondary text |
-| Accent | `--accent`, `--accentbg` | selection, primary buttons, focus, links |
-| States | `--ok` done/satisfied, `--late` overdue/late, `--red` and `--redbg` blocked, `--yel` ready/critical, `--onyel`, `--onfill` text on a solid fill | status colours |
+| Accent | `--accent`, `--accentbg`; `--solid`, `--solidhi`, `--onsolid` | the accent (step 11) for selection, focus and links; the solid fill (step 9, white text) for the primary button, the selected tab or segment and a ticked box |
+| States | `--ok` done/satisfied, `--late` overdue/late, `--red` and `--redbg` blocked, `--yel` ready/critical, `--onyel`, `--onfill` text on a state or accent fill | status colours |
 | Links | `--FS` ink, `--SS` the accent blue, `--FF` teal, `--SF` violet | link type colours, all cool so none reads as a state |
 | Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour | |
-| Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar (same in both themes): the neutrals' slate hue, dark; `--railstrong` white for hover and pressed text, `--brand` is the accent, `--railacc` its dark value |
+| Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar (same in both themes): Indigo's dark grounds under Slate's dark borders and text; `--railstrong` white for hover and pressed text, `--brand` is Indigo 9, `--railacc` the accent's dark value |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px | padding, margin, gap |
 | Radius | `--r-sm` 3px, `--r-md` 6px, `--r-lg` 8px, `--r-pill`; `50%` only for round glyphs | corners |
@@ -79,32 +79,60 @@ plain `1`-`8` order the layers locally; they never meet the page scale.
 
 ## Colour
 
-One palette, picked in OKLCH (decision 35). Every neutral and the rail share
-one cool slate hue (255-258) at low chroma. One blue does action, selection,
-focus, the brand and the SS link. Text-strength colours sit in one lightness
-band per theme (L .52-.56 light, .71-.81 dark), so none shouts over another.
+Every colour is a step of a [Radix Colors](https://www.radix-ui.com/colors)
+scale (decision 39, refining 35), copied into the top of `app.css` as
+`--<scale>-<step>` (light) and `--<scale>-d<step>` (dark) under an MIT
+attribution; nothing is loaded at runtime. Only the steps in use are kept.
+Radix gives each step a job, and the tokens follow it: 1-2 grounds, 3-5
+component grounds and hover, 6-8 borders, 9-10 solid fills, 11-12 text.
 
-| Role | Light | Dark | Hue |
+| Token | Scale | Light step | Dark step |
 |---|---|---|---|
-| `--accent` (= `--SS`, `--brand`) | `#1864cb` | `#7daff9` | 258 |
-| `--red` blocked | `#c32327` | `#f77269` | 26 |
-| `--late` overdue, late | `#a75600` | `#faaf58` | 58 |
-| `--yel` ready, critical | `#f7e339` | `#edd643` | 102 |
-| `--ok` done | `#237c40` | `#72cf8e` | 150 |
-| `--FF` | `#007979` | `#5ecbcb` | 195 |
-| `--SF` | `#7444b4` | `#c0a2f5` | 300 |
-| `--rail` | `#171e2a` | same | 258 |
+| `--bg` | Slate | 1 | 1 |
+| `--chrome` | Slate | 2 | 2 |
+| `--pane` | Slate | 3 | 3 |
+| `--raised` (menus, dialogs, panels) | Slate | 1 | 3 |
+| `--raised2` (a band inside them) | Slate | 3 | 4 |
+| `--plan` / `--planb` | Slate | 4 / 8 | 4 / 8 |
+| `--hover` | Slate alpha | a4 | a4 |
+| `--line` / `--hair` / `--conc` | Slate | 6 / 7 / 7 | 6 / 7 / 7 |
+| `--rim` (menu, dialog, panel border) | Slate | 7 | 8 |
+| `--edge` (field borders, 3:1) | Slate | 9 | 9 |
+| `--mute` / `--ink` | Slate | 11 / 12 | 11 / 12 |
+| `--accent` (= `--SS`) | Indigo | 11 | 11 |
+| `--accentbg` | Indigo | 3 | 3 |
+| `--solid` / `--solidhi` (= `--brand` / `--brandhi`) | Indigo | 9 / 10 | 9 / 10 |
+| `--red` / `--redbg` blocked | Red | 11 / 3 | 11 / 3 |
+| `--late` overdue, late | Brown / Orange | Brown 11 | Orange 11 |
+| `--yel` ready, critical | Yellow | 9 | 9 |
+| `--ok` done | Grass | 11 | 11 |
+| `--FF` | Teal | 11 | 11 |
+| `--SF` | Violet | 11 | 11 |
+| `--rail` / `--railhi` / `--railon` | Indigo (dark) | 2 / 3 / 4 | same |
+| `--railline` / `--railmute` / `--railink` | Slate (dark) | 9 / 11 / 12 | same |
 
-States keep wide hue gaps and a second cue: blocked is a thick red outline or a
-dot with a white bar, waiting is dashed, ready has a yellow square, late is a
-side tick or dashed chip. Washes (`--accentbg`, `--redbg`) are their colour
-mixed 9% into the light ground, 20% into the dark one. Text passes AA on the
-ground and its washes; field borders and glyphs pass 3:1.
+Departures from the step roles, each for contrast: `--edge` is step 9
+because step 8 is under 3:1 against the ground; light `--late` is Brown 11
+because Amber 11 and Orange 11 fall under 4.5:1 on `--chrome` and `--pane`,
+and dark `--late` is Orange 11 because dark Amber 11 is yellow and would read
+as ready. Blue 9 fails 4.5:1 under white text, so the accent is Indigo, whose
+step 9 passes in both themes.
+
+Menus, the legend, dialogs and side panels redefine `--bg`, `--pane` and
+`--chrome` to `--raised` and `--raised2`, so in dark mode they sit a step
+above the page (shadows barely show on a dark ground) and everything inside
+them follows. States keep wide hue gaps and a second cue: blocked is a thick
+red outline or a dot with a white bar, waiting is dashed, ready has a yellow
+square, late is a side tick or dashed chip. Body and hint text pass AA 4.5:1
+on the surface they sit on, raised surfaces included; field borders, focus
+rings and glyphs pass 3:1.
 
 Feature colours (`PAL` in `board.js`) keep ten slots and hue families (blue,
 teal, violet, raspberry, ochre, green, olive, purple, cyan, slate) at one
 lightness and chroma. Plans store the hex, so a colour from the old palette
 (`PAL0`) is shown as the new colour in its slot; any other hex shows as stored.
+`PAL` stays as it is under the Radix palette: its mid-tones sit between the
+scales' step 9 and 11 and carry white text, so none clashes with a state.
 
 ## Components
 
@@ -150,8 +178,11 @@ check mark, drawn by CSS with `--chk`, the checkboxes' check). Items are
 `--ctl-sm` rows at the fields' radius; hover and keyboard focus share the
 `--hover` tint (focus adds the ring inside), `hr` dividers run full width in
 `--line` and `p.fh` heads a group, so menus read as one family with fields.
-Items are optionally led by a 16px icon where it aids scanning
-(Duplicate copy, Archive archive, Download download), `.msub` a second line, `kbd.vkb` a key hint, `hr` a divider.
+Group with a `p.fh` head (*Download*, *Rows*, *Lines*, *Work*, *Checkpoints*)
+rather than dividers between every few items; keep `hr` for the one item set
+apart (Archive, Find) and `.msub` for a fact that changes (where Add puts a
+task), not for a description. Items are optionally led by a 16px icon where it
+aids scanning (Duplicate copy, Archive archive, Download download), `kbd.vkb` a key hint.
 The Legend `.lgd` is the same kind of popover. **Any new menu: add the button
 and the list to `index.html`; no new JS is needed to open or close it.**
 
@@ -170,6 +201,35 @@ and stays in view while the panel scrolls. Section headings are `h3` (a count
 in a `span`), the footer actions an `.acts` row. Esc or a click outside closes
 it, and focus goes back to the row it was opened from. Width is dragged on its
 left edge (`.drh`, a Resize edge).
+
+### Settings dialog `#apd`
+The app-scope dialog (decision 40): a header (title, one muted line, close), a
+section list on the left (`.aps-nav`, a vertical `role="tablist"`; a 2×2 grid
+of tabs on phones), one section (`.aps-pn`, `role="tabpanel"`) at a time, and
+Done at the foot. It keeps one height, so switching sections doesn't jump, and
+opens on the last section shown (`planner.apsec`). Arrow keys, Home and End move
+along the list. `apNav()` builds the list from each `section[data-apsec]` in the
+dialog, in markup order: `data-aplabel` is the tab's name and `data-apicon` its
+icon, so a new section is markup only; a heading first in such a section is for
+screen readers only. Inside a section, `.aprow` is a muted label column and its
+control (stacked on phones), and `.apacts` the section's actions at its foot
+with at most one hint under them. A new preference is one `.aprow` in the
+section it belongs to; a hint only where it prevents a mistake, one short line.
+
+### Item editor `#dr`
+`renderDrawer()` in `board.js` (decision 40). In view: the name, then status
+and owner (or the item's equivalents), the state callout, its dates, and its
+links. A link is one `.dep` row (status glyph, name, type tag, state, Edit,
+Remove); Edit (`data-lko`) opens its type, lag, status and note under it
+(`.dbody`), and a note shows as one muted line while closed. *Add link* opens the
+search picker (`#pickw`); ticking adds a link, unticking removes one. Everything
+else goes in `.edsecs`, a ruled list of collapsed sections built with
+`edBox(key, title, body, summary)`: *Details*, *Step and dates* (tasks) or
+*Gate* (milestones and externals), *Waits on and feeds* (features), *Notes*,
+*More options* and *Change history*. Each remembers its open state per viewer
+(`planner.edsec`; *More options* uses `planner.edmore`), and its summary names
+what is set inside, so a value is never out of sight. The footer `.acts` row has
+Move up and Move down on the left and Delete on the right.
 
 ### Resize edge `.sep`
 A 12px strip on an edge that drags to resize (panel widths, the Work breakdown
@@ -241,11 +301,11 @@ count in `meta`.
 ### Check row `.fo` / `.pk`
 A checkbox whose whole row is its label, from `checkRow(cls, inputAttrs,
 innerHtml)` in `core.js`: the Filter menu (`.fo`), the editor's link picker
-and *Hide the rest* (`.pk`).
+behind *Add link* and *Hide the rest* (`.pk`).
 
 ### Disclosure `.more`
-A collapsed section (`details.more > summary`): the editor's *More options*
-and *Change history*; `.impp` is the import dialog's paste box. The summary
+A collapsed section (`details.more > summary`): the editor's sections
+(`edBox`) and *Change history*; `.impp` is the import dialog's paste box. The summary
 starts with `icn('chev-right','cv')`, turned down while open; the browser's
 marker is hidden.
 
