@@ -400,6 +400,35 @@ try {
     row('1.1.2').click(); await sleep(30); $('#dr [data-act=up]').click(); await sleep(30);
     ok(open() && name('1.1.1') === n2, 'a plain click on a row opens the editor, and Move up still works');
     $('#undo').click(); $('#dr [data-act=close]').click(); await sleep(30)}
+  // drag a task bar up or down on the map (#48): its row moves as a Work breakdown row drag would, its step stays;
+  // diagonally both change in one undo step. The bar's row middle picks the spot: row i's middle is y = i*42 + 21.
+  {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c);
+    const name = c => row(c).querySelector('.nm').textContent, n1 = name('1.1.1'), n2 = name('1.1.2'), id = barOf('1.1.1').dataset.id;
+    const bar = () => $(`#grid .b[data-id="${id}"]`), left0 = bar().style.left, cw = parseFloat($('#grid .ch').style.width), lines = () => $$('#grid .rdl:not([hidden])');
+    const esc = () => d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
+    const dragEl = (el, dx, dy, cancel) => {const x = parseFloat(el.style.left) + 6, y = parseFloat(el.style.top) + 5; fire(el, 'pointerdown', x, y); fire(el, 'pointermove', x + dx, y + dy);
+      const r = {hint: $('#grid .labels .rdl:not([hidden])')?.textContent || '', step: $('#grid .ghost')?.textContent || '', lines: lines().length};
+      if (cancel) esc(); fire(w, 'pointerup', x + dx, y + dy); return r};
+    let r = dragEl(bar(), 0, 52); await sleep(30);
+    ok(r.hint === 'Move to after 1.1.2' && r.lines === 2 && name('1.1.2') === n1 && name('1.1.1') === n2 && bar().querySelector('.cd').textContent === '1.1.2' && bar().style.left === left0 && !$('#grid .rdl') && !$('#dr').classList.contains('open'), 'dragging a task bar down past the next task swaps their outline numbers and keeps its step');
+    $('#undo').click(); await sleep(30);
+    ok(name('1.1.1') === n1 && bar().querySelector('.cd').textContent === '1.1.1', 'one undo puts it back');
+    r = dragEl(bar(), cw, 18); await sleep(30);
+    ok(r.step.startsWith('Move to step') && !r.lines && name('1.1.1') === n1 && bar().style.left !== left0, 'a mostly sideways drag moves only the step');
+    $('#undo').click(); await sleep(30);
+    r = dragEl(bar(), cw, 52); await sleep(30);
+    ok(/^Move to step \d+ · after 1\.1\.2$/.test(r.hint) && name('1.1.2') === n1 && bar().style.left !== left0, 'a diagonal drag changes both step and row, and the hint says both');
+    $('#undo').click(); await sleep(30);
+    ok(name('1.1.1') === n1 && bar().style.left === left0, 'one undo restores both');
+    r = dragEl(bar(), cw, -(rows().indexOf(row('1.1.1')) - rows().indexOf(row('1'))) * 42); await sleep(30);
+    ok(/^Move to step \d+ · Not here: tasks go inside a feature/.test(r.hint) && r.lines === 1 && name('1.1.1') === n1 && bar().style.left !== left0, 'a row spot that is not allowed is refused (no drop line across the chart), without losing the step change');
+    $('#undo').click(); await sleep(30);
+    r = dragEl(bar(), cw, 52, true); await sleep(30);
+    ok(name('1.1.1') === n1 && bar().style.left === left0 && !$('#grid .ghost') && !$('#grid .rdl') && !$('#dr').classList.contains('open'), 'Esc cancels the whole drag');
+    const mk = c => $(`#grid .mk[data-id="${row(c).dataset.id}"]`), m1 = name('M1'), m2 = name('M2');
+    r = dragEl(mk('M1'), 0, (rows().indexOf(row('M2')) - rows().indexOf(row('M1'))) * 42 + 10); await sleep(30);
+    ok(r.hint === 'Move to after M2' && name('M1') === m2 && name('M2') === m1, 'a milestone drags up or down among its siblings');
+    $('#undo').click(); await sleep(30)}
 
   // grid and gantt
   $('[data-view=grid]').click(); await sleep(50);
