@@ -6,8 +6,12 @@
 const GCOLS=[
  {k:'name',l:'Name',w:320},{k:'key',l:'Ticket',w:110},{k:'kind',l:'Type',w:120},{k:'owner',l:'Owner',w:130},
  {k:'status',l:'Status',w:150},{k:'startBy',l:'Start by',w:112,d:1},{k:'due',l:'Due',w:112,d:1},{k:'startedOn',l:'Started',w:112,d:1},{k:'doneOn',l:'Done',w:112,d:1},
- {k:'rel',l:'Release',w:150},{k:'deps',l:'Depends on',w:230},{k:'step',l:'Step',w:64},{k:'flags',l:'Flags',w:190},{k:'notes',l:'Notes',w:280}];
-const GEDIT={obj:['name','key','owner','notes'],feat:['name','key','owner','rel','deps','notes'],task:['name','key','owner','status','startBy','due','startedOn','doneOn','rel','deps','notes'],ms:['name','owner','status','due','deps','notes'],ext:['name','key','owner','status','due','doneOn','deps','notes']};
+ {k:'rel',l:'Release',w:150},{k:'deps',l:'Depends on',w:230},{k:'step',l:'Step',w:64},{k:'prio',l:'Priority',w:84},{k:'flags',l:'Flags',w:190},{k:'notes',l:'Notes',w:280}];
+const GEDIT={obj:['name','key','owner','notes'],feat:['name','key','owner','rel','deps','notes'],task:['name','key','owner','status','startBy','due','startedOn','doneOn','rel','deps','prio','notes'],ms:['name','owner','status','due','deps','notes'],ext:['name','key','owner','status','due','doneOn','deps','notes']};
+// Sorted by priority (#73): clicking the Priority header lists the rows as the map's Priority rows do. View only.
+let gsort=false;
+// A cell's text for editing. Priority is the task's rank, blank when it has none.
+const cellVal=(it,k)=>k==='deps'?depsText(it):k==='key'?(it.type==='ext'?it.ref:it.key||''):k==='prio'?String(C.rank[it.id]||''):it[k]||'';
 const canEdit=(it,k)=>!!(it&&GEDIT[it.type]&&GEDIT[it.type].includes(k));
 // The shown ID, unless typing it back would not find this item (duplicate key, or a key that reads as an outline number).
 const refTxt=id=>findRef(C.lbl[id])===map[id]?C.lbl[id]:C.code[id];
@@ -37,12 +41,15 @@ function cellHtml(it,k){
   case 'rel':{if(it.type==='feat')return esc(S.releases.find(r=>r.id===it.rel)?.name||'');if(it.type!=='task')return '';const own=it.rel==='-'?'None':S.releases.find(r=>r.id===it.rel)?.name;const inh=S.releases.find(r=>r.id===C.relOf[it.id])?.name;return own?esc(own):inh?`<span class="muted">${esc(inh)}</span>`:''}
   case 'deps':return ['task','feat','ms','ext'].includes(it.type)?esc(depsText(it)):'';
   case 'step':return it.type==='task'?String(C.step[it.id]):it.type==='ms'||it.type==='ext'?'after '+C.step[it.id]:'';
+  case 'prio':return it.type==='task'?String(C.rank[it.id]||''):'';
   case 'flags':return flagsHtml(it);
   case 'notes':return esc(String(it.notes||'').split('\n')[0]);
  }
  return '';
 }
 function gridRows(){
+ // Sorted by priority there are no objective or feature rows to add under.
+ if(gsort)return rowsVisible({prio:true});
  const vis=rowsVisible(),res=[];
  // A milestone or external shown under a feature or objective counts as part of that group, so the "+ Add" rows come after it.
  const featOf=x=>x&&(x.type==='feat'?x:map[x.parent]?.type==='feat'?map[x.parent]:null);
@@ -55,11 +62,13 @@ function gridRows(){
 }
 function renderGrid(){
  const el=$('#gridv'),rows=gridRows();let n=0;
- const head=`<tr><th class="rn">#</th>${GCOLS.map((c,i)=>`<th class="${i===0?'nmc':''}" style="min-width:${c.w}px">${c.l}</th>`).join('')}</tr>`;
+ const head=`<tr><th class="rn">#</th>${GCOLS.map((c,i)=>c.k==='prio'?`<th style="min-width:${c.w}px" aria-sort="${gsort?'ascending':'none'}"><button class="gsb" data-gsort aria-pressed="${gsort}" title="${gsort?'Back to the work breakdown order':'Sort by priority'}">${c.l}${gsort?' ▲':''}</button></th>`:`<th class="${i===0?'nmc':''}" style="min-width:${c.w}px">${c.l}</th>`).join('')}</tr>`;
  const body=rows.map(r=>{
   if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${r.parent||''}" style="padding-left:${12+r.lvl*20}px">${icn('plus')} ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
   if(r.type==='msh'||r.type==='exth'){const ms=r.type==='msh';return `<tr class="lane"><td class="rn"></td><td class="nmc" data-tog="${r.id}"><span class="gcar">${icn((ms?S.msCollapsed:S.extCollapsed)?'chev-right':'chev-down')}</span>${ms?'Milestones':'External dependencies'}</td><td colspan="${GCOLS.length-1}"><button class="glink" data-gadd="${ms?'ms':'ext'}">${icn('plus')}Add ${ms?'milestone':'external dependency'}</button></td></tr>`}
-  n++;const it=r,lvl=lvlOf(it);
+  
+  if(r.type==='nph')return `<tr class="lane np"><td class="rn"></td><td class="nmc"><span class="gcar"></span>Not prioritized</td><td colspan="${GCOLS.length-1}"></td></tr>`;
+  n++;const it=r,lvl=gsort?0:lvlOf(it);
   const cells=GCOLS.map((c,ci)=>{
    const ed=canEdit(it,c.k),on=gsel&&gsel.id===it.id&&gsel.k===c.k;
    if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${it.id}">${icn(it.collapsed?'chev-right':'chev-down')}</span>`:'<span class="gcar"></span>';
@@ -105,6 +114,9 @@ function parseDeps(it,text){
 function setCell(it,k,v){
  if(k==='deps'){const {out,errs}=parseDeps(it,v);if(errs.length){toast(`Could not use: ${errs.join(', ')}. Use codes like 1.2.2, ticket keys or X3, with an optional type such as SS+1.`);return false}
   const keep=it.deps.filter(l=>!C.isN(l.id));mut(()=>{it.deps=[...out,...keep]});return true}
+ // Priority (#73): n puts the task nth and shifts the rest down; blank takes it off the list.
+ if(k==='prio'){const s=String(v).trim(),n=Math.floor(+s);if(s&&!(n>0)){toast('Priority is a whole number from 1 (first), or blank for not prioritized.');return false}
+  if((s?String(n):'')===String(C.rank[it.id]||''))return true;mut(()=>prioPut(it.id,s?n-1:null));return true}
  mut(()=>{
   if(k==='status')applyStatus(it,v);
   else if(k==='key'){if(it.type==='ext')it.ref=v;else it.key=v}
@@ -120,11 +132,11 @@ function gridEdit(initial){
   inp=`<select>${opts.map(([v,l])=>`<option value="${v}"${it.status===v?' selected':''}>${l}</option>`).join('')}</select>`}
  else if(k==='rel')inp=`<select>${it.type==='task'?`<option value="">Same as feature</option><option value="-"${it.rel==='-'?' selected':''}>No release</option>`:'<option value="">No release</option>'}${S.releases.map(r=>`<option value="${r.id}"${it.rel===r.id?' selected':''}>${esc(r.name)}</option>`).join('')}</select>`;
  else if(col.d)inp=`<input type="date" value="${esc(it[k]||'')}">`;
- else{const v=initial!==undefined?initial:k==='deps'?depsText(it):k==='key'?(it.type==='ext'?it.ref:it.key||''):it[k]||'';inp=`<input type="text" value="${esc(v)}"${k==='deps'?' placeholder="e.g. 1.2.2, X3 SS+1, UDM-1031"':''}>`}
+ else{const v=initial!==undefined?initial:cellVal(it,k);inp=`<input type="text"${k==='prio'?' inputmode="numeric" placeholder="Not prioritized"':''} value="${esc(v)}"${k==='deps'?' placeholder="e.g. 1.2.2, X3 SS+1, UDM-1031"':''}>`}
  td.classList.add('editing');td.innerHTML=inp;const e=td.firstChild,G={id:it.id,k,el:e,done:false};gedit=G;
  e.focus();if(e.select&&initial===undefined&&e.type==='text')e.select();else if(e.type==='text'){const n=e.value.length;e.setSelectionRange(n,n)}
  const commit=(mv)=>{if(G.done)return;G.done=true;const val=e.value;if(gedit===G)gedit=null;
-  const before=JSON.stringify(S);const cur2=k==='deps'?depsText(it):k==='key'?(it.type==='ext'?it.ref:it.key||''):it[k]||'';
+  const before=JSON.stringify(S);const cur2=cellVal(it,k);
   if(String(val)!==String(cur2))setCell(it,k,val);if(JSON.stringify(S)===before)renderGrid();
   if(mv)gridMove(mv[0],mv[1]);$('#gridv').focus({preventScroll:true})};
  e.addEventListener('keydown',ev=>{
@@ -144,6 +156,7 @@ function gridAdd(type,parent){
 }
 $('#gridv').addEventListener('click',e=>{
  if(gedit)return;
+ if(e.target.closest('[data-gsort]')){gsort=!gsort;renderGrid();$('#gridv').querySelector('[data-gsort]')?.focus({preventScroll:true});return}
  const ad=e.target.closest('[data-add]');if(ad){gridAdd(ad.dataset.add,ad.dataset.p||null);return}
  const ga=e.target.closest('[data-gadd]');if(ga){gridAdd(ga.dataset.gadd);return}
  const tg=e.target.closest('[data-tog]');if(tg){const id=tg.dataset.tog;if(id==='__ms')S.msCollapsed=!S.msCollapsed;else if(id==='__ext')S.extCollapsed=!S.extCollapsed;else map[id].collapsed=!map[id].collapsed;render();return}

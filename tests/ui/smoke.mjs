@@ -673,6 +673,35 @@ try {
     ok(ks && !ks.parentElement.hidden && /Quick find/.test(ks.textContent) && /Undo/.test(ks.textContent), '? opens the Keyboard shortcuts panel');
     key('Escape'); await sleep(30);
     ok(ks.parentElement.hidden, 'Esc closes the shortcuts panel')}
+  // Priority rows on the map (#73): task 1 blocks tasks 2 and 3; ranked 1, 3, 2 the rows follow the ranks, the steps and links stay
+  {const pl = {title: 'Priority smoke', itemIds: 'key', items: [{id: 'o', type: 'obj', parent: null, name: 'Obj'}, {id: 'f', type: 'feat', parent: 'o', name: 'Feat', color: '#2f6fdb'},
+      {id: 'a', type: 'task', parent: 'f', name: 'Task 1', key: 'UDM-101'}, {id: 'b', type: 'task', parent: 'f', name: 'Task 2', key: 'UDM-102', deps: [{id: 'a'}]}, {id: 'c', type: 'task', parent: 'f', name: 'Task 3', key: 'UDM-103', deps: [{id: 'a'}]}]};
+    $('[data-m=impjson]').click(); $('#ovx').value = JSON.stringify(pl); $('#ovgo').click(); await sleep(800);
+    const rowIds = () => $$('#grid .labels .lr').map(e => e.dataset.id || e.classList[1]).join(), left = id => $(`#grid .b[data-id="${id}"]`).style.left;
+    const links = () => $$('#grid path.e title').map(t => t.textContent.split(':')[0]).sort().join();
+    const breakdown = rowIds(), links0 = links(), lefts0 = ['a', 'b', 'c'].map(left).join();
+    ok(!$('#rows-sw').hidden && $('#rows-sw [data-rows=tree]').getAttribute('aria-pressed') === 'true', 'the Rows switch shows on the map, on Breakdown');
+    $('#rows-sw [data-rows=prio]').click(); await sleep(50);
+    ok(rowIds() === 'nph,a,b,c' && $('#exp').disabled && $('#col').disabled, 'Priority rows: no objective or feature rows, every task under Not prioritized in outline order; Expand all and Collapse features are off');
+    const rank = async (id, v) => {$(`#grid .lr[data-id="${id}"]`).click(); await sleep(30); const p = $('#f-prio'); p.focus(); p.value = v; p.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
+    await rank('a', '1'); await rank('c', '2'); await rank('b', '3');
+    ok(rowIds() === 'a,c,b,nph' && $$('#grid .labels .prk').map(e => e.textContent).join() === '1 ·,2 ·,3 ·' && $('#grid .lr[data-id=c] .fpl b')?.textContent === '1.1' && $('#grid .lr[data-id=c] .fpl span')?.textContent === 'Feat', 'ranked 1, 3, 2 the rows run 1, 3, 2 with their rank and feature pill');
+    ok(left('b') === left('c') && left('a') !== left('b') && ['a', 'b', 'c'].map(left).join() === lefts0 && links() === links0 && /UDM-101 → UDM-102/.test(links()) && /UDM-101 → UDM-103/.test(links()), 'tasks 2 and 3 still share a step and both links are drawn as before');
+    $('#grid .lr[data-id=c]').click(); await sleep(30); $('#dr [data-act=down]').click(); await sleep(50);
+    ok(rowIds() === 'a,b,c,nph', 'Move down steps a task down the priority order');
+    $('#undo').click(); await sleep(50);
+    ok(rowIds() === 'a,c,b,nph', 'one Undo puts it back');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    $('.tabs [data-view=grid]').click(); await sleep(50);
+    const gp = () => $$('#gridv td[data-k=prio]').map(td => td.textContent).join();
+    ok(gp() === ',,1,3,2', 'the Grid has a Priority column');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    ok(gp() === '1,2,3' && $$('#gridv td[data-k=name]').map(td => td.dataset.id).join() === 'a,c,b', 'clicking its header sorts the Grid by priority');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    $('.tabs [data-view=map]').click(); await sleep(50);
+    ok(rowIds() === 'a,c,b,nph', 'the map keeps Priority rows after switching views');
+    $('#rows-sw [data-rows=tree]').click(); await sleep(50);
+    ok(rowIds() === breakdown && !$('#exp').disabled && Object.keys(w.localStorage).some(k => k.startsWith('planner.rows.') && w.localStorage.getItem(k) === 'tree'), 'back on Breakdown the rows are as before, and the choice is remembered for this plan')}
 
   // the app is named Relyk Chains (#63): title, sidebar and download names; a backup saved under the old name still imports
   ok(d.title === 'Relyk Chains' && $('.brand b').textContent === 'Relyk Chains', 'tab title and sidebar say Relyk Chains');

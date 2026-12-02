@@ -516,6 +516,14 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .rbg{position:absolute;left:0;right:0;border-bottom:1px solid color-mix(in srgb,var(--line) 55%,transparent)}
 .rbg.obj{background:color-mix(in srgb,var(--pane) 70%,transparent)}
 .rbg.msh,.rbg.exth{background:color-mix(in srgb,var(--pane) 55%,transparent)}
+/* Priority rows (#73): the "Not prioritized" divider, each task's rank and its feature pill (stripe in the feature's colour). */
+.rbg.nph{background:color-mix(in srgb,var(--pane) 50%,transparent);box-shadow:inset 0 1px 0 var(--hair)}
+.lr.nph{cursor:default;box-shadow:inset 0 1px 0 var(--hair);background:var(--pane);color:var(--mute);font-size:calc(12px*var(--z,1));font-weight:700;text-transform:uppercase;letter-spacing:.04em}.lr.nph:hover .nm{text-decoration:none}.lr.nph .ow{text-transform:none;letter-spacing:0}
+.lr .prk{flex:none;font-weight:800;font-size:calc(13px*var(--z,1));font-variant-numeric:tabular-nums}
+.fpl{flex:0 1 auto;display:inline-flex;gap:.35em;max-width:11em;overflow:hidden;white-space:nowrap;font-size:calc(12px*var(--z,1));font-weight:600;font-style:normal;line-height:calc(18px*var(--z,1));padding:0 calc(7px*var(--z,1));border:1px solid var(--hair);border-left:calc(4px*var(--z,1)) solid var(--fpc,var(--mute));border-radius:var(--r-sm);background:var(--bg);color:var(--ink)}
+.fpl b{flex:none;font-weight:700;font-variant-numeric:tabular-nums}.fpl span{overflow:hidden;text-overflow:ellipsis}.grid.lbn .fpl span{display:none}
+/* On a Priority row the name keeps at least 4em and the feature pill about its number; the pill's name and the owner give way first. */
+.lr.pm{overflow:hidden}.lr.pm .nm{flex:1 1 6em;min-width:4em}.lr.pm .ow{flex:0 1 auto;min-width:1.8em}.lr.pm .fpl{flex:0 3 auto;min-width:3.6em}
 .edges{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:1}
 .e{fill:none;stroke-width:1.9;stroke:var(--c)}
 .e.ovd{stroke:var(--late);stroke-width:2.4}
@@ -773,6 +781,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .sw2.cust input{position:absolute;inset:-8px;width:50px;height:50px;opacity:0;cursor:pointer}
 
 /* ======================================================================= legend contents */
+.seg[hidden],.tsep[hidden]{display:none}
 /* legend: a panel over the view, opened with Legend in the toolbar and placed by placeMenu(). Its swatches are the
    views' own elements (.b, .dot, .mk, .tk ...) taken out of absolute positioning, so they always match what's drawn. */
 .lgd-bd{isolation:isolate;padding:var(--s1) var(--s5) var(--s5)}
@@ -893,6 +902,8 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .gt tr.addr td.nmc{cursor:pointer}
 .gt tr.addr td.nmc:hover{text-decoration:underline}
 .gt .fcs{left:0}
+.gt .gsb{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}.gt .gsb:hover{text-decoration:underline}.gt .gsb[aria-pressed=true]{color:var(--accent)}
+.gt tr.lane.np td{background:var(--pane);color:var(--mute);height:30px}
 /* history panel */
 .hv,.hc{padding:var(--s3) 0;border-bottom:1px solid var(--line);font-size:var(--t-md)}
 .hcm{margin-bottom:var(--s1)}
@@ -940,6 +951,11 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
  #rail-tg{display:inline-flex}
  .appbar{padding:var(--s3) var(--s4)}
  .content{padding:var(--s3) var(--s4) var(--s6)}
+}
+/* The map's Rows switch is icon-only below 1440px so the toolbar still fits a laptop screen; the words stay for screen readers and in the tooltip. */
+@media(max-width:1440px){
+ #rows-sw .tbl{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+ #rows-sw>button{width:var(--ctl-sm);justify-content:center;padding:0}
 }
 /* Phones: the plan title gets its own line under the buttons; the zoom group stops pinning itself over the view tabs. */
 @media(max-width:600px){

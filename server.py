@@ -245,6 +245,11 @@ def diff(old, new):
     na = _s((nc if isinstance(nc, dict) else {}).get("asof"))
     if oa != na:
         out.append(("plan", "plan", ttl, "As-of date", oa, na))
+    # Priority order (planner issue #73): at most one line per save. One task moved, ranked or taken off the list
+    # shows on that task ("Priority 3 → 2"); anything more is one plan line with the old and new order.
+    pc = _prio_change(_prio(old, oi, ni), _prio(new, ni, ni), ni, ttl)
+    if pc:
+        out.append(pc)
 
     for iid, it in ni.items():
         kind = KIND.get(it.get("type"), it.get("type", ""))
@@ -287,6 +292,42 @@ def diff(old, new):
         if rid not in nrl:
             out.append((rid, "release", r.get("name", ""), "Deleted", r.get("name", ""), ""))
     return out
+
+
+def _prio(d, items, keep):
+    """A plan's priority list: task ids in rank order, each once, leaving out tasks not in `keep` (deleted ones)."""
+    v = d.get("prio")
+    out, seen = [], set()
+    for i in v if isinstance(v, list) else []:
+        if isinstance(i, str) and i not in seen and i in keep and items.get(i, {}).get("type") == "task":
+            seen.add(i)
+            out.append(i)
+    return out
+
+
+def _prio_change(a, b, items, ttl):
+    """The change-log row for priority list a becoming b, or None when it's the same."""
+    if a == b:
+        return None
+    n = min(len(a), len(b))
+    lo = 0
+    while lo < n and a[lo] == b[lo]:
+        lo += 1
+    hi = 0
+    while hi < n - lo and a[-1 - hi] == b[-1 - hi]:
+        hi += 1
+    # A task whose move alone explains the change (two neighbours swapping give two: the larger move, then the one
+    # that went up, wins). Ranks are 1-based; a task off the list counts as after the end.
+    cands = [t for t in dict.fromkeys(a[lo:len(a) - hi] + b[lo:len(b) - hi])
+             if [x for x in a if x != t] == [x for x in b if x != t]]
+    pos = lambda l, t: l.index(t) if t in l else len(l)
+    if cands:
+        t = max(cands, key=lambda t: (abs(pos(a, t) - pos(b, t)), pos(a, t) > pos(b, t)))
+        rank = lambda l: str(l.index(t) + 1) if t in l else "Not prioritized"
+        return (t, KIND["task"], items[t].get("name", ""), "Priority", rank(a), rank(b))
+    lbl = lambda t: str(items[t].get("key") or "").strip() or items[t].get("name", "")
+    top = lambda l: ", ".join("%d %s" % (i + 1, lbl(t)) for i, t in enumerate(l)) or "None"
+    return ("plan", "plan", ttl, "Priority order", top(a), top(b))
 
 
 def _note(d):

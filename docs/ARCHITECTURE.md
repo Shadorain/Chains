@@ -48,6 +48,10 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
     (`ITEM_FIELDS`), links (added, changed, removed), releases (`REL_FIELDS`),
     and plan-level fields under item id `plan`: title, `ticketUrl`,
     `itemIds`, `cal.asof`, `stepW`, `taskW`, `taskLabel`.
+    A changed priority order (`prio`, #73) is one row per save: a "Priority"
+    row on the task when one task's move explains it (old and new rank, or
+    "Not prioritized"), else a "Priority order" row on `plan` with the old and
+    new order. Tasks deleted in the same save are left out.
   - Versions coalesce: a save with no note from the same user within
     `--coalesce` seconds (default 120) of the latest version's `created`
     updates that version instead of adding one.
@@ -73,7 +77,7 @@ only use names from its own file or an earlier one.
 
 | File | What's there |
 |---|---|
-| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), `icn()`, `panelHd()`, date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `histPush`/`mut`/`undo`, `compute()`, `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, `selChain()`, `focusSet()`, ticket links (`tkUrl`, `okUrl`, `tkHtml`, `tkSay`) |
+| `js/core.js` | constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), `icn()`, `panelHd()`, date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `histPush`/`mut`/`undo`, `compute()` (including `C.rank`, each ranked task's priority from 1), `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, the map's row mode (`prioRows`) and `prioPut()`, `selChain()`, `focusSet()`, ticket links (`tkUrl`, `okUrl`, `tkHtml`, `tkSay`) |
 | `js/scroll.js` | sideways scrolling of Map, Grid and Gantt (`HSV`, `hsGet`/`hsSet`, `hsFit`, `hsReveal`, `.hsb` scrollbar), wheel/touch handling, `stickTops()` |
 | `js/board.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`), `renderStats`, `renderTimeline`, `renderBoard`, editor drawer (`renderDrawer`, `closeEditor`), `render`, actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`, `placeItem`), all map drags, `renderView`, `renderGantt`, releases (`openRel`, `renderRelv`, `renderRailRels`, `relSay`), `fullScreen` |
 | `js/store.js` | `LS` (safe localStorage), `Store` (server or local mode), `save`/`flush`, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, downloads, `boot` |
@@ -97,6 +101,8 @@ only use names from its own file or an earlier one.
   tl:  { open, zoom: 'days'|'weeks'|'months'|'quarters', only },
   releases: [{ id, name, target, status: 'planned'|'active'|'released', notes, due,
                gate }],          // gate: triangle pinned to a later gate (null = auto)
+  prio: [taskId, …],                         // priority order (#73), first = 1; tasks not listed are not prioritized. Separate from the
+                                             // outline order (S.items); norm() keeps only existing task ids, once each; [] by default
   items: [{
     id, type: 'obj'|'feat'|'task'|'ms'|'ext', parent,   // ms/ext: null or an obj/feat id ("Show under", display only)
     name, key, owner, status, notes, collapsed,
@@ -185,6 +191,11 @@ selectors) and rewrites every reference to it.
   outline walks filter `kids[...]` by type, `norm()` resets a bad `parent`,
   a collapsed row shows markers of items placed under it (`placedIn()`), and
   `del()` moves them back to their section.
+  `rowsVisible({prio:true})` (the map's Priority rows, the Grid sorted by
+  priority) leaves out objective and feature rows: the top sections (every
+  milestone and external), the ranked tasks by `C.rank`, a "Not prioritized"
+  divider (`{id:'__np', type:'nph'}`), then the unranked tasks in `C.order`.
+  Collapse state doesn't apply; the filter and *Hide the rest* do.
 
 #### Map (`renderBoard`)
 
@@ -210,6 +221,17 @@ selectors) and rewrites every reference to it.
   `planner.tags`). Off, only selected-chain links show tags; others keep the
   markup in `geo.lines[i].th` and `tgShow()` adds it on hover of `.lnh` or
   `.tgh`. A link ending inside a collapsed row draws to that row without a tag.
+- **Priority rows** (#73, `prioRows`, the toolbar's *Breakdown | Priority*
+  `.seg#rows-sw`, map only): `renderBoard()` takes `rowsVisible({prio:true})`;
+  steps, bars, links, nudges, critical path and focus are unchanged. Rows have
+  no indent; a task shows its rank (`.prk`) and a feature pill (`.fpl`), the
+  divider is `.lr.nph`. A feature's links draw to each of its tasks shown.
+  Only task rows drag: `prSlots` gives the drop spots (before each ranked
+  task, after the last, under the divider to unrank) and the drop calls
+  `prioPut()`; the editor's *Move up*/*Move down* call `prioMove()`. *Expand
+  all* and *Collapse features* are disabled. The Grid's *Priority* column
+  edits the rank (`setCell` → `prioPut()`); its header (`.gsb`, `gsort`)
+  sorts the Grid by priority, view only.
 - **Geometry** (`geo`: `LW`, `CW`, `CW0`, `w0`, `ex`, `N`, `vs`, `cu`, `cx`,
   `pt`, `lines`, `HH`): `ex[ci]` is visible column `ci`'s left x (`ex[NC]` the
   right end, plus one spare gate for dragging into a new step); `bx(g)` maps a
@@ -342,7 +364,8 @@ selectors) and rewrites every reference to it.
   `'`; import strips that quote. Import dates are M/D/Y unless the first part
   can't be a month (then D/M/Y); imported links that would loop are dropped.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
-  `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.mapzoom`,
+  `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
+  (map Rows: `prio` or Breakdown), `planner.mapzoom`,
   `planner.tags`, `planner.lbw`, `planner.stepw`, `planner.tlh`,
   `planner.drw` (drawer width) / `planner.hpw` (History width; dragged on
   `.drh`, applied as `--drw`/`--hpw`), `planner.theme`, `planner.edmore`,

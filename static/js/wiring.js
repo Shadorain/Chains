@@ -65,6 +65,9 @@ function renderFlt(){
 }
 function fltSave(){if(cur)LS.set('planner.flt.'+cur.id,JSON.stringify(flt))}
 function fltLoad(){let v=null;try{v=JSON.parse(LS.get('planner.flt.'+(cur?cur.id:''))||'null')}catch(e){}flt={hide:Array.isArray(v&&v.hide)?FST.map(f=>f[0]).filter(k=>v.hide.includes(k)):[],compact:!(v&&v.compact===false)}}
+// The map's Rows switch (#73): Breakdown or Priority, per viewer and per plan, like the filter. View only, so no mut().
+function rowsLoad(){prioRows=LS.get('planner.rows.'+(cur?cur.id:''))==='prio'}
+$('#rows-sw').addEventListener('click',e=>{const b=e.target.closest('[data-rows]');if(!b||(b.dataset.rows==='prio')===prioRows)return;prioRows=!prioRows;if(cur)LS.set('planner.rows.'+cur.id,prioRows?'prio':'tree');render()});
 $('#flt').addEventListener('change',e=>{const k=e.target.dataset.fs;if(k){const h=new Set(flt.hide);if(e.target.checked)h.delete(k);else h.add(k);flt.hide=FST.map(f=>f[0]).filter(x=>h.has(x))}else if(e.target.hasAttribute('data-fc'))flt.compact=e.target.checked;else return;fltSave();render()});
 document.addEventListener('click',e=>{const p=e.target.closest('[data-fp]');if(!p)return;e.preventDefault();const v=p.dataset.fp;flt.hide=v==='done'?['done']:v==='stuck'?['ready','doing','done']:[];fltSave();render()});
 // Legend: a panel over the view, from Legend in the toolbar (also in full screen), opened like a menu. View-only, not saved.
