@@ -515,7 +515,7 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 
 /* Toolbar: one row directly above the view (decision 16), sticky under the app bar; it scrolls sideways rather than wrap.
    Labelled controls (view tabs, Filter, Add, View) keep their words; Undo, zoom, Legend and Full screen are icon-only.
-   Phones wrap it onto two rows instead, with Filter, View and Add icon-only (decision 42). */
+   Phones wrap it onto two rows instead, with Filter, View and Add icon-only (decision 43). */
 .toolbar{position:sticky;top:var(--ab,0px);z-index:var(--z-toolbar);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s1);padding:var(--s1) var(--s2);overflow-x:auto;scrollbar-width:thin;background:var(--chrome);border:1px solid var(--hair);border-radius:var(--r-lg)}
 .toolbar>*{flex:none}
 .toolbar .btn{min-height:var(--ctl-sm);font-size:var(--t-sm)}

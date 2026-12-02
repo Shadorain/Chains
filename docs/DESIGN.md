@@ -170,7 +170,7 @@ real tab list (`role="tablist"`, `aria-selected`, arrow keys; see wiring.js).
 The one row of plan tools above the view (decision 16): view tabs, the map's
 Rows switch, Filter, View, Add, Undo, then zoom, Legend and Full screen pinned
 right (`.zm`). Above 600px it scrolls sideways rather than wrap. On phones it
-wraps onto two rows (decision 42): the chosen view tab keeps its name, every
+wraps onto two rows (decision 43): the chosen view tab keeps its name, every
 other control is icon-only (its words stay in a `.tbl` span for screen readers),
 and the `.tsep` separators drop out. A control that does nothing on the current
 view is hidden, not disabled (Filter and View on Releases).
