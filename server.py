@@ -825,7 +825,6 @@ def int_settings(kind, old, b):
     moved says the address calls go to changed scheme or host, so a stored token must not follow it there."""
     p = INT_KINDS[kind]
     cfg = dict(old)
-    cfg["deployment"] = int_deployment(kind, old)  # pins the guess for rows saved before deployments existed
     for k in INT_CFG:
         if k in b:
             v = b[k]
@@ -834,6 +833,9 @@ def int_settings(kind, old, b):
             else:
                 cfg[k] = _text(v, k).strip()[:2000] if v is not None else ""
     cfg["allow"] = " ".join(_allow(cfg))
+    if "deployment" not in b:
+        # Kept if stored; rows saved before deployments existed, and callers that don't say, get it from the base URL.
+        cfg["deployment"] = int_deployment(kind, cfg)
     if cfg["deployment"] not in ("cloud", "server"):
         raise ValueError("Deployment must be cloud or server")
     if cfg["deployment"] == "cloud" and any(b.get(k) for k in INT_ONPREM):
