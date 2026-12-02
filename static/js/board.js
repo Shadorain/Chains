@@ -754,10 +754,6 @@ function csv(){
  for(const x of C.rel)out.push(['','Release',x.r.name,'',x.r.name,x.r.target,RST[x.r.status],`${x.done} of ${x.ts.length} done`,x.land||'',x.up.map(d=>C.lbl[d]).join('; '),'','',x.r.notes,'',x.r.due,'','',x.od?`Overdue ${days(x.od)}`:x.rk?`At risk: ${x.rk} due after release`:'']);
  return out.map(r=>r.map(qv).join(',')).join('\n');
 }
-function ov(title,blurb,text,mode){
- $('#ovt').textContent=title;$('#ovp').textContent=blurb;const x=$('#ovx');x.value=text;x.readOnly=mode!=='imp';
- $('#ovgo').hidden=mode!=='imp';$('#ovcopy').hidden=mode==='imp';$('#ovmsg').textContent='';dlgOpen($('#ov'),x);if(mode!=='imp')x.select();
-}
 
 views.addEventListener('pointerdown',e=>{
  // A release triangle drags like a milestone, along the gates; it pins the release (moveRelGate) on release.
@@ -1234,7 +1230,8 @@ function zoomApply(){
  const c1=grid.querySelector('.chart');
  hsSet('map',(c1?c1.offsetLeft:0)+x*k-Math.max(ax,geo.LW));if(c1)scrollBy(0,c1.getBoundingClientRect().top+y*k-Math.max(ay,top()));
 }
-function zoomUi(){const off=view!=='map',b=$('#zm-0');$('#zm-out').disabled=off||mapZ<=ZMIN+1e-3;$('#zm-in').disabled=off||mapZ>=ZMAX-1e-3;b.disabled=off;b.textContent=Math.round(mapZ*100)+'%'}
+// Zoom is the map's own, so off the map it's hidden like the Rows switch rather than shown disabled.
+function zoomUi(){const off=view!=='map',b=$('#zm-0');$('.zm>.seg').hidden=$('.zm>.tsep').hidden=off;$('#zm-out').disabled=mapZ<=ZMIN+1e-3;$('#zm-in').disabled=mapZ>=ZMAX-1e-3;b.textContent=Math.round(mapZ*100)+'%'}
 $('#zm-in').onclick=()=>zoomTo(ZSTEPS.find(s=>s>mapZ+.005)??ZMAX);
 $('#zm-out').onclick=()=>zoomTo([...ZSTEPS].reverse().find(s=>s<mapZ-.005)??ZMIN);
 $('#zm-0').onclick=()=>zoomTo(1);
@@ -1470,11 +1467,6 @@ function fullScreen(on){
 $('#fs-btn').onclick=()=>fullScreen(!fsOn);
 document.addEventListener('fullscreenchange',()=>{if(!document.fullscreenElement&&fsOn)fullScreen(false)});
 const exportText=()=>JSON.stringify({title:S.title,tl:S.tl,msCollapsed:S.msCollapsed,extCollapsed:S.extCollapsed,relCollapsed:S.relCollapsed,itemIds:S.itemIds,ticketUrl:S.ticketUrl,stepW:S.stepW,taskW:S.taskW,taskLabel:S.taskLabel,cal:S.cal,releases:S.releases,prio:S.prio,items:S.items},null,1);
-
-$('#ovclose').onclick=()=>dlgClose($('#ov'));
-$('#ov').addEventListener('click',e=>{if(e.target.id==='ov')dlgClose($('#ov'))});
-$('#ovcopy').onclick=async()=>{try{await navigator.clipboard.writeText($('#ovx').value);$('#ovmsg').textContent='Copied.'}catch(err){$('#ovx').select();$('#ovmsg').textContent='Copy was blocked here. The text is selected: press Ctrl+C or Cmd+C.'}};
-$('#ovgo').onclick=async()=>{let s=null;try{s=norm(JSON.parse($('#ovx').value))}catch(err){}if(!s){$('#ovmsg').textContent='That does not look like a plan file from this planner.';return}dlgClose($('#ov'));delete s.sample;await newPlan(s,s.title)};
 document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&ld){lkEnd(true);return}
  if(e.key==='Escape'&&lnd){lnEnd(true);return}
@@ -1494,7 +1486,7 @@ function renderView(){
  board.hidden=view!=='map';$('#gridv').hidden=view!=='grid';$('#ganttv').hidden=view!=='gantt';$('#relv').hidden=view!=='rel';
  // View tabs (APG tabs): the chosen one is the only tab stop; arrow keys move between them (wiring.js).
  document.querySelectorAll('.tabs [data-view]').forEach(b=>{const on=b.dataset.view===view;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});
- const rv=view==='rel';for(const s of ['#flt-btn','#vw-btn','#exp','#col','#crit','#tags'])$(s).disabled=rv;if(rv&&(menuOn==='flt'||menuOn==='vwl'))menuSet(menuOn,false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
+ const rv=view==='rel';for(const s of ['#flt-btn','#vw-btn','#exp','#col','#crit','#tags','#unnudge'])$(s).disabled=rv;if(rv&&(menuOn==='flt'||menuOn==='vwl'))menuSet(menuOn,false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
  // The map's Rows switch (#73) shows only on the map. Priority rows have no objective or feature rows to expand or collapse.
  const pr=view==='map'&&prioRows;$('#rows-sw').hidden=$('#rows-sep').hidden=view!=='map';
  syncSeg($('#rows-sw'),'rows',prioRows?'prio':'tree');

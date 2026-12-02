@@ -67,7 +67,7 @@ If your registry already has an approved Python image, build against it instead:
   or row numbers (Smartsheet "Predecessors").
 - It also takes a plan `.json` or a full backup `.json` from this app, including
   ones saved before it was renamed from Planner.
-- *More* > *Download backup of every plan* saves everything to one JSON file,
+- *Settings* (gear at the foot of the sidebar) > *Download backup of every plan* saves everything to one JSON file,
   `relyk-chains-backup-YYYY-MM-DD.json`. Plan exports (*Download plan (JSON)*,
   *Download CSV*, a version from History) are named `relyk-chains-<plan name>…`.
 - *Settings* (Plan settings, shared by everyone) > *Item IDs* switches features and tasks from outline

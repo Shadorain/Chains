@@ -99,14 +99,13 @@ $('#more').addEventListener('click',async e=>{
  if(m==='dup'){await flush();try{const p=await Store.create(null,null,cur.id);plans.unshift(p);await openPlan(p.id);toast('Copied. You are now editing the copy.')}catch(err){toast(err.message)}}
  else if(m==='arch'){await flush();try{await Store.patch(cur.id,{archived:true});plans=plans.filter(p=>p.id!==cur.id);cur=null;if(plans.length)await openPlan(plans[0].id);else await newPlan(blank(),'Untitled plan');toast('Plan archived. Find it with the archive button next to Plans in the sidebar.')}catch(err){toast(err.message)}}
  else if(m==='plan'){openCal(null);$('#c-ids')?.focus()}
- else if(m==='csvimp')openImport();
- else if(m==='impjson')ov('Import plan file','Paste a plan file downloaded from Relyk Chains (JSON). It opens as a new plan.','','imp');
  else if(m==='json')download('relyk-chains-'+fileSafe(S.title)+'.json',exportText());
  else if(m==='csv')download('relyk-chains-'+fileSafe(S.title)+'.csv',csv(),'text/csv');
- else if(m==='backup'){try{const all=await Store.exportAll();download('relyk-chains-backup-'+todayIso()+'.json',JSON.stringify(all))}catch(err){toast(err.message)}}
- else if(m==='sample')await newPlan(sample(),'Sample plan');
- else if(m==='unnudge'){const ls=S.items.flatMap(i=>i.deps.filter(l=>l.nudge));if(!ls.length){toast('No lines have been moved by hand.');return}mut(()=>ls.forEach(l=>delete l.nudge));toast(`${ls.length===1?'1 line is':ls.length+' lines are'} back on automatic routing. Undo brings ${ls.length===1?'it':'them'} back.`)}
 });
+// App-scoped plan actions live in Settings > Plans (decision 34); resetting lines acts on the map, so it's in View.
+$('#ap-backup').onclick=async()=>{try{const all=await Store.exportAll();download('relyk-chains-backup-'+todayIso()+'.json',JSON.stringify(all))}catch(err){toast(err.message)}};
+$('#ap-sample').onclick=async()=>{dlgClose($('#apd'));await newPlan(sample(),'Sample plan')};
+$('#unnudge').onclick=()=>{const ls=S.items.flatMap(i=>i.deps.filter(l=>l.nudge));if(!ls.length){toast('No lines have been moved by hand.');return}mut(()=>ls.forEach(l=>delete l.nudge));toast(`${ls.length===1?'1 line is':ls.length+' lines are'} back on automatic routing. Undo brings ${ls.length===1?'it':'them'} back.`)};
 $('#plans').addEventListener('click',async e=>{
  const u=e.target.closest('[data-unarch]');
  if(u){e.stopPropagation();try{await Store.patch(u.dataset.unarch,{archived:false});archList=archList.filter(p=>p.id!==u.dataset.unarch);plans=await Store.list(false);renderPlans();toast('Plan restored to the list.')}catch(err){toast(err.message)}return}

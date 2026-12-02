@@ -128,7 +128,7 @@ async function newPlan(data,name){
 }
 async function boot(){
  await Store.init();
- if(!LS.get('planner.user')&&!LS.get('planner.namehint')&&Store.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');toast('Add your name with the account button at the top right so history shows who changed what.')},600);
+ if(!LS.get('planner.user')&&!LS.get('planner.namehint')&&Store.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');toast('Add your name at the foot of the sidebar so history shows who changed what.')},600);
  $('#me').value=LS.get('planner.user')||'';meBtn();
  // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.
  let listed=true;try{plans=await Store.list(false)}catch(e){plans=[];listed=false;toast('Could not load the plan list: '+e.message)}

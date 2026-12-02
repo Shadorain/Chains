@@ -319,15 +319,17 @@ selectors) and rewrites every reference to it.
 ### Toolbar and panels
 
 - One row above the view, sticky under the app bar (`top: var(--ab)`): view
-  tabs, Filter, *Add* (objective, feature, task, milestone, external,
-  release), Undo, *View* (`#vwl`: Expand all, Collapse features, Critical
-  path, Link tags, Find an item), zoom, Legend and Full screen. It never wraps;
+  tabs, Rows (map only), then what you see: Filter and *View* (`#vwl`: Expand
+  all, Collapse features, Critical path, Link tags, Reset line positions, Find
+  an item), then what you change: *Add* (objective, feature, task, milestone,
+  external, release) and Undo, then zoom (map only), Legend and Full screen
+  (decision 34). It never wraps;
   it scrolls sideways, so menus are `position: fixed` via `placeMenu()`.
 - *Add > Feature/Task* go under the selection, else the last objective or
   feature (`addHome()`); `addState()` shows where, or disables with a hint.
   `addItem()` expands ancestors and toasts if the filter hides the new task.
 - "Showing X of Y tasks" (`#fltsum`) sits under the toolbar only while a
-  filter is on. In Releases, Filter and View are disabled; zoom works only on
+  filter is on. In Releases, Filter and View are disabled; zoom shows only on
   the map.
 - Every popover (More, account `#acct`, Filter, Add, View, Legend `#lgd`)
   opens through `menuSet(id, open)`; one at a time (`menuOn`). The Legend's

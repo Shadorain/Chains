@@ -41,7 +41,8 @@ try {
   await loaded; await sleep(1200);
   ok($('#conn').textContent.includes('local server'), 'page talks to the server');
 
-  $('[data-m=sample]').click(); await sleep(800);
+  ok(!$('#more [data-m=sample]') && !$('#more [data-m=backup]') && !$('#more [data-m=csvimp]') && !$('#more [data-m=impjson]') && $('#apd #ap-sample') && $('#apd #ap-backup'), 'More holds only this plan; New sample plan and the backup sit in Settings > Plans');
+  $('#ap-sample').click(); await sleep(800);
   const bars = $$('#grid .b').length;
   ok(bars > 10, `map shows task bars (${bars})`);
   ok($$('#grid path.e').length > 10, 'map draws dependency links');
@@ -140,6 +141,12 @@ try {
   ok($('#zm-0').textContent === '110%' && parseFloat($('#grid .b').style.height) > h0 && w.localStorage.getItem('planner.mapzoom') === '1.1', 'zoom in redraws the map larger and remembers the level');
   $('#zm-0').click(); await sleep(60);
   ok($('#zm-0').textContent === '100%' && parseFloat($('#grid .b').style.height) === h0, 'reset zoom returns to 100%');
+  {const tb = [...$('.toolbar').children].map(e => e.id), at = id => tb.indexOf(id);
+    ok(at('flt-btn') < at('vw-btn') && at('vw-btn') < at('add-btn') && at('add-btn') < at('undo'), 'the toolbar groups what you see (Filter, View) before what you change (Add, Undo)');
+    $('.tabs [data-view=gantt]').click(); await sleep(50);
+    ok($('.zm>.seg').hidden && !$('#lgd-btn').hidden, 'map zoom hides off the map; the legend stays');
+    $('.tabs [data-view=map]').click(); await sleep(50);
+    ok(!$('.zm>.seg').hidden, 'map zoom is back on the map')}
   $('#fs-btn').click(); await sleep(20);
   ok($('#app').classList.contains('fullmap') && $('#fs-btn').getAttribute('aria-pressed') === 'true', 'Full screen hides the sidebar and header');
   d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(20);
@@ -329,11 +336,11 @@ try {
     ok(pathOf(L).getAttribute('d') === d0 && !$('#dr [data-unnudge]'), 'Reset in the editor puts the line back on automatic routing');
     $('#dr [data-act=close]').click(); await sleep(30);
     drag(hitOf(L, 'x'), -8, 0); await sleep(30);
-    $('#more-btn').click(); $('[data-m=unnudge]').click(); await sleep(30);
-    ok(pathOf(L).getAttribute('d') === d0 && $('#toast').textContent.includes('automatic routing'), 'More > Reset all line positions puts every line back');
+    $('#unnudge').click(); await sleep(30);
+    ok($('#vwl #unnudge') && pathOf(L).getAttribute('d') === d0 && $('#toast').textContent.includes('automatic routing'), 'View > Reset line positions puts every line back');
     $('#undo').click(); await sleep(30);
     ok(pathOf(L).getAttribute('d') !== d0, 'undo brings the reset lines back');
-    $('#more-btn').click(); $('[data-m=unnudge]').click(); await sleep(30)}
+    $('#unnudge').click(); await sleep(30)}
   delete $('#grid').offsetWidth;
   // reorder rows: drag a Work breakdown row up or down (no layout in jsdom: row i spans y = i*42 to (i+1)*42)
   {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c), yOf = c => rows().indexOf(row(c)) * 42;
@@ -697,7 +704,8 @@ try {
   // Priority rows on the map (#73): task 1 blocks tasks 2 and 3; ranked 1, 3, 2 the rows follow the ranks, the steps and links stay
   {const pl = {title: 'Priority smoke', itemIds: 'key', items: [{id: 'o', type: 'obj', parent: null, name: 'Obj'}, {id: 'f', type: 'feat', parent: 'o', name: 'Feat', color: '#2f6fdb'},
       {id: 'a', type: 'task', parent: 'f', name: 'Task 1', key: 'UDM-101'}, {id: 'b', type: 'task', parent: 'f', name: 'Task 2', key: 'UDM-102', deps: [{id: 'a'}]}, {id: 'c', type: 'task', parent: 'f', name: 'Task 3', key: 'UDM-103', deps: [{id: 'a'}]}]};
-    $('[data-m=impjson]').click(); $('#ovx').value = JSON.stringify(pl); $('#ovgo').click(); await sleep(800);
+    $('#imp-file').click(); $('#impx').value = JSON.stringify(pl); $('#impparse').click(); await sleep(800);
+    ok($('#impd').hidden && $('#ttl').value === 'Priority smoke', 'a plan file pasted into Import opens as a new plan');
     const rowIds = () => $$('#grid .labels .lr').map(e => e.dataset.id || e.classList[1]).join(), left = id => $(`#grid .b[data-id="${id}"]`).style.left;
     const links = () => $$('#grid path.e title').map(t => t.textContent.split(':')[0]).sort().join();
     const breakdown = rowIds(), links0 = links(), lefts0 = ['a', 'b', 'c'].map(left).join();
@@ -730,10 +738,10 @@ try {
     ok(d.activeElement === tab('grid') && tab('grid').getAttribute('aria-selected') === 'true' && !$('#gridv').hidden && tab('grid').tabIndex === 0 && tab('map').tabIndex === -1, 'ArrowRight on the Map tab moves focus to Grid and shows it');
     key('Home', tab('grid')); await sleep(50);
     ok(d.activeElement === tab('map') && !$('#board').hidden, 'Home goes back to the first tab');
-    const more = $('#more-btn'); more.focus(); $('[data-m=impjson]').click(); await sleep(30);
-    ok(!$('#ov').hidden && d.activeElement === $('#ovx'), 'a dialog takes focus when it opens');
+    const more = $('#imp-file'); more.focus(); more.click(); await sleep(30);
+    ok(!$('#impd').hidden && d.activeElement === $('#impf'), 'a dialog takes focus when it opens');
     key('Escape', d); await sleep(30);
-    ok($('#ov').hidden && d.activeElement === more, 'Esc closes the dialog and focus goes back to its opener');
+    ok($('#impd').hidden && d.activeElement === more, 'Esc closes the dialog and focus goes back to its opener');
     const row = $('#grid .lr.task[data-id]'), id = row.dataset.id; row.focus(); key('Enter', row); await sleep(50);
     ok(d.activeElement === $('#f-name'), 'Enter on a row opens it with focus in the editor');
     key('Escape', $('#f-name')); await sleep(50);
@@ -744,7 +752,7 @@ try {
   {const got = [], click = w.HTMLAnchorElement.prototype.click;
     w.URL.createObjectURL = () => 'blob:smoke'; w.URL.revokeObjectURL = () => {};
     w.HTMLAnchorElement.prototype.click = function () {if (this.download) got.push(this.download); else click.call(this)};
-    $('[data-m=backup]').click(); $('[data-m=json]').click(); $('[data-m=csv]').click(); await sleep(300);
+    $('#ap-backup').click(); $('[data-m=json]').click(); $('[data-m=csv]').click(); await sleep(300);
     w.HTMLAnchorElement.prototype.click = click;
     ok(/^relyk-chains-backup-\d{4}-\d\d-\d\d\.json$/.test(got.find(n => n.includes('backup'))) && got.filter(n => /^relyk-chains-.+\.(json|csv)$/.test(n)).length === 3, 'backup and plan downloads are named relyk-chains-… (' + got.join(', ') + ')');
     const live = async () => (await (await fetch(base + 'api/plans')).json()).length, n0 = await live(), all = await (await fetch(base + 'api/export')).text(), imp = $('#impf');

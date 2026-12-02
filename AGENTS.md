@@ -56,7 +56,7 @@ More detail:
 python3 server.py --port 8090 --data .data-dev   # one port and folder per worktree
 ```
 
-Open `http://localhost:8090`, then *More* > *New sample plan*. The sample
+Open `http://localhost:8090`, then *Settings* (gear at the foot of the sidebar) > *New sample plan*. The sample
 uses every feature and is the fastest way to see a change. `.data-*` folders
 are gitignored.
 
