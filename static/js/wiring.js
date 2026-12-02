@@ -86,6 +86,7 @@ $('#more').addEventListener('click',async e=>{
  else if(m==='impjson')ov('Import plan file','Paste a plan file downloaded from Relyk Chains (JSON). It opens as a new plan.','','imp');
  else if(m==='json')download('relyk-chains-'+fileSafe(S.title)+'.json',exportText());
  else if(m==='csv')download('relyk-chains-'+fileSafe(S.title)+'.csv',csv(),'text/csv');
+ else if(m==='jira')download('relyk-chains-'+fileSafe(S.title)+'-jira.csv',jiraCsv(),'text/csv');
  else if(m==='backup'){try{const all=await Store.exportAll();download('relyk-chains-backup-'+todayIso()+'.json',JSON.stringify(all))}catch(err){toast(err.message)}}
  else if(m==='sample')await newPlan(sample(),'Sample plan');
  else if(m==='unnudge'){const ls=S.items.flatMap(i=>i.deps.filter(l=>l.nudge));if(!ls.length){toast('No lines have been moved by hand.');return}mut(()=>ls.forEach(l=>delete l.nudge));toast(`${ls.length===1?'1 line is':ls.length+' lines are'} back on automatic routing. Undo brings ${ls.length===1?'it':'them'} back.`)}

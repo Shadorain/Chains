@@ -725,6 +725,31 @@ function csv(){
  for(const x of C.rel)out.push(['','Release',x.r.name,'',x.r.name,x.r.target,RST[x.r.status],`${x.done} of ${x.ts.length} done`,x.land||'',x.up.map(d=>C.lbl[d]).join('; '),'','',x.r.notes,'',x.r.due,'','',x.od?`Overdue ${days(x.od)}`:x.rk?`At risk: ${x.rk} due after release`:'']);
  return out.map(r=>r.map(qv).join(',')).join('\n');
 }
+// Jira download: a file for Jira's CSV importer, one row per item, parents first. Issue Id numbers the rows and
+// Parent holds the parent's Issue Id. FS links become Blocks links; what Jira can't hold (steps, lag, other link
+// types, milestones, externals) goes in labels and in the description below JMARK, which import drops again.
+function jiraCsv(){
+ const qv=v=>{v=String(v??'');return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ const rn=id=>S.releases.find(r=>r.id===id)?.name||'';
+ const tree=(kids.root||[]).filter(x=>x.type==='obj').flatMap(o=>[o,...(kids[o.id]||[]).filter(f=>f.type==='feat').flatMap(f=>[f,...(kids[f.id]||[]).filter(t=>t.type==='task')])]);
+ const rows=[...tree,...C.mss,...C.exts],num={},blocks={},extra={};rows.forEach((n,i)=>num[n.id]=i+1);
+ for(const n of rows)for(const l of n.deps){if(!num[l.id]||l.id===n.id)continue;
+  if(l.type==='FS')(blocks[l.id]??=[]).push(num[n.id]);
+  if(l.type!=='FS'||l.lag||l.st==='blocked'||l.note)(extra[n.id]??=[]).push(`Depends on ${C.lbl[l.id]} ${map[l.id].name} (${tag(l)})${l.note?': '+l.note:''}`)}
+ const JST={todo:'To Do',doing:'In Progress',done:'Done',blocked:'Blocked'};
+ const status=n=>{if(n.type==='task')return JST[n.status];if(n.type==='ms')return n.status==='done'?'Done':'To Do';if(n.type==='ext')return n.status==='delivered'?'Done':'To Do';
+  const ts=tasksUnder(n);return ts.length&&ts.every(t=>t.status==='done')?'Done':ts.some(t=>t.status!=='todo')?'In Progress':'To Do'};
+ const more=n=>[...(n.type==='task'?[`Step ${C.step[n.id]}`]:n.type==='ms'?[`Milestone after step ${C.step[n.id]}`]:[]),
+  ...(n.type==='ext'?[`External dependency: ${XSL[n.status]}${n.team?', team '+n.team:''}${n.ref?', their ticket '+n.ref:''}`]:[]),
+  ...(n.blocker?.trim()?['Blocked by: '+n.blocker.trim()]:[]),...(extra[n.id]||[])];
+ const lab=n=>n.type==='ms'?['relyk-milestone']:n.type==='ext'?['relyk-external']:[];
+ const nl=Math.max(1,...rows.map(n=>lab(n).length)),nb=Math.max(1,...rows.map(n=>(blocks[n.id]||[]).length)),pad=(a,k)=>[...a,...Array(k-a.length).fill('')];
+ const out=[['Issue Id','Parent','Issue Type','Summary','Status','Assignee','Start date','Due date','Fix Version/s',...Array(nl).fill('Labels'),...Array(nb).fill('Outward issue link (Blocks)'),'Description','Issue key','Relyk Chains id']];
+ for(const n of rows){const m=more(n);
+  out.push([num[n.id],(n.type==='feat'||n.type==='task')&&num[n.parent]||'',{obj:'Initiative',feat:'Epic'}[n.type]||'Task',n.name,status(n),n.owner,n.startBy||'',n.due||'',n.type==='task'?rn(C.relOf[n.id]):n.type==='feat'?rn(n.rel):'',
+   ...pad(lab(n),nl),...pad(blocks[n.id]||[],nb),[n.notes.trim(),m.length?JMARK+'\n'+m.join('\n'):''].filter(Boolean).join('\n\n'),n.key||'',n.id])}
+ return out.map(r=>r.map(qv).join(',')).join('\r\n');
+}
 function ov(title,blurb,text,mode){
  $('#ovt').textContent=title;$('#ovp').textContent=blurb;const x=$('#ovx');x.value=text;x.readOnly=mode!=='imp';
  $('#ovgo').hidden=mode!=='imp';$('#ovcopy').hidden=mode==='imp';$('#ovmsg').textContent='';$('#ov').hidden=false;x.focus();if(mode!=='imp')x.select();
