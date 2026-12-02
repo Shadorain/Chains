@@ -221,6 +221,11 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(code, 200)
         code, got = self.call("GET", "/api/plans/" + p["id"])
         self.assertEqual(got["data"]["items"][0]["name"], "Obj")
+        for bad in (None, "1", [base["id"]], {"id": 1}, True, 1.5):
+            code, _ = self.call("POST", "/api/plans/%s/restore" % p["id"], {"version_id": bad})
+            self.assertEqual(code, 400, bad)
+        code, _ = self.call("POST", "/api/plans/%s/restore" % p["id"], {"version_id": 10 ** 9})
+        self.assertEqual(code, 404)
 
     def test_archive_then_delete(self):
         p = self.new_plan()
@@ -233,6 +238,14 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(code, 200)
         code, _ = self.call("GET", "/api/plans/" + p["id"])
         self.assertEqual(code, 404)
+
+    def test_archived_must_be_a_bool(self):
+        p = self.new_plan()
+        for bad in ("false", 0, 1, None):
+            code, _ = self.call("PATCH", "/api/plans/" + p["id"], {"archived": bad})
+            self.assertEqual(code, 400, bad)
+        code, live = self.call("GET", "/api/plans")
+        self.assertIn(p["id"], [x["id"] for x in live])
 
     def test_copy_and_export(self):
         p = self.new_plan("Source")
@@ -272,6 +285,15 @@ class ServerTest(unittest.TestCase):
             self.assertEqual(code, 403, origin)
         code, _, _ = self.raw("POST", "/api/plans", b'{"name":"x"}', dict(js, Origin="http://127.0.0.1:%d" % self.port))
         self.assertEqual(code, 201)
+        # Any IP passes the Host check (it can't be rebound), but a page on another address is another site.
+        for origin in ("http://100.64.0.5:%d" % self.port, "http://10.0.0.9"):
+            code, _, _ = self.raw("POST", "/api/plans", b'{"name":"x"}', dict(js, Origin=origin))
+            self.assertEqual(code, 403, origin)
+        for origin, host in (("http://localhost:%d" % self.port, None), ("http://[::1]:9", None),
+                             ("http://100.64.0.5:%d" % self.port, "100.64.0.5:%d" % self.port)):
+            h = dict(js, Origin=origin, **({"Host": host} if host else {}))
+            code, _, _ = self.raw("POST", "/api/plans", b'{"name":"x"}', h)
+            self.assertEqual(code, 201, origin)
 
     def test_rebinding_host_is_refused(self):
         code, _, _ = self.raw("GET", "/api/export", None, {"Host": "evil.example:%d" % self.port})
@@ -459,6 +481,46 @@ class SeparateServerTest(unittest.TestCase):
         self.assertEqual(self.status(port, "GET", "/api/health", {"Host": "anything.example"}), 200)
         self.assertEqual(self.status(port, "POST", "/api/plans",
                                      {"Content-Type": "application/json", "Origin": "null"}), 403)
+
+    def test_old_database_is_upgraded_and_made_private(self):
+        db_path = os.path.join(self.tmp, "planner.db")
+        con = sqlite3.connect(db_path)
+        con.executescript("""
+            CREATE TABLE plans(id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL, updated REAL, updated_by TEXT,
+              rev INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL);
+            CREATE TABLE versions(id INTEGER PRIMARY KEY AUTOINCREMENT, plan_id TEXT NOT NULL, rev INTEGER, ts REAL,
+              user TEXT, note TEXT, nchanges INTEGER DEFAULT 0, data TEXT NOT NULL);
+            CREATE TABLE changes(id INTEGER PRIMARY KEY AUTOINCREMENT, plan_id TEXT NOT NULL, rev INTEGER, ts REAL,
+              user TEXT, item_id TEXT, item_type TEXT, item_name TEXT, field TEXT, old TEXT, new TEXT);
+            CREATE TABLE integrations(id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, can_write INTEGER NOT NULL DEFAULT 0,
+              can_create INTEGER NOT NULL DEFAULT 0, interval INTEGER NOT NULL DEFAULT 0, cfg TEXT NOT NULL DEFAULT '{}',
+              token TEXT NOT NULL DEFAULT '', updated REAL, updated_by TEXT, tested TEXT);""")
+        now, blob = time.time(), json.dumps(plan())
+        con.execute("INSERT INTO plans VALUES('p1','Old',?,?,'Tester',1,0,?)", (now, now, blob))
+        con.execute("INSERT INTO versions(plan_id,rev,ts,user,note,nchanges,data) VALUES('p1',1,?,'Tester',NULL,0,?)", (now, blob))
+        con.execute("INSERT INTO integrations(id,cfg,token) VALUES('jira','{}','old-jira-token')")
+        con.commit()
+        con.close()
+        os.chmod(db_path, 0o644)
+        proc, port = start_server(self.tmp)
+        self.addCleanup(stop_server, proc)
+        # The created column is added, and a version from before it merges by its ts.
+        api(port, "PUT", "/api/plans/p1", {"data": plan(name="Edited"), "base_rev": 1})
+        con = sqlite3.connect(db_path)
+        try:
+            self.assertEqual(con.execute("SELECT count(*), max(created) IS NOT NULL FROM versions").fetchone(), (1, 1))
+            # The token left the database for the owner-only secrets file.
+            self.assertEqual(con.execute("SELECT token FROM integrations").fetchone()[0], "")
+        finally:
+            con.close()
+        with open(os.path.join(self.tmp, "secrets.json"), encoding="utf-8") as fh:
+            self.assertEqual(json.load(fh)["tokens"], {"jira": "old-jira-token"})
+        with open(db_path, "rb") as fh:
+            self.assertNotIn(b"old-jira-token", fh.read())
+        if os.name == "posix":
+            backup = os.path.join(self.tmp, "backups", "planner-%s.db" % time.strftime("%Y-%m-%d"))
+            for f in (db_path, db_path + "-wal", os.path.join(self.tmp, "secrets.json"), backup):
+                self.assertEqual(os.stat(f).st_mode & 0o777, 0o600, f)
 
 
 if __name__ == "__main__":

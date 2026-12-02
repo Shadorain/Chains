@@ -1,6 +1,8 @@
 @echo off
 rem Start Relyk Chains on this machine and open it in the browser.
 rem Data goes to data\planner.db next to this file unless you pass --data DIR.
+rem For integrations, set PLANNER_INTEGRATIONS_ADMIN_TOKEN or pass --integrations-admin-token-file FILE,
+rem not --integrations-admin-token (that shows it to every user of this machine).
 cd /d "%~dp0"
 set "PY="
 py -3 -c "import sys; sys.exit(sys.version_info < (3, 8))" >nul 2>nul && set "PY=py -3"

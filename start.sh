@@ -2,6 +2,8 @@
 # Start Relyk Chains on this machine and open it in the browser.
 # Data goes to data/planner.db next to this script unless you pass --data DIR.
 # Any server.py option works here, e.g. ./start.sh --port 9000
+# For integrations, pass the admin token as PLANNER_INTEGRATIONS_ADMIN_TOKEN or
+# --integrations-admin-token-file FILE, not --integrations-admin-token (that shows it to every local user).
 cd "$(dirname "$0")" || exit 1
 
 PY=""

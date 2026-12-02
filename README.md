@@ -45,7 +45,8 @@ To keep it running in the background, starting by itself:
 | `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
 | `--open` | | off | Open the app in the default browser (the start scripts turn it on when there is a desktop) |
 | `--integrations` | `PLANNER_INTEGRATIONS=1` | off | Allow live links to Jira (see *Integrations*). Without it the server never calls another system |
-| `--integrations-admin-token` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN` | *(none)* | Required with `--integrations` (8+ characters; the server won't start without it). Changing integration settings, including turning writing on, needs this token |
+| `--integrations-admin-token` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN` | *(none)* | Required with `--integrations` (16+ characters; the server won't start without it). Changing integration settings, including turning writing on, needs this token. Prefer the environment variable or the file below: a flag shows in every local user's process list, and the server warns when it gets one |
+| `--integrations-admin-token-file` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN_FILE` | *(none)* | Read the admin token from this file instead (keep it `chmod 600`) |
 | `--integrations-pull-timeout` | `PLANNER_INTEGRATIONS_PULL_TIMEOUT` | `120` | Seconds one sync may take in total before the server gives up on it |
 | `--integrations-sync-gap` | `PLANNER_INTEGRATIONS_SYNC_GAP` | `30` | Seconds between two *Sync now* presses for the same issues |
 
@@ -183,7 +184,8 @@ feature that talks to another system, so it is **off until an administrator
 turns it on**:
 
 ```sh
-python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
+python3 -c "import secrets; print(secrets.token_urlsafe(24))" > admin-token && chmod 600 admin-token
+python3 server.py --integrations --integrations-admin-token-file admin-token
 ```
 
 - **The server makes every call, never the browser.** Without `--integrations`
@@ -198,7 +200,8 @@ python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
   token, plus, for an in-house certificate authority, a CA bundle path on the
   server; *Allow self-signed certificates* and *Allow plain http://* are for
   test setups only. The other tab's values stay saved for switching back. The
-  token is kept in `planner.db` on the server and never sent back to a browser
+  token is kept in `<data>/secrets.json` (readable only by the server's account, and not in
+  `planner.db` or its backups) and never sent back to a browser
   (the field only says one is saved). Moving to another host or scheme forgets
   the saved token unless a new one is typed at the same time. *Test connection*
   checks it.
@@ -257,19 +260,28 @@ python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
   with `.` or `..` segments or `?`, `#` or `%` are refused.
 
 **Who can change it.** There are no logins, so integrations require an admin
-token: `--integrations` without `--integrations-admin-token` (or
-`PLANNER_INTEGRATIONS_ADMIN_TOKEN`) won't start. Settings that send data out
+token of at least 16 characters: `--integrations` without one (from
+`PLANNER_INTEGRATIONS_ADMIN_TOKEN`, `--integrations-admin-token-file` or
+`--integrations-admin-token`) won't start. An install that already used
+integrations with a shorter token keeps working with that token, with a warning;
+a new or changed token must be 16 or more. Settings that send data out
 of the network (address, token, allowed projects, certificates, writing) can
 only be changed by whoever runs the server: *Settings* > *Integrations* shows
 **Locked** until that token is typed in *Unlock to change settings*, then
 **Unlocked** with a *Lock* button; it is kept for that browser tab only. The
 token is case-sensitive, and a wrong one says whether the server took it from
-its start command or its environment. Everyone who can open
+its start command, a file or its environment. After 10 different wrong tokens
+from one computer in 15 minutes, the server refuses that computer's admin
+token, even the right one, until the 15 minutes are up, and logs each wrong try.
+Behind a reverse proxy every browser shares the proxy's address, so one person
+guessing locks everyone out for that time. Everyone who can open
 the app can sync (read) the allowed projects, and, once an admin allowed
 writing, send changes to issues their plan synced; every send is in History
 under the name they gave, which nothing checks. Anyone with the admin token, or
-with access to the server's disk (`planner.db` and its backups hold the
-tracker tokens), controls the integration.
+with the server's account on its machine (`<data>/secrets.json` holds the
+tracker tokens), controls the integration. The server makes everything it
+writes in the data folder readable only by its own account. Backups made before
+tokens moved to `secrets.json` still hold them; delete those once newer ones exist.
 
 ## Backups
 
@@ -278,6 +290,8 @@ startup and then hourly if today's copy is missing, keeping the newest 14
 (`--backups`). To make one by hand, copy `planner.db` while the server is
 stopped, or use *Settings* > *Plans and storage* > *Back up every plan* while it runs. In Docker:
 `docker cp relyk-chains:/data/planner.db ./relyk-chains-backup.db`.
+Integration tokens are not in `planner.db` or its backups but in
+`<data>/secrets.json`; copy that too when moving the data folder.
 
 ## Moving to a team server later
 
@@ -329,7 +343,7 @@ non-integer `base_rev` gets 400.
 | POST | `/api/plans/{id}/restore` | Restore `{version_id}` |
 | GET | `/api/plans/{id}/changes?item=&limit=&before=` | Change log |
 | GET | `/api/export` | Every plan, for backup |
-| GET | `/api/integrations` | `{enabled, admin, admin_ok, admin_from, items}`: `admin_from` is `flag` or `env`, where the admin token was set; each tracker's settings (with `deployment`, `deployments`) and `has_token`, never the token |
+| GET | `/api/integrations` | `{enabled, admin, admin_ok, admin_locked, admin_from, items}`: `admin_from` is `flag`, `file` or `env`, where the admin token was set; `admin_locked` is true while this computer is locked out after too many wrong tokens (a settings PUT then gets 429); each tracker's settings (with `deployment`, `deployments`) and `has_token`, never the token |
 | PUT | `/api/integrations/{kind}` | Save settings (`enabled`, `deployment` `cloud`/`server`, `base_url`, `email`, `token`, `can_write`, `can_create`, `interval`, …); needs `X-Admin-Token`. Cloud refuses `insecure`, `allow_http` and `ca_file` |
 | POST | `/api/integrations/{kind}/test` | Try the saved settings; 409 while the integration is off |
 | GET / POST | `/api/plans/{id}/sync` | Last cached pull for the plan's link / pull now |
