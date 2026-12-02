@@ -150,7 +150,7 @@ function apTab(k,focus){
 }
 function appSet(){
  if(menuOn)menuClose(true);$('#app').classList.remove('railopen');
- $('#ap-me').value=$('#me').value;$('#ap-tags').checked=tagsOn;$('#ap-edmore').checked=LS.get('planner.edmore')==='1';connSet();
+ $('#ap-me').value=$('#me').value;$('#ap-lines').checked=linesOn;$('#ap-tags').checked=tagsOn;$('#ap-edmore').checked=LS.get('planner.edmore')==='1';connSet();
  const t=apTab(LS.get('planner.apsec')||'gen');
  dlgOpen($('#apd'),t.dataset.aps==='gen'?$('#ap-me'):t);
  intOpen();
@@ -165,6 +165,7 @@ $('#apd .aps-nav').addEventListener('keydown',e=>{
 $('#app-set').onclick=appSet;$('#acct-set').onclick=appSet;
 document.addEventListener('click',e=>{if(e.target.closest('[data-appset]'))appSet()});
 $('#ap-x').onclick=$('#ap-done').onclick=()=>dlgClose($('#apd'));
+$('#ap-lines').onchange=e=>linesSet(e.target.checked);
 $('#ap-tags').onchange=e=>{tagsOn=e.target.checked;LS.set('planner.tags',tagsOn?'1':'');render()};
 $('#ap-edmore').onchange=e=>{LS.set('planner.edmore',e.target.checked?'1':'0');const d=$('#ed-more');if(d)d.open=e.target.checked};
 $('#ap-lay').onclick=()=>{
@@ -178,9 +179,10 @@ document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.cl
 // View tabs (APG tabs, automatic activation): Left and Right, Home and End move to a tab and show its view.
 document.querySelector('.tabs').addEventListener('keydown',e=>{const ts=[...e.currentTarget.querySelectorAll('[role=tab]')],i=ts.indexOf(e.target),k={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:ts.length-1}[e.key];if(i<0||k===undefined)return;e.preventDefault();const t=ts[(k+ts.length)%ts.length];t.click();t.focus()});
 $('#rail-rel-l').addEventListener('click',e=>{const b=e.target.closest('[data-rp]');if(b)openRel(b.dataset.rp)});
-// Collapsed sidebar sections, the map zoom, link tags, the Work breakdown width, the step width, the timeline height and the side panel widths are per-viewer preferences.
+// Collapsed sidebar sections, the map zoom, dependency lines, link tags, the Work breakdown width, the step width, the timeline height and the side panel widths are per-viewer preferences.
 for(const d of document.querySelectorAll('.rsec[data-ls]')){if(LS.get(d.dataset.ls)==='0')d.open=false;d.addEventListener('toggle',()=>LS.set(d.dataset.ls,d.open?'1':'0'))}
 mapZ=zClamp(parseFloat(LS.get('planner.mapzoom')));
+linesOn=LS.get('planner.lines')!=='0';
 tagsOn=LS.get('planner.tags')==='1';
 {const v=parseFloat(LS.get('planner.lbw'));lbW=Number.isFinite(v)?Math.max(LBMIN,v):null}
 {const v=parseFloat(LS.get('planner.stepw'));stDef=Number.isFinite(v)?stClamp(v):null}
