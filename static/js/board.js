@@ -199,7 +199,7 @@ function renderTimeline(rows,W,LW,full,flat){
  const rangeTxt=list.length?`${mY(lo0)} to ${mY(hi0)}`:'No dates yet';
  const open=full||tl.open;
  const head=`<div class="tlh">${full?'':`<button class="car" data-tl="toggle" aria-expanded="${tl.open}" aria-label="${tl.open?'Collapse':'Expand'} timeline">${icn(tl.open?'chev-down':'chev-right')}</button>`}<b>${full?'Gantt':'Timeline'}</b><span class="muted">${rangeTxt}</span>${open?`<span class="tlsp"></span>${segHtml('Timeline scale','tl',Object.entries(ZO).map(([k,o])=>['z-'+k,o.label]),'z-'+tl.zoom)}<button class="btn sm" data-tl="only" aria-pressed="${tl.only}">Dated items only</button>`:''}</div>`;
- if(!open){tlGeo=null;return {html:`<div class="tl" style="width:${W}px">${head}</div>`,h:full?36:36,tx:0}}
+ if(!open){tlGeo=null;return {html:`<div class="tl" style="width:${W}px">${head}</div>`,h:36,tx:0}}
  const ppd=z.ppd,lo=uStart(lo0-2,z.bot);let hi=uNext(uStart(hi0+3,z.bot),z.bot);
  while((hi-lo)*ppd<W-LW-6)hi=uNext(hi,z.bot);
  const span=Math.round((hi-lo)*ppd),X=d=>(d-lo)*ppd,RH2=30,H2=Math.max(list.length,1)*RH2;
@@ -741,7 +741,9 @@ function arm(b,label,fn){
  setTimeout(()=>{if(b.isConnected&&b.dataset.armed){delete b.dataset.armed;b.textContent=b.dataset.l}},3500);
 }
 function csv(){
- const qv=v=>{v=String(v??'');if(/^([=+@\t\r]|-[^\s\d])/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+ // A value a spreadsheet would run as a formula gets a leading '. A plain negative number stays a number and a "- note"
+ // bullet stays as typed; a - before anything else (-2+3+cmd|…) is a formula.
+ const qv=v=>{v=String(v??'');if(/^([=+@\t\r]|-(?!\d+(\.\d+)?$|\s+[^\s\d=+@-]))/.test(v))v="'"+v;return /[",\r\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
  const rn=id=>S.releases.find(r=>r.id===id)?.name||'';
  const dl=n=>C.links(n).map(l=>`${C.lbl[l.id]} ${tag(l)}${l.note?` (${l.note})`:''}`).join('; ');
  const ul=n=>(C.succL[n.id]||[]).map(({n:s,l})=>`${C.lbl[s.id]} ${tag(l)}`).join('; ');
@@ -1127,7 +1129,9 @@ $('#tal').addEventListener('click',e=>{
 $('#asof-btn').addEventListener('click',()=>openCal(null));
 dr.addEventListener('focusin',e=>{const d=e.target.dataset;if(d.f||d.rf||d.lk)pend=JSON.stringify(S)});
 // Chrome fires change for each finished segment of a date input; rebuilding the drawer then would drop focus mid-typing.
-dr.addEventListener('focusout',e=>{const t=e.target;if(t.type==='date'&&t.dataset.dirty){delete t.dataset.dirty;render()}});
+// Redraw once focus has landed, so the drawer puts it back on the field Tab moved to. Leaving for a drawer button skips
+// the redraw: rebuilding the drawer between mousedown and mouseup would lose the click, and the button redraws anyway.
+dr.addEventListener('focusout',e=>{const t=e.target;if(t.type!=='date'||!t.dataset.dirty||e.relatedTarget?.closest?.('#dr button'))return;setTimeout(()=>{if(t.dataset.dirty){delete t.dataset.dirty;render()}})});
 // A date input reports half-typed years (0002-…) while typing; only accept a plausible full date.
 const isoOk=v=>/^\d{4}-\d\d-\d\d$/.test(v)&&+v.slice(0,4)>=1900&&+v.slice(0,4)<=2200;
 const pushPend=()=>{if(pend){histPush(pend);pend=null}};
@@ -1162,7 +1166,6 @@ dr.addEventListener('change',e=>{
   const left=()=>document.activeElement!==t;
   if(o&&t.value!==(o[k]||'')){if(t.value&&!isoOk(t.value)){setTimeout(()=>{if(left()&&t.value&&!isoOk(t.value))t.value=o[k]||''});return}pushPend();o[k]=t.value;S.sample=false}
   t.dataset.dirty='1';soft();setTimeout(()=>{if(t.dataset.dirty&&left()){delete t.dataset.dirty;render()}});return}
- if(t.dataset.rf==='due'){render();return}
  const it=map[sel];if(!it)return;
  if(t.dataset.lk){const lf=t.dataset.lf,l=it.deps.find(x=>x.id===t.dataset.lk);if(!l)return;if(lf==='note'){render();return}pend=null;mut(()=>{l[lf]=lf==='lag'?clampLag(t.value):t.value});return}
  if(t.dataset.dep){const d=t.dataset.dep;mut(()=>{it.deps=t.checked?[...it.deps,link(d)]:it.deps.filter(x=>x.id!==d)});return}
@@ -1173,7 +1176,7 @@ dr.addEventListener('change',e=>{
  else if(f==='parent'&&it.type==='task')mut(()=>{placeItem(it.id,t.value,null);map[t.value].collapsed=false});
  // Milestones and externals keep their place in S.items, so their M#/X# code doesn't change.
  else if(f==='parent')mut(()=>{const p=map[t.value];it.parent=p&&(p.type==='obj'||p.type==='feat')?p.id:null;if(!it.parent){if(it.type==='ms')S.msCollapsed=false;else S.extCollapsed=false}for(let a=p;a;a=map[a.parent])a.collapsed=false});
- else if(['earliest','blocker','due','startBy','startedOn','doneOn','color'].includes(f))render();
+ else if(['earliest','blocker','color'].includes(f))render();
 });
 dr.addEventListener('click',e=>{
  const b=e.target.closest('button');if(!b)return;

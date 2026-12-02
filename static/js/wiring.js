@@ -55,7 +55,7 @@ function addState(){
 $('#add').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b||b.getAttribute('aria-disabled')==='true')return;const t=b.dataset.add;if(t==='rel')addRel();else if(t==='feat'||t==='task')addItem(t,addHome(t).id);else addItem(t)});
 // View: the map's secondary toggles (Expand all, Collapse features, Critical path, Link tags) and Find.
 // Their own handlers live in board.js; menuSet() closes the menu after any of them runs.
-$('#vw-find').addEventListener('click',()=>qfOpen());
+$('#vw-find').addEventListener('click',()=>{menuClose(true);qfOpen()});
 $('#note-x').onclick=()=>{if(cur)LS.set('planner.notex.'+cur.id,'1');$('#note').hidden=true};
 function renderFlt(){
  const on=fltOn(),c={};C.order.forEach(t=>{c[C.eff[t.id]]=(c[C.eff[t.id]]||0)+1});
@@ -132,7 +132,7 @@ function meBtn(){
 // Settings (decision 32): the viewer's own preferences and where plans are kept, from the rail's footer or the account
 // menu. Plan settings (openCal) stay with the plan, under More.
 function appSet(){
- if(menuOn)menuSet(menuOn,false);$('#app').classList.remove('railopen');
+ if(menuOn)menuClose(true);$('#app').classList.remove('railopen');
  $('#ap-me').value=$('#me').value;$('#ap-tags').checked=tagsOn;$('#ap-edmore').checked=LS.get('planner.edmore')==='1';connSet();
  dlgOpen($('#apd'),$('#ap-me'));
 }
@@ -177,7 +177,7 @@ $('#vd-close').onclick=()=>dlgClose($('#vdl'));
 $('#vd-save').onclick=async()=>{
  const note=$('#vdn').value.trim()||'Saved version';dlgClose($('#vdl'));await flush();
  // Take the new rev only if nothing else saved in between; otherwise the stale rev makes the next autosave hit the conflict dialog.
- try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/versions`,{note,base_rev:cur.rev});if(r.rev===cur.rev+1)cur.rev=r.rev;toast('Version saved: '+note);if(histOpen){histTab='versions';renderHist()}}
+ try{const r=await Store.api('POST',`api/plans/${encodeURIComponent(cur.id)}/versions`,{note,base_rev:cur.rev});if(r.rev===cur.rev+1)cur.rev=r.rev;toast('Version saved: '+note);if(histOpen){histTab='versions';renderHist();$('#ver-btn')?.focus()}}
  catch(err){if(err.status===409){conflicted=true;conflict(err.body)}else toast('Could not save the version: '+err.message)}
 };
 $('#vdn').addEventListener('keydown',e=>{if(e.key==='Enter')$('#vd-save').click()});

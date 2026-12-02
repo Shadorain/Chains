@@ -614,14 +614,14 @@ try {
 
   // CSV export neutralises spreadsheet formulas but leaves "- note" style text alone
   {const rename = async (row, v) => {row.click(); await sleep(30); const f = $('#f-name'); f.focus(); f.value = v; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true})); $('#dr [data-act=close]').click(); await sleep(30)};
-    const rows = $$('#grid .lr.task'); await rename(rows[0], '=1+1'); await rename($$('#grid .lr.task')[1], '- note');
+    const rows = $$('#grid .lr.task'); await rename(rows[0], '=1+1'); await rename($$('#grid .lr.task')[1], '- note'); await rename($$('#grid .lr.task')[2], '-2+3');
     let blob; const co = w.URL.createObjectURL, click = w.HTMLAnchorElement.prototype.click;
     w.URL.createObjectURL = b => {blob = b; return 'blob:smoke'}; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
     $('[data-m=csv]').click(); await sleep(50);
     w.URL.createObjectURL = co; w.HTMLAnchorElement.prototype.click = click;
     const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob)});
     const cells = text.split(/\r?\n/).flatMap(l => l.split(','));
-    ok(cells.includes("'=1+1") && cells.includes('- note') && !cells.includes('=1+1'), 'CSV export prefixes =1+1 with a quote and leaves "- note" as is')}
+    ok(cells.includes("'=1+1") && cells.includes('- note') && !cells.includes('=1+1') && cells.includes("'-2+3"), 'CSV export prefixes =1+1 and -2+3 with a quote and leaves "- note" as is')}
 
   // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
   {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);

@@ -34,7 +34,7 @@ function cellHtml(it,k){
   case 'key':return tkHtml(it,esc(it.type==='ext'?it.ref:it.key||''));
   case 'kind':return esc(KIND[it.type]+(it.type==='ext'&&it.team?' · '+it.team:''));
   case 'owner':return esc(it.owner);
-  case 'status':{const s=statusLabel(it);if(!s)return '';const ef=C.eff[it.id];return `<span class="gst"><i class="${it.type==='ms'?'dia':it.type==='ext'?'xq':'dot'} ${ef}" style="margin:0 6px 0 0;${it.type==='task'?'width:10px;height:10px':it.type==='ms'?'width:9px;height:9px':'width:10px;height:10px'}"></i>${esc(s)}</span>`}
+  case 'status':{const s=statusLabel(it);if(!s)return '';return `<span class="gst">${kindGlyph(it)}${esc(s)}</span>`}
   case 'startBy':case 'startedOn':return it.type==='task'?dv(it[k]):'';
   case 'due':return ['task','ms','ext'].includes(it.type)?dv(it.due):'';
   case 'doneOn':return it.type==='task'||it.type==='ext'?dv(it.doneOn):'';
@@ -64,7 +64,7 @@ function renderGrid(){
  const el=$('#gridv'),rows=gridRows();let n=0;
  const head=`<tr><th class="rn">#</th>${GCOLS.map((c,i)=>c.k==='prio'?`<th style="min-width:${c.w}px" aria-sort="${gsort?'ascending':'none'}"><button class="gsb" data-gsort aria-pressed="${gsort}" title="${gsort?'Back to the work breakdown order':'Sort by priority'}">${c.l}${gsort?' ▲':''}</button></th>`:`<th class="${i===0?'nmc':''}" style="min-width:${c.w}px">${c.l}</th>`).join('')}</tr>`;
  const body=rows.map(r=>{
-  if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${r.parent||''}" style="padding-left:${12+r.lvl*20}px">${icn('plus')} ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
+  if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${esc(r.parent||'')}" style="padding-left:${12+r.lvl*20}px">${icn('plus')} ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
   if(r.type==='msh'||r.type==='exth'){const ms=r.type==='msh';return `<tr class="lane"><td class="rn"></td><td class="nmc" data-tog="${r.id}"><span class="gcar">${icn((ms?S.msCollapsed:S.extCollapsed)?'chev-right':'chev-down')}</span>${ms?'Milestones':'External dependencies'}</td><td colspan="${GCOLS.length-1}"><button class="glink" data-gadd="${ms?'ms':'ext'}">${icn('plus')}Add ${ms?'milestone':'external dependency'}</button></td></tr>`}
   
   if(r.type==='nph')return `<tr class="lane np"><td class="rn"></td><td class="nmc"><span class="gcar"></span>Not prioritized</td><td colspan="${GCOLS.length-1}"></td></tr>`;

@@ -36,7 +36,7 @@ function qfPool(){
  for(const n of [...S.items].sort((a,b)=>(ord[a.id]??1e9)-(ord[b.id]??1e9))){
   const code=C.code[n.id]||'',lbl=C.lbl[n.id]||code,ts=n.type==='obj'||n.type==='feat'?tasksUnder(n):null;
   const st=ts?`${ts.filter(t=>t.status==='done').length}/${ts.length} done`:LBL[C.eff[n.id]]||'';
-  out.push({kind:'item',id:n.id,type:n.type,code:lbl,name:n.name||'',owner:n.owner||'',st,ef:C.eff[n.id]||'',
+  out.push({kind:'item',id:n.id,type:n.type,code:lbl,name:n.name||'',owner:n.owner||'',st,
    hay:[n.name,lbl,code,tkKey(n),n.owner,n.team,KIND[n.type]].join('\n').toLowerCase()});
  }
  for(const r of S.releases)out.push({kind:'rel',id:r.id,code:'',name:r.name||'Untitled release',owner:'',st:RST[r.status]||'',
@@ -57,9 +57,8 @@ function qfRun(){
  qfMark();
 }
 function qfIcon(h){
- if(h.kind==='rel')return `<span class="qf-ic qf-rel">${icn('flag')}</span>`;
- const c=h.type==='task'?'dot':h.type==='ms'?'dia':h.type==='ext'?'xq':'';
- return c?`<span class="qf-ic"><span class="${c} ${esc(h.ef)}" aria-hidden="true"></span></span>`:`<span class="qf-ic qf-grp">${icn(h.type==='obj'?'tree':'gantt')}</span>`;
+ if(h.kind==='rel')return `<span class="qf-ic">${icn('flag')}</span>`;
+ return `<span class="qf-ic">${kindGlyph(h)||icn(h.type==='obj'?'tree':'gantt')}</span>`;
 }
 // Escaped text with each matched word wrapped in <mark>.
 function qfHi(s,ws){
@@ -81,6 +80,7 @@ function qfPick(i){
  // Releases page shows no items: go back to the map, as the tab does.
  if(view==='rel'){view='map';tlReset=true;gsel=null}
  go(h.id);
+ $('#f-name')?.focus();
 }
 
 // ----------------------------------------------------------------------- shortcuts panel

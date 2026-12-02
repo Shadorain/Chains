@@ -161,7 +161,7 @@ function norm(s){
  // Task box width: null fills the step; a number is every task bar's width at 100% zoom.
  const tw=Math.round(+s.taskW),taskW=Number.isFinite(tw)&&tw>0?Math.min(TWMAX,Math.max(TWMIN,tw)):null;
  // Priority order (#73): task ids, highest priority first, each once. Tasks not listed are not prioritized.
- const prio=[...new Set((Array.isArray(s.prio)?s.prio:[]).map(String))].filter(id=>ty[id]==='task');
+ const prio=[...new Set((Array.isArray(s.prio)?s.prio:[]).map(sid))].filter(id=>ty[id]==='task');
  return {title:String(s.title||'Untitled plan'),view:['map','grid','gantt','rel'].includes(s.view)?s.view:'map',relOpen:s.relOpen!==false,sample:!!s.sample,msCollapsed:!!s.msCollapsed,extCollapsed:!!s.extCollapsed,relCollapsed:!!s.relCollapsed,itemIds:s.itemIds==='key'?'key':'outline',ticketUrl:String(s.ticketUrl??'').trim(),stepW,taskW,taskLabel:s.taskLabel==='key'?'key':'full',cal,tl,releases,prio,items};
 }
 
@@ -240,7 +240,7 @@ const placedIn=it=>(kids[it.id]||[]).flatMap(k=>k.type==='ms'||k.type==='ext'?[k
 const idk=id=>C.lbl[id]!==C.code[id]?' idk':'';
 const held=id=>C.chain[id]&&!C.done(id);
 const lateHeld=id=>!C.done(id)&&(C.lateUp?.[id]||[]).length>0;
-const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk inl late" data-go="${d}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
+const lateTxt=id=>lateHeld(id)?`<br><span class="ltc">Held up by overdue:</span> ${C.lateUp[id].map(d=>`<button class="lnk inl late" data-go="${esc(d)}">${esc(C.lbl[d])} ${esc(map[d].name)}</button>`).join(', ')}`:'';
 const linkState=l=>l.st==='blocked'?'Blocked':C.sat(l)?'Satisfied':'Open';
 // land: the step its last task lands in (0 with no tasks). at: the gate its map triangle sits on, land or its pin when later.
 // What's left to ship it (#70): todo, its unfinished tasks; up, ms and xt, the unfinished tasks outside it, milestones and

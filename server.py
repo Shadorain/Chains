@@ -560,6 +560,8 @@ class Api(BaseHTTPRequestHandler):
             b = self.read_body() if method in WRITE_METHODS else {}
         except json.JSONDecodeError:
             return self.fail(400, "Body is not valid JSON", close=True)
+        except RecursionError:
+            return self.fail(400, "Body is nested too deeply", close=True)
         except (ValueError, UnicodeDecodeError) as e:
             return self.fail(400, str(e), close=True)
         try:

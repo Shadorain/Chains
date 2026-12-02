@@ -77,7 +77,9 @@ async function saveNow(s,force){
   const r=await Store.save(id,JSON.parse(s),cur.rev,force),ts=r.updated||Date.now()/1000;
   const p=plans.find(p=>p.id===id);if(p){p.updated=ts;p.updated_by=Store.user()}
   if(cur&&cur.id===id){cur.rev=r.rev;cur.updated=ts;lastSaved=s;if(p)p.name=S.title;dlgClose($('#cfd'));
-   setSave((Store.mode==='server'?'Saved ':'Saved in this browser ')+tmFmt(ts),'ok');if(histOpen&&!r.unchanged)loadHist()}
+   // A save with nothing new gets back the time of the last real change, which may be another day.
+   const when=new Date(ts*1000).toDateString()===new Date().toDateString()?tmFmt(ts):dtFmt(ts);
+   setSave((Store.mode==='server'?'Saved ':'Saved in this browser ')+when,'ok');if(histOpen&&!r.unchanged)loadHist()}
   plans.sort((a,b)=>b.updated-a.updated);renderPlans();
  }catch(e){
   again=false;if(!cur||cur.id!==id)return;
