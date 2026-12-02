@@ -307,10 +307,17 @@ selectors) and rewrites every reference to it.
   side by side with stacked `.rml` labels. The row label (`.lr.rlh`) toggles
   `S.relCollapsed`. Clicking sets `selRel`. `.rgl` is the gate line down the
   chart (dashed; solid when released; full strength when `on`/`hov`).
-- **Drags**: a bar sideways pins the task to the step under its middle
+- **Drags** (`dragStart`/`dragAt`/`dragEnd`, starting 6px from the press in
+  any direction): a bar sideways pins the task to the step under its middle
   (`moveTo`); a marker pins to the nearest gate (`moveGate`), snapping to the
   earliest valid one; a triangle pins the release `gate`, never before `land`
-  (`moveRelGate`; editor `relGateRow`). Edge handles (`lkShow`) drag a new link
+  (`moveRelGate`; editor `relGateRow`). Up or down (#48) a task bar, or a
+  marker on its own row, moves the row like a row reorder (below): `d.row`
+  holds the `rowSlots`/`prSlots` spots, picked by `rowSlotAt` at the row's
+  middle once it is more than half a row away; the `.rdl` drop line shows in
+  the labels (with the hint) and across the chart. The drop passes the row
+  change (`rowPut`) to `moveTo`/`moveGate` as `also`, so step and row are one
+  `mut()`. `dragAt` auto-scrolls at all four edges. Edge handles (`lkShow`) drag a new link
   (`lkMove`/`lkEnd`, hit test `lkHit` on `geo.pt`): dragged edge = predecessor
   side, drop edge = successor side (end→start FS, start→start SS, end→end
   FF, start→end SF). Duplicates and loops (`downOf`, `lkWhy`) are refused.
@@ -353,8 +360,9 @@ selectors) and rewrites every reference to it.
 - **Row reorder** (`rowMvStart`/`rowMvAt`/`rowMvEnd`): dragging a `.labels`
   row 6px vertically; `rowSlots` lists legal drops (same type before/after,
   or into a parent with none of that type; markers only among siblings).
-  Drops call `placeItem`, also used by *Move up/down* and the task *Feature*
-  field.
+  Drops call `rowPut` → `placeItem` (or `prioPut` with Priority rows);
+  `placeItem` is also used by *Move up/down* and the task *Feature* field.
+  Bar drags (above) reuse the same spots and drop.
 - Objective and feature rows end in a "+" (`.lra`, `data-addto`) that adds a
   child via `addItem()`; hover/focus only with a mouse, always shown on touch.
 
