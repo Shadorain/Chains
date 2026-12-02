@@ -438,18 +438,30 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .ckf{display:flex;align-items:flex-start;gap:var(--s3);margin-top:var(--s3);font-size:var(--t-md);font-weight:600;cursor:pointer}
 .ckf>input{margin-top:3px}
 .ckf .hint{display:block;margin-top:var(--s1);font-weight:400}
-/* Settings > Integrations: one card per tracker (.icard), its name, Off / Read only / Can write chip and On switch in
-   the head; an off card is only its head. .icard-dep holds the deployment tabs. .ilock: the locked/unlocked box. */
-.icard{margin-top:var(--s4);padding:var(--s3) var(--s4) var(--s4);border:1px solid var(--line);border-radius:var(--r-md)}
-.icard-hd{display:flex;align-items:center;gap:var(--s3)}
-.icard-hd h4{margin:0;font-size:var(--t-lg)}
-.icard h5{margin:var(--s4) 0 0;font-size:var(--t-sm);color:var(--mute)}
-.icard .more{margin-top:var(--s3)}
-.icard.off{padding-bottom:var(--s3)}
-.icard-on{margin-top:0;align-items:center}
-.icard-on>input{margin-top:0}
+/* Settings > Integrations: one card per tracker (.icard) with a single head row (name, Off / Read only / Can write chip,
+   switch); an off card is only its head. .icard-dep holds the deployment tabs; .icard-f lays fields out two to a row
+   (.ifw spans both). .ilock: the locked or unlocked bar above the cards. */
+.icard{margin-top:var(--s3);padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--r-md)}
+.icard:not(.off){padding-bottom:var(--s4)}
+.icard-hd{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm)}
+.icard-hd h4{margin:0;font-size:var(--t-md)}
+.icard h5{margin:var(--s5) 0 0;font-size:var(--t-xs);font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.icard .more{margin-top:var(--s4)}
 .icard-dep{margin-top:var(--s3)}
-.ilock .icard-hd h4{font-size:var(--t-md)}
+.icard-f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s4);align-items:start}
+.icard-f[hidden]{display:none}
+.icard-f .ifw{grid-column:1/-1}
+.icard-f .hint{margin:var(--s1) 0 0}
+.icard .btns>.hint{margin:0}
+.ilock{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s3);padding:var(--s2) var(--s3);background:var(--pane);border-radius:var(--r-md)}
+.ilock-t{flex:1 1 220px;font-size:var(--t-sm);color:var(--mute)}
+.ilock>input{flex:0 1 180px;width:auto;min-height:var(--ctl-sm)}
+.ilock-m{margin:calc(-1*var(--s2)) 0 var(--s3)}
+.ilock-m:empty{margin:0}
+/* A switch: a checkbox with role=switch, a pill with a knob that slides over when on. */
+input.tgl{width:32px;height:18px;border-radius:var(--r-pill);place-content:center start;padding:0 2px}
+input.tgl::before{width:12px;height:12px;border-radius:50%;background:var(--edge);-webkit-mask:none;mask:none;transform:none;transition:transform var(--dur),background-color var(--dur)}
+input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .chip>.ico{margin-right:var(--s1);vertical-align:-2px}
 .field>.srch{margin-top:var(--s2)}
 
@@ -1083,6 +1095,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
  .appbar{flex-wrap:wrap;row-gap:var(--s2)}
  .ttl{order:9;flex:1 0 100%;font-size:var(--t-lg)}
  .save,.pmeta,.appbar .asof,.imex{display:none}
+ .icard-f{grid-template-columns:minmax(0,1fr)}
  .zm{position:static;margin-left:var(--s2);box-shadow:none}
  .lr .ow{display:none}
  .two,.drow,.imt{grid-template-columns:minmax(0,1fr)}
