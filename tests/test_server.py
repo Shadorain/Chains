@@ -39,10 +39,10 @@ def plan(name="Obj", status="todo"):
     }
 
 
-def start_server(data, *args):
-    """Start server.py on a free port with its own data folder; return (process, port)."""
+def start_server(data, *args, env=None):
+    """Start server.py on a free port with its own data folder; return (process, port). env adds variables."""
     port = free_port()
-    env = dict(os.environ, PLANNER_QUIET="1")
+    env = dict(os.environ, PLANNER_QUIET="1", **(env or {}))
     proc = subprocess.Popen(
         [sys.executable, os.path.join(ROOT, "server.py"), "--port", str(port), "--data", data] + list(args),
         env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)

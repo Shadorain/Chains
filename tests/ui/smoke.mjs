@@ -799,11 +799,30 @@ try {
 
   // Integrations: Settings > Integrations has a module card per tracker; Plan settings > Live sync links a plan.
   {$('#app-set').click(); await sleep(400);
-    const card = () => $('#ap-intb [data-int=jira]'), chip = () => card().querySelector('.chip').textContent;
-    ok(card() && chip() === 'Off' && card().querySelector('[data-ik=token]').type === 'password' && !card().querySelector('[data-ik=can_write]').checked && card().querySelector('[data-ik=can_create]').disabled, 'Settings > Integrations shows a Jira card: off, read only, with a masked token field');
-    card().querySelector('[data-ik=enabled]').checked = true; card().querySelector('[data-ik=base_url]').value = 'https://127.0.0.1:9'; card().querySelector('[data-ik=token]').value = 'tok-123';
+    const card = () => $('#ap-intb [data-int=jira]'), chip = () => card().querySelector('.chip').textContent, pane = k => card().querySelector(`[data-pane=${k}]`);
+    const submit = async v => {$('#ap-adm').value = v; $('#ap-admf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true})); await sleep(300)};
+    const flip = async on => {const s = card().querySelector('[data-ion]'); s.checked = on; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400)};
+    ok(/Unlocked/.test($('#ap-intb .ilock').textContent) && $('#ap-lock'), 'Settings > Integrations says it is unlocked and offers Lock');
+    $('#ap-lock').click(); await sleep(300);
+    ok($('#ap-adm') && /Locked/.test($('#ap-intb .ilock').textContent) && /start command or environment/.test($('#ap-intb .ilock').textContent) && card().querySelector('[data-ion]').disabled, 'Lock shows the locked state, why the token exists, and disables the switches');
+    await submit('Smoke-admin-token');
+    ok($('#ap-adm') && /isn't this server's admin token/.test($('#ap-admmsg').textContent) && /--integrations-admin-token/.test($('#ap-admmsg').textContent), 'a wrong token (here only its case) says so and where the real one is set');
+    await submit('smoke-admin-token');
+    ok($('#ap-lock') && !$('#ap-adm'), 'the right token unlocks');
+    ok(card() && chip() === 'Off' && !card().querySelector('[data-ik]') && card().querySelector('[data-ion]'), 'an off Jira card is only its head and On switch');
+    await flip(true);
+    ok(card().querySelector('[data-idep]') && /Fill in the settings below, then Save/.test(card().textContent) && chip() === 'Off', 'switching a never set up Jira on opens its settings to fill in; it is on once saved');
+    ok(!pane('cloud').hidden && pane('server').hidden && pane('cloud').querySelector('[data-ik=email]') && !pane('cloud').querySelector('[data-ik=insecure]') && card().querySelector('[data-ik=token]').type === 'password', 'the Cloud tab shows site URL, email and a masked API token, no certificate options');
+    card().querySelector('[data-idep=server]').click(); await sleep(20);
+    ok(pane('cloud').hidden && !pane('server').hidden && pane('server').querySelector('[data-ik=ca_file]') && !pane('server').querySelector('[data-ik=email]'), 'the Data Center/Server tab swaps in base URL, access token and certificate options');
+    ok(!card().querySelector('[data-ik=can_write]').checked && card().querySelector('[data-ik=can_create]').disabled, 'Jira starts read only');
+    pane('server').querySelector('[data-ik=base_url]').value = 'https://127.0.0.1:9'; pane('server').querySelector('[data-ik=token]').value = 'tok-123';
     card().querySelector('[data-ia=save]').click(); await sleep(500);
-    ok(chip() === 'Read only' && /token is saved/.test(card().textContent) && card().querySelector('[data-ik=token]').value === '' && !d.body.innerHTML.includes('tok-123'), 'saving turns Jira on, read only; the token is kept on the server and never shown again');
+    ok(chip() === 'Read only' && /token is saved/.test(card().textContent) && pane('server').querySelector('[data-ik=token]').value === '' && !d.body.innerHTML.includes('tok-123'), 'saving turns Jira on, read only; the token is kept on the server and never shown again');
+    await flip(false);
+    ok(chip() === 'Off' && !card().querySelector('[data-ik]'), 'switching Jira off hides its settings');
+    await flip(true);
+    ok(chip() === 'Read only' && !pane('server').hidden && pane('server').querySelector('[data-ik=base_url]').value === 'https://127.0.0.1:9' && /token is saved/.test(card().textContent), 'switching it back on shows the saved settings again');
     $('#ap-done').click(); await sleep(20);
     planSet(); await sleep(300);
     ok([...$('#c-sync').options].some(o => o.value === 'jira'), 'Plan settings > Live sync offers Jira once it is on');

@@ -65,7 +65,7 @@ CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(plan_id, item_id, id);
 """
 
 CFG = {"data": None, "coalesce": 120, "allowed": set(), "any_host": False, "backups": 14, "csp": None,
-       "integrations": False, "admin_token": "", "pull_timeout": 120, "sync_gap": 30}
+       "integrations": False, "admin_token": "", "admin_from": "", "pull_timeout": 120, "sync_gap": 30}
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # Plan keys that are only how one viewer looks at the plan; changing them alone is not an edit.
 VIEW_KEYS = ("view", "relOpen", "msCollapsed", "extCollapsed", "relCollapsed", "tl", "sample")
@@ -419,8 +419,10 @@ class IntError(Exception):
 
 INT_KINDS = {}
 # Settings a provider row keeps besides its token. All optional except base_url (required to turn it on).
-INT_CFG = ("base_url", "email", "api_version", "start_field", "epic_field", "project", "issue_type", "ca_file", "insecure",
-           "allow", "allow_http")
+INT_CFG = ("deployment", "base_url", "email", "start_field", "epic_field", "project", "issue_type", "ca_file",
+           "insecure", "allow", "allow_http")
+# On-premises transport options. A cloud deployment never uses them; they stay stored for switching back.
+INT_ONPREM = ("ca_file", "insecure", "allow_http")
 INT_MAX = 2000                 # issues per pull, so one huge scope can't fill the database
 INT_PAGES = 40                 # pages per provider loop, whatever the replies say
 INT_BODY = 20 * 1024 * 1024    # largest provider reply read
@@ -554,16 +556,26 @@ def _rec(**kw):
 
 
 class Jira:
-    """Jira Cloud (email + API token) or Data Center / Server (personal access token as a bearer token).
+    """Jira Cloud (email + API token, REST v3) or Data Center / Server (personal access token as a bearer token, v2).
 
-    Scope: a JQL query. REST v2 search pages with startAt (Data Center and older Cloud); v3 uses /search/jql with
-    nextPageToken (Cloud). Field mapping matches the Jira CSV import (static/js/import.js, IFIELDS)."""
+    Scope: a JQL query. REST v2 search pages with startAt; v3 uses /search/jql with nextPageToken.
+    Field mapping matches the Jira CSV import (static/js/import.js, IFIELDS)."""
     kind, label = "jira", "Jira"
     scope_hint = "JQL, e.g. project = PLAT ORDER BY rank"
+    # Deployment tabs ("cloud" first); cloud_base None means the admin types the cloud site's own address.
+    deployments = (("cloud", "Cloud"), ("server", "Data Center/Server"))
+    cloud_base = None
+    cloud_hosts = ("atlassian.net",)
     CAT = {"new": "todo", "indeterminate": "doing", "done": "done"}
     # Plan status to Jira status category, for pushes. Blocked has no category, so it is never pushed.
     PUSH_CAT = {"todo": "new", "doing": "indeterminate", "done": "done"}
     KEY_RE = re.compile(r"^[A-Za-z][A-Za-z0-9_]*-\d+$")
+
+    @staticmethod
+    def effective(c):
+        c["api_version"] = "3" if c["deployment"] == "cloud" else "2"
+        if c["deployment"] == "server":
+            c["email"] = ""
 
     @classmethod
     def key_ok(cls, cfg, key):
@@ -763,31 +775,57 @@ def int_row(con, kind):
     return con.execute("SELECT * FROM integrations WHERE id=?", (kind,)).fetchone()
 
 
+def int_deployment(kind, cfg):
+    """"cloud" or "server": the stored choice or, for settings saved before there was one, a guess from the base URL."""
+    d = cfg.get("deployment")
+    if d in ("cloud", "server"):
+        return d
+    host = (urlparse(cfg.get("base_url") or "").hostname or "").lower()
+    return "cloud" if not host or any(host == h or host.endswith("." + h) for h in INT_KINDS[kind].cloud_hosts) else "server"
+
+
+def int_effective(kind, cfg):
+    """The settings provider calls use: only the chosen deployment's, so on-premises options never reach a cloud."""
+    p, c = INT_KINDS[kind], dict(cfg)
+    c["deployment"] = int_deployment(kind, c)
+    if c["deployment"] == "cloud":
+        c.update(ca_file="", insecure=False, allow_http=False)
+        if p.cloud_base:
+            c["base_url"] = p.cloud_base
+    if hasattr(p, "effective"):
+        p.effective(c)
+    return c
+
+
 def int_cfg(r):
     """Settings plus token, for provider calls only."""
-    c = json.loads(r["cfg"] or "{}")
+    c = int_effective(r["id"], json.loads(r["cfg"] or "{}"))
     c["token"] = r["token"] or ""
     return c
 
 
 def int_public(kind, r):
-    """What the browser may see: never the token itself."""
+    """What the browser may see: never the token itself. Stored values of the other deployment are kept and shown."""
     p = INT_KINDS[kind]
     c = json.loads(r["cfg"]) if r else {}
     out = {"kind": kind, "label": p.label, "scope_hint": p.scope_hint, "enabled": bool(r and r["enabled"]),
            "can_write": bool(r and r["can_write"]), "can_create": bool(r and r["can_create"]),
            "interval": r["interval"] if r else 0, "has_token": bool(r and r["token"]),
            "updated": r["updated"] if r else None, "updated_by": r["updated_by"] if r else None,
-           "tested": json.loads(r["tested"]) if r and r["tested"] else None}
+           "tested": json.loads(r["tested"]) if r and r["tested"] else None,
+           "deployments": [list(d) for d in p.deployments], "cloud_base": p.cloud_base}
     for k in INT_CFG:
         out[k] = c.get(k, False if k in ("insecure", "allow_http") else "")
+    out["deployment"] = int_deployment(kind, c)
     return out
 
 
-def int_settings(old, b):
+def int_settings(kind, old, b):
     """Validated settings from a PUT body, on top of the stored ones. Returns (cfg, new token or None, moved), where
-    moved says the base URL's scheme or host changed, so a stored token must not follow it there."""
+    moved says the address calls go to changed scheme or host, so a stored token must not follow it there."""
+    p = INT_KINDS[kind]
     cfg = dict(old)
+    cfg["deployment"] = int_deployment(kind, old)  # pins the guess for rows saved before deployments existed
     for k in INT_CFG:
         if k in b:
             v = b[k]
@@ -796,14 +834,19 @@ def int_settings(old, b):
             else:
                 cfg[k] = _text(v, k).strip()[:2000] if v is not None else ""
     cfg["allow"] = " ".join(_allow(cfg))
-    u = urlparse(cfg.get("base_url", ""))
-    if cfg.get("base_url") and (u.scheme not in ("http", "https") or not u.netloc or u.query or u.fragment):
+    if cfg["deployment"] not in ("cloud", "server"):
+        raise ValueError("Deployment must be cloud or server")
+    if cfg["deployment"] == "cloud" and any(b.get(k) for k in INT_ONPREM):
+        raise ValueError("%s always uses checked https. A CA bundle, self-signed certificates and plain http are only for %s."
+                         % (p.deployments[0][1] if p.cloud_base else "%s %s" % (p.label, p.deployments[0][1]), p.deployments[1][1]))
+    eff = int_effective(kind, cfg)
+    u = urlparse(eff.get("base_url", ""))
+    if eff.get("base_url") and (u.scheme not in ("http", "https") or not u.netloc or u.query or u.fragment):
         raise ValueError("The base URL must be an https:// address, like https://jira.example.mil")
-    if u.scheme == "http" and not cfg.get("allow_http"):
-        raise ValueError("The base URL must start with https://. An admin can allow plain http:// for a test setup.")
-    if (cfg.get("api_version") or "") not in ("", "2", "3"):
-        raise ValueError("API version must be 2 or 3")
-    if cfg.get("ca_file") and not os.path.isfile(cfg["ca_file"]):
+    if u.scheme == "http" and not eff.get("allow_http"):
+        raise ValueError("The base URL must start with https://. Plain http:// can only be allowed for %s, in a test setup."
+                         % p.deployments[1][1])
+    if eff.get("ca_file") and not os.path.isfile(eff["ca_file"]):
         raise ValueError("No CA bundle at that path on the server")
     if CTRL_RE.search(cfg.get("email") or ""):
         raise ValueError("The email can't contain line breaks or control characters")
@@ -811,8 +854,9 @@ def int_settings(old, b):
     tok = tok.strip() if tok and tok.strip() else None
     if tok and CTRL_RE.search(tok):
         raise ValueError("The token can't contain line breaks or control characters")
-    o = urlparse(old.get("base_url", ""))
-    moved = bool(old.get("base_url")) and (o.scheme, o.netloc.lower()) != (u.scheme, u.netloc.lower())
+    ob = int_effective(kind, old).get("base_url", "")
+    o = urlparse(ob)
+    moved = bool(ob) and (o.scheme, o.netloc.lower()) != (u.scheme, u.netloc.lower())
     return cfg, tok, moved
 
 
@@ -1257,7 +1301,9 @@ class Api(BaseHTTPRequestHandler):
     def admin_ok(self):
         # main() refuses --integrations without an admin token, so there is always one to match.
         t = CFG["admin_token"]
-        return bool(t) and hmac.compare_digest((self.headers.get("X-Admin-Token") or "").encode("utf-8"), t.encode("utf-8"))
+        # Surrounding spaces are a copy-and-paste slip, never part of a token (main() strips the server's copy too).
+        got = (self.headers.get("X-Admin-Token") or "").strip()
+        return bool(t) and hmac.compare_digest(got.encode("utf-8"), t.encode("utf-8"))
 
     def route_int(self, method, p, q, b):
         """Integration endpoints. Returns (body, status); provider calls run without LOCK."""
@@ -1275,8 +1321,9 @@ class Api(BaseHTTPRequestHandler):
 
         if p == ["integrations"] and method == "GET":
             items = tx(lambda con: [int_public(k, int_row(con, k)) for k in INT_KINDS]) if CFG["integrations"] else []
+            # admin_from says where whoever runs the server set the token, so a wrong one can be checked there.
             return {"enabled": CFG["integrations"], "admin": bool(CFG["admin_token"]), "admin_ok": self.admin_ok(),
-                    "items": items}, 200
+                    "admin_from": CFG["admin_from"], "items": items}, 200
         if not CFG["integrations"]:
             return err(403, "Integrations are off on this server. Start it with --integrations to turn them on.")
         if p[0] == "integrations":
@@ -1290,7 +1337,7 @@ class Api(BaseHTTPRequestHandler):
 
                 def put(con):
                     r = int_row(con, kind)
-                    cfg, tok, moved = int_settings(json.loads(r["cfg"]) if r else {}, b)
+                    cfg, tok, moved = int_settings(kind, json.loads(r["cfg"]) if r else {}, b)
                     # A stored token never follows the base URL to another scheme or host.
                     keep = (r["token"] if r else "") if not moved and not b.get("clear_token") else ""
                     token = tok if tok is not None else keep
@@ -1300,8 +1347,11 @@ class Api(BaseHTTPRequestHandler):
                     iv = b.get("interval", r["interval"] if r else 0)
                     if iv not in INT_INTERVALS:
                         raise ValueError("Check every must be one of %s minutes" % ", ".join(map(str, INT_INTERVALS)))
-                    if on and not cfg.get("base_url"):
+                    eff = int_effective(kind, cfg)
+                    if on and not eff.get("base_url"):
                         raise ValueError("Enter the base URL before turning %s on" % prov.label)
+                    if on and kind == "jira" and eff["deployment"] == "cloud" and not eff.get("email"):
+                        raise ValueError("Enter the email of the Jira Cloud account the API token belongs to")
                     con.execute("INSERT OR REPLACE INTO integrations(id,enabled,can_write,can_create,interval,cfg,token,updated,updated_by,tested) "
                                 "VALUES(?,?,?,?,?,?,?,?,?,?)",
                                 (kind, int(on), int(can_w), int(can_c), iv, json.dumps(cfg), token, time.time(), user,
@@ -1310,8 +1360,9 @@ class Api(BaseHTTPRequestHandler):
                 return tx(put), 200
             if p[2:] == ["test"] and method == "POST":
                 r = tx(lambda con: int_row(con, kind))
-                if not r or not json.loads(r["cfg"]).get("base_url"):
-                    return err(400, "Save a base URL first")
+                # Off means no calls at all, a test included; the settings stay saved.
+                if not r or not r["enabled"]:
+                    return err(409, "Turn %s on first: the server makes no calls for an integration that is off." % prov.label)
                 try:
                     cfg = int_cfg(r)
                     cfg["_deadline"] = time.time() + 30
@@ -1477,6 +1528,8 @@ def main():
     CFG["csp"] = inline_script_csp()
     CFG["integrations"] = a.integrations
     CFG["admin_token"] = a.integrations_admin_token.strip()
+    flag = any(x == "--integrations-admin-token" or x.startswith("--integrations-admin-token=") for x in sys.argv[1:])
+    CFG["admin_from"] = "flag" if flag else "env" if CFG["admin_token"] else ""
     CFG["pull_timeout"] = max(5, a.integrations_pull_timeout)
     CFG["sync_gap"] = max(0, a.integrations_sync_gap)
     if a.integrations and len(CFG["admin_token"]) < 8:

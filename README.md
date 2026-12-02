@@ -179,16 +179,23 @@ python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
 - **The server makes every call, never the browser.** Without `--integrations`
   it makes none; *Settings* > *Integrations* says how to turn them on (and,
   opened from disk, that they need the server).
-- **Set it up in *Settings* > *Integrations* > *Jira*** (unlock with the admin
-  token first): turn it on, type your Jira's `https://` base URL (there is no
-  default: Data Center, or Cloud if you type the cloud address), and a token.
-  With an email it is a Jira Cloud API token; without, a Data Center personal
-  access token. The token is kept in `planner.db` on the server and never sent
-  back to a browser (the field only says one is saved). Moving the base URL to
-  another host or scheme forgets the saved token unless a new one is typed at
-  the same time. For an in-house certificate authority give a CA bundle path on
-  the server; *Allow self-signed certificates* and *Allow plain http://* are for
-  test setups only. *Test connection* checks it.
+- **Set it up in *Settings* > *Integrations* > *Jira*** (unlock first, see
+  below). Pick the deployment with the tabs, **Cloud** or **Data Center/Server**;
+  only that one's fields show and are used. Cloud: your site's
+  `https://<site>.atlassian.net` address (typed, there is no default), the
+  account's email and an Atlassian API token; it always uses checked https.
+  Data Center/Server: your Jira's `https://` base URL and a personal access
+  token, plus, for an in-house certificate authority, a CA bundle path on the
+  server; *Allow self-signed certificates* and *Allow plain http://* are for
+  test setups only. The other tab's values stay saved for switching back. The
+  token is kept in `planner.db` on the server and never sent back to a browser
+  (the field only says one is saved). Moving to another host or scheme forgets
+  the saved token unless a new one is typed at the same time. *Test connection*
+  checks it.
+- **On and off.** The switch in each card's head saves at once. Off, the card
+  is only its head; every setting and the token stay saved, the server makes no
+  call for it (no sync, send, test or background check), and switching it back
+  on shows them again.
 - **Projects plans may follow** is the admin's allow-list (project keys for
   Jira). Plans only see and change issues in those projects: the server wraps
   each plan's JQL as `project in (…) AND (…)`, refuses unbalanced brackets, and
@@ -219,9 +226,14 @@ python3 server.py --integrations --integrations-admin-token 'pick-a-long-secret'
   Fix Version the release, *Blocks* an FS link.
 
 **Who can change it.** There are no logins, so integrations require an admin
-token: `--integrations` without `--integrations-admin-token` won't start.
-Changing integration settings (address, token, allowed projects, certificates,
-writing) needs that token, entered once per browser tab. Everyone who can open
+token: `--integrations` without `--integrations-admin-token` (or
+`PLANNER_INTEGRATIONS_ADMIN_TOKEN`) won't start. Settings that send data out
+of the network (address, token, allowed projects, certificates, writing) can
+only be changed by whoever runs the server: *Settings* > *Integrations* shows
+**Locked** until that token is typed in *Unlock to change settings*, then
+**Unlocked** with a *Lock* button; it is kept for that browser tab only. The
+token is case-sensitive, and a wrong one says whether the server took it from
+its start command or its environment. Everyone who can open
 the app can sync (read) the allowed projects, and, once an admin allowed
 writing, send changes to issues their plan synced; every send is in History
 under the name they gave, which nothing checks. Anyone with the admin token, or
@@ -286,8 +298,8 @@ non-integer `base_rev` gets 400.
 | POST | `/api/plans/{id}/restore` | Restore `{version_id}` |
 | GET | `/api/plans/{id}/changes?item=&limit=&before=` | Change log |
 | GET | `/api/export` | Every plan, for backup |
-| GET | `/api/integrations` | `{enabled, admin, admin_ok, items}`: each tracker's settings and `has_token`, never the token |
-| PUT | `/api/integrations/{kind}` | Save settings (`enabled`, `base_url`, `email`, `token`, `can_write`, `can_create`, `interval`, …); needs `X-Admin-Token` when the server has one |
-| POST | `/api/integrations/{kind}/test` | Try the saved settings |
+| GET | `/api/integrations` | `{enabled, admin, admin_ok, admin_from, items}`: `admin_from` is `flag` or `env`, where the admin token was set; each tracker's settings (with `deployment`, `deployments`) and `has_token`, never the token |
+| PUT | `/api/integrations/{kind}` | Save settings (`enabled`, `deployment` `cloud`/`server`, `base_url`, `email`, `token`, `can_write`, `can_create`, `interval`, …); needs `X-Admin-Token`. Cloud refuses `insecure`, `allow_http` and `ca_file` |
+| POST | `/api/integrations/{kind}/test` | Try the saved settings; 409 while the integration is off |
 | GET / POST | `/api/plans/{id}/sync` | Last cached pull for the plan's link / pull now |
 | POST | `/api/plans/{id}/push` | `{changes, create}`; 403 unless writing is allowed |

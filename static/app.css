@@ -438,12 +438,18 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .ckf{display:flex;align-items:flex-start;gap:var(--s3);margin-top:var(--s3);font-size:var(--t-md);font-weight:600;cursor:pointer}
 .ckf>input{margin-top:3px}
 .ckf .hint{display:block;margin-top:var(--s1);font-weight:400}
-/* Settings > Integrations: one card per tracker (.icard), its name and Off / Read only / Can write chip in the head. */
+/* Settings > Integrations: one card per tracker (.icard), its name, Off / Read only / Can write chip and On switch in
+   the head; an off card is only its head. .icard-dep holds the deployment tabs. .ilock: the locked/unlocked box. */
 .icard{margin-top:var(--s4);padding:var(--s3) var(--s4) var(--s4);border:1px solid var(--line);border-radius:var(--r-md)}
 .icard-hd{display:flex;align-items:center;gap:var(--s3)}
 .icard-hd h4{margin:0;font-size:var(--t-lg)}
 .icard h5{margin:var(--s4) 0 0;font-size:var(--t-sm);color:var(--mute)}
 .icard .more{margin-top:var(--s3)}
+.icard.off{padding-bottom:var(--s3)}
+.icard-on{margin-top:0;align-items:center}
+.icard-on>input{margin-top:0}
+.icard-dep{margin-top:var(--s3)}
+.ilock .icard-hd h4{font-size:var(--t-md)}
 .chip>.ico{margin-right:var(--s1);vertical-align:-2px}
 .field>.srch{margin-top:var(--s2)}
 
