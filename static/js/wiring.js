@@ -3,7 +3,7 @@
 // load order is set in index.html.
 
 // ====================================================================== wiring
-// Menus: every popover (Settings, More, Filter, Add, View and the Legend) opens and closes through menuSet(). Its
+// Menus: every popover (More, the account menu, Filter, Add, View and the Legend) opens and closes through menuSet(). Its
 // button names it with aria-haspopup and aria-controls. One is open at a time; a click outside or Esc closes it and Esc
 // puts focus back on its button. In a role=menu list, arrow keys, Home and End move through the items, Tab leaves, and
 // ArrowDown or ArrowUp on the button opens it on the first or last item. Popovers are position:fixed so the toolbar's
@@ -49,14 +49,14 @@ function addState(){
  }
 }
 $('#add').addEventListener('click',e=>{const b=e.target.closest('[data-add]');if(!b||b.getAttribute('aria-disabled')==='true')return;const t=b.dataset.add;if(t==='rel')addRel();else if(t==='feat'||t==='task')addItem(t,addHome(t).id);else addItem(t)});
-// View ▾: the map's secondary toggles (Expand all, Collapse features, Critical path, Link tags) and Find.
+// View: the map's secondary toggles (Expand all, Collapse features, Critical path, Link tags) and Find.
 // Their own handlers live in board.js; menuSet() closes the menu after any of them runs.
 $('#vw-find').addEventListener('click',()=>qfOpen());
 $('#note-x').onclick=()=>{if(cur)LS.set('planner.notex.'+cur.id,'1');$('#note').hidden=true};
 function renderFlt(){
  const on=fltOn(),c={};C.order.forEach(t=>{c[C.eff[t.id]]=(c[C.eff[t.id]]||0)+1});
  const shown=on?C.order.filter(t=>C.fs.has(t.id)).length:C.order.length,b=$('#flt-btn');
- b.setAttribute('aria-pressed',String(on));b.textContent=on?`Filter (${flt.hide.length})`:'Filter';
+ b.setAttribute('aria-pressed',String(on));b.innerHTML=icn('filter')+(on?`Filter (${flt.hide.length})`:'Filter')+icn('chev-down','cv');
  const m=$('#flt'),ae=document.activeElement,af=ae&&m.contains(ae)?(ae.dataset.fs||(ae.hasAttribute('data-fc')?'*':ae.dataset.fp?'p'+ae.dataset.fp:'')):'';
  m.innerHTML=`<p class="fh">Show tasks that are</p>${FST.map(([k,l])=>`<label class="fo"><input type="checkbox" data-fs="${k}"${flt.hide.includes(k)?'':' checked'}><span class="dot ${k}"></span><span class="fl1">${l}</span><span class="fc">${c[k]||0}</span></label>`).join('')}<hr><label class="fo"><input type="checkbox" data-fc${flt.compact?' checked':''}><span class="fl1">Close up empty steps on the map</span></label><hr><div class="fq"><button class="btn sm" data-fp="done">Hide done</button><button class="btn sm" data-fp="stuck">Only blocked and waiting</button><button class="btn sm" data-fp="all"${on?'':' disabled'}>Show all</button></div><p class="fn">Applies to the map, grid and Gantt. Milestones and external items hide with Done once reached or delivered. The item you have open always stays visible.</p>`;
  if(af){const t=af==='*'?m.querySelector('[data-fc]'):af[0]==='p'?m.querySelector(`[data-fp="${af.slice(1)}"]`):m.querySelector(`[data-fs="${af}"]`);if(t&&!t.disabled)t.focus()}
@@ -69,28 +69,28 @@ $('#flt').addEventListener('change',e=>{const k=e.target.dataset.fs;if(k){const 
 document.addEventListener('click',e=>{const p=e.target.closest('[data-fp]');if(!p)return;e.preventDefault();const v=p.dataset.fp;flt.hide=v==='done'?['done']:v==='stuck'?['ready','doing','done']:[];fltSave();render()});
 // Legend: a panel over the view, from Legend in the toolbar (also in full screen), opened like a menu. View-only, not saved.
 $('#lgd-x').onclick=()=>menuClose(true);
-// Clicking outside the editor, History or System settings closes it. The click is let through to do its own job,
+// Clicking outside the editor or History closes it. The click is let through to do its own job,
 // and the panel closes once it has run, unless that click opened or switched a panel itself (an item, a link tag,
 // Plan settings, History). It stays open for a press or release inside a panel, on a panel's resize edge or in a
 // dialog, a line's nudge band (a plain click on a line leaves the editor as it is), a view's sideways scrollbar, the
 // end of a drag (noClick), a press that moved (a pan or a text selection) and keyboard clicks, which have no press.
 // Capture phase, so menu buttons that stop clicks count.
 let outPress=null;
-const inPanel=t=>!t.isConnected||!!t.closest('#dr,#hp,#sysp,.drh,.ov,.lnh,.hsb');
-const panelSig=()=>[sel,selRel,calOpen,histOpen,sysOpen].join();
+const inPanel=t=>!t.isConnected||!!t.closest('#dr,#hp,.drh,.ov,.lnh,.hsb');
+const panelSig=()=>[sel,selRel,calOpen,histOpen].join();
 document.addEventListener('pointerdown',e=>{outPress=e.button===0&&e.isPrimary!==false&&!inPanel(e.target)?{x:e.clientX,y:e.clientY}:null},true);
 addEventListener('pointerup',()=>setTimeout(()=>{outPress=null},0),true);
 addEventListener('pointercancel',()=>{outPress=null},true);
 document.addEventListener('click',e=>{
  const p=outPress;outPress=null;
- if(!p||noClick||!(sel||selRel||calOpen||histOpen||sysOpen)||inPanel(e.target)||Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)>6)return;
+ if(!p||noClick||!(sel||selRel||calOpen||histOpen)||inPanel(e.target)||Math.abs(e.clientX-p.x)+Math.abs(e.clientY-p.y)>6)return;
  const k=panelSig();
- setTimeout(()=>{if(panelSig()!==k)return;if(sel||selRel||calOpen)closeEditor();if(histOpen){histOpen=false;renderHist()}if(sysOpen)sysPanel(false)},0);
+ setTimeout(()=>{if(panelSig()!==k)return;if(sel||selRel||calOpen)closeEditor();if(histOpen){histOpen=false;renderHist()}},0);
 },true);
 $('#more').addEventListener('click',async e=>{
  const b=e.target.closest('[data-m]');if(!b)return;const m=b.dataset.m;
  if(m==='dup'){await flush();try{const p=await Store.create(null,null,cur.id);plans.unshift(p);await openPlan(p.id);toast('Copied. You are now editing the copy.')}catch(err){toast(err.message)}}
- else if(m==='arch'){await flush();try{await Store.patch(cur.id,{archived:true});plans=plans.filter(p=>p.id!==cur.id);cur=null;if(plans.length)await openPlan(plans[0].id);else await newPlan(blank(),'Untitled plan');toast('Plan archived. Find it under Show archived in the sidebar.')}catch(err){toast(err.message)}}
+ else if(m==='arch'){await flush();try{await Store.patch(cur.id,{archived:true});plans=plans.filter(p=>p.id!==cur.id);cur=null;if(plans.length)await openPlan(plans[0].id);else await newPlan(blank(),'Untitled plan');toast('Plan archived. Find it with the archive button next to Plans in the sidebar.')}catch(err){toast(err.message)}}
  else if(m==='csvimp')openImport();
  else if(m==='impjson')ov('Import plan file','Paste a plan file downloaded from Relyk Chains (JSON). It opens as a new plan.','','imp');
  else if(m==='json')download('relyk-chains-'+fileSafe(S.title)+'.json',exportText());
@@ -99,7 +99,7 @@ $('#more').addEventListener('click',async e=>{
  else if(m==='sample')await newPlan(sample(),'Sample plan');
  else if(m==='unnudge'){const ls=S.items.flatMap(i=>i.deps.filter(l=>l.nudge));if(!ls.length){toast('No lines have been moved by hand.');return}mut(()=>ls.forEach(l=>delete l.nudge));toast(`${ls.length===1?'1 line is':ls.length+' lines are'} back on automatic routing. Undo brings ${ls.length===1?'it':'them'} back.`)}
 });
-$('#set').addEventListener('click',e=>{const b=e.target.closest('[data-set]');if(!b)return;if(b.dataset.set==='plan'){openCal(null);$('#c-ids')?.focus()}else sysPanel(true)});
+$('#set-btn').onclick=()=>{openCal(null);$('#c-ids')?.focus()};
 $('#plans').addEventListener('click',async e=>{
  const u=e.target.closest('[data-unarch]');
  if(u){e.stopPropagation();try{await Store.patch(u.dataset.unarch,{archived:false});archList=archList.filter(p=>p.id!==u.dataset.unarch);plans=await Store.list(false);renderPlans();toast('Plan restored to the list.')}catch(err){toast(err.message)}return}
@@ -110,7 +110,14 @@ $('#plan-q').addEventListener('input',renderPlans);
 $('#show-arch').onclick=async()=>{showArch=!showArch;$('#rail-plans').open=true;if(showArch){try{archList=await Store.list(true)}catch(e){archList=[]}}renderPlans()};
 $('#new-plan').onclick=async()=>{await newPlan(blank(),'Untitled plan');ttl.focus();ttl.select()};
 $('#imp-file').onclick=()=>{$('#app').classList.remove('railopen');openImport()};
+$('#me').addEventListener('input',meBtn);
 $('#me').addEventListener('change',()=>{LS.set('planner.user',$('#me').value.trim());toast('Name saved. Your next changes will show it in History.')});
+// The account button: the viewer's initials, or a person icon with a small dot while no name is set.
+function meBtn(){
+ const n=$('#me').value.trim(),ini=n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),b=$('#acct-btn');
+ $('#avi').innerHTML=ini?esc(ini):icn('user');b.classList.toggle('nudge',!n);
+ b.title=n?`${n}: your name and theme`:'Add your name, and choose a theme';b.setAttribute('aria-label',b.title);
+}
 $('#rail-tg').onclick=()=>$('#app').classList.toggle('railopen');
 $('#scrim').onclick=()=>$('#app').classList.remove('railopen');
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('[data-view]');if(!b)return;view=b.dataset.view;if(view==='rel')relPage=null;tlReset=true;gsel=null;render();if(view==='grid')$('#gridv').focus({preventScroll:true})});
@@ -123,32 +130,17 @@ tagsOn=LS.get('planner.tags')==='1';
 {const v=parseFloat(LS.get('planner.stepw'));stDef=Number.isFinite(v)?stClamp(v):null}
 {const v=parseFloat(LS.get('planner.tlh'));tlH=Number.isFinite(v)?Math.max(TLMIN,Math.round(v)):null}
 for(const k in pnW){const v=parseFloat(LS.get('planner.'+k));pnW[k]=Number.isFinite(v)?Math.max(DRMIN,Math.round(v)):null;drApply(k)}
-// System settings: per-viewer preferences that apply on every plan, kept in this browser and never
-// in the plan. Theme: System (no data-theme) follows the OS live through CSS color-scheme; the
-// inline script in index.html applies the saved choice before the first paint.
+// Theme: a per-viewer preference in the account menu, kept in this browser and never in the plan. System (no
+// data-theme) follows the OS live through CSS color-scheme; the inline script in index.html applies the saved
+// choice before the first paint.
 function setTheme(t){
  if(t!=='light'&&t!=='dark')t='system';const r=document.documentElement;
  if(t==='system')delete r.dataset.theme;else r.dataset.theme=t;
  for(const b of document.querySelectorAll('[data-thm]'))b.setAttribute('aria-pressed',String(b.dataset.thm===t));
 }
 setTheme(LS.get('planner.theme'));
-function sysPanel(open){
- sysOpen=open;const p=$('#sysp');p.classList.toggle('open',open);if(!open){p.innerHTML='';return}
- if(histOpen){histOpen=false;renderHist()}
- if(sel||selRel||calOpen)closeEditor();
- p.innerHTML=`${panelHd('System settings','data-sp="close"','Close system settings')}
- <p class="dsay">These apply to you, in this browser, on every plan. They are not saved in the plan, so your teammates keep their own.</p>
- <h3 id="thm-l">Theme</h3>
- <div class="seg" role="group" aria-labelledby="thm-l"><button data-thm="system">System</button><button data-thm="light">Light</button><button data-thm="dark">Dark</button></div>
- <p class="hint">System follows your computer's light or dark setting.</p>`;
- setTheme(LS.get('planner.theme'));p.querySelector('[data-thm][aria-pressed=true]').focus();
-}
-$('#sysp').addEventListener('click',e=>{
- const b=e.target.closest('button');if(!b)return;
- if(b.dataset.sp==='close'){sysPanel(false);$('#set-btn').focus()}
- else if(b.dataset.thm){setTheme(b.dataset.thm);LS.set('planner.theme',b.dataset.thm)}
-});
-$('#hist-btn').onclick=()=>{histOpen=!histOpen;if(histOpen&&sysOpen)sysPanel(false);if(histOpen&&(sel||selRel||calOpen))closeEditor();renderHist()};
+$('#acct').addEventListener('click',e=>{const b=e.target.closest('[data-thm]');if(b){setTheme(b.dataset.thm);LS.set('planner.theme',b.dataset.thm)}});
+$('#hist-btn').onclick=()=>{histOpen=!histOpen;if(histOpen&&(sel||selRel||calOpen))closeEditor();renderHist()};
 // Save version lives at the top of the History panel; versions need the server.
 function verOpen(){if(Store.mode!=='server'){toast('Named versions need the local server.');return}$('#vdn').value='';$('#vdl').hidden=false;$('#vdn').focus()}
 $('#vd-close').onclick=()=>{$('#vdl').hidden=true};

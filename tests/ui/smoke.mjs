@@ -186,7 +186,7 @@ try {
     ok(ws()[0] === c0 && ws()[1] === c0 + 60 && !w.localStorage.getItem('planner.stepw'), 'Shift+double-click resets the default width');
     await dragEdge(3, -1000); await dragEdge(4, 2000);
     ok(ws()[3] === 60 && ws()[4] === c0 + 2000, 'a step stops at 60px and has no maximum');
-    $('#set [data-set=plan]').click(); await sleep(30);
+    $('#set-btn').click(); await sleep(30);
     ok($('#dr').textContent.includes('3 steps have their own width'), 'Plan settings counts the steps with their own width');
     $('#dr [data-act=st-reset]').click(); await sleep(30);
     ok(ws().every(x => x === c0) && $('#dr [data-act=st-reset]').disabled, 'Plan settings > Reset step widths puts every step back to the default');
@@ -363,10 +363,8 @@ try {
     row('1.1.2').click(); await sleep(30);
     const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
     $('#dr [data-act=close]').click(); await sleep(30);
-    $('#set-btn').click(); await sleep(20);
-    ok(!$('#set').hidden && $('#set-btn').getAttribute('aria-expanded') === 'true', 'Settings menu opens');
-    $('#set [data-set=plan]').click(); await sleep(30);
-    ok($('#set').hidden && $('#dr').classList.contains('open') && $('#c-ids'), 'Settings > Plan settings opens the plan settings');
+    $('#set-btn').click(); await sleep(30);
+    ok($('#dr').classList.contains('open') && $('#c-ids'), 'Settings opens the plan settings');
     const s = $('#c-ids'); s.value = 'key'; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
     ok(bar('UDM-1031') && !bar('1.1.2') && !row('UDM-1031').querySelector('.ky') && row('1') && row('M1'), 'Ticket keys shows a task\'s key in place of its outline number; objectives and milestones keep theirs');
     $('#dr [data-act=close]').click(); $('[data-view=grid]').click(); await sleep(50);
@@ -375,7 +373,7 @@ try {
     td().dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20);
     const inp = td().querySelector('input'); inp.value = 'udm-1031 ss'; inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(50);
     ok(td().textContent === 'UDM-1031 SS', 'typing a key and link type in the grid links to it');
-    $('[data-view=map]').click(); $('#set [data-set=plan]').click(); await sleep(30);
+    $('[data-view=map]').click(); $('#set-btn').click(); await sleep(30);
     const s2 = $('#c-ids'); s2.value = 'outline'; s2.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
     ok(bar('1.1.2') && row('1.1.2').querySelector('.ky')?.textContent === 'UDM-1031', 'Outline numbers brings the numbers back');
     $('#dr [data-act=close]').click(); for (let i = 0; i < 4; i++) $('#undo').click(); await sleep(50)}
@@ -383,7 +381,7 @@ try {
   // Ticket link address: keys become links that open in a new tab; clearing it makes them plain text again
   {const row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c), ky = () => row('1.1.2').querySelector('.ky');
     const tkt = () => $$('#gridv td[data-k=key]').find(t => t.parentNode.querySelector('.gcd')?.textContent === '1.1.2');
-    const setAddr = async v => {$('#set [data-set=plan]').click(); await sleep(30); const a = $('#c-tku'); a.focus(); a.value = v; a.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50); $('#dr [data-act=close]').click(); await sleep(30)};
+    const setAddr = async v => {$('#set-btn').click(); await sleep(30); const a = $('#c-tku'); a.focus(); a.value = v; a.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50); $('#dr [data-act=close]').click(); await sleep(30)};
     const noNav = e => {if (e.target.closest?.('a[href]')) e.preventDefault()}; w.addEventListener('click', noNav, true);
     row('1.1.2').click(); await sleep(30);
     const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
@@ -413,7 +411,7 @@ try {
   // the lines spread into the free room after them and can be nudged across it; bars can show just the ticket key
   {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), box = b => [parseFloat(b.style.left), parseFloat(b.style.width)];
     const ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width)), c0 = ws()[0];
-    const setPlan = async (sel, v) => {if (!$(sel)) {$('#set [data-set=plan]').click(); await sleep(30)} const s = $(sel); s.focus(); s.value = v; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
+    const setPlan = async (sel, v) => {if (!$(sel)) {$('#set-btn').click(); await sleep(30)} const s = $(sel); s.focus(); s.value = v; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
     await setPlan('#c-tw', 'fixed');
     ok($('#c-twpx')?.value === '140' && $$('#grid .b').every(b => box(b)[1] === 140), 'Task box width: Fixed makes every task bar 140px wide');
     await setPlan('#c-twpx', '100');
@@ -548,7 +546,7 @@ try {
     $('[data-view=map]').click(); await sleep(30);
     row('2.2').querySelector('[data-tog]').click(); await sleep(30);
     {const ri = $$('#grid .labels > .lr').indexOf(row('2.2')), rh = parseFloat(row('2.2').style.height);
-      ok(!row('X2') && $$('#grid .xk').some(e => e.title.startsWith('X2') && Math.abs(parseFloat(e.style.top) - (ri * rh + rh / 2 - 9)) < 1), 'collapsing the feature puts its marker on the feature row')}
+      ok(!row('X2') && $$('#grid .xk').some(e => e.title.startsWith('X2') && Math.abs(parseFloat(e.style.top) - (ri * rh + rh / 2 - 7)) < 1), 'collapsing the feature puts its marker on the feature row')}
     $('#undo').click(); await sleep(50);
     m = codes('#grid .lr');
     ok(at(m, 'X2') < at(m, '1'), 'undo puts it back in the top section in one step');
@@ -589,9 +587,9 @@ try {
     pclick($('[data-view=grid]')); await sleep(30);
     ok(!open() && !$('#gridv').hidden, 'clicking a view tab closes the editor and switches the view');
     pclick($('[data-view=map]')); await sleep(30);
-    $('#set-btn').click(); $('#set [data-set=sys]').click(); await sleep(20);
+    $('#acct-btn').click(); await sleep(20);
     pclick($('#tal')); await sleep(30);
-    ok(!$('#sysp').classList.contains('open'), 'a click outside System settings closes it')}
+    ok($('#acct').hidden, 'a click outside the account menu closes it')}
 
   // undo
   const name0 = $('#grid .lr.task .nm').textContent;
@@ -629,17 +627,18 @@ try {
     ok($('#cfd').hidden && puts === 2 && after.rev === sv.rev + 2, `Keep mine saves over it and closes the dialog (${puts} PUT, rev ${sv.rev}→${after.rev})`);
     w.fetch = f0}
 
-  // System settings: theme is per browser, outside the plan
-  const thm = () => [d.documentElement.dataset.theme || 'system', $('#sysp [aria-pressed=true]')?.dataset.thm, w.localStorage.getItem('planner.theme')].join();
+  // Account menu: name and theme are per browser, outside the plan
+  const thm = () => [d.documentElement.dataset.theme || 'system', $('#acct [aria-pressed=true]')?.dataset.thm, w.localStorage.getItem('planner.theme')].join();
   ok(d.documentElement.dataset.theme === 'dark', 'saved Dark theme is applied on load');
-  $('#set-btn').click(); await sleep(20); $('#set [data-set=sys]').click(); await sleep(20);
-  ok($('#sysp').classList.contains('open') && thm() === 'dark,dark,dark', 'Settings > System settings opens with Dark shown as pressed');
-  $('#sysp [data-thm=light]').click(); await sleep(20);
+  ok($('#avi').textContent === 'ST' && !$('#acct-btn').classList.contains('nudge'), 'the account button shows the name\'s initials');
+  $('#acct-btn').click(); await sleep(20);
+  ok(!$('#acct').hidden && thm() === 'dark,dark,dark' && $('#me').value === 'Smoke test', 'the account menu holds the name and shows Dark as pressed');
+  $('#acct [data-thm=light]').click(); await sleep(20);
   ok(thm() === 'light,light,light', 'Light overrides and is remembered');
-  $('#sysp [data-thm=system]').click(); await sleep(20);
+  $('#acct [data-thm=system]').click(); await sleep(20);
   ok(thm() === 'system,system,system' && !d.documentElement.hasAttribute('data-theme'), 'System hands control back to the OS setting');
   $('#grid .b').click(); await sleep(30);
-  ok(!$('#sysp').classList.contains('open') && $('#dr').classList.contains('open'), 'opening an item closes System settings');
+  ok($('#acct').hidden && $('#dr').classList.contains('open'), 'opening an item closes the account menu');
   {const mo = () => $('#ed-more');
     ok(mo() && !mo().open && mo().contains($('#f-url')), 'rarely used editor fields sit in a closed More options');
     mo().open = true; mo().dispatchEvent(new w.Event('toggle')); $('#dr [data-act=close]').click(); await sleep(30);

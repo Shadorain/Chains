@@ -49,7 +49,7 @@ const Store={
   const all=[];for(const p of [...this.lidx()])all.push(await this.get(p.id));return {exported:Date.now()/1000,plans:all};
  }
 };
-let cur=null,plans=[],archList=[],showArch=false,lastSaved='',saveT=0,histOpen=false,sysOpen=false,histTab='changes',view='map',relPage=null,gsel=null,gedit=null,lastVW=0;
+let cur=null,plans=[],archList=[],showArch=false,lastSaved='',saveT=0,histOpen=false,histTab='changes',view='map',relPage=null,gsel=null,gedit=null,lastVW=0;
 // Autosave state. savingP: the save in flight, if any. conflicted: a 409 is waiting on the conflict dialog, so autosave
 // holds until Keep mine (flush(true)) or Load theirs (openPlan). goneId: a plan the server says no longer exists.
 let savingP=null,conflicted=false,goneId=null;
@@ -59,7 +59,7 @@ const ago=ts=>{const s=Date.now()/1000-ts;return s<60?'just now':s<3600?Math.flo
 function setSave(t,cls,tip){const e=$('#save');e.textContent=t;e.title=tip||'';e.className='save'+(cls?' '+cls:'')}
 function save(){
  if(!cur||conflicted||goneId===cur.id)return;const s=JSON.stringify(S);if(s===lastSaved)return;
- setSave('Unsaved changes');clearTimeout(saveT);saveT=setTimeout(flush,900);
+ setSave('Unsaved changes','pend');clearTimeout(saveT);saveT=setTimeout(flush,900);
  const p=plans.find(p=>p.id===cur.id);if(p&&p.name!==S.title){p.name=S.title;renderPlans()}
 }
 // Resolves once S is saved (or the save failed): waits for a save already in flight, then saves what changed since.
@@ -112,10 +112,9 @@ function renderPlans(){
  const qv=$('#plan-q').value.trim().toLowerCase(),list=(showArch?archList:plans).filter(p=>!qv||String(p.name).toLowerCase().includes(qv));
  $('#plans').innerHTML=list.map(p=>`<div class="pl${cur&&p.id===cur.id?' on':''}" data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"><span class="pdot"></span><span class="pn">${esc(p.name)||'Untitled plan'}</span><span class="pt">${esc(ago(p.updated))}</span>${showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''}</div>`).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
  $('#plans-h').textContent=showArch?'Archived plans':'Plans';$('#plans-n').textContent=(showArch?archList:plans).length;
- $('#show-arch').textContent=showArch?'Back to plans':'Show archived';
- $('#show-arch').setAttribute('aria-pressed',showArch);
+ {const b=$('#show-arch'),l=showArch?'Back to plans':'Show archived plans';b.setAttribute('aria-pressed',showArch);b.setAttribute('aria-label',l);b.title=l}
  const c=$('#conn');c.className='conn'+(Store.mode==='server'?'':' off');
- c.innerHTML=Store.mode==='server'?'<i></i>Saved on the local server':'<i></i>Saved in this browser only';
+ c.innerHTML=icn(Store.mode==='server'?'server':'alert')+(Store.mode==='server'?'Saved on the local server':'Saved in this browser only');
  c.title=Store.mode==='server'?'Plans, versions and the change log are kept in planner.db':'Run server.py to keep plans on disk with versions and history';
  $('#hist-btn').disabled=false;
 }
@@ -125,8 +124,8 @@ async function newPlan(data,name){
 }
 async function boot(){
  await Store.init();
- if(!LS.get('planner.user')&&!LS.get('planner.namehint')&&Store.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');toast('Add your name at the bottom left so history shows who changed what.')},600);
- $('#me').value=LS.get('planner.user')||'';
+ if(!LS.get('planner.user')&&!LS.get('planner.namehint')&&Store.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');toast('Add your name with the account button at the top right so history shows who changed what.')},600);
+ $('#me').value=LS.get('planner.user')||'';meBtn();
  // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.
  let listed=true;try{plans=await Store.list(false)}catch(e){plans=[];listed=false;toast('Could not load the plan list: '+e.message)}
  if(listed&&!plans.length){

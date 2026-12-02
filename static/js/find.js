@@ -58,7 +58,7 @@ function qfRun(){
  qfMark();
 }
 function qfIcon(h){
- if(h.kind==='rel')return '<span class="qf-ic qf-rel" aria-hidden="true">▲</span>';
+ if(h.kind==='rel')return `<span class="qf-ic qf-rel">${icn('flag')}</span>`;
  const c=h.type==='task'?'dot':h.type==='ms'?'dia':h.type==='ext'?'xq':'';
  return c?`<span class="qf-ic"><span class="${c} ${esc(h.ef)}" aria-hidden="true"></span></span>`:`<span class="qf-ic qf-grp" aria-hidden="true">${h.type==='obj'?'◆':'◇'}</span>`;
 }

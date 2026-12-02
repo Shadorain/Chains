@@ -12,7 +12,7 @@ open `docs/design-gallery.html` straight from disk.
    below. The only exceptions: the feature colour palette `PAL`, the fixed rail
    colours (also tokens), and map geometry that `board.js` computes in pixels.
 2. **Light and dark come from the tokens.** Colours use `light-dark()`; check
-   both themes (System settings > Theme) after any change.
+   both themes (account menu > Theme) after any change.
 3. **Reuse a component before writing a new rule.** A new button is `.btn` plus
    a modifier, a new menu is a `.menu` opened with `menuSet()`, a new side
    panel uses `panelHd()`, a new dialog is `.ov` + `.dlg`.
@@ -52,15 +52,17 @@ open `docs/design-gallery.html` straight from disk.
 
 ### Button `.btn`
 Modifiers: `.pri` the one main action, `.quiet` borderless (app bar, toolbar,
-"← All releases"), `.danger` delete, `.icon` square glyph button (close ×,
-remove), `.sm` compact. `aria-pressed="true"` shows a toggle as on;
+"All releases"), `.danger` delete, `.icon` square icon-only button (close,
+remove, Undo, zoom, Legend, Full screen), `.sm` compact. An icon goes before the
+label (`icn('plus')+'Add'`); a button that opens a menu ends with
+`icn('chev-down','cv')`. Icon-only buttons always carry `aria-label` and `title`. `aria-pressed="true"` shows a toggle as on;
 `data-armed` is the "click again to confirm" state set by `arm()`.
 
 ```html
 <button class="btn pri">Save version</button>
 <button class="btn quiet">History</button>
 <button class="btn danger" data-act="del">Delete task</button>
-<button class="btn icon" aria-label="Close">×</button>
+<button class="btn icon" aria-label="Close" title="Close">${icn('x')}</button>
 ```
 
 A **link button** `.lnk` reads as text (item names in lists); `.lnk.inl` sits
@@ -81,12 +83,13 @@ A popover under its button. The button names it with `aria-haspopup` and
 closes it, and handles arrow keys, Home/End, Tab, Esc (focus returns to the
 button) and clicks outside. One menu is open at a time (`menuOn`). Items are
 buttons with `role="menuitem"` (or `menuitemcheckbox` with class `.vck` for a
-check mark), `.msub` a second line, `kbd.vkb` a key hint, `hr` a divider.
+check mark, drawn by CSS), optionally led by a 16px icon where it aids scanning
+(Duplicate copy, Archive archive, Download download), `.msub` a second line, `kbd.vkb` a key hint, `hr` a divider.
 The Legend `.lgd` is the same kind of popover. **Any new menu: add the button
 and the list to `index.html`; no new JS is needed to open or close it.**
 
 ```html
-<button class="btn quiet" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more">More ▾</button>
+<button class="btn quiet" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more" aria-label="More" title="More">${icn('more')}</button>
 <div class="menu" id="more" hidden role="menu" aria-label="More">
   <button role="menuitem" tabindex="-1">Duplicate plan<span class="msub">Opens the copy</span></button><hr>
 </div>
@@ -94,7 +97,7 @@ and the list to `index.html`; no new JS is needed to open or close it.**
 
 ### Panel `.panel`
 A side panel sliding in from the right: `#dr` (item editor, Plan settings,
-Release) and `.panel.aux` (History, System settings). Open with the `open`
+Release) and `.panel.aux` (History). Open with the `open`
 class. The header comes from `panelHd(title, closeAttr, label)` in `core.js`
 and stays in view while the panel scrolls. Section headings are `h3` (a count
 in a `span`), the footer actions an `.acts` row. Esc or a click outside closes
@@ -114,8 +117,10 @@ same, ruled off as a panel's footer.
 A small rounded label. Modifiers: `.rel` a release or team on a map row, `.dir`
 Upstream/Downstream/Needed on the selected chain (`.fdn` filled, `.rpre`
 dashed), `.late` overdue or late start (`.rk` dashed at risk, `.bad` red),
-`.st` a release status (`.active`, `.released`), `.alert` a summary problem
-chip coloured by `--k` (`.a-late`, `.a-risk`), `.ok`.
+`.st` a release status (`.active`, `.released`), `.ok`. `.alert` is the summary's
+problem link: no border or fill, coloured text with a small dot by `--k`
+(`.a-late`, `.a-risk` hollow dot), separated by middots; pressed shows a soft
+tint and underline.
 
 ```html
 <i class="chip late">Overdue 2d</i> <span class="chip st released">Released</span>
@@ -145,6 +150,20 @@ options* and *Change history*.
 
 ### KPI tiles `.kpis` / `.kpi`
 A number and what it counts (`.bad` turns it red).
+
+### Icons `.ico`
+One inline SVG sprite at the top of `<body>` in `index.html` (`<symbol id="i-NAME">`,
+paths adapted from Lucide, ISC). One style: 24-unit grid, `currentColor` stroke,
+no fill, round caps; `.ico` sets 1em square and `stroke-width:var(--ico-w,1.75)`.
+Draw one with `icn(name, extraClass)` from `core.js`; it is `aria-hidden`, so the
+control carries the label. Sizes: `--ico-sm` 14px (carets, inline), `--ico-md`
+16px (buttons, menu items), `--ico-lg` 20px (`.btn.icon`). Names: plus, minus,
+upload, download, search, archive, history, settings, more, user, filter, undo,
+view, zoom-in, zoom-out, info, maximize, minimize, x, check, chev-down/-up/-left/-right,
+grip, map, grid, gantt, flag, calendar, link, unlink, trash, copy, sun, moon,
+monitor, server, alert, clock, eye, eye-off, pin, lock, menu. Add a new one as a
+`<symbol>` in the same style. Icons replace text stand-ins (×, ▾, ✓, ←); status
+glyphs below are data marks, not icons.
 
 ### Status glyphs
 One family, the same state classes everywhere: `.dot` task, `.dia` milestone,

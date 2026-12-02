@@ -5,61 +5,111 @@
 <link rel="stylesheet" href="app.css">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 48 48'%3E%3Crect width='48' height='48' rx='12' fill='%232f6fdb'/%3E%3Cg fill='%23fff'%3E%3Crect x='10' y='10' width='7' height='7' rx='1'/%3E%3Crect x='10' y='31' width='7' height='7' rx='1'/%3E%3Crect x='29' y='10' width='6' height='28' rx='1'/%3E%3C/g%3E%3Cpath d='M13.5 13.5L30 24L13.5 34.5' fill='none' stroke='%23fff' stroke-width='3.5'/%3E%3Cpath d='M32 18.5L37.5 24L32 29.5L26.5 24Z' fill='%23fff' stroke='%232f6fdb' stroke-width='2'/%3E%3C/svg%3E">
 </head><body>
+<!-- Icon paths adapted from Lucide, ISC License -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<symbol id="i-plus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M12 5v14"/></g></symbol>
+<symbol id="i-minus" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/></g></symbol>
+<symbol id="i-upload" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5M12 3v12"/></g></symbol>
+<symbol id="i-download" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5M12 15V3"/></g></symbol>
+<symbol id="i-search" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></g></symbol>
+<symbol id="i-archive" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="5" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4"/></g></symbol>
+<symbol id="i-history" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5M12 7v5l4 2"/></g></symbol>
+<symbol id="i-settings" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></g></symbol>
+<symbol id="i-more" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></g></symbol>
+<symbol id="i-user" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M20 21a8 8 0 0 0-16 0"/></g></symbol>
+<symbol id="i-filter" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M22 3H2l8 9.46V19l4 2v-8.54z"/></g></symbol>
+<symbol id="i-undo" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></g></symbol>
+<symbol id="i-view" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M21 4h-7M10 4H3M21 12h-9M8 12H3M21 20h-5M12 20H3M14 2v4M8 10v4M16 18v4"/></g></symbol>
+<symbol id="i-zoom-in" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></g></symbol>
+<symbol id="i-zoom-out" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8 11h6"/></g></symbol>
+<symbol id="i-info" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4M12 8h.01"/></g></symbol>
+<symbol id="i-maximize" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3H5a2 2 0 0 0-2 2v3M21 8V5a2 2 0 0 0-2-2h-3M3 16v3a2 2 0 0 0 2 2h3M16 21h3a2 2 0 0 0 2-2v-3"/></g></symbol>
+<symbol id="i-minimize" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3v3a2 2 0 0 1-2 2H3M21 8h-3a2 2 0 0 1-2-2V3M3 16h3a2 2 0 0 1 2 2v3M16 21v-3a2 2 0 0 1 2-2h3"/></g></symbol>
+<symbol id="i-x" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></g></symbol>
+<symbol id="i-check" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></g></symbol>
+<symbol id="i-chev-down" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></g></symbol>
+<symbol id="i-chev-up" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m18 15-6-6-6 6"/></g></symbol>
+<symbol id="i-chev-right" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6"/></g></symbol>
+<symbol id="i-chev-left" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m15 18-6-6 6-6"/></g></symbol>
+<symbol id="i-grip" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="5" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="9" cy="19" r="1"/><circle cx="15" cy="5" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="15" cy="19" r="1"/></g></symbol>
+<symbol id="i-map" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="6" height="6" rx="1"/><rect x="15" y="15" width="6" height="6" rx="1"/><path d="M9 6h4a2 2 0 0 1 2 2v7M3 15h6"/></g></symbol>
+<symbol id="i-grid" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 9h18M3 15h18M9 9v12"/></g></symbol>
+<symbol id="i-gantt" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h9M8 12h10M6 18h8"/></g></symbol>
+<symbol id="i-flag" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 22V4M4 15s1-1 4-1 5 2 8 2 4-1 4-1V3s-1 1-4 1-5-2-8-2-4 1-4 1"/></g></symbol>
+<symbol id="i-calendar" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></g></symbol>
+<symbol id="i-link" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></g></symbol>
+<symbol id="i-unlink" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m18.84 12.25 1.72-1.71a5 5 0 0 0-7.07-7.07l-1.72 1.71M5.17 11.75l-1.71 1.71a5 5 0 0 0 7.07 7.07l1.71-1.71M8 2v3M2 8h3M16 22v-3M22 16h-3"/></g></symbol>
+<symbol id="i-trash" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></g></symbol>
+<symbol id="i-copy" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="8" width="14" height="14" rx="2"/><path d="M4 16a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2"/></g></symbol>
+<symbol id="i-sun" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/></g></symbol>
+<symbol id="i-moon" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9z"/></g></symbol>
+<symbol id="i-monitor" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/></g></symbol>
+<symbol id="i-server" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="2" width="20" height="8" rx="2"/><rect x="2" y="14" width="20" height="8" rx="2"/><path d="M6 6h.01M6 18h.01"/></g></symbol>
+<symbol id="i-alert" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3"/><path d="M12 9v4M12 17h.01"/></g></symbol>
+<symbol id="i-clock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></g></symbol>
+<symbol id="i-eye" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0"/><circle cx="12" cy="12" r="3"/></g></symbol>
+<symbol id="i-eye-off" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c4.97 0 8.5 3.5 9.94 6.65a1 1 0 0 1 0 .7 10.75 10.75 0 0 1-1.44 2.49M14.08 14.16a3 3 0 0 1-4.24-4.24M17.48 17.5a10.75 10.75 0 0 1-15.42-5.15 1 1 0 0 1 0-.7 10.75 10.75 0 0 1 4.45-5.14M2 2l20 20"/></g></symbol>
+<symbol id="i-pin" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M12 17v5M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/></g></symbol>
+<symbol id="i-lock" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></g></symbol>
+<symbol id="i-menu" viewBox="0 0 24 24"><g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></g></symbol>
+</defs></svg>
 <div class="app" id="app">
 <aside class="rail" id="rail" aria-label="Plans and releases">
  <div class="brand"><svg class="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#2f6fdb"/><g fill="#fff"><rect x="10" y="10" width="7" height="7" rx="1"/><rect x="10" y="31" width="7" height="7" rx="1"/><rect x="29" y="10" width="6" height="28" rx="1"/></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" stroke="#fff" stroke-width="3.5"/><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" fill="#fff" stroke="#2f6fdb" stroke-width="2"/></svg><b>Relyk Chains</b></div>
- <div class="rail-acts"><button class="btn pri" id="new-plan">New plan</button><button class="btn" id="imp-file">Import</button></div>
- <details class="rsec" id="rail-plans" data-ls="planner.plansrail" open><summary><span id="plans-h">Plans</span> <span id="plans-n"></span></summary>
-  <input id="plan-q" class="rq" type="search" placeholder="Search plans" aria-label="Search plans" autocomplete="off">
+ <div class="rail-acts"><button class="btn pri" id="new-plan"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New plan</button><button class="btn" id="imp-file" title="Import a CSV, Excel or plan file"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>Import</button></div>
+ <label class="rqw"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><input id="plan-q" class="rq" type="search" placeholder="Search plans" aria-label="Search plans" autocomplete="off"></label>
+ <div class="rsh"><details class="rsec" id="rail-plans" data-ls="planner.plansrail" open><summary><svg class="ico cv" aria-hidden="true"><use href="#i-chev-right"/></svg><span id="plans-h">Plans</span><span id="plans-n"></span></summary>
   <nav id="plans" class="plans" aria-label="Plan list"></nav>
- </details>
- <details class="rsec" id="rail-rel" data-ls="planner.relrail" open><summary>Releases <span id="rail-rel-n"></span></summary><nav class="rail-rel-l" id="rail-rel-l" aria-label="Releases in this plan"></nav></details>
- <button class="rlink" id="show-arch" aria-pressed="false">Show archived</button>
- <div class="rfoot"><div id="conn" class="conn"></div><label class="me" for="me">Your name<input id="me" placeholder="Shown in history" autocomplete="name"></label></div>
+ </details><button class="btn icon sm rarch" id="show-arch" aria-pressed="false" aria-label="Show archived plans" title="Show archived plans"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg></button></div>
+ <details class="rsec" id="rail-rel" data-ls="planner.relrail" open><summary><svg class="ico cv" aria-hidden="true"><use href="#i-chev-right"/></svg><span>Releases</span><span id="rail-rel-n"></span></summary><nav class="rail-rel-l" id="rail-rel-l" aria-label="Releases in this plan"></nav></details>
 </aside>
 <div class="scrim" id="scrim"></div>
 <main class="main">
  <header class="appbar">
-  <button class="btn icon" id="rail-tg" aria-label="Show plans">☰</button>
+  <button class="btn icon" id="rail-tg" aria-label="Show plans" title="Show plans"><svg class="ico" aria-hidden="true"><use href="#i-menu"/></svg></button>
   <input id="ttl" class="ttl" aria-label="Plan name" value="">
   <span id="save" class="save" role="status"></span>
-  <button class="btn quiet asof" id="asof-btn" data-cal="0">As of</button>
+  <button class="btn quiet asof" id="asof-btn" data-cal="0"><svg class="ico" aria-hidden="true"><use href="#i-calendar"/></svg>As of</button>
   <span class="grow"></span>
-  <button class="btn quiet" id="hist-btn" title="Change log and saved versions">History</button>
-  <button class="btn quiet" id="set-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="set">Settings ▾</button>
-  <div class="menu" id="set" hidden role="menu" aria-label="Settings">
-   <button data-set="plan" role="menuitem" tabindex="-1">Plan settings<span class="msub">Apply to this plan, for everyone</span></button>
-   <button data-set="sys" role="menuitem" tabindex="-1">System settings<span class="msub">Apply to you, in this browser</span></button>
-  </div>
-  <button class="btn quiet" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more">More ▾</button>
+  <button class="btn quiet" id="hist-btn" aria-label="History" title="Change log and saved versions"><svg class="ico" aria-hidden="true"><use href="#i-history"/></svg><span class="bl">History</span></button>
+  <button class="btn quiet" id="set-btn" aria-label="Settings" title="Plan settings: apply to this plan, for everyone"><svg class="ico" aria-hidden="true"><use href="#i-settings"/></svg><span class="bl">Settings</span></button>
+  <button class="btn quiet icon" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more" aria-label="More" title="More: plan files, import and export"><svg class="ico" aria-hidden="true"><use href="#i-more"/></svg></button>
   <div class="menu" id="more" hidden role="menu" aria-label="More">
-   <button data-m="dup" role="menuitem" tabindex="-1">Duplicate plan</button><button data-m="arch" role="menuitem" tabindex="-1">Archive plan</button><hr>
-   <button data-m="csvimp" role="menuitem" tabindex="-1">Import CSV or Excel</button><button data-m="impjson" role="menuitem" tabindex="-1">Import plan file (JSON)</button><hr>
-   <button data-m="json" role="menuitem" tabindex="-1">Download plan (JSON)</button><button data-m="csv" role="menuitem" tabindex="-1">Download CSV</button><button data-m="backup" role="menuitem" tabindex="-1">Download backup of every plan</button><hr>
-   <button data-m="sample" role="menuitem" tabindex="-1">New sample plan</button><hr>
-   <button data-m="unnudge" role="menuitem" tabindex="-1">Reset all line positions</button>
+   <button data-m="dup" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-copy"/></svg>Duplicate plan</button><button data-m="arch" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-archive"/></svg>Archive plan</button><hr>
+   <button data-m="csvimp" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>Import CSV or Excel</button><button data-m="impjson" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-upload"/></svg>Import plan file (JSON)</button><hr>
+   <button data-m="json" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download plan (JSON)</button><button data-m="csv" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download CSV</button><button data-m="backup" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-download"/></svg>Download backup of every plan</button><hr>
+   <button data-m="sample" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>New sample plan</button><hr>
+   <button data-m="unnudge" role="menuitem" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg>Reset all line positions</button>
+  </div>
+  <button class="avb" id="acct-btn" aria-haspopup="true" aria-expanded="false" aria-controls="acct" aria-label="Your name and theme" title="Your name and theme"><span class="avi" id="avi"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg></span></button>
+  <div class="menu acct" id="acct" hidden tabindex="-1" aria-label="You, in this browser">
+   <label class="field" for="me">Your name<input id="me" placeholder="Shown in history" autocomplete="name"></label>
+   <p class="hint">Shown next to your changes in History.</p>
+   <p class="fh" id="thm-l">Theme</p>
+   <div class="seg thm" role="group" aria-labelledby="thm-l"><button data-thm="system"><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg>System</button><button data-thm="light"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button data-thm="dark"><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div>
+   <hr><div id="conn" class="conn"></div>
   </div>
  </header>
  <div class="content">
  <div id="tal" class="smry" role="region" aria-label="Plan summary"></div>
- <div class="note" id="note" hidden><p>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p><button class="btn icon sm" id="note-x" aria-label="Dismiss this note" title="Dismiss for this plan">×</button></div>
+ <div class="note" id="note" hidden><svg class="ico nti" aria-hidden="true"><use href="#i-info"/></svg><p>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p><button class="btn icon sm" id="note-x" aria-label="Dismiss this note" title="Dismiss for this plan"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
  <div class="toolbar" role="toolbar" aria-label="Plan tools">
-  <div class="seg tabs" role="tablist" aria-label="View"><button role="tab" data-view="map" aria-selected="true">Dependency map</button><button role="tab" data-view="grid" aria-selected="false">Grid</button><button role="tab" data-view="gantt" aria-selected="false">Gantt</button><button role="tab" data-view="rel" aria-selected="false">Releases</button></div>
+  <div class="seg tabs" role="tablist" aria-label="View"><button role="tab" data-view="map" title="Dependency map" aria-selected="true"><svg class="ico" aria-hidden="true"><use href="#i-map"/></svg><span class="tbl">Dependency map</span></button><button role="tab" data-view="grid" title="Grid" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#i-grid"/></svg><span class="tbl">Grid</span></button><button role="tab" data-view="gantt" title="Gantt" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#i-gantt"/></svg><span class="tbl">Gantt</span></button><button role="tab" data-view="rel" title="Releases" aria-selected="false"><svg class="ico" aria-hidden="true"><use href="#i-flag"/></svg><span class="tbl">Releases</span></button></div>
   <span class="tsep"></span>
-  <button class="btn quiet" id="flt-btn" aria-haspopup="true" aria-expanded="false" aria-pressed="false" aria-controls="flt">Filter</button><div class="menu fl" id="flt" hidden tabindex="-1" aria-label="Filter by status"></div>
+  <button class="btn quiet" id="flt-btn" aria-haspopup="true" aria-expanded="false" aria-pressed="false" aria-controls="flt"><svg class="ico" aria-hidden="true"><use href="#i-filter"/></svg>Filter<svg class="ico cv" aria-hidden="true"><use href="#i-chev-down"/></svg></button><div class="menu fl" id="flt" hidden tabindex="-1" aria-label="Filter by status"></div>
   <span class="tsep"></span>
-  <button class="btn quiet" id="add-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="add">Add ▾</button>
+  <button class="btn quiet" id="add-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="add"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg>Add<svg class="ico cv" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
   <div class="menu" id="add" hidden role="menu" aria-label="Add to plan"><button data-add="obj" role="menuitem" tabindex="-1">Objective</button><button data-add="feat" role="menuitem" tabindex="-1">Feature<span class="msub"></span></button><button data-add="task" role="menuitem" tabindex="-1">Task<span class="msub"></span></button><button data-add="ms" role="menuitem" tabindex="-1">Milestone</button><button data-add="ext" role="menuitem" tabindex="-1">External dependency</button><button data-add="rel" role="menuitem" tabindex="-1">Release</button></div>
   <span class="tsep"></span>
-  <button class="btn quiet" id="undo">Undo</button>
-  <button class="btn quiet" id="vw-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="vwl">View ▾</button>
+  <button class="btn quiet icon" id="undo" aria-label="Undo" title="Undo (Ctrl Z)"><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg></button>
+  <button class="btn quiet" id="vw-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="vwl"><svg class="ico" aria-hidden="true"><use href="#i-view"/></svg>View<svg class="ico cv" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
   <div class="menu" id="vwl" hidden role="menu" aria-label="Map view options"><button id="exp" role="menuitem" tabindex="-1">Expand all</button><button id="col" role="menuitem" tabindex="-1">Collapse features</button><hr><button class="vck" id="crit" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" tabindex="-1">Critical path</button><button class="vck" id="tags" role="menuitemcheckbox" aria-checked="false" aria-pressed="false" tabindex="-1">Link tags<kbd class="vkb">T</kbd></button><hr><button id="vw-find" role="menuitem" tabindex="-1">Find an item<kbd class="vkb">Ctrl K</kbd></button></div>
-  <div class="zm"><div class="seg" role="group" aria-label="Map zoom"><button id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch.">−</button><button id="zm-0" title="Map zoom. Click to reset to 100%">100%</button><button id="zm-in" aria-label="Zoom in" title="Zoom in. Or hold Ctrl or Cmd and scroll over the map, or pinch.">+</button></div><span class="tsep"></span><button class="btn quiet" id="lgd-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="lgd" title="What each colour, shape and tag means">Legend</button><button class="btn quiet" id="fs-btn" aria-pressed="false" title="Hide the sidebar and header and fill the screen. Esc exits.">Full screen</button></div>
+  <div class="zm"><div class="seg" role="group" aria-label="Map zoom"><button id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch."><svg class="ico" aria-hidden="true"><use href="#i-zoom-out"/></svg></button><button id="zm-0" title="Map zoom. Click to reset to 100%">100%</button><button id="zm-in" aria-label="Zoom in" title="Zoom in. Or hold Ctrl or Cmd and scroll over the map, or pinch."><svg class="ico" aria-hidden="true"><use href="#i-zoom-in"/></svg></button></div><span class="tsep"></span><button class="btn quiet icon" id="lgd-btn" aria-haspopup="dialog" aria-expanded="false" aria-controls="lgd" aria-label="Legend" title="Legend: what each colour, shape and tag means"><svg class="ico" aria-hidden="true"><use href="#i-info"/></svg></button><button class="btn quiet icon" id="fs-btn" aria-pressed="false" aria-label="Full screen" title="Full screen: hide the sidebar and header. Esc exits."><svg class="ico fs-on" aria-hidden="true"><use href="#i-maximize"/></svg><svg class="ico fs-off" aria-hidden="true"><use href="#i-minimize"/></svg></button></div>
  </div>
  <!-- Legend panel, opened from the toolbar. Swatches use the same classes the views draw with, so they can't drift.
       data-v lists the views an entry applies to (map, gantt, list = Grid and Releases); renderView() sets data-view. -->
  <div class="lgd" id="lgd" role="dialog" aria-labelledby="lgd-h" tabindex="-1" hidden data-view="map">
-  <div class="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on"></span><button class="btn icon" id="lgd-x" aria-label="Close legend">×</button></div>
+  <div class="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on"></span><button class="btn icon" id="lgd-x" aria-label="Close legend" title="Close"><svg class="ico" aria-hidden="true"><use href="#i-x"/></svg></button></div>
   <div class="lgd-bd">
   <div class="lgc lgk">
    <section><h3>Task status</h3><ul>
@@ -183,8 +233,6 @@
 <div class="drh" data-pw="drw" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="dr" aria-label="Editor width" title="Drag to resize the panel. Double-click to reset it"></div>
 <aside id="hp" class="panel aux" aria-label="History"></aside>
 <div class="drh" data-pw="hpw" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="hp" aria-label="History width" title="Drag to resize the panel. Double-click to reset it"></div>
-<aside id="sysp" class="panel aux" aria-label="System settings"></aside>
-<div class="drh" data-pw="hpw" role="separator" tabindex="0" aria-orientation="vertical" aria-controls="sysp" aria-label="System settings width" title="Drag to resize the panel. Double-click to reset it"></div>
 <div id="impd" class="ov" hidden><div class="dlg wide" role="dialog" aria-modal="true" aria-labelledby="impt">
  <h2 id="impt">Import from CSV or Excel</h2>
  <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from Relyk Chains also works. Choose a file, check which column feeds each field, then import.</p>

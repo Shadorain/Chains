@@ -61,7 +61,7 @@ time can only use names from its own file or an earlier one.
 | `js/grid.js` (`// ----- grid`) | `GCOLS`, `GEDIT`, `cellHtml`, `gridRows`, `renderGrid`, keyboard moves, `gridEdit`, `setCell`, `parseDeps` |
 | `js/history.js` (`// ===== history`) | change log and versions panel (`loadHist`, `renderHist`) |
 | `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing, `buildImport` |
-| `js/wiring.js` (`// ===== wiring`) | menus (one helper, `menuSet(id,open)`, opens, places, keyboard-navigates and closes every popover: Settings, More, Filter, Add, View and the Legend; `menuOn` is the open one; see docs/DESIGN.md), filter menu (`renderFlt`, `fltLoad`, `fltSave`), the System settings panel (`sysPanel`, `setTheme`), dialogs (`verOpen` for Save version, which sits in the History panel), rail (including the release list) and tabs; ends with `boot()`, so it loads last |
+| `js/wiring.js` (`// ===== wiring`) | menus (one helper, `menuSet(id,open)`, opens, places, keyboard-navigates and closes every popover: Settings, More, Filter, Add, View and the Legend; `menuOn` is the open one; see docs/DESIGN.md), filter menu (`renderFlt`, `fltLoad`, `fltSave`), the account menu (`meBtn`, `setTheme`), dialogs (`verOpen` for Save version, which sits in the History panel), rail (including the release list) and tabs; ends with `boot()`, so it loads last |
 
 ### Data model (plan JSON, `S`)
 
@@ -456,8 +456,7 @@ Releases get `od`/`rk` from their tasks and externals.
   as one, with the toolbar at the top (`--ab` measures 0). Without the
   Fullscreen API the class alone is the fallback. Esc exits; it works from
   any tab.
-- The right-side panels (the editor drawer `#dr`, History `#hp`, System
-  settings `#sysp`) close on a pointer click outside them, in `wiring.js`.
+- The right-side panels (the editor drawer `#dr` and History `#hp`) close on a pointer click outside them, in `wiring.js`.
   A capture-phase `pointerdown` on `document` records a press outside the
   panels, dialogs (`.ov`) and line nudge bands (`.lnh`); the matching
   `click` lets the target's own handlers run and then, on a `setTimeout`,
@@ -482,18 +481,17 @@ Releases get `od`/`rk` from their tasks and externals.
   step width (empty is automatic; steps' own widths are in the plan),
   `planner.tlh` for its timeline's height in
   pixels (empty is automatic), `planner.drw` for the editor panel's width
-  (shared by Plan settings and Release) and `planner.hpw` for History and
-  System settings (empty is the default 440px; set by dragging a panel's left
+  (shared by Plan settings and Release) and `planner.hpw` for History (empty is the default 440px; set by dragging a panel's left
   edge, `.drh` in `index.html`, through `--drw`/`--hpw` on `<html>`),
-  `planner.theme` (`system` | `light` | `dark`) for *System settings* > *Theme*, and
+  `planner.theme` (`system` | `light` | `dark`) for the account menu's *Theme*, and
   `planner.plansrail` / `planner.relrail` for the sidebar's Plans and
   Releases sections being collapsed) and never go into plan data. The
   `planner.` prefix is from the app's old name and stays (decision 24).
-- *Settings* in the app bar has two entries. *Plan settings* (`calForm()` in
-  the editor drawer) holds options saved in the plan, for everyone. *System
-  settings* (`sysPanel()`, its own side panel `#sysp`, like History) holds
-  per-viewer options kept in localStorage. New settings go in whichever of the
-  two matches where they are stored.
+- *Settings* in the app bar opens *Plan settings* (`calForm()` in the editor
+  drawer): options saved in the plan, for everyone. Per-viewer options kept in
+  localStorage (your name, theme) live in the account menu `#acct` under the
+  avatar button at the right end of the app bar (`meBtn()` draws the initials).
+  New settings go in whichever of the two matches where they are stored.
 - Theme: `setTheme()` in `wiring.js` sets `data-theme` on `<html>` (removed
   for System, so CSS `color-scheme: light dark` follows the OS live). A tiny
   inline script at the top of `<head>` applies the saved choice before the

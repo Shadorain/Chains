@@ -151,10 +151,10 @@ function renderStats(){
  // The status date sits in the header next to Last saved; phones hide that, so the summary carries its own copy there.
  const asTx=`As of ${fd(C.T)}${S.cal.asof?' (set)':''}`,asTip=(S.cal.asof?'Status date, set in Plan settings':'Status date: today')+'. Late, overdue and at-risk are worked out as of this date. Click to change it';
  const tal=$('#tal');tal.classList.toggle('open',smryOpen);
- tal.innerHTML=`<div class="tpg">${bar}<span class="ptx">${n?`<b>${nd} of ${n}</b> ${s(n,'task','tasks')} done · ${pct}%`:'No tasks yet'}</span>${meta?`<span class="pmeta">${meta}</span>`:''}<button class="pmx asof" data-cal="0" title="${asTip}">${asTx}</button></div>`+
-  (chips.length?`<button class="chip amore" aria-expanded="${smryOpen}" aria-controls="att">${chips.length} need attention <span aria-hidden="true">▾</span></button>`:'')+
-  `<div class="att${chips.length?' has':''}" id="att" role="group" aria-label="Needs attention">${chips.join('')||'<span class="aok">✓ Nothing blocked or late</span>'}</div>`;
- const ab=$('#asof-btn');ab.textContent=asTx;ab.title=asTip;
+ tal.innerHTML=`<div class="tpg">${bar}<span class="ptx">${n?`<b>${nd} of ${n}</b> ${s(n,'task','tasks')} done · ${pct}%`:'No tasks yet'}</span>${meta?`<span class="pmeta"><span>${meta}</span></span>`:''}<button class="pmx asof" data-cal="0" title="${asTip}">${asTx}</button></div>`+
+  (chips.length?`<button class="chip amore" aria-expanded="${smryOpen}" aria-controls="att">${chips.length} need attention ${icn('chev-down')}</button>`:'')+
+  `<div class="att${chips.length?' has':''}" id="att" role="group" aria-label="Needs attention">${chips.join('')||`<span class="aok">${icn('check')}Nothing blocked or late</span>`}</div>`;
+ const ab=$('#asof-btn');ab.innerHTML=icn('calendar')+asTx;ab.title=asTip;
  $('#undo').disabled=!hist.length;
  $('#note').hidden=!S.sample||!!(cur&&LS.get('planner.notex.'+cur.id));
  for(const [s,on] of [['#crit',critOn],['#tags',tagsOn]]){const b=$(s);b.setAttribute('aria-pressed',on);b.setAttribute('aria-checked',on)}
@@ -187,8 +187,8 @@ function renderTimeline(rows,W,LW,full){
  const mY=n=>{const d=dObj(n);return MON[d.getUTCMonth()]+' '+d.getUTCFullYear()};
  const rangeTxt=list.length?`${mY(lo0)} to ${mY(hi0)}`:'No dates yet';
  const open=full||tl.open;
- const head=`<div class="tlh">${full?'':`<button class="car" data-tl="toggle" aria-expanded="${tl.open}" aria-label="${tl.open?'Collapse':'Expand'} timeline">${tl.open?'▾':'▸'}</button>`}<b>${full?'Gantt':'Timeline'}</b><span class="muted">${rangeTxt}</span>${open?`<span class="tlsp"></span><span class="seg" role="group" aria-label="Timeline scale">${Object.entries(ZO).map(([k,o])=>`<button data-tl="z-${k}" aria-pressed="${tl.zoom===k}">${o.label}</button>`).join('')}</span><button class="btn sm" data-tl="only" aria-pressed="${tl.only}">Dated items only</button>`:''}</div>`;
- if(!open){tlGeo=null;return {html:`<div class="tl" style="width:${W}px">${head}</div>`,h:full?50:52,tx:0}}
+ const head=`<div class="tlh">${full?'':`<button class="car" data-tl="toggle" aria-expanded="${tl.open}" aria-label="${tl.open?'Collapse':'Expand'} timeline">${icn(tl.open?'chev-down':'chev-right')}</button>`}<b>${full?'Gantt':'Timeline'}</b><span class="muted">${rangeTxt}</span>${open?`<span class="tlsp"></span><span class="seg" role="group" aria-label="Timeline scale">${Object.entries(ZO).map(([k,o])=>`<button data-tl="z-${k}" aria-pressed="${tl.zoom===k}">${o.label}</button>`).join('')}</span><button class="btn sm" data-tl="only" aria-pressed="${tl.only}">Dated items only</button>`:''}</div>`;
+ if(!open){tlGeo=null;return {html:`<div class="tl" style="width:${W}px">${head}</div>`,h:full?36:36,tx:0}}
  const ppd=z.ppd,lo=uStart(lo0-2,z.bot);let hi=uNext(uStart(hi0+3,z.bot),z.bot);
  while((hi-lo)*ppd<W-LW-6)hi=uNext(hi,z.bot);
  const span=Math.round((hi-lo)*ppd),X=d=>(d-lo)*ppd,RH2=30,H2=Math.max(list.length,1)*RH2;
@@ -300,15 +300,15 @@ function renderBoard(){
  const pt={},ptM=(id,i)=>{const x=bx(C.step[id]);pt[id]={l:x-16*zf,r:x+16*zf,y:cy(i),h:20*zf,row:i}};
  const msMark=(m,i)=>{ptM(m.id,i);const g=C.step[m.id],ef=C.eff[m.id],cls=[ef,lateHeld(m.id)?'lchain':'',held(m.id)?'chain':'',C.df[m.id]?.od?'late':C.df[m.id]?.rk?'risk':'',critOn&&C.crit.has(m.id)?'crit':'',sel===m.id?'on':'',cdir(m.id),F&&!F.has(m.id)?'dim':''].join(' ');return `<div class="mk ${cls}" data-id="${esc(m.id)}" title="${esc(C.lbl[m.id])} ${esc(m.name)}: ${LBL[ef]}, gate after step ${g}${m.gate?' (pinned)':''}${dirTip(m.id)}${preTip(m.id)}. Drag to move" style="left:${bx(g)-7.5*zf}px;top:${cy(i)-7.5*zf}px"></div>`};
  const dueTag=(n,i,x)=>{const f=C.df[n.id]||{},dl=n.type==='ext'&&n.status==='delivered'?(n.doneOn?'Delivered '+fd(dn(n.doneOn)):''):n.due?(n.type==='ext'?'Expected ':'Due ')+fd(dn(n.due)):'';return dl?`<span class="xd${f.od?' late':''}${F&&!F.has(n.id)?' dim':''}" style="left:${x}px;top:${cy(i)-9*zf}px">${dl}</span>`:''};
- const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}${preTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${esc(x.id)}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${esc(x.id)}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-9*zf}px;top:${cy(i)-9*zf}px"></div>`};
+ const xMark=(x,i,bar)=>{ptM(x.id,i);const g=C.step[x.id],ef=C.eff[x.id],f=C.df[x.id]||{},dm=F&&!F.has(x.id)?' dim':'',cls=[ef,lateHeld(x.id)?'lchain':'',f.od?'late':'',critOn&&C.crit.has(x.id)?'crit':'',sel===x.id?'on':'',cdir(x.id)].join(' ');const tip=`${esc(C.lbl[x.id])} ${esc(x.name)}${x.team?' ('+esc(x.team)+')':''}: ${LBL[ef]}${x.due?', expected '+fd(dn(x.due)):''}${dirTip(x.id)}${preTip(x.id)}`;return (bar&&g>0?`<div class="xb ${ef}${dm}" data-id="${esc(x.id)}" title="${tip}" style="left:0;width:${Math.max(0,bx(g)-12*zf)}px;top:${cy(i)-4*zf}px"></div>`:'')+`<div class="xk ${cls}${dm}" data-id="${esc(x.id)}" title="${tip}${x.gate?`, pinned to ${gateTxt(g)}`:''}. Drag to move" style="left:${bx(g)-7*zf}px;top:${cy(i)-7*zf}px"></div>`};
  rows.forEach((it,i)=>{
   const y=i*RH;
   // Section headers count and, when collapsed, mark only the items in their section (not those shown under an objective or feature).
-  if(it.type==='exth'){BG+=`<div class="rbg exth" style="top:${y}px;height:${RH}px"></div>`;const xs=C.exts.filter(x=>!x.parent),xd=xs.filter(x=>C.done(x.id)).length;L+=`<div class="lr exth" data-tog="__ext" role="button" tabindex="0" aria-expanded="${!S.extCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${S.extCollapsed?'▸':'▾'}</span><span class="nm">External dependencies</span><span class="ow">${xd} of ${xs.length} delivered</span></div>`;if(S.extCollapsed)xs.filter(x=>!FV||FV.has(x.id)).forEach(x=>B+=xMark(x,i,false));return}
+  if(it.type==='exth'){BG+=`<div class="rbg exth" style="top:${y}px;height:${RH}px"></div>`;const xs=C.exts.filter(x=>!x.parent),xd=xs.filter(x=>C.done(x.id)).length;L+=`<div class="lr exth" data-tog="__ext" role="button" tabindex="0" aria-expanded="${!S.extCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${icn(S.extCollapsed?'chev-right':'chev-down')}</span><span class="nm">External dependencies</span><span class="ow">${xd} of ${xs.length} delivered</span></div>`;if(S.extCollapsed)xs.filter(x=>!FV||FV.has(x.id)).forEach(x=>B+=xMark(x,i,false));return}
   BG+=`<div class="rbg ${it.type}" style="top:${y}px;height:${RH}px"></div>`;
   if(it.type==='msh'){
    const ms=C.mss.filter(m=>!m.parent),mr=ms.filter(m=>C.done(m.id)).length;
-   L+=`<div class="lr msh" data-tog="__ms" role="button" tabindex="0" aria-expanded="${!S.msCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${S.msCollapsed?'▸':'▾'}</span><span class="nm">Milestones</span><span class="ow">${mr} of ${ms.length} reached</span></div>`;
+   L+=`<div class="lr msh" data-tog="__ms" role="button" tabindex="0" aria-expanded="${!S.msCollapsed}" style="height:${RH}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${icn(S.msCollapsed?'chev-right':'chev-down')}</span><span class="nm">Milestones</span><span class="ow">${mr} of ${ms.length} reached</span></div>`;
    if(S.msCollapsed)ms.filter(m=>!FV||FV.has(m.id)).forEach(m=>B+=msMark(m,i));
    return;
   }
@@ -316,10 +316,10 @@ function renderBoard(){
   const dim=(it.type==='task'||it.type==='ms'||it.type==='ext'?F&&!F.has(it.id):!grpIn(it))?' dim':'',on=sel===it.id?' on':'';
   const ef=C.eff[it.id],chn=(it.type==='task'||it.type==='ms'||it.type==='ext')&&held(it.id)?' chain':'';
   const relN=it.type==='task'?S.releases.find(r=>r.id===C.relOf[it.id])?.name:it.type==='feat'?S.releases.find(r=>r.id===it.rel)?.name:'';
-  const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${esc(it.id)}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${it.collapsed?'▸':'▾'}</button>`;
+  const icon=it.type==='task'?`<span class="dot ${ef}${lateHeld(it.id)?' lchain':''}${chn}" title="${LBL[ef]}${lateHeld(it.id)?', held up by overdue work':''}"></span>`:it.type==='ms'?`<span class="dia ${ef}${chn}" title="${LBL[ef]}"></span>`:it.type==='ext'?`<span class="xq ${ef}" title="${LBL[ef]}"></span>`:`<button class="car" data-tog="${esc(it.id)}" aria-expanded="${!it.collapsed}" aria-label="${it.collapsed?'Expand':'Collapse'} ${cd}">${icn(it.collapsed?'chev-right':'chev-down')}</button>`;
   // "+" at the end of objective and feature rows adds a feature or task under it (styled in app.css: hover/focus on mouse, always on touch).
-  const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">+</button>`:'';
-  L+=`<div class="lr ${it.type}${on}${dim}${rdn(it.id)}" data-id="${esc(it.id)}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">⋮⋮</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${dirPill(it.id)}${prePill(it.id)}${relN&&(it.type==='feat'||it.rel)?`<i class="chip rel" title="Release: ${esc(relN)}">${esc(relN)}</i>`:''}${it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id)}${it.type==='task'&&it.due&&it.status!=='done'&&!latePill(it.id)?`<span class="du" title="Due">${fd(dn(it.due))}</span>`:''}${it.type==='ext'?`${it.team?`<i class="chip rel" title="External team">${esc(it.team)}</i>`:''}<span class="ow">${LBL[ef]}</span>`:it.type==='ms'?(it.target?`<span class="ow">${esc(it.target)}</span>`:''):it.owner?`<span class="ow">${esc(it.owner)}</span>`:''}${add}</div>`;
+  const add=it.type==='obj'||it.type==='feat'?`<button class="lra" data-addto="${esc(it.id)}" aria-label="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}" title="Add ${it.type==='obj'?'feature':'task'} to ${cd} ${esc(it.name)||'Untitled'}">${icn('plus')}</button>`:'';
+  L+=`<div class="lr ${it.type}${on}${dim}${rdn(it.id)}" data-id="${esc(it.id)}" role="button" tabindex="0" style="height:${RH}px;padding-left:${pad}px">${fcs(it)}<span class="grip" style="left:${pad-13*zf}px" title="Drag up or down to reorder" aria-hidden="true">${icn('grip')}</span>${icon}${idk(it.id)?tkHtml(it,cd,'cd idk'):`<span class="cd">${cd}</span>`}${it.key&&!(S.itemIds==='key'&&(it.type==='feat'||it.type==='task'))?tkHtml(it,esc(it.key),'ky'):''}<span class="nm">${esc(it.name)||'Untitled'}</span>${dirPill(it.id)}${prePill(it.id)}${lrMeta(it,ef)}${add}</div>`;
   if(it.type==='task'){
    const s=C.step[it.id],h=Math.round(RH-14*zf);occ[i]=[bL(s),bR(s)];pt[it.id]={l:bL(s),r:bR(s),y:cy(i),h,row:i};
    const df=C.df[it.id]||{},cls=[ef,lateHeld(it.id)?'lchain':'',chn,C.warn[it.id]?'warn':'',df.ls?'lstart':'',df.od?'over':df.rk?'risk':'',critOn&&C.crit.has(it.id)?'crit':'',rxP.has(it.id)?'rpre':'',rdn(it.id),cdir(it.id),on,dim].join(' ');
@@ -339,7 +339,7 @@ function renderBoard(){
     // A thin summary bracket in a transparent hit area that fills most of the row, so clicks and selection still cover the row. --p fills the bar by the share of features done.
     const oc=objCount(it),ct=`${oc.d} of ${oc.n} ${oc.n===1?'feature':'features'} done`;
     B+=`<div class="sp obj${on}${dim}" data-id="${esc(it.id)}" title="${cd} spans steps ${a} to ${z}. ${ct}" style="--p:${oc.n?Math.round(oc.d/oc.n*100):0}%;left:${l}px;top:${y+4*zf}px;width:${w}px;height:${RH-8*zf}px"><span>${ct}</span></div>`;
-   }else B+=`<div class="sp feat${on}${dim}" data-id="${esc(it.id)}" title="${cd} spans steps ${a} to ${z}" style="${fcol(it)?`background:color-mix(in srgb,${fcol(it)} 30%,var(--bg));box-shadow:inset 6px 0 0 ${fcol(it)};`:''}left:${l}px;top:${y+10*zf}px;width:${w}px;height:${h}px;line-height:${h}px">${d} of ${ts.length} done</div>`;
+   }else B+=`<div class="sp feat${on}${dim}" data-id="${esc(it.id)}" title="${cd} spans steps ${a} to ${z}" style="${fcol(it)?`background:color-mix(in srgb,${fcol(it)} 14%,var(--bg));box-shadow:inset 4px 0 0 ${fcol(it)};`:''}left:${l}px;top:${y+10*zf}px;width:${w}px;height:${h}px;line-height:${h}px">${d} of ${ts.length} done</div>`;
   }
  });
  // A port is where a line attaches: x on the item's edge, y its row centre c until fanOut() spreads the lines on
@@ -428,7 +428,7 @@ function renderBoard(){
   });
   RL.forEach(x=>{if(x.at)BG+=`<div class="${rgc(x)}" data-rg="${esc(x.r.id)}" style="left:${bx(x.at)-zf}px;height:${H}px"></div>`});
   const nd=RL.filter(x=>!x.land),rd=RL.filter(x=>x.r.status==='released').length;
-  RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${ex[NC]+1}px">${CL}</div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${rcol?'▸':'▾'}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
+  RR=`<div class="hrl" style="height:${RRH}px"><div class="rlg" style="left:${x0}px;width:${ex[NC]+1}px">${CL}</div>${M}<div class="lr rlh" data-tog="__rel" role="button" tabindex="0" aria-expanded="${!rcol}" title="${esc(nd.length?nd.map(x=>`${nm(x)} has no tasks yet, so it isn't on the map`).join('. '):`${rcol?'Show':'Hide'} release names and dates`)}" style="width:${LW}px;padding-left:${rowPad(0,W,zf)}px"><span class="car" aria-hidden="true">${icn(rcol?'chev-right':'chev-down')}</span><span class="nm">Releases</span><span class="ow">${rd} of ${RL.length} released</span>${lbHtml(LW0,W,false)}</div></div>`;
  }
  grid.style.width=gw+'px';grid.style.setProperty('--z',zf);grid.classList.toggle('lbn',LW0<LBNARROW);grid.classList.toggle('sfo',!!SC||!!(rx&&F));
  const otl=grid.querySelector('.tl .tlb'),tsl=otl?otl.scrollLeft:null,tst=otl?otl.scrollTop:0;
@@ -442,6 +442,9 @@ function renderBoard(){
  hsFit('map');
 }
 
+// One quiet meta per Work breakdown row (the release shows as triangles, the team in the editor and Grid): a date flag if
+// there is one, else the owner, a milestone's note or an external's state.
+const lrMeta=(it,ef)=>{const lp=it.type==='ext'&&!C.df[it.id]?.od&&C.df[it.id]?.their?'':latePill(it.id);if(lp&&it.type!=='obj'&&it.type!=='feat')return lp;const t=it.type==='ext'?LBL[ef]:it.type==='ms'?it.target:it.owner;return t?`<span class="ow">${esc(t)}</span>`:''};
 const latePill=id=>{const f=C.df[id];if(!f)return '';return f.od?`<i class="chip late" title="Overdue by ${days(f.od)}">Overdue ${f.od}d</i>`:f.ls?`<i class="chip late" title="Its step started ${days(f.ls)} ago and it has not">Late start ${f.ls}d</i>`:f.rk?`<i class="chip late rk" title="${f.their?'The external team says this is at risk':esc(rkTxt(f).replace(/<[^>]+>/g,''))}">At risk</i>`:''};
 const dateTip=id=>{const f=C.df[id]||{};return (f.od?`. Overdue ${days(f.od)}`:'')+(f.ls?`. Late start ${days(f.ls)}`:'')+(f.rk&&!f.their?`. At risk: ${rkTxt(f)}`:'')};
 function taskDates(it,pre=''){
@@ -498,7 +501,7 @@ function sayLink(n,l){
 }
 function depCard(n,l){
  const s=linkState(l),bk=l.st==='blocked';
- return `<div class="dep ${l.type}${bk?' bk':''}" id="dep-${esc(l.id)}"><div class="dtop">${icon(l.id)}<button class="lnk" data-go="${esc(l.id)}">${nameOf(l.id)}</button><i class="tp ${l.type}${bk?' bk':''}">${esc(l.type+lagTxt(l))}</i><span class="dst ${s.toLowerCase()}">${s}</span><button class="btn icon danger" data-rmdep="${esc(l.id)}" aria-label="Remove link to ${esc(C.lbl[l.id])}">×</button></div>
+ return `<div class="dep ${l.type}${bk?' bk':''}" id="dep-${esc(l.id)}"><div class="dtop">${icon(l.id)}<button class="lnk" data-go="${esc(l.id)}">${nameOf(l.id)}</button><i class="tp ${l.type}${bk?' bk':''}">${esc(l.type+lagTxt(l))}</i><span class="dst ${s.toLowerCase()}">${s}</span><button class="btn icon danger" data-rmdep="${esc(l.id)}" aria-label="Remove link to ${esc(C.lbl[l.id])}">${icn('x')}</button></div>
  <div class="drow"><label>Type<select id="lt-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="type">${Object.entries(TYPES).map(([k,v])=>`<option value="${k}"${l.type===k?' selected':''}>${k}: ${v}</option>`).join('')}</select></label><label>Lag<input id="lg-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="lag" type="number" min="-9" max="9" step="1" inputmode="numeric" value="${l.lag}"></label><label>Link status<select id="ls-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="st"><option value="auto"${bk?'':' selected'}>Automatic</option><option value="blocked"${bk?' selected':''}>Blocked</option></select></label></div>
  <p class="dsay">${sayLink(n,l)}</p>
  <label class="field">Note<input id="ln-${esc(l.id)}" data-lk="${esc(l.id)}" data-lf="note" value="${esc(l.note)}" placeholder="${bk?'What is blocking this handoff?':'Handoff details, ticket link'}"></label>${l.nudge?`<p class="hint">Line position: adjusted · <button class="lnk inl" data-unnudge="${esc(l.id)}" aria-label="Reset the line position of the link to ${esc(C.lbl[l.id])}">Reset</button></p>`:''}</div>`;
@@ -601,7 +604,7 @@ function renderDrawer(){
  dr.innerHTML=h;dr.classList.add('open');dr.scrollTop=sc;
  if(act){const el=document.getElementById(act);if(el&&dr.contains(el))el.focus()}
 }
-function render(){if(sel||selRel)calOpen=false;if((sel||selRel||calOpen)&&histOpen){histOpen=false;renderHist()}if((sel||selRel||calOpen)&&sysOpen)sysPanel(false);S.view=view;recalc();renderStats();renderRailRels();renderView();renderDrawer();save()}
+function render(){if(sel||selRel)calOpen=false;if((sel||selRel||calOpen)&&histOpen){histOpen=false;renderHist()}S.view=view;recalc();renderStats();renderRailRels();renderView();renderDrawer();save()}
 // Closes the editor (an item, a release or Plan settings). A field still in focus is blurred first, so its
 // change handler commits it before the drawer is emptied.
 function closeEditor(){const a=document.activeElement;if(a&&a!==dr&&dr.contains(a))a.blur();sel=null;selRel=null;calOpen=false;render()}
@@ -1398,7 +1401,7 @@ window.addEventListener('resize',drAria);
 // when it can. Without the Fullscreen API (or if the browser refuses) the page still fills the window.
 function fullScreen(on){
  fsOn=on;$('#app').classList.toggle('fullmap',on);
- const b=$('#fs-btn');b.setAttribute('aria-pressed',String(on));b.textContent=on?'Exit full screen':'Full screen';
+ const b=$('#fs-btn');b.setAttribute('aria-pressed',String(on));const l=on?'Exit full screen':'Full screen';b.setAttribute('aria-label',l);b.title=l+(on?'. Esc also exits.':': hide the sidebar and header. Esc exits.');
  const de=document.documentElement;
  try{if(on&&!document.fullscreenElement&&de.requestFullscreen)Promise.resolve(de.requestFullscreen()).catch(()=>{});
   else if(!on&&document.fullscreenElement)Promise.resolve(document.exitFullscreen()).catch(()=>{})}catch(_){}
@@ -1422,7 +1425,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&stD){stEnd(true);return}
  if(e.key==='Escape'&&drD){drEnd(true);return}
  // Esc closes the topmost thing first: a dialog (not the conflict one, which needs an answer), a menu, a side panel, then full screen.
- if(e.key==='Escape'){const o=document.querySelector('.ov:not([hidden]):not(#cfd)');if(o){o.hidden=true;return}if(menuOn){menuClose(true);return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();$('#hist-btn').focus();return}if(sysOpen){sysPanel(false);$('#set-btn').focus();return}if(sel||selRel||calOpen)closeEditor();else if(fsOn)fullScreen(false)}
+ if(e.key==='Escape'){const o=document.querySelector('.ov:not([hidden]):not(#cfd)');if(o){o.hidden=true;return}if(menuOn){menuClose(true);return}if(histOpen&&!sel&&!selRel&&!calOpen){histOpen=false;renderHist();$('#hist-btn').focus();return}if(sel||selRel||calOpen)closeEditor();else if(fsOn)fullScreen(false)}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();undo()}
 });
 
@@ -1463,7 +1466,7 @@ function relPageHtml(x){
  const r=x.r,pct=x.ts.length?Math.round(x.done/x.ts.length*100):0,k=(v,l,c)=>`<div class="kpi${c?' '+c:''}"><b>${v}</b><span>${l}</span></div>`;
  const chips=(ids,none)=>`<div class="ilist">${ids.map(d=>fchip(d).replace('<span class="irow">',`<span class="irow">${map[d].type==='ms'||map[d].type==='ext'?'':icon(d)}`)).join('')||`<p class="muted">${none}</p>`}</div>`;
  const rows=x.ts.map(t=>`<tr><td class="gcd">${esc(C.lbl[t.id])}</td><td><button class="lnk" data-go="${esc(t.id)}" title="${esc(t.name)}">${esc(t.name)}</button></td><td>${esc(t.owner)}</td><td>${cellHtml(t,'status')}</td><td>${C.step[t.id]}</td><td>${t.due?fd(dn(t.due)):''}</td><td>${flagsHtml(t)}</td></tr>`).join('');
- return `<div class="relp"><button class="btn quiet" data-act="rel-back">← All releases</button>
+ return `<div class="relp"><button class="btn quiet" data-act="rel-back">${icn('chev-left')}All releases</button>
  <div class="relp-h"><h2>${esc(r.name)||'Untitled release'}</h2><span class="chip st ${r.status}">${RST[r.status]}</span>${relFlag(x)}<span class="grow"></span><button class="btn" data-act="rel-map"${x.ts.length?'':' disabled'}>Show on map</button><button class="btn pri" data-act="rel-edit">Edit release</button></div>
  <p class="muted">${esc(r.target)||'No target set'}${x.due!==null?` · due ${fd(x.due)}`:''}</p>
  <div class="kpis relp-k">${k(`${x.done}/${x.ts.length}`,'tasks done')}${k(pct+'%','complete')}${x.land?k('Step '+x.land,'last task lands'):''}${k(x.blk,'blocked or held up',x.blk?'bad':'')}${k(x.up.length,'needed from outside')}${x.xt.length?k(x.xt.length,'external, not delivered'):''}</div>

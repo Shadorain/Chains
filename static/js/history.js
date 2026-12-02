@@ -14,7 +14,7 @@ async function loadHist(more){
   }else{
    const before=more?`&before=${more}`:'';
    const cs=await Store.api('GET',`api/plans/${encodeURIComponent(cur.id)}/changes?limit=150${before}`);
-   const html=cs.map(c=>`<div class="hc"><div class="hcm"><b>${esc(c.user||'')}</b> <span class="muted">${esc(dtFmt(c.ts))}</span></div><div>${c.item_type&&c.item_type!=='plan'?`<span class="muted">${esc(c.item_type)}</span> `:''}${map[c.item_id]?`<button class="lnk inl" data-go="${esc(c.item_id)}">${esc(c.item_name)}</button>`:`<b>${esc(c.item_name)}</b>`}: ${esc(c.field)}${(c.old||c.new)&&!['Created','Deleted','Plan created'].includes(c.field)?` <span class="hold">${esc(c.old||'empty')}</span> → <span class="hnew">${esc(c.new||'empty')}</span>`:''}</div></div>`).join('');
+   const html=cs.map(c=>`<div class="hc"><div class="hcm"><b>${esc(c.user||'')}</b> <span class="muted">${esc(dtFmt(c.ts))}</span></div><div>${c.item_type&&c.item_type!=='plan'?`<span class="muted">${esc(c.item_type)}</span> `:''}${map[c.item_id]?`<button class="lnk inl" data-go="${esc(c.item_id)}">${esc(c.item_name)}</button>`:`<b>${esc(c.item_name)}</b>`}: ${esc(c.field)}${(c.old||c.new)&&!['Created','Deleted','Plan created'].includes(c.field)?` <span class="hold">${esc(c.old||'empty')}</span> ${icn('chev-right','harr')} <span class="hnew">${esc(c.new||'empty')}</span>`:''}</div></div>`).join('');
    if(more){el.querySelector('.hmore')?.remove();el.insertAdjacentHTML('beforeend',html)}else el.innerHTML=html||'<p class="muted">No changes recorded yet.</p>';
    if(cs.length===150)el.insertAdjacentHTML('beforeend',`<button class="btn hmore" data-hmore="${cs[cs.length-1].id}">Load older changes</button>`);
   }
@@ -46,6 +46,6 @@ dr.addEventListener('toggle',async e=>{
  const el=d.querySelector('.ihl');
  if(Store.mode!=='server'){el.innerHTML='<p class="muted">Item history needs the local server.</p>';return}
  try{const cs=await Store.api('GET',`api/plans/${encodeURIComponent(cur.id)}/changes?item=${encodeURIComponent(d.dataset.ih)}&limit=100`);
-  el.innerHTML=cs.map(c=>`<div class="hc"><div class="hcm"><b>${esc(c.user||'')}</b> <span class="muted">${esc(dtFmt(c.ts))}</span></div><div>${esc(c.field)}${(c.old||c.new)&&!['Created','Deleted','Plan created'].includes(c.field)?` <span class="hold">${esc(c.old||'empty')}</span> → <span class="hnew">${esc(c.new||'empty')}</span>`:''}</div></div>`).join('')||'<p class="muted">No changes recorded yet.</p>'}
+  el.innerHTML=cs.map(c=>`<div class="hc"><div class="hcm"><b>${esc(c.user||'')}</b> <span class="muted">${esc(dtFmt(c.ts))}</span></div><div>${esc(c.field)}${(c.old||c.new)&&!['Created','Deleted','Plan created'].includes(c.field)?` <span class="hold">${esc(c.old||'empty')}</span> ${icn('chev-right','harr')} <span class="hnew">${esc(c.new||'empty')}</span>`:''}</div></div>`).join('')||'<p class="muted">No changes recorded yet.</p>'}
  catch(err){el.innerHTML=`<p class="muted">${esc(err.message)}</p>`}
 },true);

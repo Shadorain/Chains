@@ -57,12 +57,12 @@ function renderGrid(){
  const el=$('#gridv'),rows=gridRows();let n=0;
  const head=`<tr><th class="rn">#</th>${GCOLS.map((c,i)=>`<th class="${i===0?'nmc':''}" style="min-width:${c.w}px">${c.l}</th>`).join('')}</tr>`;
  const body=rows.map(r=>{
-  if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${r.parent||''}" style="padding-left:${12+r.lvl*20}px">+ ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
-  if(r.type==='msh'||r.type==='exth'){const ms=r.type==='msh';return `<tr class="lane"><td class="rn"></td><td class="nmc" data-tog="${r.id}"><span class="gcar">${(ms?S.msCollapsed:S.extCollapsed)?'▸':'▾'}</span>${ms?'Milestones':'External dependencies'}</td><td colspan="${GCOLS.length-1}"><button class="glink" data-gadd="${ms?'ms':'ext'}">+ Add ${ms?'milestone':'external dependency'}</button></td></tr>`}
+  if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${r.parent||''}" style="padding-left:${12+r.lvl*20}px">${icn('plus')} ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
+  if(r.type==='msh'||r.type==='exth'){const ms=r.type==='msh';return `<tr class="lane"><td class="rn"></td><td class="nmc" data-tog="${r.id}"><span class="gcar">${icn((ms?S.msCollapsed:S.extCollapsed)?'chev-right':'chev-down')}</span>${ms?'Milestones':'External dependencies'}</td><td colspan="${GCOLS.length-1}"><button class="glink" data-gadd="${ms?'ms':'ext'}">${icn('plus')}Add ${ms?'milestone':'external dependency'}</button></td></tr>`}
   n++;const it=r,lvl=lvlOf(it);
   const cells=GCOLS.map((c,ci)=>{
    const ed=canEdit(it,c.k),on=gsel&&gsel.id===it.id&&gsel.k===c.k;
-   if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${it.id}">${it.collapsed?'▸':'▾'}</span>`:'<span class="gcar"></span>';
+   if(ci===0){const car=it.type==='obj'||it.type==='feat'?`<span class="gcar" data-tog="${it.id}">${icn(it.collapsed?'chev-right':'chev-down')}</span>`:'<span class="gcar"></span>';
     const ic=it.type==='task'?`<i class="dot ${C.eff[it.id]}" style="margin:0 6px 0 0;width:10px;height:10px"></i>`:it.type==='ms'?`<i class="dia ${C.eff[it.id]}" style="margin:0 7px 0 2px;width:9px;height:9px"></i>`:it.type==='ext'?`<i class="xq ${C.eff[it.id]}" style="margin:0 6px 0 0;width:10px;height:10px"></i>`:'';
     return `<td class="nmc ed${on?' sel':''}" data-id="${it.id}" data-k="name" style="padding-left:${8+lvl*20}px">${fcs(it)}${car}${ic}<span class="gcd${idk(it.id)}">${esc(C.lbl[it.id]||'')}</span>${esc(it.name)||'<span class="muted">Untitled</span>'}</td>`}
    return `<td class="${ed?'ed':'ro'}${on?' sel':''}" data-id="${it.id}" data-k="${c.k}">${cellHtml(it,c.k)}</td>`}).join('');
