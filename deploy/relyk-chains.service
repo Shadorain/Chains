@@ -1,0 +1,26 @@
+# systemd unit for Relyk Chains. Assumes the app is unpacked in /opt/relyk-chains.
+#
+# As a system service (starts at boot):
+#   sudo cp deploy/relyk-chains.service /etc/systemd/system/
+#   sudo systemctl enable --now relyk-chains
+#
+# As your own user (no sudo; starts when you log in, or at boot after
+# `loginctl enable-linger $USER`): delete the DynamicUser= and StateDirectory= lines,
+# set PLANNER_DATA to a folder you own, then
+#   cp deploy/relyk-chains.service ~/.config/systemd/user/
+#   systemctl --user enable --now relyk-chains
+[Unit]
+Description=Relyk Chains dependency planner
+After=network.target
+
+[Service]
+WorkingDirectory=/opt/relyk-chains
+ExecStart=/usr/bin/python3 /opt/relyk-chains/server.py
+# Data in /var/lib/relyk-chains; use PLANNER_HOST=0.0.0.0 to let other machines in.
+Environment=PLANNER_DATA=/var/lib/relyk-chains PLANNER_PORT=8080 PYTHONUNBUFFERED=1
+DynamicUser=yes
+StateDirectory=relyk-chains
+Restart=on-failure
+
+[Install]
+WantedBy=default.target

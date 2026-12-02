@@ -1,3 +1,4 @@
+# Same as the `docker run` line in the README, kept so `docker compose up -d` works.
 services:
   relyk-chains:
     build: .

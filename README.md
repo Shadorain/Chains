@@ -9,15 +9,31 @@ Nothing is downloaded at install or run time. The server uses only the Python 3
 standard library (3.8 or newer), and the page uses system fonts and no outside
 scripts.
 
-## Run it
+## Air-gapped / offline install
 
-```sh
-python3 server.py            # or ./start.sh, or double-click start.bat on Windows
-```
+The only thing the machine needs is Python 3.8 or newer (Windows: the offline
+installer from python.org). Nothing else is downloaded, ever.
 
-Then open http://localhost:8080. Data goes to `data/planner.db` next to `server.py`.
+1. **Copy**: on a connected machine, run `python3 scripts/make-bundle.py` (or
+   take the zip from a release). Carry `relyk-chains-<version>.zip` across on a
+   USB stick and unzip it anywhere.
+2. **Run**: double-click `start.bat` on Windows, or run `./start.sh` on macOS
+   and Linux.
+3. **Open**: your browser opens http://localhost:8080 by itself. Plans are saved
+   in `data/planner.db` in that folder.
 
-Options (each also has an environment variable):
+No Python at all? Open `static/index.html` in a browser. It works for one person,
+but plans stay in that browser and there is no version history.
+
+To keep it running in the background, starting by itself:
+
+- **Linux**: `deploy/relyk-chains.service` (systemd, system or user; steps inside).
+- **Windows**: double-click `deploy/install-windows-task.bat` (Task Scheduler, no admin).
+- **macOS**: `deploy/com.relyk.chains.plist` (launchd; steps inside).
+
+## Options
+
+`python3 server.py` takes these; `start.sh` and `start.bat` pass them along.
 
 | Flag | Variable | Default | What it does |
 |---|---|---|---|
@@ -26,9 +42,7 @@ Options (each also has an environment variable):
 | `--data` | `PLANNER_DATA` | `./data` | Folder that holds `planner.db` |
 | `--coalesce` | `PLANNER_COALESCE_SECONDS` | `120` | Autosaves from one person within this many seconds of the version's first save are grouped into one version |
 | `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
-
-Opening `static/index.html` straight from disk also works, but then plans are
-kept only in that browser and there is no version history.
+| `--open` | | off | Open the app in the default browser (the start scripts turn it on when there is a desktop) |
 
 ## Run it in Docker
 
@@ -36,12 +50,13 @@ kept only in that browser and there is no version history.
 docker compose up -d --build     # http://localhost:8080
 ```
 
-Data lives in the `planner-data` volume (the name is from before the rename, so
-existing data carries over). On an air-gapped network:
+The image is `python:3.12-alpine` plus `server.py` and `static/`, running as a
+non-root user. Data lives in the `planner-data` volume (the name is from before
+the rename, so existing data carries over). On an air-gapped network:
 
 1. On a connected machine: `docker build -t relyk-chains:1.0.0 .` then `docker save relyk-chains:1.0.0 -o relyk-chains.tar`.
 2. Carry `relyk-chains.tar` across and run `docker load -i relyk-chains.tar`.
-3. `docker run -d -p 127.0.0.1:8080:8080 -v planner-data:/data --name relyk-chains relyk-chains:1.0.0`
+3. `docker run -d --restart unless-stopped -p 127.0.0.1:8080:8080 -v planner-data:/data --name relyk-chains relyk-chains:1.0.0`
 
 If your registry already has an approved Python image, build against it instead:
 `docker build --build-arg BASE_IMAGE=<your-python-image> -t relyk-chains:1.0.0 .`
