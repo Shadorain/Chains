@@ -100,7 +100,7 @@
   <span class="tsep" id="flt-sep"></span>
   <button class="btn quiet" id="flt-btn" aria-haspopup="true" aria-expanded="false" aria-pressed="false" aria-controls="flt"><svg class="ico" aria-hidden="true"><use href="#i-filter"/></svg><span class="tbl">Filter</span><svg class="ico cv" aria-hidden="true"><use href="#i-chev-down"/></svg></button><div class="menu fl" id="flt" hidden tabindex="-1" aria-label="Filter by status"></div>
   <button class="btn quiet" id="vw-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="vwl"><svg class="ico" aria-hidden="true"><use href="#i-view"/></svg><span class="tbl">View</span><svg class="ico cv" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
-  <div class="menu" id="vwl" hidden role="menu" aria-label="View options"><p class="fh" aria-hidden="true">Rows</p><button id="exp" role="menuitem" tabindex="-1">Expand all</button><button id="col" role="menuitem" tabindex="-1">Collapse features</button><p class="fh" aria-hidden="true">Lines</p><button class="vck" id="crit" role="menuitemcheckbox" aria-checked="false" tabindex="-1">Critical path</button><button class="vck" id="tags" role="menuitemcheckbox" aria-checked="false" tabindex="-1">Link tags<kbd class="vkb">T</kbd></button><button id="unnudge" role="menuitem" tabindex="-1">Reset line positions</button><hr><button id="vw-find" role="menuitem" tabindex="-1">Find an item<kbd class="vkb">Ctrl K</kbd></button></div>
+  <div class="menu" id="vwl" hidden role="menu" aria-label="View options"><p class="fh" aria-hidden="true">Rows</p><button id="exp" role="menuitem" tabindex="-1">Expand all</button><button id="col" role="menuitem" tabindex="-1">Collapse features</button><p class="fh" aria-hidden="true">Lines</p><button class="vck" id="crit" role="menuitemcheckbox" aria-checked="false" tabindex="-1">Critical path</button><button class="vck" id="lines" role="menuitemcheckbox" aria-checked="true" tabindex="-1" title="Dependency lines (L)">Dependency lines<kbd class="vkb">L</kbd></button><button class="vck" id="tags" role="menuitemcheckbox" aria-checked="false" tabindex="-1">Link tags<kbd class="vkb">T</kbd></button><button id="unnudge" role="menuitem" tabindex="-1">Reset line positions</button><hr><button id="vw-find" role="menuitem" tabindex="-1">Find an item<kbd class="vkb">Ctrl K</kbd></button></div>
   <span class="tsep"></span>
   <button class="btn quiet" id="add-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="add"><svg class="ico" aria-hidden="true"><use href="#i-plus"/></svg><span class="tbl">Add</span><svg class="ico cv" aria-hidden="true"><use href="#i-chev-down"/></svg></button>
   <div class="menu" id="add" hidden role="menu" aria-label="Add to plan"><p class="fh" aria-hidden="true">Work</p><button data-add="obj" role="menuitem" tabindex="-1">Objective</button><button data-add="feat" role="menuitem" tabindex="-1">Feature<span class="msub"></span></button><button data-add="task" role="menuitem" tabindex="-1">Task<span class="msub"></span></button><p class="fh" aria-hidden="true">Checkpoints</p><button data-add="ms" role="menuitem" tabindex="-1">Milestone</button><button data-add="ext" role="menuitem" tabindex="-1">External dependency</button><button data-add="rel" role="menuitem" tabindex="-1">Release</button></div>
@@ -115,10 +115,10 @@
   <div class="lgc lgk">
    <section><h3>Task status</h3><ul>
     <li><span class="lgw"><i class="b ready" data-v="map"></i><i class="dot ready"></i></span><span><b>Ready to start</b> Its links are met</span></li>
+    <li><span class="lgw"><i class="b waiting" data-v="map"></i><i class="dot waiting"></i></span><span><b>To do, waiting on a link</b> Something it needs hasn't started or finished</span></li>
     <li><span class="lgw"><i class="b doing" data-v="map"></i><i class="dot doing"></i></span><span><b>In progress</b></span></li>
-    <li><span class="lgw"><i class="b done" data-v="map"></i><i class="dot done"></i></span><span><b>Done</b></span></li>
-    <li><span class="lgw"><i class="b waiting" data-v="map"></i><i class="dot waiting"></i></span><span><b>Waiting on a link</b> Something it needs hasn't started or finished</span></li>
     <li><span class="lgw"><i class="b blocked" data-v="map"></i><i class="dot blocked"></i></span><span><b>Blocked</b> Marked blocked, has a blocker, or a link is set to Blocked</span></li>
+    <li><span class="lgw"><i class="b done" data-v="map"></i><i class="dot done"></i></span><span><b>Done</b></span></li>
     <li data-v="map"><span class="lgw"><i class="b waiting chain"></i><i class="dot waiting chain"></i><i class="mk chain"></i><svg class="lgl" width="10" height="20" aria-hidden="true"><line class="g chain" x1="5" y1="0" x2="5" y2="20"/></svg></span><span><b>Held up by blocked work</b> Something it waits on is blocked</span></li>
    </ul></section>
    <section data-v="map list"><h3>Dates and risk</h3><ul>
@@ -141,6 +141,7 @@
     <li><span class="lgw"><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS bk" d="M1 6H27"/><path class="ah bk" d="M26 2L34 6L26 10z"/></svg><i class="tp lk FS bk">FS blocked</i></span><span><b>Blocked</b> Set to Blocked, or comes from blocked work</span></li>
     <li><span class="lgw"><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS ovd" d="M1 6H27"/><path class="ah ovd" d="M26 2L34 6L26 10z"/></svg><i class="tp lk FS ovd">FS</i></span><span><b>From overdue work</b> The item it comes from is overdue</span></li>
     <li><span class="lgw"><i class="tp lk FS">FS+1</i></span><span><b>Lag</b> +1 waits one more step, −1 one fewer</span></li>
+    <li><span class="lgw"><svg class="lgl" width="34" height="12" aria-hidden="true"><path class="e FS" d="M1 6H27"/><path class="ah FS" d="M26 2L34 6L26 10z"/></svg></span><span><b>Dependency lines</b> On until you turn off Dependency lines or press L. A selected item's chain and a selected release's work show theirs anyway</span></li>
     <li><span class="lgw"><i class="tp lk SS">SS</i></span><span><b>Link tags</b> Off until you turn on Link tags or press T. A selected item's chain and the line you point at show theirs anyway</span></li>
     <li><span class="lgw"><svg class="lgl" width="34" height="20" aria-hidden="true"><path class="e FS" d="M1 4H15V16H26"/><path class="ah FS" d="M26 12L34 16L26 20z"/><line class="lnh v on" x1="15" y1="4" x2="15" y2="16"/></svg></span><span><b>Nudge a line</b> Drag a line to nudge it; double-click to reset</span></li>
    </ul></section>
@@ -194,6 +195,7 @@
     <li>Point at a task, milestone or external item: a circle shows on its start (left) and end (right) edge.</li>
     <li>Drag a circle onto another item's start or end. End to start makes FS, start to start SS, end to end FF, start to end SF.</li>
     <li>The new link opens in the editor, where you can set its lag or mark it blocked.</li>
+    <li>Press L or click Dependency lines (View menu) to hide every dependency line and look at just the bars. Selecting an item still shows its chain's lines, and selecting a release the lines between the work it needs. Milestone, external and release gate lines stay. This browser remembers the choice.</li>
     <li>Press T or click Link tags to label every line with its type and lag. This browser remembers the choice.</li>
    </ul></section>
    <section data-v="map"><h3>Milestones and externals</h3><ul>
@@ -255,6 +257,7 @@
   <div class="aprow"><span id="ap-thm-l">Theme</span><div class="seg thm" role="group" aria-labelledby="ap-thm-l"><button data-thm="system"><svg class="ico" aria-hidden="true"><use href="#i-monitor"/></svg>System</button><button data-thm="light"><svg class="ico" aria-hidden="true"><use href="#i-sun"/></svg>Light</button><button data-thm="dark"><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg>Dark</button></div></div>
  </section>
  <section id="ap-map" data-apsec="map" data-aplabel="Map" data-apicon="map">
+  <div class="aprow"><span>Dependency lines</span><label class="ckf"><input type="checkbox" id="ap-lines"><span>Draw every dependency line on the map<kbd class="vkb">L</kbd></span></label></div>
   <div class="aprow"><span>Link tags</span><label class="ckf"><input type="checkbox" id="ap-tags"><span>Label every line with its type and lag<kbd class="vkb">T</kbd></span></label></div>
   <div class="aprow"><span>Editor</span><label class="ckf"><input type="checkbox" id="ap-edmore"><span>Start with <i>More options</i> open</span></label></div>
   <div class="apacts"><button class="btn" id="ap-lay" aria-describedby="ap-lay-h">Reset sizes and zoom</button><p class="hint" id="ap-lay-h">Panel, column, step and timeline sizes, and the map zoom.</p></div>

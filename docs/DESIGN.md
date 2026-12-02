@@ -40,8 +40,8 @@ open `docs/design-gallery.html` straight from disk.
 | Lines | `--line` row rules and menu dividers, `--hair` borders of buttons and cards, `--rim` the border of menus, the legend, dialogs and side panels (3:1 against the dark page), `--edge` field and checkbox borders (3:1) | borders |
 | Text | `--ink`, `--mute` | body and secondary text |
 | Accent | `--accent`, `--accentbg`; `--solid`, `--solidhi`, `--onsolid` | the accent (step 11) for selection, focus and links; the solid fill (step 9, white text) for the primary button, the selected tab or segment and a ticked box |
-| States | `--ok` done/satisfied, `--late` overdue/late, `--red` and `--redbg` blocked, `--yel` ready/critical, `--onyel`, `--onfill` text on a state or accent fill | status colours |
-| Links | `--FS` ink, `--SS` the accent blue, `--FF` teal, `--SF` violet | link type colours, all cool so none reads as a state |
+| States | `--yel` ready/critical, `--todo` waiting on a link, `--doing` in progress, `--red` and `--redbg` blocked, `--ok` done/satisfied, `--late` overdue/late, `--onyel`, `--onfill` text on a state or accent fill | status colours; a task box is its state mixed into the ground (`--doing` 24%, `--todo` 16%) under a border in the full colour |
+| Links | `--FS` ink, `--SS` teal, `--FF` violet, `--SF` plum | link type colours; none is blue, so a line never reads as in-progress work |
 | Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour | |
 | Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar (same in both themes): Indigo's dark grounds under Slate's dark borders and text; `--railstrong` white for hover and pressed text, `--brand` is Indigo 9, `--railacc` the accent's dark value |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
@@ -99,15 +99,18 @@ component grounds and hover, 6-8 borders, 9-10 solid fills, 11-12 text.
 | `--rim` (menu, dialog, panel border) | Slate | 7 | 8 |
 | `--edge` (field borders, 3:1) | Slate | 9 | 9 |
 | `--mute` / `--ink` | Slate | 11 / 12 | 11 / 12 |
-| `--accent` (= `--SS`) | Indigo | 11 | 11 |
+| `--accent` | Indigo | 11 | 11 |
 | `--accentbg` | Indigo | 3 | 3 |
 | `--solid` / `--solidhi` (= `--brand` / `--brandhi`) | Indigo | 9 / 10 | 9 / 10 |
 | `--red` / `--redbg` blocked | Red | 11 / 3 | 11 / 3 |
 | `--late` overdue, late | Brown / Orange | Brown 11 | Orange 11 |
 | `--yel` ready, critical | Yellow | 9 | 9 |
+| `--todo` waiting on a link | Slate | 9 | 10 |
+| `--doing` in progress | Blue | 11 | 11 |
 | `--ok` done | Grass | 11 | 11 |
-| `--FF` | Teal | 11 mixed with 20% of 12 (4.5:1 on any ground) | 11 |
-| `--SF` | Violet | 11 | 11 |
+| `--SS` | Teal | 11 mixed with 20% of 12 (4.5:1 on any ground) | 11 |
+| `--FF` | Violet | 11 | 11 |
+| `--SF` | Plum | 11 | 11 |
 | `--rail` / `--railhi` / `--railon` | Indigo (dark) | 2 / 3 / 4 | same |
 | `--railline` / `--railmute` / `--railink` | Slate (dark) | 9 / 11 / 12 | same |
 
@@ -122,8 +125,9 @@ Menus, the legend, dialogs and side panels redefine `--bg`, `--pane` and
 `--chrome` to `--raised` and `--raised2`, so in dark mode they sit a step
 above the page (shadows barely show on a dark ground) and everything inside
 them follows. States keep wide hue gaps and a second cue: blocked is a thick
-red outline or a dot with a white bar, waiting is dashed, ready has a yellow
-square, late is a side tick or dashed chip. Body and hint text pass AA 4.5:1
+red outline or a dot with a white bar, waiting is a dashed grey outline,
+ready has a yellow square, late is a side tick or dashed chip. Status never
+sets `opacity`; that is kept for focus dimming (`.dim`, `.rdn`). Body and hint text pass AA 4.5:1
 on the surface they sit on, raised surfaces included; field borders, focus
 rings and glyphs pass 3:1.
 
@@ -170,7 +174,7 @@ real tab list (`role="tablist"`, `aria-selected`, arrow keys; see wiring.js).
 The one row of plan tools above the view (decision 16): view tabs, the map's
 Rows switch, Filter, View, Add, Undo, then zoom, Legend and Full screen pinned
 right (`.zm`). Above 600px it scrolls sideways rather than wrap. On phones it
-wraps onto two rows (decision 43): the chosen view tab keeps its name, every
+wraps onto two rows (decision 44): the chosen view tab keeps its name, every
 other control is icon-only (its words stay in a `.tbl` span for screen readers),
 and the `.tsep` separators drop out. A control that does nothing on the current
 view is hidden, not disabled (Filter and View on Releases).

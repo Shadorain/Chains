@@ -157,7 +157,7 @@ function renderStats(){
  const ab=$('#asof-btn');ab.innerHTML=icn('calendar')+asTx;ab.title=asTip;
  $('#undo').disabled=!hist.length;
  $('#note').hidden=!S.sample||!!(cur&&LS.get('planner.notex.'+cur.id));
- for(const [s,on] of [['#crit',critOn],['#tags',tagsOn]])$(s).setAttribute('aria-checked',on);
+ for(const [s,on] of [['#crit',critOn],['#lines',linesOn],['#tags',tagsOn]])$(s).setAttribute('aria-checked',on);
  if(document.activeElement!==ttl)ttl.value=S.title;
  renderFlt();
 }
@@ -371,6 +371,11 @@ function renderBoard(){
  // A link drawn on a feature counts as drawn on each of its tasks.
  const hasT=(s,id)=>s.has(id)||(map[id]?.type==='feat'&&tasksUnder(map[id]).some(t=>s.has(t.id)));
  const rank=(l,n)=>hasT(SC.base,n.id)||SC.base.has(l.id)?2:hasT(SC.up,n.id)||(SC.down.has(l.id)&&hasT(SC.down,n.id))?1:0;
+ // With a release selected, a link shows only when both its ends are highlighted (F); the rest are hidden too (lhid).
+ const lhid=(l,n,r)=>SC?!r:!!(rx&&F)&&!(inF(l.id)&&inF(n.id));
+ // With Dependency lines off (#78) only the links a selection shows are drawn at all (off): the rest are skipped, not
+ // hidden, so they take no lane, tag room or nudge band. With nothing selected, none are.
+ const off=(l,n,r)=>!linesOn&&(lhid(l,n,r)||!SC&&!(rx&&F));
  for(const n of [...C.mss,...C.exts,...C.order,...C.feats])for(const l of C.own(n)){
   if(n.type==='feat'&&!tasksUnder(n).length)continue;
   if(FV&&(!FV.has(l.id)||!FV.has(n.id)))continue;
@@ -381,12 +386,12 @@ function renderBoard(){
    // Links that would draw on the same path draw once; with an item selected, the one highest on its chain wins,
    // then one whose ends are both on screen. A link to an item hidden in a collapsed row draws to that row, untagged.
    // A link nudged differently draws on its own, nudged off the same automatic route (rts[k0]).
-   const vis=l.id in ri&&m.id in ri,k0=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[m.id]+'.'+l.type,k=k0+'|'+nzSig(l.nudge),r=SC?rank(l,m):0;if(k in seen){const o=seen[k];if(r>o.r||(r===o.r&&vis&&!o.vis))Object.assign(o,{l,n,m,r,vis});continue}
+   const vis=l.id in ri&&m.id in ri,k0=ra+'.'+C.step[l.id]+'.'+rb+'.'+C.step[m.id]+'.'+l.type,k=k0+'|'+nzSig(l.nudge),r=SC?rank(l,m):0;if(off(l,m,r))continue;if(k in seen){const o=seen[k];if(r>o.r||(r===o.r&&vis&&!o.vis))Object.assign(o,{l,n,m,r,vis});continue}
    const t=rts[k0]??={a:port(l.id,l.type[0],ra,false),b:port(m.id,l.type[1],rb,true),ln:{}};
    ls.push(seen[k]={l,n,m,r,vis,t});
   }
  }
- // Every automatic route once, hidden chain links included so selecting doesn't move lines: spread the ends on each
+ // Every automatic route once, hidden chain links included so selecting doesn't move lines (with Dependency lines on): spread the ends on each
  // edge, then give parallel pieces their own lanes, within the free space between steps (x: gap(), plus how much
  // wider it is than the usual 2P) or the gap between rows (y) they run in.
  {const RT=Object.values(rts);fanOut(RT,zf,D);
@@ -397,10 +402,8 @@ function renderBoard(){
  // Each line that shows gets hit bands (NH) over the pieces that can be nudged, in a layer above the lines and below the bars.
  // Tags keep clear of the tags already placed (tgs: x, y, width, line) and of where lines meet items (tips: x, y,
  // and 1 for an arrowhead, worse to cover, 0 for a start) where their lines allow; hidden lines don't count.
- // With Link tags off (#66) only chain links (r>0) get tags; every other line keeps its tag in th, which tgShow()
+ // With Link tags off (#66), or Dependency lines off, only chain links (r>0) get tags; every other line keeps its tag in th, which tgShow()
  // adds while the pointer is on the line, placed then against the tags already showing.
- // With a release selected, a link shows only when both its ends are highlighted (F); the rest are hidden too (lhid).
- const lhid=(l,n,r)=>SC?!r:!!(rx&&F)&&!(inF(l.id)&&inF(n.id));
  let U='',NH='';const lines=[],tgs=[],TH=16*zf+5,tips=ls.filter(o=>!lhid(o.l,o.m,o.r)).flatMap(o=>[[...o.pts[0],0],[...o.pts[o.pts.length-1],1]]);
  for(const {l,n,m,r,vis,draw,R,pa,pts} of SC?ls.sort((x,y)=>x.r-y.r):ls){
   const bk=l.st==='blocked'||(!C.sat(l)&&C.eff[l.id]==='blocked'),sat=!bk&&C.sat(l),ov=!bk&&!sat&&!!C.df[l.id]?.od,hd=lhid(l,m,r);
@@ -415,7 +418,7 @@ function renderBoard(){
    const hit=(x,y)=>{let v=0;for(const t of tgs)if(t[3]!==li)v+=ov(t[0]-x,t[1]-y,(t[2]+w)/2+3,TH);for(const [px,py,a] of tips)v+=(a?6:1)*ov(px-x,py-y,w/2+(a?9:3),TH/2+(a?5:0));return v};
    tg=p=>{const [x0,y]=tagAt(p,w,RH,kinds,free,hit);return [Math.max(w/2+3-X0,x0),y]};
    const span=([x,y],hv)=>`<span class="tp lk ${cls}${hv?' tgh':''}" data-li="${li}" data-lk="${esc(n.id)}" data-from="${esc(l.id)}"${hv?'':` role="button" tabindex="0" aria-label="Edit link: ${esc(tip)}"`} title="${esc(tip)}" style="left:${x}px;top:${y}px">${esc(tx)}</span>`;
-   if(tagsOn||r>0){const p=tg(pts);if(!dim.includes('hid'))tgs.push([...p,w,li]);T+=span(p)}else th=()=>span(tg(pts),true)}
+   if(tagsOn&&linesOn||r>0){const p=tg(pts);if(!dim.includes('hid'))tgs.push([...p,w,li]);T+=span(p)}else th=()=>span(tg(pts),true)}
   lines.push({l,n,draw,R,tg,th,i:li});
   if(hd)continue;
   NH+=R.ks.map((k,j)=>{const L=R.lim[k];if(!k||L[2]-L[1]<1)return '';const [x1,y1]=R.p[j],[x2,y2]=R.p[j+1],v='xab'.includes(k),adj=!!l.nudge?.[k];
@@ -1259,9 +1262,13 @@ $('#crit').onclick=()=>{critOn=!critOn;render()};
 // Link tags are a per-viewer preference too (localStorage 'planner.tags', '1' on, loaded in wiring.js), off by
 // default (#66). T toggles them, like the button, unless focus is in a field.
 $('#tags').onclick=()=>{tagsOn=!tagsOn;LS.set('planner.tags',tagsOn?'1':'');render()};
+// Dependency lines (#78) are per viewer as well ('planner.lines', '0' off), on by default. L toggles them on the map.
+const linesSet=on=>{linesOn=on;LS.set('planner.lines',on?'1':'0');render()};
+$('#lines').onclick=()=>linesSet(!linesOn);
 document.addEventListener('keydown',e=>{
- if(e.key.toLowerCase()!=='t'||e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||document.activeElement?.isContentEditable||$('#tags').disabled)return;
- e.preventDefault();$('#tags').click();
+ const k=e.key.toLowerCase();if((k!=='t'&&k!=='l')||e.ctrlKey||e.metaKey||e.altKey||/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')||document.activeElement?.isContentEditable)return;
+ const b=$(k==='t'?'#tags':'#lines');if(b.disabled)return;
+ e.preventDefault();b.click();
 });
 
 // Map zoom and full screen are view-only, so they skip mut(). The zoom level is a per-viewer
@@ -1546,6 +1553,8 @@ function renderView(){
  // View tabs (APG tabs): the chosen one is the only tab stop; arrow keys move between them (wiring.js).
  document.querySelectorAll('.tabs [data-view]').forEach(b=>{const on=b.dataset.view===view;b.setAttribute('aria-selected',on);b.tabIndex=on?0:-1});
  const rv=view==='rel';for(const s of ['#flt-btn','#vw-btn','#exp','#col','#crit','#tags','#unnudge'])$(s).disabled=rv;for(const s of ['#flt-btn','#vw-btn','#flt-sep'])$(s).hidden=rv;if(rv&&(menuOn==='flt'||menuOn==='vwl'))menuSet(menuOn,false);$('#fltsum').hidden=rv||!fltOn();zoomUi();
+ // Dependency lines are map only; Link tags wait for them (their own setting is kept).
+ $('#lines').disabled=view!=='map';if(!linesOn)$('#tags').disabled=true;$('#tags').title=linesOn?'':'Turn on Dependency lines to see link tags';
  // The map's Rows switch (#73) shows only on the map. Priority rows have no objective or feature rows to expand or collapse.
  const pr=view==='map'&&prioRows;$('#rows-sw').hidden=$('#rows-sep').hidden=view!=='map';
  syncSeg($('#rows-sw'),'rows',prioRows?'prio':'tree');
