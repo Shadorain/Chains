@@ -49,7 +49,7 @@ const STATES: State[] = [
   ...['blocked', 'late', 'risk'].map(k => ({ name: 'map-focus-' + k, run: press(`#tal .chip.alert[data-focus="${k}"]`) })),
   // The rest of the problems sit in the summary's Details popover.
   ...['warn', 'bklink', 'ext'].map(k => ({ name: 'map-focus-' + k, run: async (p: Page) => { await p.click('#smd-btn'); await p.waitForSelector('#smd'); await press(`#smd .chip.alert[data-focus="${k}"]`)(p) } })),
-  menu('summary-details', '#smd-btn', '#smd'),
+  menu('summary-details', '#smd-btn', '#smd'), { name: 'save-popover', run: async p => { await press('#save')(p); await p.waitForSelector('#savep:not(:has(.savep-l:empty))'); await p.waitForTimeout(300) } },
   { name: 'map-zoom-50', run: async p => { for (let i = 0; i < 5; i++) await press('#zm-out')(p) } },
   { name: 'map-zoom-150', run: async p => { for (let i = 0; i < 3; i++) await press('#zm-in')(p) } },
   menu2('map-lines-off', '#lines'), menu2('map-tags', '#tags'),

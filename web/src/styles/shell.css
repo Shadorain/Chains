@@ -63,14 +63,21 @@
 .appbar>.btn.quiet:hover{color:var(--ink)}
 .appbar>.btn.icon{width:var(--ctl-sm)}
 #rail-tg{display:none}
-.ttl{flex:0 1 460px;padding:var(--s2) var(--s3);border:1px solid transparent;border-radius:var(--r-2);background:none;font-size:var(--t-lg);font-weight:var(--w-bold);line-height:1.25}
+.ttl{flex:0 1 auto;field-sizing:content;min-width:8ch;max-width:min(460px,50%);padding:var(--s2) var(--s3);border:1px solid transparent;border-radius:var(--r-2);background:none;font-size:var(--t-lg);font-weight:var(--w-bold);line-height:1.25}
 .ttl:hover{border-color:var(--hair)}
 .ttl:focus{border-color:var(--accent);outline:none}
 /* Save state: one dot left of History, in the state's colour; the words are its tooltip and accessible name. */
-.save{flex:none;display:grid;place-items:center;width:var(--ctl-xs);height:var(--ctl-xs);border-radius:var(--r-full);cursor:default}
+.save{flex:none;display:grid;place-items:center;width:var(--ctl-sm);height:var(--ctl-sm);padding:0;border:0;border-radius:var(--r-full);background:none;cursor:pointer}
+.save:hover,.save[aria-expanded=true]{background:var(--hover)}
 .save::before{content:'';width:8px;height:8px;border-radius:var(--r-full);background:var(--k,var(--mute))}
 .save.ok{--k:var(--ok)}.save.saving{--k:var(--doing)}.save.pend{--k:var(--todo)}.save.err{--k:var(--red)}.save.conflict{--k:var(--late)}
 .save[hidden]{display:none}
+/* Its popover: the state, when and by whom, the last change in the log, and History. */
+.savep{min-width:260px;max-width:340px;padding:var(--s2) 0}
+.savep .fh{margin:var(--s2) var(--s3) var(--s1)}
+.savep-l{margin:0 var(--s3) var(--s2);font-size:var(--t-sm);color:var(--mute);overflow-wrap:anywhere}
+.savep-l b{color:var(--ink);font-weight:var(--w-medium)}
+.savep-h{flex:none;margin:var(--s1) var(--s3) var(--s2);padding:0}
 .appbar .asof{font-weight:var(--w-regular)}
 .appbar .asof .ico{font-size:var(--ico-sm)}
 /* Rail footer (decision 34): you and the app, pinned to the bottom of the rail (and of the phone drawer) however far
@@ -105,10 +112,11 @@
 .aps-say{flex:1;margin:0;font-size:var(--t-sm);color:var(--mute)}
 .aps-hd .btn.icon{align-self:center}
 .aps-bd{flex:1;display:grid;grid-template-columns:200px minmax(0,1fr);min-height:0}
-.aps-nav{display:flex;flex-direction:column;gap:1px;padding:var(--s4) var(--s3);border-right:1px solid var(--line);background:var(--pane)}
+.aps-nav{display:flex;flex-direction:column;gap:1px;padding:var(--s4) var(--s3);border-right:1px solid var(--line)}
 .aps-nav>button{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:0 var(--s3);border:0;border-radius:var(--r-2);background:none;color:var(--mute);font-size:var(--t-md);font-weight:var(--w-medium);text-align:left;white-space:nowrap;cursor:pointer}
 .aps-nav>button:hover{background:var(--hover);color:var(--ink)}
-.aps-nav>button[aria-selected=true]{background:var(--accent-soft);color:var(--accent)}
+/* Selected like any list row (Releases, Quick find, the rail): the soft accent ground and the --sel-bar. */
+.aps-nav>button[aria-selected=true]{background:var(--accent-soft);color:var(--accent);box-shadow:var(--sel-bar)}
 .aps-nav>button[aria-selected=true]>.ico{color:var(--accent)}
 .aps-nav>button:focus-visible{outline-offset:-2px}
 .aps-pn{overflow:auto;padding:var(--s5) var(--s6) var(--s6)}

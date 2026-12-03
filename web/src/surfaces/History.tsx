@@ -10,6 +10,7 @@ import { useBack } from '../ui/back';
 import { PanelHeader, Segmented } from '../ui/controls';
 import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
+import { Pop } from '../ui/menus';
 import { go } from '../state/items';
 
 interface Version { id: number; note: string; user: string; ts: number; nchanges: number }
@@ -139,4 +140,28 @@ export function SaveVersion() {
           <label className="field">Version name<input id="vdn" ref={ref} placeholder="e.g. Baseline after PI planning" onKeyDown={e => { if (e.key === 'Enter') void save() }} /></label>
           <div className="btns"><button className="btn pri" id="vd-save" onClick={save}>Save version</button><button className="btn" id="vd-close" onClick={() => vdl.set(false)}>Cancel</button></div>
   </DialogShell>;
+}
+
+const SAVE_STATE: Record<string, string> = { ok: 'Saved', saving: 'Saving…', pend: 'Unsaved changes', err: 'Not saved', conflict: 'Changed elsewhere', '': 'Saved' };
+/**
+ * The save state (docs/DESIGN.md, Save state): a dot left of History, its words as the tooltip and accessible name and,
+ * read out, a live region inside it. A click opens what was saved when, the last change in the log and History.
+ */
+export function SaveDot() {
+  const save = useStore(s => s.save), cur = useStore(s => s.cur), [last, setLast] = useState<Change | null | undefined>(undefined);
+  const say = save.tip || save.text;
+  const onOpen = (o: boolean) => {
+    if (!o || !store.get().cur) return;
+    setLast(undefined);
+    api<Change[]>('GET', planUrl('changes?limit=1')).then(cs => setLast(cs[0] ?? null), () => setLast(null));
+  };
+  const openHist = () => setView({ histOpen: true, sel: null, selRel: null, calOpen: false });
+  return <Pop id="savep" className="menu savep" label="Save state" onOpenChange={onOpen}
+    trigger={<button id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} aria-label={say} title={say} hidden={!save.text || !cur}><span className="vh" role="status">{save.text}</span></button>}>
+    <p className="fh">{SAVE_STATE[save.cls] ?? 'Saved'}</p>
+    <p className="savep-l">{save.tip || save.text}</p>
+    <p className="fh">Last change</p>
+    <p className="savep-l">{last === undefined ? 'Loading…' : last ? <><b>{last.user || 'Someone'}</b>{` · ${dtFmt(last.ts)}`}<br />{last.item_name ? last.item_name + ': ' : ''}<Delta c={last} /></> : 'No changes recorded yet.'}</p>
+    <button className="lnk bare accent savep-h" data-act="open-hist" onClick={openHist}><Ico n="history" />Open History</button>
+  </Pop>;
 }

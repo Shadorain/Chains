@@ -106,7 +106,12 @@ try {
     ok($('#smd [data-focus=warn]').getAttribute('aria-pressed') === 'true', 'a problem in Details highlights like a chip');
     $('#smd [data-focus=warn]').click(); key('Escape'); await sleep(30);
     ok(!$('#smd'), 'Esc closes Details');
-    ok($('#save').getAttribute('role') === 'status' && $('#save').tabIndex === 0 && /^Saved \w+ \d+ /.test($('#save').getAttribute('aria-label')) && $('#save').nextElementSibling === $('#hist-btn'), 'the save state is a focusable status dot left of History, its date and time in its label');
+    ok($('#save [role=status]') && $('#save').tabIndex === 0 && /^Saved \w+ \d+ /.test($('#save').getAttribute('aria-label')) && $('#save').nextElementSibling === $('#hist-btn'), 'the save state is a focusable dot with a live status, left of History, its date and time in its label');
+    $('#save').click(); await sleep(400);
+    ok($('#savep') && /Last change/.test($('#savep').textContent) && !/Loading/.test($('#savep').textContent) && $('#savep [data-act=open-hist]'), 'clicking the dot shows when it was saved and the last change');
+    $('#savep [data-act=open-hist]').click(); await sleep(60);
+    ok($('#hp').classList.contains('open'), 'and opens History');
+    $('#hp [data-hp=close]').click(); await sleep(30);
     ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent), 'the app bar shows the status date');
     $('#asof-btn').click(); await sleep(60);
     ok(isOpen() && $('#c-asof') && $('#dr .panel-hd h2').textContent === 'Plan settings', 'As of in the header opens the status date in Plan settings');
