@@ -6,8 +6,15 @@ import { join } from 'node:path';
 import { radixCss } from '../scripts/radix';
 import { PAL, PAL_OLD, palNow } from '../src/styles/palette';
 
+const RADIX = readFileSync(join(import.meta.dir, '..', 'src', 'styles', 'radix.css'), 'utf8');
+
 test('radix.css is the generated file (run bun scripts/radix.ts)', () => {
-  expect(readFileSync(join(import.meta.dir, '..', 'src', 'styles', 'radix.css'), 'utf8')).toBe(radixCss());
+  expect(RADIX).toBe(radixCss());
+});
+
+test('PAL is the light Radix steps palette.ts names', () => {
+  const steps = ['blue-10', 'teal-10', 'violet-10', 'ruby-10', 'amber-11', 'grass-10', 'lime-11', 'plum-10', 'cyan-10', 'slate-11'];
+  expect(steps.map(s => RADIX.match(new RegExp(`--${s}:light-dark\\((#\\w+)`))![1])).toEqual(PAL);
 });
 
 test('earlier palettes map slot for slot onto PAL; other colours are kept', () => {

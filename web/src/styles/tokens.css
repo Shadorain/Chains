@@ -44,9 +44,10 @@
  --railstrong:#fff;--railacc:var(--indigo-11);--brand:var(--indigo-9);--brandhi:var(--indigo-10);
  /* The logo's ground (also the favicon's, written out in index.html). */
  --logo:#1864cb;
- /* Feature palette: the values of PAL (styles/palette.ts, stored on items), for the legend and the custom-colour wheel. */
- --pal-1:#3673cb;--pal-2:#038586;--pal-3:#725abd;--pal-4:#b64466;--pal-5:#cd9130;
- --pal-6:#3b874a;--pal-7:#708c34;--pal-8:#93499e;--pal-9:#4391b1;--pal-10:#535c66;
+ /* Feature palette: the values of PAL (styles/palette.ts, stored on items), for the legend and the custom-colour wheel. Light
+    Radix steps in both themes, like the stored colours they mirror. */
+ --pal-1:#0588f0;--pal-2:#0d9b8a;--pal-3:#654dc4;--pal-4:#dc3b5d;--pal-5:#ab6400;
+ --pal-6:#3e9b4f;--pal-7:#5c7c2f;--pal-8:#a144af;--pal-9:#0797b9;--pal-10:#60646c;
  /* Spacing, a 4px base (s1 the 2px hairline gap) */
  --s1:2px;--s2:4px;--s3:8px;--s4:12px;--s5:16px;--s6:24px;--s7:32px;
  /* Radius */
