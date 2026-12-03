@@ -438,6 +438,26 @@ try {
     $$('#gridv td[data-k]')[0].click(); await sleep(20); const outStart = !tab({shiftKey: true}), on = tab();
     ok(outEnd && backEnd && outStart && on, 'Tab past the last grid cell, or Shift+Tab before the first, leaves the Grid; inside it moves between cells');
     $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))}
+  // Grid Name column width (#91): drag the header's right edge, arrow keys, double-click to reset; a press there
+  // selects no cell and doesn't close the editor
+  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5}));
+    const edge = () => $('#gridv th.nmc .gnw'), gw = () => parseFloat($('#gridv').style.getPropertyValue('--gnw')), saved = () => w.localStorage.getItem('planner.gnw');
+    const dragTo = async x => {at(edge(), 'pointerdown', 320); at(edge(), 'pointermove', x); await sleep(40); at(w, 'pointerup', x); at(edge(), 'click', x); await sleep(20)};
+    const dblPress = async () => {for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0); at(edge(), 'click', 0)} await sleep(20)};
+    ok(gw() === 320 && edge().getAttribute('role') === 'separator' && edge().getAttribute('aria-label') === 'Name column width', 'the Grid Name column is 320px with a labelled resize edge');
+    $('#gridv td.rn[data-open]').click(); await sleep(30);
+    await dragTo(420);
+    ok(gw() === 420 && saved() === '420' && edge().getAttribute('aria-valuenow') === '420' && !$('#gridv td.sel, #gridv td.editing') && $('#dr').classList.contains('open'), 'dragging the Name edge widens the column and remembers it, without selecting a cell or closing the editor');
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(20);
+    ok(gw() === 410 && d.activeElement === edge() && !$('#gridv td.sel'), 'Left arrow on the focused edge narrows it and keeps focus');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    ok(gw() === 410 && edge().getAttribute('aria-valuenow') === '410', 'the width survives a re-render');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    await dragTo(0);
+    ok(gw() === 160 && saved() === '160', 'the Name column stops at 160px');
+    await dblPress();
+    ok(gw() === 320 && !saved() && $('#dr').classList.contains('open'), 'double-clicking the edge resets it to 320px and keeps the editor open');
+    $('#dr [data-act=close]').click(); await sleep(30)}
   $('[data-view=gantt]').click(); await sleep(50);
   ok($('#ganttv').innerHTML.length > 1000, 'gantt view renders');
   $('[data-view=rel]').click(); await sleep(50);

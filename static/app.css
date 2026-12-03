@@ -203,7 +203,7 @@ table,input,.gt{font-variant-numeric:tabular-nums}
 .sep-v::after{top:0;bottom:0;left:4px;width:4px}
 .sep-h::after{left:0;right:0;top:2px;height:4px}
 .sep:focus{outline:none}
-.sep:is(:hover,:focus-visible)::after,.grid:has(.lbw:hover) .lbw::after,html.drdrag .drh::after,html.lbdrag .lbw::after,html.stdrag .stw::after,html.tzdrag .tlrz::after{background:var(--accent)}
+.sep:is(:hover,:focus-visible)::after,.grid:has(.lbw:hover) .lbw::after,html.drdrag .drh::after,html.lbdrag .lbw::after,html.stdrag .stw::after,html.tzdrag .tlrz::after,html.gndrag .gnw::after{background:var(--accent)}
 html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 /* Under 629px (440 / 70%) there's no room to widen a panel, so no edge. */
 @media(max-width:629px){.panel.open+.drh{display:none}}
@@ -1085,7 +1085,11 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .gt .rn{display:table-cell;z-index:2;width:48px;min-width:48px;text-align:right;color:var(--mute);background:var(--chrome);font-variant-numeric:tabular-nums;cursor:pointer;padding:0 var(--s3);border-right:1px solid var(--line)}
 .gt th.rn{z-index:4}
 .gt td.rn:hover{color:var(--accent);text-decoration:underline}
-.gt .nmc{z-index:2;min-width:320px;max-width:none;border-right:1px solid var(--line)}
+/* The Name column's width is --gnw on #gridv (#91, Sizes.gnApply()); longer names end in an ellipsis. Its header's right
+   edge (.gnw) drags to resize it. */
+.gt .nmc{z-index:2;width:var(--gnw,320px);min-width:var(--gnw,320px);max-width:var(--gnw,320px);border-right:1px solid var(--line)}
+.gnw{position:absolute;top:0;bottom:0;right:-7px;width:12px;cursor:col-resize;touch-action:none}
+html.gndrag,html.gndrag *{cursor:col-resize!important;user-select:none}
 .gt th.nmc{z-index:4}
 .gt tr.obj td{background:var(--pane);font-weight:700}
 .gt tr.feat td{background:color-mix(in srgb,var(--pane) 45%,var(--bg));font-weight:600}

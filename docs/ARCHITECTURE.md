@@ -400,6 +400,10 @@ selectors) and rewrites every reference to it.
 
 - **Grid** (`renderGrid`): columns `GCOLS`, editable cells per type `GEDIT`,
   spreadsheet keys; "Depends on" takes `1.2.3 SS+1, M2` (`parseDeps`).
+  Name column width (#91, `gnW`; `null` = 320px): `--gnw` on `#gridv`, set
+  by `gnApply()` after each render; drag `.gnw` in `th.nmc` (only the
+  variable changes, no re-render), Left/Right, double-click reset (`gnSet`);
+  `gnWidth()` clamps to 160px … 70% of the Grid's width. Longer names end in "…".
 - **Gantt** (`renderGantt` → `renderTimeline(…, true)`): dates only; drag or
   resize bars to change `startBy`/`due`. `tlReset` centres today on open.
   Timelines clamp to ±10 years around the status date.
@@ -488,7 +492,8 @@ selectors) and rewrites every reference to it.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
   `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
   (map Rows: `prio` or Breakdown), `planner.mapzoom`,
-  `planner.lines`, `planner.tags`, `planner.lbw`, `planner.stepw`, `planner.tlh`,
+  `planner.lines`, `planner.tags`, `planner.lbw`, `planner.gnw` (Grid Name
+  column), `planner.stepw`, `planner.tlh`,
   `planner.drw` (drawer width) / `planner.hpw` (History width; dragged on
   `.drh`, applied as `--drw`/`--hpw`), `planner.theme`, `planner.edmore`,
   `planner.plansrail` / `planner.relrail` (rail sections collapsed),
