@@ -222,8 +222,8 @@ There are no page globals. Everything a component reads comes from the store
   Origin (IP addresses, `localhost`, the machine's name, `--allowed-hosts`).
   Bad plan shapes get 400.
 - The CSP allows scripts from the server only, plus `index.html`'s inline
-  theme script by a hash computed at start-up: restart the server after
-  editing it. Never add `eval`, `new Function` or another inline script.
+  theme script by its hash, recomputed whenever the page served changes.
+  Never add `eval`, `new Function` or another inline script.
 
 ## Gotchas
 

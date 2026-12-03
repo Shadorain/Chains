@@ -71,6 +71,12 @@
 .save:hover,.save[aria-expanded=true]{background:var(--hover)}
 .save::before{content:'';width:8px;height:8px;border-radius:var(--r-full);background:var(--k,var(--mute))}
 .save.ok{--k:var(--ok)}.save.saving{--k:var(--doing)}.save.pend{--k:var(--todo)}.save.err{--k:var(--red)}.save.conflict{--k:var(--late)}
+/* Not by colour alone: unsaved is a ring, an error a "!" and a conflict a "↻", and both of those also say "Not saved". */
+.save.pend::before{background:none;box-shadow:inset 0 0 0 1.5px var(--k)}
+.save:is(.err,.conflict){display:inline-flex;align-items:center;gap:var(--s2);width:auto;padding:0 var(--s2);border-radius:var(--r-2)}
+.save:is(.err,.conflict)::before{content:'!';display:grid;place-items:center;width:14px;height:14px;color:var(--onfill);font-size:11px;font-weight:var(--w-bold);line-height:1}
+.save.conflict::before{content:'↻'}
+.save-t{font-size:var(--t-xs);font-weight:var(--w-medium);color:var(--k);white-space:nowrap}
 .save[hidden]{display:none}
 /* Its popover: the state, when and by whom, the last change in the log, and History. */
 .savep{min-width:260px;max-width:340px;padding:var(--s2) 0}
