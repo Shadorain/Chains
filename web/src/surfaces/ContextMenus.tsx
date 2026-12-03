@@ -57,10 +57,13 @@ export function ContextMenus() {
       trig.current!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
     };
     const at = (el: Element) => { const r = el.getBoundingClientRect(); return [r.left + Math.min(16, r.width / 2), r.bottom] as const };
-    let hold: { t: number; x: number; y: number } | null = null, held = 0;
-    const cancel = () => { if (hold) clearTimeout(hold.t); hold = null };
+    // A long press: where it started (null when none is pending), its timer, and whether it fired in this touch, so the
+    // browser's own long-press menu and the click as the finger lifts are skipped.
+    let hold: { x: number; y: number } | null = null, tm: number | undefined, held = false;
+    const cancel = () => { clearTimeout(tm); hold = null };
     const menu = (e: MouseEvent) => {
-      if (e.target === trig.current || Date.now() - held < 800) { if (e.target !== trig.current) e.preventDefault(); return }
+      if (e.target === trig.current) return;
+      if (held) { e.preventDefault(); return }
       cancel();
       const el = e.target as Element, t = resolve(el); if (!t) return;
       e.preventDefault(); e.stopPropagation();
@@ -73,18 +76,17 @@ export function ContextMenus() {
       e.preventDefault(); e.stopPropagation(); open(el, t, ...at(el));
     };
     const down = (e: PointerEvent) => {
-      cancel(); if (e.pointerType !== 'touch') return;
+      cancel(); held = false; if (e.pointerType !== 'touch') return;
       const el = e.target as Element, t = resolve(el); if (!t) return;
-      hold = { x: e.clientX, y: e.clientY, t: window.setTimeout(() => { hold = null; held = Date.now(); open(el, t, e.clientX, e.clientY) }, HOLD) };
+      hold = { x: e.clientX, y: e.clientY }; tm = window.setTimeout(() => { hold = null; held = true; open(el, t, e.clientX, e.clientY) }, HOLD);
     };
     const move = (e: PointerEvent) => { if (hold && Math.abs(e.clientX - hold.x) + Math.abs(e.clientY - hold.y) > DRIFT) cancel() };
-    // The finger lifting after a long press would click what's under it.
-    const click = (e: MouseEvent) => { if (Date.now() - held < 800) { e.preventDefault(); e.stopPropagation() } };
+    const click = (e: MouseEvent) => { if (held) { held = false; e.preventDefault(); e.stopPropagation() } };
     document.addEventListener('contextmenu', menu, true); document.addEventListener('keydown', key, true);
     document.addEventListener('pointerdown', down, true); document.addEventListener('pointermove', move, true);
     document.addEventListener('pointerup', cancel, true); document.addEventListener('pointercancel', cancel, true); document.addEventListener('click', click, true);
     return () => {
-      cancel();
+      clearTimeout(tm);
       document.removeEventListener('contextmenu', menu, true); document.removeEventListener('keydown', key, true);
       document.removeEventListener('pointerdown', down, true); document.removeEventListener('pointermove', move, true);
       document.removeEventListener('pointerup', cancel, true); document.removeEventListener('pointercancel', cancel, true); document.removeEventListener('click', click, true);
@@ -133,7 +135,9 @@ function addAfter(n: Item) {
 }
 
 function ItemMenu({ id }: { id: string }) {
-  const { C } = usePlan(), n = C.map[id]!, leaf = n.type === 'task' || n.type === 'ms' || n.type === 'ext', grp = n.type === 'obj' || n.type === 'feat';
+  // The menu stays mounted through its close animation, after Delete has removed the item.
+  const { C } = usePlan(), n = C.map[id]; if (!n) return null;
+  const leaf = n.type === 'task' || n.type === 'ms' || n.type === 'ext', grp = n.type === 'obj' || n.type === 'feat';
   const opts: [string, string][] = n.type === 'ms' ? [['todo', 'When links are met'], ['done', 'Reached']] : n.type === 'ext' ? XS : STATUS;
   const cur = n.type === 'ms' && n.status !== 'done' ? 'todo' : n.status, under = grp ? tasksUnder(C, n).length : 0;
   return <>

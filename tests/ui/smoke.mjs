@@ -778,8 +778,8 @@ try {
     $('#dr [data-act=close]').click(); $('#undo').click(); await sleep(60);
     cm(barOf('2.1.3')); await sleep(60); await sub('del');
     ok($('#cm-del [data-cm=del-yes]').textContent === 'Delete 2.1.3', 'Delete asks in a submenu first');
-    await pick('#cm-del [data-cm=del-yes]');
-    ok(!barOf('2.1.3'), 'and deletes from there');
+    const gone = barOf('2.1.3').dataset.id; await pick('#cm-del [data-cm=del-yes]');
+    ok(!$(`#grid [data-id="${gone}"]`), 'and deletes from there');
     $('#undo').click(); await sleep(60);
     ok(barOf('2.1.3'), 'Undo brings it back');
     e = cm($('#ttl')); await sleep(40);
@@ -823,9 +823,12 @@ try {
     press('ContextMenu', r); await sleep(60);
     ok(hd() === 'Task 2.1.3', 'the ContextMenu key opens it too');
     press('Escape', d.activeElement); await sleep(60);
-    {const t = barOf('2.1.1'); t.dispatchEvent(new PE('pointerdown', {bubbles: true, cancelable: true, pointerType: 'touch', clientX: 50, clientY: 50, isPrimary: true})); await sleep(700);
+    {const t = barOf('2.1.1'); const pd = new PE('pointerdown', {bubbles: true, cancelable: true, clientX: 50, clientY: 50, isPrimary: true}); if (pd.pointerType !== 'touch') Object.defineProperty(pd, 'pointerType', {value: 'touch'});
+      t.dispatchEvent(pd); await sleep(700);
       ok(hd() === 'Task 2.1.1', 'a long press on touch opens the menu');
-      t.dispatchEvent(new PE('pointerup', {bubbles: true, pointerType: 'touch'})); press('Escape', d.activeElement); await sleep(60)}
+      t.dispatchEvent(new PE('pointerup', {bubbles: true})); t.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true})); await sleep(40);
+      ok(hd() === 'Task 2.1.1' && !$('#qe'), 'lifting the finger after the long press keeps the menu and opens nothing');
+      press('Escape', d.activeElement); await sleep(60)}
     $('[data-view=gantt]').click(); await sleep(60);
     cm($('#ganttv .tk[data-id]')); await sleep(60);
     ok(/^Task /.test(hd()), 'right-click on a Gantt bar opens its menu');
