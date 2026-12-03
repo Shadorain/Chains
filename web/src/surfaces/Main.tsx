@@ -89,7 +89,7 @@ const TABS: [View, string, string][] = [['map', 'map', 'Dependency map'], ['grid
 const PANEL: Record<View, string> = { map: 'board', grid: 'gridv', gantt: 'ganttv', rel: 'relv' };
 function Tabs({ view }: { view: View }) {
   const ref = useRef<HTMLDivElement>(null);
-  const go = (v: View) => { tl.reset = true; setView({ view: v, relPage: v === 'rel' ? null : store.get().v.relPage }); if (v === 'grid') document.getElementById('gridv')?.focus({ preventScroll: true }) };
+  const go = (v: View) => { tl.reset = true; setView({ view: v, relPage: v === 'rel' ? null : store.get().v.relPage }); if (v === 'grid') setTimeout(() => document.getElementById('gridv')?.focus({ preventScroll: true })) };
   // APG tabs, automatic activation: Left and Right, Home and End move to a tab and show its view.
   const key = (e: KeyboardEvent) => {
     const ts = [...ref.current!.querySelectorAll<HTMLButtonElement>('[role=tab]')], i = ts.indexOf(e.target as HTMLButtonElement), k = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ts.length - 1 } as Record<string, number>)[e.key];

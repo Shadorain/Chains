@@ -32,6 +32,11 @@ const STATES: State[] = [
   menu('menu-more', '#more-btn', '#more'), menu('menu-view', '#vw-btn', '#vwl'), menu('menu-add', '#add-btn', '#add'), menu('menu-filter', '#flt-btn', '#flt'),
   { name: 'menu-account', run: async p => { if ((p.viewportSize()?.width || 0) < 900) await press('#rail-tg')(p); await p.click('#acct-btn'); await p.waitForSelector('#acct'); await p.waitForTimeout(150) } },
   settings('gen'), settings('map'), settings('plans'), settings('int'),
+  { name: 'grid', run: press('#tab-grid') },
+  { name: 'grid-edit', run: async p => { await press('#tab-grid')(p); await p.dblclick('#gridv tbody tr.task td[data-k=name]'); await p.waitForSelector('#gridv td.editing input'); await p.waitForTimeout(100) } },
+  { name: 'gantt', run: press('#tab-gantt') },
+  { name: 'rel-list', run: press('#tab-rel') },
+  { name: 'rel-page', run: async p => { await press('#tab-rel')(p); await p.click('#relv .rr'); await p.waitForSelector('#relv .relp'); await p.waitForTimeout(100) } },
   { name: 'settings-int-unlocked', run: async p => { await settings('int').run!(p); await p.click('[data-int="jira"] [data-ion]'); await p.waitForSelector('[data-int="jira"] [data-pane]'); await p.waitForTimeout(150) } },
 ];
 const THEMES = ['light', 'dark'] as const;
@@ -39,7 +44,7 @@ const SIZES = [[1440, 900], [390, 844]] as const;
 // Pinned: the clock (so "As of", times and "ago" agree), the viewer's preferences and fonts (Chromium flags below).
 const NOW = new Date('2026-12-03T15:00:00Z');
 // Surfaces not ported yet are hidden on both sides, so a diff means the shell or Settings differ.
-const MASK = '#views,#dr,#hp,.drh{visibility:hidden!important} #save{visibility:hidden!important}';
+const MASK = '#board,#dr,#hp,.drh{visibility:hidden!important} #save{visibility:hidden!important}';
 
 async function shoot(b: Browser, path: string, st: State, theme: string, [w, h]: readonly [number, number]) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme as 'light' | 'dark' });
