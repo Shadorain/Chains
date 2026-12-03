@@ -3,6 +3,10 @@
 // views.js renderView, wiring.js renderFlt and the toolbar handlers in handlers.js.
 import * as PO from '@radix-ui/react-popover';
 import { useRef, type KeyboardEvent } from 'react';
+import { Gantt } from './Gantt';
+import { Grid } from './Grid';
+import { Releases } from './Releases';
+import { tl } from './Timeline';
 import { fd } from '../model/core';
 import { FST, fltOn, held, lateHeld } from '../model/compute';
 import { csv, exportText, jiraCsv } from '../model/export';
@@ -85,7 +89,7 @@ const TABS: [View, string, string][] = [['map', 'map', 'Dependency map'], ['grid
 const PANEL: Record<View, string> = { map: 'board', grid: 'gridv', gantt: 'ganttv', rel: 'relv' };
 function Tabs({ view }: { view: View }) {
   const ref = useRef<HTMLDivElement>(null);
-  const go = (v: View) => { setView({ view: v, relPage: v === 'rel' ? null : store.get().v.relPage }); if (v === 'grid') document.getElementById('gridv')?.focus({ preventScroll: true }) };
+  const go = (v: View) => { tl.reset = true; setView({ view: v, relPage: v === 'rel' ? null : store.get().v.relPage }); if (v === 'grid') document.getElementById('gridv')?.focus({ preventScroll: true }) };
   // APG tabs, automatic activation: Left and Right, Home and End move to a tab and show its view.
   const key = (e: KeyboardEvent) => {
     const ts = [...ref.current!.querySelectorAll<HTMLButtonElement>('[role=tab]')], i = ts.indexOf(e.target as HTMLButtonElement), k = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ts.length - 1 } as Record<string, number>)[e.key];
@@ -201,9 +205,9 @@ export function Main() {
       {/* The view panels. Each view's surface renders into its panel (web/ARCHITECTURE.md, Port checklist). */}
       <div id="views" tabIndex={-1}>
         <div id="board" className="board" role="tabpanel" aria-labelledby="tab-map" hidden={v.view !== 'map'}><div id="grid" className="grid"></div></div>
-        <div id="gridv" className="gridv" tabIndex={0} hidden={v.view !== 'grid'} role="tabpanel" aria-labelledby="tab-grid"></div>
-        <div id="ganttv" className="ganttv" hidden={v.view !== 'gantt'} role="tabpanel" aria-labelledby="tab-gantt"></div>
-        <div id="relv" className="relv" hidden={v.view !== 'rel'} role="tabpanel" aria-labelledby="tab-rel"></div>
+        <Grid />
+        <Gantt />
+        <Releases />
       </div>
     </div>
   </main>;
