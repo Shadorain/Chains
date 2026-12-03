@@ -140,46 +140,63 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
    class: the plan title (.ttl), the rail search (.rq) and Quick find (.qf-q). --ctl tall in dialogs and menus; inside a
    .panel (the editor, Plan settings, a release, History) and the Grid it is the compact --ctl-sm. States: hover darkens
    the --edge border, keyboard or pointer focus draws --focus, disabled sits on --pane, :user-invalid or aria-invalid
-   turns the border red. Selects draw the sprite's chevron (--chev); date pickers and number spinners are themed.
+   turns the border red. A Select (.sel, ui/fields.tsx) is a button drawn as a field with the sprite's chevron (--chev);
+   its list is a .menu (.sel-m) of options, the chosen one ticked. A NumberField (.numf) is a text input between − and +
+   buttons the field's height (the tall --ctl on touch screens). Date pickers are themed.
    .field is the label wrapping a control (the words above it); a .hint paragraph follows it, .ferr inside a hint names
    a problem. .two puts two fields side by side; .w2 pairs its two children when the panel is wide, and two .two rows
    inside make one row of four. */
-:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea){--fh:var(--ctl);display:block;width:100%;min-height:var(--fh);padding:0 var(--s3);border:1px solid var(--edge);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font-size:var(--t-md);font-weight:var(--w-regular);line-height:1.3;transition:border-color var(--dur)}
-:where(.panel,.gt) :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]),select){--fh:var(--ctl-sm)}
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),.sel,textarea){--fh:var(--ctl);display:block;width:100%;min-height:var(--fh);padding:0 var(--s3);border:1px solid var(--edge);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font-size:var(--t-md);font-weight:var(--w-regular);line-height:1.3;transition:border-color var(--dur)}
+:where(.panel,.gt) :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]),.sel,.numf){--fh:var(--ctl-sm)}
 :where(textarea){min-height:84px;padding:var(--s2) var(--s3);line-height:1.45;resize:vertical}
 :where(input,textarea)::placeholder{color:var(--mute);opacity:1}
-:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea):hover{border-color:var(--mute)}
-:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea):focus{border-color:var(--accent);outline:var(--focus);outline-offset:-1px}
-:where(input,select,textarea):disabled{border-color:var(--hair);background:var(--pane);color:var(--mute);cursor:not-allowed}
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),.sel,textarea):hover{border-color:var(--mute)}
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),.sel,textarea):focus{border-color:var(--accent);outline:var(--focus);outline-offset:-1px}
+:where(input,.sel,textarea):disabled{border-color:var(--hair);background:var(--pane);color:var(--mute);cursor:not-allowed}
 /* A fixed value (GitHub.com's API address): plain text on the pane, no field border, so it doesn't read as editable. */
 :where(input,textarea)[readonly]{border-color:transparent;background:var(--pane);color:var(--mute);cursor:default}
 :where(input,textarea)[readonly]:hover{border-color:transparent}
-:where(input,select,textarea):is(:user-invalid,[aria-invalid=true]){border-color:var(--red)}
-:where(input,select,textarea):is(:user-invalid,[aria-invalid=true]):focus{outline-color:var(--red)}
-:where(select){-webkit-appearance:none;appearance:none;padding-right:calc(var(--s3) + var(--ico-md) + var(--s2));background:var(--chev) no-repeat right var(--s3) center/var(--ico-md) var(--bg);text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
-:where(select):disabled{background-color:var(--pane)}
+:where(input,.sel,textarea):is(:user-invalid,[aria-invalid=true]){border-color:var(--red)}
+:where(input,.sel,textarea):is(:user-invalid,[aria-invalid=true]):focus{outline-color:var(--red)}
+:where(.sel){display:flex;align-items:center;padding-right:calc(var(--s3) + var(--ico-md) + var(--s2));background:var(--chev) no-repeat right var(--s3) center/var(--ico-md) var(--bg);text-align:left;white-space:nowrap;cursor:pointer}
+:where(.sel)>span{overflow:hidden;text-overflow:ellipsis}
+:where(.sel):disabled{background-color:var(--pane)}
+:where(.sel)[data-state=open]{border-color:var(--accent)}
+.sel-m{min-width:max(var(--radix-select-trigger-width),160px)}
+.sel-m [role=option]{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:var(--s2) var(--s3);border-radius:var(--r-2);color:var(--ink);font-size:var(--t-md);line-height:1.3;cursor:pointer;outline:none;user-select:none}
+.sel-m [role=option]::before{content:'';flex:none;width:var(--ico-md);height:var(--ico-md);background:var(--accent);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;visibility:hidden}
+.sel-m [role=option][data-state=checked]::before{visibility:visible}
+.sel-m [role=option][data-highlighted]{background:var(--hover)}
+.sel-m [role=option][data-disabled]{color:var(--mute);cursor:default}
+@media(pointer:coarse){.sel-m [role=option]{min-height:var(--ctl)}}
+:where(.numf){--fh:var(--ctl)}
+.numf{display:flex;align-items:center;gap:var(--s1)}
+.numf>input{flex:1;min-width:0;font-variant-numeric:tabular-nums}
+.numf-b{flex:none;display:grid;place-items:center;width:var(--fh);height:var(--fh);padding:0;border:1px solid var(--edge);border-radius:var(--r-2);background:var(--bg);color:var(--mute);cursor:pointer;transition:border-color var(--dur)}
+.numf-b:hover:not(:disabled){border-color:var(--mute);color:var(--ink)}
+.numf-b:disabled{border-color:var(--hair);color:var(--hair);cursor:not-allowed}
+@media(pointer:coarse){.numf,.numf>input{--fh:var(--ctl)}}
 :where(input[type=date]){height:var(--fh);line-height:calc(var(--fh) - 2px)}
 :where(input[type=date])::-webkit-datetime-edit{padding:0;line-height:inherit}
 :where(input[type=date])::-webkit-calendar-picker-indicator{margin:0 calc(-1*var(--s1)) 0 var(--s2);padding:var(--s1);border-radius:var(--r-1);opacity:.6;cursor:pointer}
 :where(input[type=date])::-webkit-calendar-picker-indicator:hover{opacity:1;background-color:var(--hover)}
-:where(input[type=number])::-webkit-inner-spin-button{opacity:.45}
-:where(input[type=number]):is(:hover,:focus)::-webkit-inner-spin-button{opacity:1}
 :where(input[type=search])::-webkit-search-cancel-button{opacity:.6;cursor:pointer}
-/* Checkbox and radio: the same --edge border, the accent when on, with the sprite's check (or a dot) in --onfill. */
-:where(input[type=checkbox],input[type=radio]){-webkit-appearance:none;appearance:none;flex:none;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1.5px solid var(--edge);border-radius:var(--r-1);background:var(--bg);vertical-align:-.2em;cursor:pointer;transition:background-color var(--dur),border-color var(--dur)}
+/* Checkbox (.ck, a Radix button with role=checkbox, ui/fields.tsx) and radio: the same --edge border, the accent when on,
+   with the sprite's check (or a dot) in --onfill. */
+:where(.ck,input[type=radio]){-webkit-appearance:none;appearance:none;flex:none;padding:0;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1.5px solid var(--edge);border-radius:var(--r-1);background:var(--bg);vertical-align:-.2em;cursor:pointer;transition:background-color var(--dur),border-color var(--dur)}
 :where(input[type=radio]){border-radius:var(--r-full)}
-:where(input[type=checkbox])::before{content:'';width:12px;height:12px;background:var(--on-solid);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;transform:scale(0);transition:transform var(--dur)}
+:where(.ck)::before{content:'';width:12px;height:12px;background:var(--on-solid);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;transform:scale(0);transition:transform var(--dur)}
 :where(input[type=radio])::before{content:'';width:6px;height:6px;border-radius:var(--r-full);background:var(--on-solid);transform:scale(0);transition:transform var(--dur)}
-:where(input[type=checkbox],input[type=radio]):hover{border-color:var(--mute)}
-:where(input[type=checkbox],input[type=radio]):checked{border-color:var(--solid);background:var(--solid)}
-:where(input[type=checkbox],input[type=radio]):checked::before{transform:none}
-:where(input[type=checkbox],input[type=radio]):disabled{opacity:.45;cursor:not-allowed}
+:where(.ck,input[type=radio]):hover{border-color:var(--mute)}
+:where(.ck[data-state=checked],input[type=radio]:checked){border-color:var(--solid);background:var(--solid)}
+:where(.ck[data-state=checked],input[type=radio]:checked)::before{transform:none}
+:where(.ck,input[type=radio]):disabled{opacity:.45;cursor:not-allowed}
 /* File input: its button is a .btn; the file name beside it is muted. */
 :where(input[type=file]){max-width:100%;color:var(--mute);font-size:var(--t-sm)}
 :where(input[type=file])::file-selector-button{min-height:var(--ctl);margin-right:var(--s3);padding:0 var(--s4);border:1px solid var(--hair);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font:inherit;font-size:var(--t-md);font-weight:var(--w-medium);cursor:pointer}
 :where(input[type=file])::file-selector-button:hover{background:var(--chrome)}
 .field{display:block;margin-top:var(--s4);color:var(--ink);font-size:var(--t-sm);font-weight:var(--w-medium)}
-:is(.field,.drow label)>:is(input,select,textarea){margin-top:var(--s2)}
+:is(.field,.drow label)>:is(input,.sel,.numf,textarea){margin-top:var(--s2)}
 .field #f-name{min-height:40px;font-size:var(--t-lg);font-weight:var(--w-bold)}
 .ferr{color:var(--red);font-weight:var(--w-medium)}
 /* A search field: the sprite's search icon inside the box (.srch wraps the input). */

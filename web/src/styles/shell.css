@@ -138,7 +138,7 @@
 .apacts>.hint{flex-basis:100%;margin:0}
 .aps-ft{justify-content:flex-end;margin:0;padding:var(--s3) var(--s6);border-top:1px solid var(--line)}
 .ckf{display:flex;align-items:flex-start;gap:var(--s3);margin-top:var(--s3);font-size:var(--t-md);font-weight:var(--w-medium);cursor:pointer}
-.ckf>input{margin-top:3px}
+.ckf>.ck{margin-top:3px}
 .ckf .hint{display:block;margin-top:var(--s1);font-weight:var(--w-regular)}
 /* Settings > Integrations: one card per tracker (.icard) with a single head row (name, Off / Read only / Can write chip,
    switch); an off card is only its head. .icard-dep holds the deployment tabs; .icard-f lays fields out two to a row
@@ -162,10 +162,10 @@
 .ilock-f>input{width:180px;min-height:var(--ctl-sm)}
 .ilock-m{margin:calc(-1*var(--s2)) 0 var(--s3)}
 .ilock-m:empty{margin:0}
-/* A switch: a checkbox with role=switch, a pill with a knob that slides over when on. */
-input.tgl{width:32px;height:18px;border-radius:var(--r-full);place-content:center start;padding:0 2px}
-input.tgl::before{width:12px;height:12px;border-radius:var(--r-full);background:var(--edge);-webkit-mask:none;mask:none;transform:none;transition:transform var(--dur),background-color var(--dur)}
-input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
+/* A switch: a .ck with role=switch, a pill with a knob that slides over when on. */
+.ck.tgl{width:32px;height:18px;border-radius:var(--r-full);place-content:center start;padding:0 2px}
+.ck.tgl::before{width:12px;height:12px;border-radius:var(--r-full);background:var(--edge);-webkit-mask:none;mask:none;transform:none;transition:transform var(--dur),background-color var(--dur)}
+.ck.tgl[data-state=checked]::before{background:var(--onfill);transform:translateX(14px)}
 .chip>.ico{margin-right:var(--s1);vertical-align:-2px}
 .ckf .vkb{margin-left:var(--s2)}
 /* A Settings section's own heading (a section added for the old one-page Settings) is for screen readers only: its tab names it. */

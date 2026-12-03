@@ -1,6 +1,6 @@
 // The feature palette: the colours a feature can take, stored on the item as a hex (so plans keep them), which is why
-// they live here as values and not as CSS tokens. tokens.css mirrors them as --pal-1 … --pal-10 for the legend and
-// the custom-colour swatch. Earlier palettes stay listed so a plan saved with one of their colours shows today's.
+// they live here as values and not as CSS tokens. tokens.css mirrors them as --pal-1 … --pal-10 for the legend.
+// Earlier palettes stay listed so a plan saved with one of their colours shows today's.
 // Radix Colors, light steps (radix.css): Blue 10, Teal 10, Violet 10, Ruby 10, Amber 11, Grass 10, Lime 11, Plum 10,
 // Cyan 10, Slate 11. Step 10 is the hover solid; Amber and Lime take 11, their 10 is too pale on white.
 export const PAL = ['#0588f0', '#0d9b8a', '#654dc4', '#dc3b5d', '#ab6400', '#3e9b4f', '#5c7c2f', '#a144af', '#0797b9', '#60646c'];

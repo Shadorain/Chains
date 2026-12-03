@@ -9,6 +9,7 @@ import { usePlan, useStore, useView } from '../state/hooks';
 import { mutate, newPlan, reloadPlans, setView, toast } from '../state/store';
 import { useBack } from '../ui/back';
 import { DialogShell } from '../ui/Dialog';
+import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 
 interface File_ { head: string[]; rows: Rows; name: string }
@@ -38,16 +39,14 @@ function Mapping({ f, m, setM, obj, setObj, dest, setDest }: { f: File_; m: Fiel
     <p className="hint">{`${f.rows.length} rows in ${f.name}.${isJira(f.head) ? ' This looks like a Jira export: epics become features, the issues above them objectives, and other issues tasks.' : ''} Check that each plan field reads from the right column.`}</p>
     <div className="imt">{IFIELDS.map(([k, l, req]) => <Fragment key={k}>
       <label htmlFor={'im-' + k}>{l + (req ? ' *' : '')}</label>
-      <select id={'im-' + k} data-imf={k} value={m[k]} onChange={e => setM({ ...m, [k]: +e.target.value })}>
-        {/* Columns are positional and their headings may repeat or be blank. */}
-        {/* eslint-disable-next-line @eslint-react/no-array-index-key */}
-        <option value="-1">Not in file</option>{f.head.map((h, i) => <option key={i} value={i}>{h || 'Column ' + (i + 1)}</option>)}
-      </select>
+      {/* Columns are positional: their headings may repeat or be blank, so a choice's value is its index. */}
+      <Select id={'im-' + k} data-imf={k} value={String(m[k])} onChange={v => setM({ ...m, [k]: +v })}
+        options={[{ v: '-1', l: 'Not in file' }, ...f.head.map((h, i) => ({ v: String(i), l: h || 'Column ' + (i + 1) }))]} />
       <span className="muted imex" id={'ix-' + k}>{sample(f.rows, m[k]!)}</span>
     </Fragment>)}</div>
     <div className="two" style={{ marginTop: 'var(--s4)' }}>
       <label className="field">Objective for rows that do not name one<input id="im-objname" value={obj} onChange={e => setObj(e.target.value)} /></label>
-      <label className="field">Import into<select id="im-dest" value={dest} onChange={e => setDest(e.target.value)}><option value="new">A new plan</option>{cur ? <option value="cur">{`This plan (${title})`}</option> : null}</select></label>
+      <label className="field">Import into<Select id="im-dest" value={dest} onChange={setDest} options={[{ v: 'new', l: 'A new plan' }, ...(cur ? [{ v: 'cur', l: `This plan (${title})` }] : [])]} /></label>
     </div>
   </>;
 }

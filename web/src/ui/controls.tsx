@@ -1,6 +1,7 @@
 // Small shared controls (docs/DESIGN.md, Components). Each renders the classes the styles and tests know, and passes
 // ids, data-* and aria-* through.
-import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from 'react';
+import type { ButtonHTMLAttributes, ComponentProps, ReactNode, Ref } from 'react';
+import { Checkbox } from './fields';
 import { Ico } from './Icon';
 
 type Data = Partial<Record<`data-${string}`, string>>;
@@ -30,8 +31,8 @@ export function Segmented<K extends string>({ choices, value, onPick, attr, data
 }
 
 /** A checkbox with its words, the whole row a label (.fo in menus, .ckf in Settings, .pk in pick lists). */
-export function CheckRow({ cls, inner, ...input }: { cls: string; inner: ReactNode } & InputHTMLAttributes<HTMLInputElement> & Data) {
-  return <label className={cls}><input type="checkbox" {...input} />{inner}</label>;
+export function CheckRow({ cls, inner, ...box }: { cls: string; inner: ReactNode } & ComponentProps<typeof Checkbox>) {
+  return <label className={cls}><Checkbox {...box} />{inner}</label>;
 }
 
 /** The date flag of an item or release (.chip.late): overdue, else a late start, else at risk (dashed). Each tip is optional. */

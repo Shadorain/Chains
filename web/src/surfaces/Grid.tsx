@@ -11,6 +11,7 @@ import { GNMIN, gnMax, gnWidth, setGnW, sizes, useSizes } from '../state/sizes';
 import { editView, mutate, pollBusyWhen, store, toast } from '../state/store';
 import { openItem } from './QuickEdit';
 import { mselRange } from './Bulk';
+import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Fcs, KindGlyph, Tk } from './rowbits';
 
@@ -184,7 +185,7 @@ const gridEl = () => document.getElementById('gridv');
 function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed; done: (mv: [number, number] | null) => void }) {
   const k = ed.k, col = GCOLS.find(c => c.k === k)!, sel = k === 'status' || k === 'rel';
   const [val, setVal] = useState(() => sel ? (k === 'status' ? it.status || '' : it.rel || '') : col.d ? fld(it)[k] || '' : ed.initial ?? cellVal(C, it, k));
-  const fin = useRef(false), ref = useRef<HTMLInputElement & HTMLSelectElement>(null), cur = useRef(val);
+  const fin = useRef(false), ref = useRef<HTMLInputElement & HTMLButtonElement>(null), cur = useRef(val);
   useLayoutEffect(() => { cur.current = val });
   const commit = (mv: [number, number] | null, v = cur.current) => {
     if (fin.current) return; fin.current = true;
@@ -205,14 +206,14 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
     e.stopPropagation();
   };
   const p = { ref, 'aria-label': `${col.l}, ${C.lbl[it.id]} ${it.name || 'Untitled'}`, onKeyDown: key, onBlur: () => commit(null) };
-  if (k === 'status') {
-    const opts = it.type === 'task' ? [['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done'], ['blocked', 'Blocked']] : it.type === 'ms' ? [['todo', 'When links are met'], ['done', 'Mark as reached']] : XS;
-    return <select {...p} value={val} onChange={e => { setVal(e.target.value); commit(null, e.target.value) }}>{opts.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</select>;
+  if (sel) {
+    const opts: [string, string][] = k === 'rel' ? [...(it.type === 'task' ? [['', 'Same as feature'], ['-', 'No release']] as [string, string][] : [['', 'No release']] as [string, string][]), ...S.releases.map(r => [r.id, r.name] as [string, string])]
+      : it.type === 'task' ? [['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done'], ['blocked', 'Blocked']] : it.type === 'ms' ? [['todo', 'When links are met'], ['done', 'Mark as reached']] : XS;
+    // The list opens with the editor, and focus moving into it isn't leaving the cell. Closing it ends the edit: a pick
+    // has already committed (Radix reports the change first), Esc or a click away leave the value as it was.
+    return <Select {...p} defaultOpen onOpenChange={o => { if (!o) commit(null) }} onBlur={e => { if (e.currentTarget.dataset.state !== 'open') commit(null) }}
+      value={val} onChange={v => { setVal(v); commit(null, v) }} options={opts.map(([v, l]) => ({ v, l }))} />;
   }
-  if (k === 'rel') return <select {...p} value={val} onChange={e => { setVal(e.target.value); commit(null, e.target.value) }}>
-    {it.type === 'task' ? <><option value="">Same as feature</option><option value="-">No release</option></> : <option value="">No release</option>}
-    {S.releases.map(r => <option key={r.id} value={r.id}>{r.name}</option>)}
-  </select>;
   if (col.d) return <input {...p} type="date" value={val} onChange={e => setVal(e.target.value)} />;
   return <input {...p} type="text" value={val} onChange={e => setVal(e.target.value)} {...(k === 'prio' ? { inputMode: 'numeric' as const, placeholder: 'Not prioritized' } : k === 'deps' ? { placeholder: 'e.g. 1.2.2, X3 SS+1, UDM-1031' } : {})} />;
 }

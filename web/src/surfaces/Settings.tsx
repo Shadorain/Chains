@@ -30,9 +30,9 @@ function MapPrefs() {
   const [click, setClick] = useState<'quick' | 'panel'>(() => clickOpensQuick() ? 'quick' : 'panel');
   const resetSizes = () => { resetAllSizes(); toast('Sizes and zoom are back to their defaults.') };
   return <>
-    <div className="aprow"><span>Dependency lines</span><CheckRow cls="ckf" id="ap-lines" checked={lines} onChange={e => setLines(e.target.checked)} inner={<span>Draw every dependency line on the map<kbd className="vkb">L</kbd></span>} /></div>
-    <div className="aprow"><span>Link tags</span><CheckRow cls="ckf" id="ap-tags" checked={tags} onChange={e => setTags(e.target.checked)} inner={<span>Label every line with its type and lag<kbd className="vkb">T</kbd></span>} /></div>
-    <div className="aprow"><span>Editor</span><CheckRow cls="ckf" id="ap-edmore" checked={edmore} onChange={e => { setEdmore(e.target.checked); LS.set(K.edmore, e.target.checked ? '1' : '0') }} inner={<span>Start with <i>More options</i> open</span>} /></div>
+    <div className="aprow"><span>Dependency lines</span><CheckRow cls="ckf" id="ap-lines" checked={lines} onChange={setLines} inner={<span>Draw every dependency line on the map<kbd className="vkb">L</kbd></span>} /></div>
+    <div className="aprow"><span>Link tags</span><CheckRow cls="ckf" id="ap-tags" checked={tags} onChange={setTags} inner={<span>Label every line with its type and lag<kbd className="vkb">T</kbd></span>} /></div>
+    <div className="aprow"><span>Editor</span><CheckRow cls="ckf" id="ap-edmore" checked={edmore} onChange={on => { setEdmore(on); LS.set(K.edmore, on ? '1' : '0') }} inner={<span>Start with <i>More options</i> open</span>} /></div>
     <div className="aprow"><span id="ap-click-l">Click opens</span><div><Segmented aria-labelledby="ap-click-l" id="ap-click" attr="data-click" value={click} onPick={c => { setClick(c); LS.set(K.clickOpens, c) }}
       choices={[{ v: 'quick', label: 'Quick edit' }, { v: 'panel', label: 'Full panel' }]} /><p className="hint">For tasks, milestones and externals. Cmd or Ctrl+click opens the side panel.</p></div></div>
     <div className="apacts"><button className="btn" id="ap-lay" aria-describedby="ap-lay-h" onClick={resetSizes}>Reset sizes and zoom</button><p className="hint" id="ap-lay-h">Panel, column, step and timeline sizes, and the map zoom.</p></div>
