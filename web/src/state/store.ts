@@ -88,7 +88,8 @@ function commit(S: Plan = state.plan.S, v: ViewState = state.v) {
   S.view = v.view;
   let nv = v;
   if (nv.sel || nv.selRel) nv = { ...nv, calOpen: false };
-  if ((nv.sel || nv.selRel || nv.calOpen) && nv.histOpen) nv = { ...nv, histOpen: false };
+  // The drawer and History share the right edge; an item in quick edit (qe === sel) leaves History open.
+  if ((nv.sel && nv.qe !== nv.sel || nv.selRel || nv.calOpen) && nv.histOpen) nv = { ...nv, histOpen: false };
   set(computeAll(S, nv));
   save();
 }
