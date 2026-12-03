@@ -12,7 +12,8 @@
 // - map: checks that need the editor's contents (Plan settings step widths, milestone pins, link cards), L, T and Esc
 //   (the keyboard surface), Item IDs and ticket links on the map (448-565, 595-650, with the editor);
 // - editor drawer and Plan settings (130-150, 651-700, 761-800, 965-985): item editing, Live sync, More > Plan settings;
-// - grid, gantt and releases pages (440-447, 528-565): view contents (the tabs and panels are checked here);
+// - grid and gantt checks that go through the editor drawer or the map (267-268, 450-457, 466-490, 825-845);
+//   the Show on map check reads the editor drawer (#f-rdue), so it checks the map tab only.
 // - history, import, quick find, keyboard shortcuts (800-900): their dialogs and panels;
 // - "a card switched on but not saved" (smoke.mjs 954-959) set Sync.intOn from outside; no such hook exists now.
 import {JSDOM} from 'jsdom';
@@ -435,11 +436,57 @@ try {
   $('#undo').click(); await sleep(1500);
   ok((await plan()).data.items.length === n0, 'Undo takes it out again and saves');
   $('#add-btn').click(); await sleep(30); $('#add [data-add=rel]').click(); await sleep(50);
-  ok(!$('#relv').hidden && $('#rail-rel-n').textContent === '4' && $('#rail-rel-l .rli.on .rln').textContent === 'R4', 'Add > Release opens the new release, shown in the sidebar');
+  ok(!$('#relv').hidden && $('#relv .relp h2')?.textContent === 'R4' && $('#rail-rel-n').textContent === '4' && $('#rail-rel-l .rli.on .rln').textContent === 'R4', 'Add > Release opens the new release page, shown in the sidebar');
   $('#undo').click(); await sleep(50);
-  ok($('#rail-rel-n').textContent === '3' && $('#rail-rel-l .rli.on').dataset.rp === '', 'undoing it returns to the release list');
+  ok($('#relv .relp') === null && $$('#relv .rr').length === 3 && $('#rail-rel-n').textContent === '3' && $('#rail-rel-l .rli.on').dataset.rp === '', 'undoing it returns to the release list');
+  $('#relv .rr').click(); await sleep(50);
+  ok($('#relv .relp h2')?.textContent === 'R0 Foundations' && $$('#relv .relp-t tbody tr').length > 0, 'clicking a release opens its page with its tasks');
   $$('#rail-rel-l [data-rp]')[2].click(); await sleep(30);
-  ok($('#rail-rel-l .on')?.dataset.rp === $$('#rail-rel-l [data-rp]')[2].dataset.rp && !$('#relv').hidden, 'a release in the sidebar opens its page');
+  ok($('#relv .relp h2')?.textContent === 'R1 Ingest MVP' && $('#rail-rel-l .on')?.dataset.rp === $$('#rail-rel-l [data-rp]')[2].dataset.rp && !$('#relv').hidden, 'a release in the sidebar opens its page');
+  $('#relv [data-act=rel-map]').click(); await sleep(50);
+  ok(!$('#board').hidden && $('#tab-map').getAttribute('aria-selected') === 'true', 'Show on map goes to the map with the release selected');
+  $('#relv [data-act=rel-back]')?.click();
+  $('[data-view=rel]').click(); await sleep(30);
+  ok($('#flt-btn').hidden && $('#vw-btn').hidden && $('#flt-sep').hidden, 'Filter and View are hidden on Releases, where they do not apply');
+  $('[data-view=map]').click(); await sleep(30);
+  ok(!$('#flt-btn').hidden && !$('#vw-btn').hidden, 'and come back on the map');
+
+  // grid and gantt (smoke.mjs 433-442, 458-464, 628-631)
+  $('[data-view=grid]').click(); await sleep(50);
+  ok($$('#gridv tbody tr').length > 20, 'grid view renders rows');
+  {const tab = (o = {}) => {const e = new w.KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true, ...o}); $('#gridv').dispatchEvent(e); return e.defaultPrevented};
+    $$('#gridv td[data-k]').at(-1).click(); await sleep(20); const outEnd = !tab(); await sleep(20); const backEnd = tab({shiftKey: true}); await sleep(20);
+    $$('#gridv td[data-k]')[0].click(); await sleep(20); const outStart = !tab({shiftKey: true}); await sleep(20); const on = tab(); await sleep(20);
+    ok(outEnd && backEnd && outStart && on, 'Tab past the last grid cell, or Shift+Tab before the first, leaves the Grid; inside it moves between cells');
+    $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(20)}
+  {const cell = (c, k) => $$(`#gridv td[data-k=${k}]`).find(t => t.parentNode.querySelector('.gcd')?.textContent === c);
+    const typeIn = async (td, v) => {td.dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20); const inp = td.querySelector('input'); Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(inp, v); inp.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(10); inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(50)};
+    ok(cell('1.1.3', 'deps').textContent === '1.1.2 FF', 'grid dependencies show the ID and link type');
+    await typeIn(cell('1.1.2', 'key'), 'UDM-1031');
+    ok(cell('1.1.2', 'key').textContent === 'UDM-1031' && $('#gridv td.sel')?.dataset.k === 'key' && $('#gridv td.sel') === cell('1.1.3', 'key'), 'a ticket key typed in the grid saves, and Enter moves down a row');
+    await typeIn(cell('1.1.3', 'deps'), 'udm-1031 ss');
+    ok(cell('1.1.3', 'deps').textContent === '1.1.2 SS', 'typing a key and link type in the grid links to it');
+    const nm = cell('1.1.3', 'name'); nm.dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20);
+    const inp = nm.querySelector('input'); Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(inp, 'Changed'); inp.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(10);
+    inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(30);
+    ok(!cell('1.1.3', 'name').textContent.includes('Changed') && !$('#gridv td.editing'), 'Esc leaves a cell editor without saving');
+    for (let i = 0; i < 2; i++) $('#undo').click(); await sleep(50);
+    ok(cell('1.1.2', 'key') && cell('1.1.3', 'deps').textContent === '1.1.2 FF', 'undo takes the grid edits back one at a time')}
+  {const codes = sel => $$(sel).map(r => r.querySelector('.cd, .gcd')?.textContent);
+    const g = codes('#gridv tbody tr');
+    ok(g.indexOf('X5') > g.indexOf('1.2.3') && g.indexOf('X5') < g.indexOf('1.3'), 'the grid shows an external under its feature');
+    $('#gridv [data-tog]:not(.nmc)').click(); await sleep(30);
+    ok($$('#gridv tbody tr').length < g.length, 'a caret collapses an objective in the grid');
+    $('#gridv [data-tog]:not(.nmc)').click(); await sleep(30);
+    $('#gridv td.rn[data-open]').click(); await sleep(30);
+    ok(!$('#gridv').hidden, 'a row number opens the row (the grid stays)');
+    $('[data-view=gantt]').click(); await sleep(50);
+    ok($('#ganttv').innerHTML.length > 1000 && $$('#ganttv .tll').length > 20 && $('#ganttv .tk[data-tdrag]') && $('#ganttv .tsum') && $('#ganttv .tmk'), 'gantt view renders rows, bars, summaries and markers');
+    const t = codes('#ganttv .tll');
+    ok(t.indexOf('X5') > t.indexOf('1.2.3') && t.indexOf('X5') < t.indexOf('1.3'), 'the Gantt shows it under the same feature');
+    $('#ganttv [data-tl=z-months]').click(); await sleep(30);
+    ok($('#ganttv [data-tl=z-months]').getAttribute('aria-pressed') === 'true' && $$('#ganttv .tlu.up').length > 0, 'the Gantt timescale switches to months');
+    $('#ganttv [data-tl=z-weeks]').click(); await sleep(30)}
   $('[data-view=map]').click(); await sleep(30);
 
   // plan title and the plan list

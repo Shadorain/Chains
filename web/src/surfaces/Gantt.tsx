@@ -28,7 +28,7 @@ export function Gantt() {
   useLayoutEffect(() => {
     if (!on) return;
     hsFit('gantt');
-    if (tl.reset && document.querySelector('#ganttv .tlb')) { hsSet('gantt', tlLayout(S, C, rows, W, LW, true).tx - LW - (W - LW) / 2); tl.reset = false }
+    if (bw && tl.reset && document.querySelector('#ganttv .tlb')) { hsSet('gantt', tlLayout(S, C, rows, W, LW, true).tx - LW - (W - LW) / 2); tl.reset = false }
   });
   return <div id="ganttv" className="ganttv" hidden={!on} role="tabpanel" aria-labelledby="tab-gantt">
     {on ? <Timeline rows={rows} W={W} LW={LW} full /> : null}

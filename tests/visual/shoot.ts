@@ -40,6 +40,11 @@ const STATES: State[] = [
   { name: 'map-zoom-50', run: async p => { for (let i = 0; i < 5; i++) await press('#zm-out')(p) } },
   { name: 'map-zoom-150', run: async p => { for (let i = 0; i < 3; i++) await press('#zm-in')(p) } },
   menu2('map-lines-off', '#lines'), menu2('map-tags', '#tags'),
+  { name: 'grid', run: press('#tab-grid') },
+  { name: 'grid-edit', run: async p => { await press('#tab-grid')(p); await p.dblclick('#gridv tbody tr.task td[data-k=name]'); await p.waitForSelector('#gridv td.editing input'); await p.waitForTimeout(100) } },
+  { name: 'gantt', run: press('#tab-gantt') },
+  { name: 'rel-list', run: press('#tab-rel') },
+  { name: 'rel-page', run: async p => { await press('#tab-rel')(p); await p.click('#relv .rr'); await p.waitForSelector('#relv .relp'); await p.waitForTimeout(100) } },
   { name: 'settings-int-unlocked', run: async p => { await settings('int').run!(p); await p.click('[data-int="jira"] [data-ion]'); await p.waitForSelector('[data-int="jira"] [data-pane]'); await p.waitForTimeout(150) } },
   menu2('map-collapsed', '#col'),
 ];
@@ -48,7 +53,7 @@ const SIZES = [[1440, 900], [390, 844]] as const;
 // Pinned: the clock (so "As of", times and "ago" agree), the viewer's preferences and fonts (Chromium flags below).
 const NOW = new Date('2026-12-03T15:00:00Z');
 // Surfaces not ported yet are hidden on both sides, so a diff means a ported surface differs.
-const MASK = '#gridv,#ganttv,#relv,#dr,#hp{visibility:hidden!important} #save{visibility:hidden!important}';
+const MASK = '#dr,#hp{visibility:hidden!important} #save{visibility:hidden!important}';
 
 async function shoot(b: Browser, path: string, st: State, theme: string, [w, h]: readonly [number, number]) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme as 'light' | 'dark' });
