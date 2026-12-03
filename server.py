@@ -1690,7 +1690,9 @@ class Api(BaseHTTPRequestHandler):
             return h, 200
         if p == ["plans"] and method == "GET":
             arch = q.get("archived") == "1"
-            rows = con.execute("SELECT * FROM plans WHERE archived=? ORDER BY updated DESC", (1 if arch else 0,)).fetchall()
+            # No data column: pages poll this list every few seconds to notice other people's saves (#56).
+            rows = con.execute("SELECT id,name,created,updated,updated_by,rev,archived FROM plans WHERE archived=? ORDER BY updated DESC",
+                               (1 if arch else 0,)).fetchall()
             return [plan_row(r) for r in rows], 200
         if p == ["plans"] and method == "POST":
             data = b.get("data")

@@ -729,7 +729,10 @@ try {
     ok(jc.includes("'=1+1") && !jc.includes('=1+1') && jc.includes("'-2+3") && jc.includes('- note'), 'Jira CSV export guards formulas in its Summary column too')}
 
   // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
+  // The page is hidden meanwhile, so the check for other people's saves (#56) can't load theirs before the edit.
+  const vis = st => {Object.defineProperty(d, 'visibilityState', {value: st, configurable: true}); d.dispatchEvent(new w.Event('visibilitychange'))};
   {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
+    vis('hidden');
     await sleep(1500); const sv = await (await fetch(url)).json();
     await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: {...sv.data, title: sv.data.title + ' (theirs)'}, base_rev: sv.rev})});
     let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT' && String(u).includes('api/plans/')) puts++; return f0(u, o)};
@@ -742,7 +745,36 @@ try {
     $('#cf-keep').click(); await sleep(500);
     const after = await (await fetch(url)).json();
     ok($('#cfd').hidden && puts === 2 && after.rev === sv.rev + 2, `Keep mine saves over it and closes the dialog (${puts} PUT, rev ${sv.rev}→${after.rev})`);
-    w.fetch = f0}
+    w.fetch = f0; vis('visible')}
+
+  // Someone else's save shows on the open plan without a reload (#56): the editor stays open on the same item, undo
+  // can't take their change back, and a field with focus waits until it is left
+  {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
+    const theirs = async f => {const sv = await (await fetch(url)).json(); f(sv.data.items.filter(i => i.type === 'task'));
+      const r = await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({data: sv.data, base_rev: sv.rev})}); return (await r.json()).rev};
+    let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT') puts++; return f0(u, o)};
+    $('#grid .lr.task').click(); await sleep(30); const tid = w.sel, other = $$('#grid .lr.task')[1].dataset.id;
+    $('#f-name').focus(); $('#f-name').value = 'Mine first'; $('#f-name').dispatchEvent(new w.Event('input', {bubbles: true})); $('#f-name').dispatchEvent(new w.Event('change', {bubbles: true}));
+    $('#f-name').blur(); await sleep(1500); puts = 0;
+    const rev = await theirs(ts => {ts.find(t => t.id === tid).name = 'Named by Alex'; ts.find(t => t.id === other).name = 'Also Alex'});
+    await w.Store.poll();
+    ok(w.Store.cur.rev === rev && w.sel === tid && $('#dr').classList.contains('open') && $('#f-name').value === 'Named by Alex' && $(`#grid .lr[data-id="${other}"]`).textContent.includes('Also Alex'), 'another person\'s save loads into the open plan, keeping the open editor');
+    ok($('#toast').textContent.startsWith('Updated with Alex\'s changes') && $('#save').title.includes('by Alex') && $('#undo').disabled, 'a note says whose changes loaded, and Undo can\'t revert them');
+    $('#f-name').focus(); await theirs(ts => {ts.find(t => t.id === tid).name = 'Alex again'}); await w.Store.poll();
+    ok($('#f-name').value === 'Named by Alex' && w.map[tid].name === 'Named by Alex', 'a newer version waits while a plan field has focus');
+    $('#f-name').blur(); await sleep(300);
+    ok($('#f-name').value === 'Alex again' && puts === 0, `it loads once the field is left, with nothing saved back (${puts} PUT)`);
+    vis('hidden'); await theirs(ts => {ts.find(t => t.id === tid).name = 'While hidden'});
+    vis('visible'); await sleep(300);
+    ok(w.map[tid].name === 'While hidden', 'coming back to the tab checks right away');
+    const np = await (await fetch(base + 'api/plans', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({name: 'Alex plan'})})).json();
+    await w.Store.poll(); const listed = () => $$('#plans [data-plan]').map(r => r.dataset.plan);
+    ok(listed().includes(np.id), 'a plan someone else creates appears in the sidebar');
+    await fetch(base + 'api/plans/' + np.id, {method: 'PATCH', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({archived: true})});
+    await w.Store.poll();
+    ok(!listed().includes(np.id) && puts === 0, 'and leaves it when they archive it');
+    await fetch(base + 'api/plans/' + np.id, {method: 'DELETE', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}});
+    $('#dr [data-act=close]').click(); await sleep(30); w.fetch = f0}
 
   // Account menu: name and theme are per browser, outside the plan
   const thm = () => [d.documentElement.dataset.theme || 'system', $('#acct [aria-pressed=true]')?.dataset.thm, w.localStorage.getItem('planner.theme')].join();

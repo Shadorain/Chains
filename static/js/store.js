@@ -85,7 +85,8 @@ async function saveNow(s,force){
   plans.sort((a,b)=>b.updated-a.updated);renderPlans();
  }catch(e){
   again=false;if(!cur||cur.id!==id)return;
-  if(e.status===409){if(!conflicted){conflicted=true;conflict(e.body)}}
+  // Only view state was unsaved (a tab, a collapsed row): load their version, which keeps this page's view, not the dialog.
+  if(e.status===409){if(!edited())setTimeout(poll);else if(!conflicted){conflicted=true;conflict(e.body)}}
   else if(e.status===404){goneId=id;setSave('Not saved: this plan no longer exists','err');Actions.toast('This plan was deleted or is no longer on the server. Export it from the menu to keep your changes.')}
   else if(!e.status||e.status>=500){setSave('Not saved: '+(e.message||'cannot reach the server')+'. Retrying…','err');saveT=setTimeout(flush,5000)}
   else setSave('Not saved: '+e.message,'err');
@@ -103,14 +104,77 @@ async function openPlan(id){
  conflicted=false;S=Core.norm(p.data)||Core.blank();if(!S.title)S.title=p.name;
  cur={id:p.id,rev:p.rev,name:p.name,archived:p.archived};view=S.view||'map';Wiring.fltLoad();Wiring.rowsLoad();
  Core.hist=[];sel=null;selRel=null;relPage=null;Core.calOpen=false;Core.focus=null;gsel=null;gedit=null;Core.tlReset=true;
- lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);Sync.syncOpen();
- setSave(p.updated?('Saved '+(new Date(p.updated*1000).toDateString()===new Date().toDateString()?tmFmt(p.updated):new Date(p.updated*1000).toLocaleDateString([],{month:'short',day:'numeric'}))):'','','Last saved '+(p.updated?dtFmt(p.updated):'')+(p.updated_by?' by '+p.updated_by:''));
+ lastSaved=JSON.stringify(S);LS.set('planner.last',p.id);Sync.syncOpen();savedSay(p);behind=false;
  $('#app').classList.remove('railopen');render();renderPlans();if(histOpen)HistV.loadHist();
  return true;
 }
+// The save status for a version loaded from the server: when it was saved, and by whom in its tooltip.
+function savedSay(p){
+ setSave(p.updated?('Saved '+(new Date(p.updated*1000).toDateString()===new Date().toDateString()?tmFmt(p.updated):new Date(p.updated*1000).toLocaleDateString([],{month:'short',day:'numeric'}))):'','','Last saved '+(p.updated?dtFmt(p.updated):'')+(p.updated_by?' by '+p.updated_by:''));
+}
+// Other people's saves (#56). In server mode the page checks every POLL_MS while the tab is visible, and right away when
+// it becomes visible again. The check is the plan list, which carries each plan's rev but no plan data, so one that
+// finds nothing new costs a small query; the open plan itself is fetched only when its rev moved.
+const POLL_MS=10000;
+// Kept as they are on this page when someone else's version loads: the server's VIEW_KEYS, plus each item's collapsed.
+const VIEW_KEYS=['view','relOpen','msCollapsed','extCollapsed','relCollapsed','tl','sample'];
+// pollP: the check running, if any. behind: the server has a newer rev that waits until the user is done editing.
+let pollT=0,pollP=null,behind=false;
+function pollLater(){clearTimeout(pollT);if(db.mode==='server'&&document.visibilityState!=='hidden')pollT=setTimeout(poll,POLL_MS)}
+// Resolves once the check, and any update it loads, is done. A check already running is shared, not doubled.
+function poll(){
+ clearTimeout(pollT);
+ if(!pollP)pollP=pollRun().catch(()=>{}).finally(()=>{pollP=null;pollLater()});
+ return pollP;
+}
+// A plan field (editor drawer, grid cell, plan name) has focus: a redraw now could overwrite what is being typed.
+const typing=()=>{const a=document.activeElement;return !!a&&!!a.closest('#dr,#gridv,#ttl')&&a.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable]')};
+// The plan as the server compares saves, without view state (_view_strip in server.py).
+const unview=s=>{const o={...s};for(const k of VIEW_KEYS)delete o[k];o.items=s.items.map(({collapsed,...i})=>i);return JSON.stringify(o)};
+// Unsaved edits beyond view state.
+const edited=()=>{const s=JSON.stringify(S);return s!==lastSaved&&unview(S)!==unview(JSON.parse(lastSaved))};
+// Someone else's version waits while this page has edits of its own: unsaved ones go to autosave, which gets the 409 and
+// the conflict dialog as before (merging them is #55), and a save in flight, a focused plan field or a drag finish first.
+const busy=()=>!!savingP||conflicted||goneId===cur.id||edited()||typing()||!!Core.drag;
+async function pollRun(){
+ if(db.mode!=='server')return;
+ const [list,arch]=await Promise.all([db.list(false),showArch?db.list(true):null]);
+ plans=list;if(arch)archList=arch;
+ {const c=cur&&plans.find(p=>p.id===cur.id);if(c)c.name=S.title}
+ renderPlans();
+ if(!cur)return;
+ // An open plan missing from the list was archived, here or by someone else; it can still be edited.
+ const id=cur.id,r=plans.find(p=>p.id===id)||(arch||await db.list(true)).find(p=>p.id===id);
+ if(!r||!cur||cur.id!==id||!(r.rev>cur.rev))return;
+ if(busy()){behind=true;return}
+ const p=await db.get(id);
+ if(!cur||cur.id!==id||!(p.rev>cur.rev))return;
+ if(busy()){behind=true;return}
+ pullIn(p);
+}
+// Loads someone else's version of the open plan, keeping what this page is looking at: view state in the plan, and the
+// selection, editor, filters, zoom and scroll, which live outside it. Undo starts over, so it can't revert their changes.
+function pullIn(p){
+ const mine=S,n=Core.norm(p.data)||Core.blank(),col=new Map(mine.items.map(i=>[i.id,i.collapsed]));
+ if(!n.title)n.title=p.name;
+ // lastSaved is their version as stored, so view state that differs here is saved back as a view-only save.
+ const theirs=JSON.stringify(n);
+ for(const k of VIEW_KEYS){if(k in mine)n[k]=mine[k];else delete n[k]}
+ for(const i of n.items)if(col.has(i.id))i.collapsed=col.get(i.id);
+ const syncWas=JSON.stringify(mine.sync);
+ S=n;cur.rev=p.rev;cur.name=p.name;cur.archived=p.archived;lastSaved=theirs;Core.hist=[];behind=false;
+ render();savedSay(p);
+ if(JSON.stringify(S.sync)!==syncWas)Sync.syncOpen();
+ if(histOpen)HistV.loadHist();
+ const who=p.updated_by&&p.updated_by!=='me'?p.updated_by+"'s":"someone else's";
+ Actions.toast(`Updated with ${who} changes · ${tmFmt(p.updated||Date.now()/1000)}`);
+}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')clearTimeout(pollT);else poll()});
+// Leaving a plan field loads a version that waited for it.
+document.addEventListener('focusout',e=>{if(behind&&e.target instanceof Element&&e.target.closest('#dr,#gridv,#ttl'))setTimeout(poll)});
 function renderPlans(){
  const qv=$('#plan-q').value.trim().toLowerCase(),list=(showArch?archList:plans).filter(p=>!qv||String(p.name).toLowerCase().includes(qv));
- $('#plans').innerHTML=list.map(p=>Core.railRow({tag:'div',on:cur&&p.id===cur.id,attrs:` data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"`,dot:'pdot',name:esc(p.name)||'Untitled plan',trail:esc(ago(p.updated)),extra:showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''})).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`;
+ Core.redraw($('#plans'),list.map(p=>Core.railRow({tag:'div',on:cur&&p.id===cur.id,attrs:` data-plan="${esc(p.id)}" role="button" tabindex="0" title="${esc(p.name)}"`,dot:'pdot',name:esc(p.name)||'Untitled plan',trail:esc(ago(p.updated)),extra:showArch?`<button class="btn sm pa" data-unarch="${esc(p.id)}">Restore</button>`:''})).join('')||`<p class="pe">${showArch?'No archived plans.':qv?'No plans match.':'No plans yet.'}</p>`);
  $('#plans-h').textContent=showArch?'Archived plans':'Plans';$('#plans-n').textContent=(showArch?archList:plans).length;
  {const b=$('#show-arch'),l=showArch?'Back to plans':'Show archived plans';b.setAttribute('aria-pressed',showArch);b.setAttribute('aria-label',l);b.title=l}
  connSet();
@@ -143,6 +207,7 @@ async function boot(){
  renderPlans();
  const last=LS.get('planner.last');
  if(plans.length)await openPlan((plans.find(p=>p.id===last)||plans[0]).id);
+ pollLater();
 }
 function download(name,text,type){
  // CSV gets a UTF-8 BOM so Excel reads non-ASCII names correctly.
@@ -152,7 +217,7 @@ function download(name,text,type){
 }
 const fileSafe=s=>String(s||'plan').replace(/[^\w\- ]+/g,'').trim().replace(/\s+/g,'-').slice(0,60)||'plan';
 const ns={
- ago,boot,conflict,connSet,db,download,dtFmt,fileSafe,flush,LS,newPlan,openPlan,renderPlans,save,
+ ago,boot,conflict,connSet,db,download,dtFmt,fileSafe,flush,LS,newPlan,openPlan,poll,renderPlans,save,
  // State: other files read and set these through the namespace.
  get archList(){return archList},set archList(v){archList=v},
  get conflicted(){return conflicted},set conflicted(v){conflicted=v},get cur(){return cur},set cur(v){cur=v},
