@@ -14,7 +14,6 @@ import { Ico } from '../ui/Icon';
 import { fcol, Fcs, featDone, KindGlyph, rowLbl, Tk } from './rowbits';
 import { relLeft, relLeftShort } from '../state/releases';
 import { Timeline, tlLayout } from './Timeline';
-import { Tip } from '../ui/Tip';
 
 interface PtGeo { l: number; r: number; y: number; h: number; row: number }
 export interface GeoLine { l: Link; n: Item; draw: (nz?: Nudge) => [Route, string, Pt[]]; R: Route; tg: ((p: Pt[]) => [number, number]) | null; th: (() => HTMLElement) | null; i: number }
@@ -27,7 +26,7 @@ interface MapLine { l: Link; n: Item; m: Item; r: number; vis: boolean; t: { a: 
 /** core.js sepHandle: a resize edge, a focusable separator when it has a value. */
 function Sep({ cls, o, tip, a, ...extra }: { cls: string; o: 'v' | 'h'; tip: string; a?: { label: string; min?: number; max?: number; now: number } | false; style?: CSSProperties; 'data-ci'?: number }) {
   const aria = a ? { role: 'separator', tabIndex: 0, 'aria-orientation': o === 'v' ? 'vertical' : 'horizontal', 'aria-label': a.label, 'aria-valuemin': a.min, 'aria-valuemax': a.max, 'aria-valuenow': a.now } as const : { 'aria-hidden': true } as const;
-  return <Tip tip={tip}><div className={`${cls} sep sep-${o}`} {...aria} {...extra}></div></Tip>;
+  return <div data-tip={tip} className={`${cls} sep sep-${o}`} {...aria} {...extra}></div>;
 }
 const MK = ['FS', 'SS', 'FF', 'SF', 'bk', 'ok', 'ovd'];
 /** core.js DEFS: the arrowheads, a plain and a chain (c) one per link type and state. */
@@ -39,7 +38,7 @@ const Defs = () => <defs>{MK.flatMap(c => [
 export const rowPad = (lvl: number, W: number, zf: number) => (14 + lvl * (W < 600 ? 10 : 18)) * zf;
 /** A collapsible section row (Milestones, External dependencies, Releases): tog is its TOGK key. */
 function SecRow({ tog, cls, open, name, meta, style, extra, tip }: { tog: string; cls: string; open: boolean; name: string; meta: string; style: CSSProperties; extra?: ReactNode; tip?: string }) {
-  return <Tip tip={tip}><div className={`lr ${cls}`} data-tog={tog} role="button" tabIndex={0} aria-expanded={open} style={style}><span className="car" aria-hidden="true"><Ico n={open ? 'chev-down' : 'chev-right'} /></span><span className="nm">{name}</span><span className="ow">{meta}</span>{extra}</div></Tip>;
+  return <div data-tip={tip} className={`lr ${cls}`} data-tog={tog} role="button" tabIndex={0} aria-expanded={open} style={style}><span className="car" aria-hidden="true"><Ico n={open ? 'chev-down' : 'chev-right'} /></span><span className="nm">{name}</span><span className="ow">{meta}</span>{extra}</div>;
 }
 const lbHtml = (w: number, W: number, kb: boolean) => <Sep cls="lbw" o="v" tip="Drag to resize the Work breakdown column. Double-click to reset it" a={kb && { label: 'Work breakdown column width', min: LBMIN, max: Math.max(w, lbMax(W)), now: w }} />;
 
@@ -100,20 +99,20 @@ type Ctx = ReturnType<typeof mapBase>;
 function rowBits({ C, v, zf, sel, F, LW0, bx, step, rx, SC, cy }: Ctx) {
   const rxP = new Set(rx && F ? [...rx.need].filter(d => !rx.ids.has(d)) : []), rxN = rx ? rx.r.name || 'Untitled release' : '', rdn = (id: string) => rx && F && rx.ids.has(id) && C.done(id) ? ' rdn' : '';
   const preTip = (id: string) => rxP.has(id) ? `. Needed for ${rxN}, outside the release` : '';
-  const prePill = (id: string) => rxP.has(id) ? <Tip tip={`Needed for ${rxN}. It isn't in the release, but it must be done before the release can ship`}><i className="chip dir rpre">Needed</i></Tip> : null;
+  const prePill = (id: string) => rxP.has(id) ? <i data-tip={`Needed for ${rxN}. It isn't in the release, but it must be done before the release can ship`} className="chip dir rpre">Needed</i> : null;
   const cdir = (id: string) => !SC || SC.base.has(id) ? '' : SC.up.has(id) ? 'fup' : SC.down.has(id) ? 'fdn' : '', dirTip = (id: string) => cdir(id) ? `. ${cdir(id) === 'fup' ? 'Upstream' : 'Downstream'} of ${C.lbl[sel!]}` : '';
-  const dirPill = (id: string) => { const c = cdir(id); return c ? <Tip tip={c === 'fup' ? `Upstream: ${C.lbl[sel!]} waits on this` : `Downstream: this waits on ${C.lbl[sel!]}`}><i className={`chip dir ${c}`}>{(c === 'fup' ? 'Up' : 'Down') + (LW0 < 300 ? '' : 'stream')}</i></Tip> : null };
+  const dirPill = (id: string) => { const c = cdir(id); return c ? <i data-tip={c === 'fup' ? `Upstream: ${C.lbl[sel!]} waits on this` : `Downstream: this waits on ${C.lbl[sel!]}`} className={`chip dir ${c}`}>{(c === 'fup' ? 'Up' : 'Down') + (LW0 < 300 ? '' : 'stream')}</i> : null };
   const pt: Record<string, PtGeo> = {}, ptM = (id: string, i: number) => { const x = bx(step(id)); pt[id] = { l: x - 16 * zf, r: x + 16 * zf, y: cy(i), h: 20 * zf, row: i } };
   const msMark = (m: Item, i: number, key: string) => {
     ptM(m.id, i); const g = step(m.id), ef = C.eff[m.id]!, cls = [ef, lateHeld(C, m.id) ? 'lchain' : '', held(C, m.id) ? 'chain' : '', C.df[m.id]?.od ? 'late' : C.df[m.id]?.rk ? 'risk' : '', v.critOn && C.crit.has(m.id) ? 'crit' : '', sel === m.id ? 'on' : '', v.msel.includes(m.id) ? 'msel' : '', cdir(m.id), F && !F.has(m.id) ? 'dim' : ''].join(' ');
-    return <Tip key={key} tip={`${C.lbl[m.id]} ${m.name}: ${LBL[ef]}, gate after step ${g}${m.gate ? ' (pinned)' : ''}${dirTip(m.id)}${preTip(m.id)}. Drag to move`}><div aria-label={`${C.lbl[m.id]} ${m.name}: ${LBL[ef]}, gate after step ${g}${m.gate ? ' (pinned)' : ''}${dirTip(m.id)}${preTip(m.id)}. Drag to move`} className={`mk ${cls}`} data-id={m.id} style={{ left: bx(g) - 7.5 * zf, top: cy(i) - 7.5 * zf }}></div></Tip>;
+    return <div key={key} data-tip={`${C.lbl[m.id]} ${m.name}: ${LBL[ef]}, gate after step ${g}${m.gate ? ' (pinned)' : ''}${dirTip(m.id)}${preTip(m.id)}. Drag to move`} aria-label={`${C.lbl[m.id]} ${m.name}: ${LBL[ef]}, gate after step ${g}${m.gate ? ' (pinned)' : ''}${dirTip(m.id)}${preTip(m.id)}. Drag to move`} className={`mk ${cls}`} data-id={m.id} style={{ left: bx(g) - 7.5 * zf, top: cy(i) - 7.5 * zf }}></div>;
   };
   const dueTag = (n: Item, i: number, x: number) => { const f = C.df[n.id] || {}, dl = n.type === 'ext' && n.status === 'delivered' ? (n.doneOn ? 'Delivered ' + fd(dn(n.doneOn)!) : '') : n.due ? (n.type === 'ext' ? 'Expected ' : 'Due ') + fd(dn(n.due)!) : ''; return dl ? <span key={'xd' + n.id} className={`xd${f.od ? ' late' : ''}${F && !F.has(n.id) ? ' dim' : ''}`} style={{ left: x, top: cy(i) - 9 * zf }}>{dl}</span> : null };
   const xMark = (x: Item, i: number, bar: boolean, key: string) => {
     ptM(x.id, i); const g = step(x.id), ef = C.eff[x.id]!, f = C.df[x.id] || {}, dm = F && !F.has(x.id) ? ' dim' : '', cls = [ef, lateHeld(C, x.id) ? 'lchain' : '', f.od ? 'late' : '', v.critOn && C.crit.has(x.id) ? 'crit' : '', sel === x.id ? 'on' : '', v.msel.includes(x.id) ? 'msel' : '', cdir(x.id)].join(' ');
     const tip = `${C.lbl[x.id]} ${x.name}${x.team ? ' (' + x.team + ')' : ''}: ${LBL[ef]}${x.due ? ', expected ' + fd(dn(x.due)!) : ''}${dirTip(x.id)}${preTip(x.id)}`;
-    return [bar && g > 0 ? <Tip key={key + 'b'} tip={tip}><div aria-label={tip} className={`xb ${ef}${dm}`} data-id={x.id} style={{ left: 0, width: Math.max(0, bx(g) - 12 * zf), top: cy(i) - 4 * zf }}></div></Tip> : null,
-      <Tip key={key} tip={`${tip}${x.gate ? `, pinned to ${gateTxt(g)}` : ''}. Drag to move`}><div aria-label={`${tip}${x.gate ? `, pinned to ${gateTxt(g)}` : ''}. Drag to move`} className={`xk ${cls}${dm}`} data-id={x.id} style={{ left: bx(g) - 7 * zf, top: cy(i) - 7 * zf }}></div></Tip>];
+    return [bar && g > 0 ? <div key={key + 'b'} data-tip={tip} aria-label={tip} className={`xb ${ef}${dm}`} data-id={x.id} style={{ left: 0, width: Math.max(0, bx(g) - 12 * zf), top: cy(i) - 4 * zf }}></div> : null,
+      <div key={key} data-tip={`${tip}${x.gate ? `, pinned to ${gateTxt(g)}` : ''}. Drag to move`} aria-label={`${tip}${x.gate ? `, pinned to ${gateTxt(g)}` : ''}. Drag to move`} className={`xk ${cls}${dm}`} data-id={x.id} style={{ left: bx(g) - 7 * zf, top: cy(i) - 7 * zf }}></div>];
   };
   return { pt, rxP, rdn, preTip, prePill, cdir, dirTip, dirPill, msMark, dueTag, xMark };
 }
@@ -133,7 +132,7 @@ function mapRows(K: Ctx) {
     }
     if (row.type === 'nph') {
       BG.push(<div key={'bg' + row.id} className="rbg nph" style={{ top: y, height: RH }}></div>); const n = C.order.filter(t => !C.rank[t.id]).length;
-      L.push(<Tip key={row.id} tip="Tasks with no priority yet, in outline order. Drag a task here to take it off the priority list"><div className="lr nph" style={padSt(RH)}><span className="nm">Not prioritized</span><span className="ow">{`${n} ${n === 1 ? 'task' : 'tasks'}`}</span></div></Tip>); return;
+      L.push(<div key={row.id} data-tip="Tasks with no priority yet, in outline order. Drag a task here to take it off the priority list" className="lr nph" style={padSt(RH)}><span className="nm">Not prioritized</span><span className="ow">{`${n} ${n === 1 ? 'task' : 'tasks'}`}</span></div>); return;
     }
     BG.push(<div key={'bg' + row.id} className={`rbg ${row.type}`} style={{ top: y, height: RH }}></div>);
     if (row.type === 'msh') {
@@ -147,13 +146,13 @@ function mapRows(K: Ctx) {
     const ef = C.eff[it.id]!, chn = leaf && held(C, it.id) ? ' chain' : '';
     const relN = it.type === 'task' ? S.releases.find(r => r.id === C.relOf[it.id])?.name : it.type === 'feat' ? S.releases.find(r => r.id === it.rel)?.name : '';
     const icon = leaf ? <KindGlyph C={C} n={it} rich /> : <button className="car" data-tog={it.id} aria-expanded={!it.collapsed} aria-label={`${it.collapsed ? 'Expand' : 'Collapse'} ${cd}`}><Ico n={it.collapsed ? 'chev-right' : 'chev-down'} /></button>;
-    const add = it.type === 'obj' || it.type === 'feat' ? <Tip tip={`Add ${it.type === 'obj' ? 'feature' : 'task'} to ${cd} ${it.name || 'Untitled'}`}><button className="lra" data-addto={it.id} aria-label={`Add ${it.type === 'obj' ? 'feature' : 'task'} to ${cd} ${it.name || 'Untitled'}`}><Ico n="plus" /></button></Tip> : null;
+    const add = it.type === 'obj' || it.type === 'feat' ? <button data-tip={`Add ${it.type === 'obj' ? 'feature' : 'task'} to ${cd} ${it.name || 'Untitled'}`} className="lra" data-addto={it.id} aria-label={`Add ${it.type === 'obj' ? 'feature' : 'task'} to ${cd} ${it.name || 'Untitled'}`}><Ico n="plus" /></button> : null;
     const rk = PM && C.rank[it.id], fp = PM && it.type === 'task' ? map[it.parent!] : undefined, fc = fcol(C, it);
-    const fpl = fp ? <Tip tip={`Feature: ${C.lbl[fp.id]} ${fp.name}`}><i className="fpl" style={fc ? { '--fpc': fc } as CSSProperties : undefined}><b>{C.lbl[fp.id]}</b><span>{fp.name || 'Untitled'}</span></i></Tip> : null;
+    const fpl = fp ? <i data-tip={`Feature: ${C.lbl[fp.id]} ${fp.name}`} className="fpl" style={fc ? { '--fpc': fc } as CSSProperties : undefined}><b>{C.lbl[fp.id]}</b><span>{fp.name || 'Untitled'}</span></i> : null;
     L.push(<div key={it.id} className={`lr ${it.type}${PM ? ' pm' : ''}${on}${dim}${rdn(it.id)}`} data-id={it.id} role="button" tabIndex={0} aria-label={rowLbl(C, it)} style={{ height: RH, paddingLeft: pad }}>
       <Fcs C={C} n={it} />
-      {PM && it.type !== 'task' ? null : <Tip tip={`Drag up or down to ${PM ? 'change its priority' : 'reorder'}. Or use Move up and Move down in its editor`}><span className="grip" style={{ left: pad - 13 * zf }} aria-hidden="true"><Ico n="grip" /></span></Tip>}
-      {rk ? <Tip tip={`Priority ${rk}`}><span className="prk">{`${rk} ·`}</span></Tip> : null}
+      {PM && it.type !== 'task' ? null : <span data-tip={`Drag up or down to ${PM ? 'change its priority' : 'reorder'}. Or use Move up and Move down in its editor`} className="grip" style={{ left: pad - 13 * zf }} aria-hidden="true"><Ico n="grip" /></span>}
+      {rk ? <span data-tip={`Priority ${rk}`} className="prk">{`${rk} ·`}</span> : null}
       {icon}
       {idk(C, it.id) ? <Tk S={S} it={it} cls="cd idk">{cd}</Tk> : <span className="cd">{cd}</span>}
       {it.key && !(S.itemIds === 'key' && (it.type === 'feat' || it.type === 'task')) ? <Tk S={S} it={it} cls="ky">{it.key}</Tk> : null}
@@ -163,9 +162,9 @@ function mapRows(K: Ctx) {
       const s = step(it.id), h = Math.round(RH - 14 * zf); occ[i] = [bL(s), bR(s)]; pt[it.id] = { l: bL(s), r: bR(s), y: cy(i), h, row: i };
       const df = C.df[it.id] || {}, cls = [ef, lateHeld(C, it.id) ? 'lchain' : '', chn, C.warn[it.id] ? 'warn' : '', df.ls ? 'lstart' : '', df.od ? 'over' : df.rk ? 'risk' : '', v.critOn && C.crit.has(it.id) ? 'crit' : '', rxP.has(it.id) ? 'rpre' : '', rdn(it.id), cdir(it.id), on, dim].join(' ');
       const st: CSSProperties = { left: bL(s), top: y + 7 * zf, width: TW || bx(s) - bx(s - 1) - 2 * P, height: h, lineHeight: `${h - 3}px` }; if (fc) (st as Record<string, string | number>)['--fc'] = `inset 0 4px 0 ${fc}`;
-      B.push(<Tip key={it.id} tip={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${dirTip(it.id)}${preTip(it.id)}`}><div aria-label={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${dirTip(it.id)}${preTip(it.id)}`} className={`b ${cls}`} data-id={it.id} style={st}>
+      B.push(<div key={it.id} data-tip={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${dirTip(it.id)}${preTip(it.id)}`} aria-label={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${dirTip(it.id)}${preTip(it.id)}`} className={`b ${cls}`} data-id={it.id} style={st}>
         {S.taskLabel === 'key' ? <span className="cd">{tkKey(it) || cd}</span> : <><span className="cd">{cd}</span>{it.name}</>}
-      </div></Tip>);
+      </div>);
     } else if (it.type === 'ext') {
       B.push(xMark(it, i, true, it.id), dueTag(it, i, bx(step(it.id)) + 16 * zf)); occ[i] = [0, bx(step(it.id)) + 150 * zf];
     } else if (it.type === 'ms') {
@@ -177,8 +176,8 @@ function mapRows(K: Ctx) {
       const ss = ts.map(t => step(t.id)), a = Math.min(...ss), z = Math.max(...ss), d = ts.filter(t => t.status === 'done').length, h = Math.round(RH - 20 * zf), l = bx(a - 1) + P / 2, w = Math.max(24 * zf, bx(z) - bx(a - 1) - P); occ[i] = [l, bx(z) - P / 2];
       if (it.type === 'obj') {
         const oc = objCount(C, it), ct = `${oc.d} of ${oc.n} ${oc.n === 1 ? 'feature' : 'features'} done`;
-        B.push(<Tip key={it.id} tip={`${cd} spans steps ${a} to ${z}. ${ct}`}><div aria-label={`${cd} spans steps ${a} to ${z}. ${ct}`} className={`sp obj${on}${dim}`} data-id={it.id} style={{ '--p': `${oc.n ? Math.round(oc.d / oc.n * 100) : 0}%`, left: l, top: y + 4 * zf, width: w, height: RH - 8 * zf } as CSSProperties}><span>{ct}</span></div></Tip>);
-      } else B.push(<Tip key={it.id} tip={`${cd} spans steps ${a} to ${z}`}><div aria-label={`${cd} spans steps ${a} to ${z}`} className={`sp feat${on}${dim}`} data-id={it.id} style={{ ...(fc ? { background: `color-mix(in srgb,${fc} 14%,var(--bg))`, boxShadow: `inset 4px 0 0 ${fc}` } : {}), left: l, top: y + 10 * zf, width: w, height: h, lineHeight: `${h}px` }}>{`${d} of ${ts.length} done`}</div></Tip>);
+        B.push(<div key={it.id} data-tip={`${cd} spans steps ${a} to ${z}. ${ct}`} aria-label={`${cd} spans steps ${a} to ${z}. ${ct}`} className={`sp obj${on}${dim}`} data-id={it.id} style={{ '--p': `${oc.n ? Math.round(oc.d / oc.n * 100) : 0}%`, left: l, top: y + 4 * zf, width: w, height: RH - 8 * zf } as CSSProperties}><span>{ct}</span></div>);
+      } else B.push(<div key={it.id} data-tip={`${cd} spans steps ${a} to ${z}`} aria-label={`${cd} spans steps ${a} to ${z}`} className={`sp feat${on}${dim}`} data-id={it.id} style={{ ...(fc ? { background: `color-mix(in srgb,${fc} 14%,var(--bg))`, boxShadow: `inset 4px 0 0 ${fc}` } : {}), left: l, top: y + 10 * zf, width: w, height: h, lineHeight: `${h}px` }}>{`${d} of ${ts.length} done`}</div>);
     }
   });
   return { L, B, BG, G, pt };
@@ -240,7 +239,7 @@ function drawLinks({ C, v, zf, SC, F, RH, X0, kinds, free }: Ctx, { ls, lhid, in
       tg = p => { const [x0, y] = tagAt(p, w, RH, kinds, free, hit); return [Math.max(w / 2 + 3 - X0, x0), y] };
       if (v.tagsOn && v.linesOn || r > 0) {
         const p = tg(pts!); if (!dim.includes('hid')) tgs.push([...p, w, li]);
-        T.push(<Tip key={li} tip={tip}><span className={`tp lk ${cls}`} data-li={li} data-lk={n.id} data-from={l.id} role="button" tabIndex={0} aria-label={`Edit link: ${tip}`} style={{ left: p[0], top: p[1] }}>{tx}</span></Tip>);
+        T.push(<span key={li} data-tip={tip} className={`tp lk ${cls}`} data-li={li} data-lk={n.id} data-from={l.id} role="button" tabIndex={0} aria-label={`Edit link: ${tip}`} style={{ left: p[0], top: p[1] }}>{tx}</span>);
       } else th = () => { const p = tg!(pts!), s = document.createElement('span'); s.className = `tp lk ${cls} tgh`; s.dataset.li = String(li); s.dataset.lk = n.id; s.dataset.from = l.id; s.title = tip; s.style.left = p[0] + 'px'; s.style.top = p[1] + 'px'; s.textContent = tx; return s };
     }
     lines.push({ l, n, draw: draw!, R: R!, tg, th, i: li });
@@ -264,7 +263,7 @@ function mapHeader({ C, zf, W, N, FV, LW0, LW, X0, NC, vs, ex, cws, w0, SM, stOw
   const cols = vs.map((k, ci) => {
     const gp = ci > 0 && vs[ci - 1] !== k - 1; if (gp) BG.push(<div key={'gap' + k} className="gapl" style={{ left: ex[ci]! - 1, height: H }}></div>);
     const hn = k - vs[ci - 1]! - 1;
-    return <Tip key={'ch' + k} tip={gp ? `${hn === 1 ? 'Step ' + (k - 1) + ' is' : 'Steps ' + (vs[ci - 1]! + 1) + ' to ' + (k - 1) + ' are'} hidden by the filter` : undefined}><div className={'ch' + (gp ? ' gap' : '')} data-step={k} style={{ width: cws[ci] }}><b>{`Step ${k}`}</b><span>{`${per[k]} ${per[k] === 1 ? 'task' : 'tasks'}`}{lateS[k] ? <>{' · '}<span className="ltc">{`${lateS[k]} late`}</span></> : null}</span></div></Tip>;
+    return <div key={'ch' + k} data-tip={gp ? `${hn === 1 ? 'Step ' + (k - 1) + ' is' : 'Steps ' + (vs[ci - 1]! + 1) + ' to ' + (k - 1) + ' are'} hidden by the filter` : undefined} className={'ch' + (gp ? ' gap' : '')} data-step={k} style={{ width: cws[ci] }}><b>{`Step ${k}`}</b><span>{`${per[k]} ${per[k] === 1 ? 'task' : 'tasks'}`}{lateS[k] ? <>{' · '}<span className="ltc">{`${lateS[k]} late`}</span></> : null}</span></div>;
   });
   const stw = vs.map((k, i) => <Sep key={'stw' + k} cls="stw" o="v" tip={stTitle(k)} a={{ label: `Step ${k} width`, min: SM, now: w0[i]! }} data-ci={i} style={{ left: LW + X0 + ex[i + 1]! - 6 }} />);
   const last = vs[vs.length - 1]!, gw = LW + X0 + ex[NC]! + Math.max([...C.mss, ...C.exts].some(n => step(n.id) >= last) ? 120 : 28, RL.some(x => x.at >= last) ? 160 : 28) * zf;
@@ -280,11 +279,11 @@ function mapHeader({ C, zf, W, N, FV, LW0, LW, X0, NC, vs, ex, cws, w0, SM, stOw
     gs.forEach((g, j) => {
       g.xs.forEach((x, i) => {
         M.push(<i key={'rg' + x.r.id} className={rgc(x)} data-rg={x.r.id} style={{ left: g.gx - zf, top: ty + 15 * zf, height: RRH - 1 - ty - 15 * zf }}></i>,
-          <Tip key={'rm' + x.r.id} tip={tip(x)}><button className={`rmk ${x.r.status}${x.od ? ' late' : x.rk ? ' risk' : ''}${selRel === x.r.id ? ' on' : ''}${dimR(x) ? ' dim' : ''}`} data-rmk={x.r.id} aria-label={tip(x)} style={{ left: g.l + i * (TW2 + TG), top: ty }}></button></Tip>);
+          <button key={'rm' + x.r.id} data-tip={tip(x)} className={`rmk ${x.r.status}${x.od ? ' late' : x.rk ? ' risk' : ''}${selRel === x.r.id ? ' on' : ''}${dimR(x) ? ' dim' : ''}`} data-rmk={x.r.id} aria-label={tip(x)} style={{ left: g.l + i * (TW2 + TG), top: ty }}></button>);
       });
       if (rcol) return;
       const lx = g.l + g.w + 5 * zf, mx = (gs[j + 1] ? gs[j + 1]!.l - 8 * zf : gw - 4 * zf) - lx, one = g.xs.length === 1;
-      M.push(<div key={'rml' + g.gx} className="rml" aria-hidden="true" style={{ left: lx, top: 4 * zf, maxWidth: Math.max(0, mx) }}>{g.xs.map(x => <Tip key={x.r.id} tip={tip(x)}><span className={`rmn${one ? ' r2' : ''}${dimR(x) ? ' dim' : ''}`} data-rmk={x.r.id}><b>{nm(x)}</b>{' '}<span>{x.od || x.rk ? <><span className="ltc">{st(x)}</span>{x.r.status === 'released' ? '' : ' · ' + relLeftShort(x)}</> : st(x) + (x.r.status === 'released' ? '' : ' · ' + relLeftShort(x))}</span></span></Tip>)}</div>);
+      M.push(<div key={'rml' + g.gx} className="rml" aria-hidden="true" style={{ left: lx, top: 4 * zf, maxWidth: Math.max(0, mx) }}>{g.xs.map(x => <span key={x.r.id} data-tip={tip(x)} className={`rmn${one ? ' r2' : ''}${dimR(x) ? ' dim' : ''}`} data-rmk={x.r.id}><b>{nm(x)}</b>{' '}<span>{x.od || x.rk ? <><span className="ltc">{st(x)}</span>{x.r.status === 'released' ? '' : ' · ' + relLeftShort(x)}</> : st(x) + (x.r.status === 'released' ? '' : ' · ' + relLeftShort(x))}</span></span>)}</div>);
     });
     RL.forEach(x => { if (x.at) BG.push(<div key={'rgl' + x.r.id} className={rgc(x)} data-rg={x.r.id} style={{ left: bx(x.at) - zf, height: H }}></div>) });
     const nd = RL.filter(x => !x.land), rd = RL.filter(x => x.r.status === 'released').length;

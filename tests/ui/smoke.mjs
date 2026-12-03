@@ -84,7 +84,13 @@ try {
   {const hb = $('#hist-btn'); hb.focus(); await sleep(40);
     ok($('.tip')?.textContent.startsWith('Change log and saved versions') && hb.getAttribute('aria-label') === 'History' && !hb.hasAttribute('title'), 'focusing a toolbar button shows its tooltip; its name stays its aria-label');
     hb.blur(); await sleep(40); ok(!$('.tip'), 'the tooltip goes when focus leaves');
-    ok(!$$('[title]').length, 'no element uses the browser\'s title tooltip')}
+    ok(!$$('[title]').length, 'no element uses the browser\'s title tooltip');
+    const bar = $('#grid .b'); bar.dispatchEvent(new w.PointerEvent('pointerover', {bubbles: true, pointerType: 'mouse'})); await sleep(200);
+    ok(!$('.tip'), 'a map bar\'s tooltip waits a moment');
+    await sleep(300); ok($('.tip')?.textContent.startsWith(bar.getAttribute('data-tip')) && bar.getAttribute('aria-label') === bar.getAttribute('data-tip'), 'hovering a map bar shows its hint, the same text as its accessible name');
+    press('Escape'); await sleep(30); ok(!$('.tip'), 'Esc hides it');
+    const lra = $('#grid .lra'); lra.focus(); await sleep(30);
+    ok($('.tip')?.textContent.startsWith(lra.getAttribute('aria-label')), 'keyboard focus on a row\'s + shows its hint at once'); lra.blur(); await sleep(30)}
   // No globals: the bundle is one closure. Element ids are on window by spec; anything else is a leak.
   {const own = new Set([...Object.getOwnPropertyNames(new JSDOM('', {runScripts: 'dangerously', pretendToBeVisual: true}).window), 'ResizeObserver', 'PointerEvent', 'fetch', 'revealed', 'scrolls', 'ticks']);
     const got = Object.getOwnPropertyNames(w).filter(k => !own.has(k) && !d.getElementById(k) && !k.startsWith('__REACT'));

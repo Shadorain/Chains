@@ -4,7 +4,6 @@ import { days, dn, KIND, LBL, tkKey, tkUrl } from '../model/core';
 import { held, lateHeld, tasksUnder } from '../model/compute';
 import type { Computed, Item, Plan } from '../model/types';
 import { palNow } from '../styles/palette';
-import { Tip } from '../ui/Tip';
 
 // A stored colour is any value from a plan file.
 // eslint-disable-next-line @typescript-eslint/no-base-to-string
@@ -37,7 +36,7 @@ export function KindGlyph({ C, n, rich }: { C: Computed; n: Item; rich?: boolean
   if (!g) return null;
   if (!rich) return <span className={`${g} ${ef}`}></span>;
   const lh = n.type === 'task' && lateHeld(C, n.id);
-  return <Tip tip={`${LBL[ef]}${lh ? ', held up by overdue work' : ''}`}><span role="img" aria-label={`${LBL[ef]}${lh ? ', held up by overdue work' : ''}`} className={`${g} ${ef}${lh ? ' lchain' : ''}${n.type !== 'ext' && held(C, n.id) ? ' chain' : ''}`}></span></Tip>;
+  return <span data-tip={`${LBL[ef]}${lh ? ', held up by overdue work' : ''}`} role="img" aria-label={`${LBL[ef]}${lh ? ', held up by overdue work' : ''}`} className={`${g} ${ef}${lh ? ' lchain' : ''}${n.type !== 'ext' && held(C, n.id) ? ' chain' : ''}`}></span>;
 }
 
 /** The dates an item shows on the timeline (a group: its tasks'). */
@@ -54,7 +53,7 @@ export function tlDates(C: Computed, n: Item): number[] {
 /** core.js tkHtml: a ticket key as a link that opens in a new tab when the item has a ticket address. */
 export function Tk({ S, it, cls, children }: { S: Plan; it: Item; cls?: string; children: ReactNode }) {
   const u = tkUrl(S, it);
-  if (u) return <Tip tip={`Open ${tkKey(it)} in a new tab`}><a className={'tkl' + (cls ? ' ' + cls : '')} href={u} target="_blank" rel="noopener noreferrer">{children}</a></Tip>;
+  if (u) return <a data-tip={`Open ${tkKey(it)} in a new tab`} className={'tkl' + (cls ? ' ' + cls : '')} href={u} target="_blank" rel="noopener noreferrer">{children}</a>;
   return cls ? <span className={cls}>{children}</span> : <>{children}</>;
 }
 

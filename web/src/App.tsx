@@ -17,7 +17,7 @@ import { Import } from './surfaces/Import';
 import { Keys } from './surfaces/Keys';
 import { SyncRunner } from './surfaces/Sync';
 import { DialogShell } from './ui/Dialog';
-import { TipProvider } from './ui/Tip';
+import { TipLayer, TipProvider } from './ui/Tip';
 
 /** "This plan changed somewhere else": a 409 on save. Load drops local edits; Keep saves over theirs. */
 function Conflict() {
@@ -60,5 +60,6 @@ export function App() {
     <SyncRunner settingsOpen={settings} showSettings={() => setSettings(true)} />
     <Conflict />
     <Toast />
+    <TipLayer />
   </TipProvider>;
 }

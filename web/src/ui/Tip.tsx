@@ -1,5 +1,7 @@
 // Tooltips (docs/DESIGN.md, Tooltip): one look for every hint, on @radix-ui/react-tooltip, instead of the browser's
 // title. TipProvider at the root sets the delay; Tip wraps one element, which keeps its own DOM, ids and handlers.
+// The drawn views (map, Gantt, Grid rows, releases) have hundreds of hinted elements, so they carry data-tip instead and
+// share TipLayer's one tooltip, which follows the pointer or keyboard focus to them.
 import * as T from '@radix-ui/react-tooltip';
 import { useEffect, useState, type ReactElement, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
@@ -28,5 +30,39 @@ export function Tip({ tip, side = 'top', wrap, children, ...pass }: { tip?: Reac
   return <T.Root open={has && open} onOpenChange={setOpen}>
     <T.Trigger asChild {...pass}>{wrap ? <span className="tipw">{children}</span> : children}</T.Trigger>
     {has ? <T.Portal><T.Content className="tip" side={side} sideOffset={6} collisionPadding={8}>{tip}</T.Content></T.Portal> : null}
+  </T.Root>;
+}
+
+/** A pending or shown data-tip: its element, text and box (read in the event, not while rendering). */
+interface Shown { text: string; box: { left: number; top: number; width: number; height: number } }
+const DELAY = 400, SKIP = 300;
+
+/** The one tooltip for every [data-tip] element: after DELAY on hover (none within SKIP of the last), at once on keyboard focus. */
+export function TipLayer() {
+  const [t, setT] = useState<Shown | null>(null);
+  useEffect(() => {
+    let timer = 0, cur: Element | null = null, last = 0;
+    const show = (el: Element) => { const r = el.getBoundingClientRect(); setT({ text: el.getAttribute('data-tip')!, box: { left: r.left, top: r.top, width: r.width, height: r.height } }) };
+    const hide = () => { clearTimeout(timer); if (cur) last = performance.now(); cur = null; setT(null) };
+    const over = (e: PointerEvent) => {
+      const el = e.pointerType === 'touch' ? null : (e.target as Element).closest?.('[data-tip]') ?? null;
+      if (el === cur) return;
+      hide(); if (!el) return;
+      cur = el; timer = window.setTimeout(() => show(el), performance.now() - last < SKIP ? 0 : DELAY);
+    };
+    const focus = (e: FocusEvent) => { const el = (e.target as Element).closest?.('[data-tip]'); if (el && el === e.target && el.matches(':focus-visible')) { hide(); cur = el; show(el) } };
+    const esc = (e: KeyboardEvent) => { if (e.key === 'Escape' && cur) flushSync(hide) };
+    document.addEventListener('pointerover', over); document.addEventListener('pointerdown', hide, true); document.addEventListener('focusin', focus);
+    document.addEventListener('focusout', hide); document.addEventListener('scroll', hide, true); window.addEventListener('keydown', esc, true);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('pointerover', over); document.removeEventListener('pointerdown', hide, true); document.removeEventListener('focusin', focus);
+      document.removeEventListener('focusout', hide); document.removeEventListener('scroll', hide, true); window.removeEventListener('keydown', esc, true);
+    };
+  }, []);
+  const text = t?.text ?? '';
+  return <T.Root open={!!text} onOpenChange={o => { if (!o) setT(null) }} disableHoverableContent>
+    <T.Trigger asChild><span className="tipa" aria-hidden="true" style={t?.box}></span></T.Trigger>
+    {text ? <T.Portal><T.Content className="tip" side="top" sideOffset={6} collisionPadding={8}>{text}</T.Content></T.Portal> : null}
   </T.Root>;
 }
