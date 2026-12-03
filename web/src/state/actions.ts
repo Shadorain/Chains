@@ -15,12 +15,12 @@ export function addHome(C: Computed, sel: string | null, type: 'feat' | 'task'):
   while (n && n.type !== 'feat' && n.type !== 'obj') n = C.map[n.parent!];
   return (n && n.type === 'obj' ? last(featsOf(C, n)) : n) || last(objs.flatMap(o => featsOf(C, o)));
 }
-/** Adds an item, opens its groups and section, and selects it. */
-export function addItem(type: ItemType, parent?: string | null) {
+/** Adds an item, opens its groups and section, and selects it; `after` puts it right after that item, else last. */
+export function addItem(type: ItemType, parent?: string | null, after?: string) {
   const it = mk(nid(), type, parent || null, { obj: 'New objective', feat: 'New feature', task: 'New task', ms: 'New milestone', ext: 'New external dependency' }[type]);
   if (type === 'ext') it.status = 'pending';
   const v = store.get().v;
-  mutate((S, C) => { S.items.push(it); for (let p = parent ? C.map[parent] : undefined; p; p = C.map[p.parent!]) p.collapsed = false; if (type === 'ms') S.msCollapsed = false; if (type === 'ext') S.extCollapsed = false });
+  mutate((S, C) => { const at = after ? S.items.findIndex(i => i.id === after) : -1; if (at < 0) S.items.push(it); else S.items.splice(at + 1, 0, it); for (let p = parent ? C.map[parent] : undefined; p; p = C.map[p.parent!]) p.collapsed = false; if (type === 'ms') S.msCollapsed = false; if (type === 'ext') S.extCollapsed = false });
   setView({ sel: it.id, selRel: null, view: v.view === 'rel' ? 'map' : v.view });
   requestAnimationFrame(() => { nameFocus(); reveal(it.id) });
   // The status filter keeps the selected item visible; say so, or the new task seems to vanish once it's closed.

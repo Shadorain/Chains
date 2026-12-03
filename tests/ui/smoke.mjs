@@ -791,6 +791,8 @@ try {
     ok($('#cm-del [data-cm=del-yes]').textContent === 'Delete 2.1.3', 'Delete asks in a submenu first');
     const gone = barOf('2.1.3').dataset.id; await pick('#cm-del [data-cm=del-yes]');
     ok(!$(`#grid [data-id="${gone}"]`), 'and deletes from there');
+    ok(d.activeElement?.matches('#grid .lr[data-id]') && d.activeElement.dataset.id !== gone, 'focus moves to the next row, not the page');
+    {const tk = $('#grid a[href]'); if (tk) {const e2 = cm(tk); await sleep(40); ok(!e2.defaultPrevented && !$('#cm'), 'right-click on a ticket link keeps the browser menu')}}
     $('#undo').click(); await sleep(60);
     ok(barOf('2.1.3'), 'Undo brings it back');
     e = cm($('#ttl')); await sleep(40);

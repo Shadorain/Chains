@@ -7,7 +7,7 @@ import * as CM from '@radix-ui/react-context-menu';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { exportText } from '../model/export';
 import { tasksUnder } from '../model/compute';
-import { KIND, mk, nid, TYPES, XS } from '../model/core';
+import { KIND, TYPES, XS } from '../model/core';
 import type { Item, LinkType } from '../model/types';
 import { download, fileSafe } from '../state/api';
 import { addHome, addItem, collapseFeatures, expandAll, openRel, zoomBy, zoomTo } from '../state/actions';
@@ -28,7 +28,7 @@ type Tgt = { k: 'item'; id: string } | { k: 'multi' } | { k: 'line'; id: string;
 
 /** What a right-click on t is for, or null to leave the browser's menu (text fields, anything without actions). */
 function resolve(t: Element): Tgt | null {
-  if (t.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),.menu,[role=dialog]')) return null;
+  if (t.closest('input,textarea,select,a[href],[contenteditable]:not([contenteditable=false]),.menu,[role=dialog]')) return null;
   const { v, plan: { C } } = store.get(), d = (s: string) => t.closest<HTMLElement>(s)?.dataset;
   let x;
   if ((x = d('#plans [data-plan]'))) return { k: 'plan', id: x.plan! };
@@ -46,14 +46,31 @@ function resolve(t: Element): Tgt | null {
   return null;
 }
 
+/** Where focus goes when the menu closes: what was right-clicked, else (it was deleted) the row after it, the row
+ * before it, or its view. */
+interface Back { el: HTMLElement | null; box: HTMLElement | null; near: string[] }
+function backOf(el: Element, t: Tgt): Back {
+  const box = el.closest<HTMLElement>('#grid,#ganttv,#gridv'), rows = box && t.k === 'item' ? [...box.querySelectorAll<HTMLElement>('[data-id][tabindex]')] : [];
+  const i = t.k === 'item' ? rows.findIndex(r => r.dataset.id === t.id) : -1;
+  return { el: el instanceof HTMLElement ? el : null, box, near: i < 0 ? [] : [rows[i + 1]?.dataset.id, rows[i - 1]?.dataset.id].filter((x): x is string => !!x) };
+}
+function backTo(b: Back | null) {
+  if (!b) return;
+  const o = { preventScroll: true }, box = b.box?.isConnected ? b.box : null;
+  if (b.el?.isConnected) { b.el.focus(o); if (document.activeElement === b.el) return }
+  if (!box) return;
+  const r = b.near.map(id => box.querySelector<HTMLElement>(`[data-id="${id}"][tabindex]`)).find(Boolean);
+  if (r) r.focus(o); else (box.closest<HTMLElement>('[tabindex]') ?? box).focus(o);
+}
+
 /** Long press on touch: how long, and how far the finger may drift. */
 const HOLD = 550, DRIFT = 10;
 
 export function ContextMenus() {
-  const [tgt, setTgt] = useState<Tgt | null>(null), trig = useRef<HTMLSpanElement>(null), from = useRef<HTMLElement | null>(null);
+  const [tgt, setTgt] = useState<Tgt | null>(null), trig = useRef<HTMLSpanElement>(null), from = useRef<Back | null>(null);
   useEffect(() => {
     const open = (el: Element, t: Tgt, x: number, y: number) => {
-      from.current = el instanceof HTMLElement ? el : null; setTgt(t);
+      from.current = backOf(el, t); setTgt(t);
       trig.current!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
     };
     const at = (el: Element) => { const r = el.getBoundingClientRect(); return [r.left + Math.min(16, r.width / 2), r.bottom] as const };
@@ -84,12 +101,16 @@ export function ContextMenus() {
     const click = (e: MouseEvent) => { if (held) { held = false; e.preventDefault(); e.stopPropagation() } };
     document.addEventListener('contextmenu', menu, true); document.addEventListener('keydown', key, true);
     document.addEventListener('pointerdown', down, true); document.addEventListener('pointermove', move, true);
+    // Lifting the finger after a long press would end the touch on the page and close the menu just opened.
+    const lift = (e: TouchEvent) => { if (held) e.preventDefault() };
     document.addEventListener('pointerup', cancel, true); document.addEventListener('pointercancel', cancel, true); document.addEventListener('click', click, true);
+    document.addEventListener('touchend', lift, { capture: true, passive: false });
     return () => {
       clearTimeout(tm);
       document.removeEventListener('contextmenu', menu, true); document.removeEventListener('keydown', key, true);
       document.removeEventListener('pointerdown', down, true); document.removeEventListener('pointermove', move, true);
       document.removeEventListener('pointerup', cancel, true); document.removeEventListener('pointercancel', cancel, true); document.removeEventListener('click', click, true);
+      document.removeEventListener('touchend', lift, true);
     };
   }, []);
   return <CM.Root modal={false} onOpenChange={o => { if (!o) setTgt(null) }}>
@@ -97,7 +118,7 @@ export function ContextMenus() {
     <CM.Portal>
       <CM.Content id="cm" className="menu" aria-label="Actions" collisionPadding={8} loop style={inFlow('context-menu')}
         // Focus goes back to what was right-clicked when it can hold focus; an action that moved focus keeps it.
-        onCloseAutoFocus={e => { e.preventDefault(); const a = document.activeElement; if ((!a || a === document.body || a === trig.current) && from.current?.isConnected) from.current.focus({ preventScroll: true }) }}>
+        onCloseAutoFocus={e => { e.preventDefault(); const a = document.activeElement; if (!a || a === document.body || a === trig.current) backTo(from.current) }}>
         {tgt ? <Body t={tgt} /> : null}
       </CM.Content>
     </CM.Portal>
@@ -127,12 +148,6 @@ function RelSub({ ids, feat }: { ids: string[]; feat?: boolean }) {
     {S.releases.length ? <Sep /> : null}{S.releases.map(r => <I key={r.id} data-rel={r.id} onSelect={() => set(r.id)}>{r.name || 'Untitled release'}</I>)}
   </Sub>;
 }
-/** A new task right after it, under the same feature, opened in the drawer: one Undo step. */
-function addAfter(n: Item) {
-  const it = mk(nid(), 'task', n.parent, 'New task');
-  mutate(S => { S.items.splice(S.items.indexOf(S.items.find(i => i.id === n.id)!) + 1, 0, it) });
-  openItem(it.id, { full: true, key: true });
-}
 
 function ItemMenu({ id }: { id: string }) {
   // The menu stays mounted through its close animation, after Delete has removed the item.
@@ -147,7 +162,7 @@ function ItemMenu({ id }: { id: string }) {
     {leaf ? <Sub id="status" label="Status">{opts.map(([v, l]) => <I key={v} data-st={v} onSelect={() => setStatus(id, v)}>{l}{v === cur ? <Ico n="check" c="cm-on" /> : null}</I>)}</Sub> : null}
     <Sep />
     <I data-cm="dep" onSelect={() => later(() => { openItem(id, { full: true }); later(() => document.getElementById('f-pick')?.click()) })}><Ico n="link" />Add dependency</I>
-    {n.type === 'task' ? <I data-cm="after" onSelect={() => addAfter(n)}><Ico n="plus" />Add a task after it</I> : null}
+    {n.type === 'task' ? <I data-cm="after" onSelect={() => addItem('task', n.parent, n.id)}><Ico n="plus" />Add a task after it</I> : null}
     {grp ? <I data-cm="add" onSelect={() => addItem(n.type === 'obj' ? 'feat' : 'task', id)}><Ico n="plus" />{n.type === 'obj' ? 'Add a feature' : 'Add a task'}</I> : null}
     {grp ? <I data-cm="fold" onSelect={() => editView((_, C) => { C.map[id]!.collapsed = !C.map[id]!.collapsed })}>{n.collapsed ? 'Expand' : 'Collapse'}</I> : null}
     {n.type === 'task' || n.type === 'feat' ? <RelSub ids={[id]} feat={n.type === 'feat'} /> : null}
