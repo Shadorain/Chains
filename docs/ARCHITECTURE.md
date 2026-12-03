@@ -18,9 +18,12 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
 ## Server (`server.py`)
 
 - `ThreadingHTTPServer`. Each API request reads its body first, then runs
-  under one global `LOCK` with its own SQLite connection (WAL) and one
-  transaction, and is answered after the lock is released, so a slow client
-  can't stall others.
+  in `txn()`: one global `LOCK` with its own SQLite connection (WAL) and one
+  `BEGIN IMMEDIATE` transaction, and is answered after the lock is released,
+  so a slow client can't stall others. `LOCK` covers one process; `BEGIN
+  IMMEDIATE` takes SQLite's write lock before the first read, so the `rev`
+  a save checks is still current when it writes, even with a second server
+  on the same data folder.
 - Tables:
   - `plans(id, name, created, updated, updated_by, rev, archived, data)`:
     `data` is the plan JSON, stored whole.

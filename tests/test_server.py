@@ -14,6 +14,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -475,6 +476,42 @@ class SeparateServerTest(unittest.TestCase):
         vs = api(port, "GET", "/api/plans/%s/versions" % p["id"])
         # Created + at least two autosave versions: a sliding window would merge all four into one.
         self.assertGreaterEqual(len(vs), 3)
+
+    def test_concurrent_saves_from_two_servers_on_one_folder_conflict(self):
+        # LOCK only covers one process; two servers on the same data folder share SQLite's lock. Every save of a
+        # round sends the same base_rev, so exactly one may win and the rest must get the conflict.
+        a, port_a = start_server(self.tmp)
+        self.addCleanup(stop_server, a)
+        b, port_b = start_server(self.tmp)
+        self.addCleanup(stop_server, b)
+        big = plan()
+        big["items"] += [{"id": "x%d" % i, "type": "task", "parent": "f1", "name": "Task %d" % i, "deps": []}
+                         for i in range(400)]
+        p = api(port_a, "POST", "/api/plans", {"name": "Race", "data": big})
+        rev, ports = p["rev"], [port_a, port_b] * 2
+        for rnd in range(15):
+            gate, got = threading.Barrier(len(ports)), [None] * len(ports)
+
+            def put(i):
+                body = dict(big, title="Round %d by %d" % (rnd, i))
+                gate.wait()
+                got[i] = request(ports[i], "PUT", "/api/plans/" + p["id"], {"data": body, "base_rev": rev},
+                                 {"X-User": "Tester"})
+            threads = [threading.Thread(target=put, args=(i,)) for i in range(len(ports))]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            codes = sorted(c for c, _ in got)
+            self.assertEqual(codes, [200] + [409] * (len(ports) - 1), "round %d" % rnd)
+            won = next(r for c, r in got if c == 200)
+            self.assertEqual(won["rev"], rev + 1)
+            rev = won["rev"]
+        stored = api(port_b, "GET", "/api/plans/" + p["id"])
+        self.assertEqual(stored["rev"], rev)
+        revs = [c["rev"] for c in api(port_b, "GET", "/api/plans/%s/changes?limit=5000" % p["id"])]
+        self.assertEqual(sorted(set(revs)), list(range(1, rev + 1)), "every saved rev logged once")
+        self.assertEqual(len([r for r in revs if r > 1]), rev - 1, "one title change per saved rev")
 
     @staticmethod
     def status(port, method, path, headers):
