@@ -204,7 +204,7 @@ Change log / Versions, an integration's deployment. Build one with
 `<Segmented attr="data-<key>" choices value onPick>`: a `role="group"` of
 buttons, the chosen one `aria-pressed="true"`, drawn in the soft accent
 (`--accent-soft` ground, `--accent` text, `--accent-line` edge), never solid.
-It stays hand-built rather than Radix ToggleGroup, which would swap
+Its buttons never shrink below their content (`min-width:max-content`). It stays hand-built rather than Radix ToggleGroup, which would swap
 `aria-pressed` for radio roles. The view tabs share the look but are a real tab
 list (`role="tablist"`, `aria-selected`, arrow keys; see `Main.tsx`). The map
 zoom uses the `.seg` frame for three plain buttons.
@@ -228,7 +228,12 @@ A single dot left of History, coloured by state: saved `--ok`, saving
 `--doing`, unsaved `--todo`, not saved `--red`, changed elsewhere `--late`.
 Its words ("Saved Dec 2 3:07 PM", by whom when loaded) are its tooltip and
 `aria-label`; it is focusable and `role="status"`, with the words in a
-visually hidden `.vh` span so screen readers hear each change.
+visually hidden `.vh` span so screen readers hear each change. A click opens
+`#savep` (a `Pop`): the state, when and by whom it was saved, the last change in
+the change log (fetched as the popover opens) and *Open History*.
+
+The plan title (`.ttl`) is as wide as its text (`field-sizing:content`, up to
+half the bar), so *As of* sits right after the name.
 
 ### Toolbar `.toolbar`
 The one row of plan tools above the view (decision 16): view tabs, the map's
@@ -283,7 +288,7 @@ opens on the last section shown (`planner.apsec`). Arrow keys, Home and End move
 along the list. `apNav()` builds the list from each `section[data-apsec]` in the
 dialog, in markup order: `data-aplabel` is the tab's name and `data-apicon` its
 icon, so a new section is markup only; a heading first in such a section is for
-screen readers only. Inside a section, `.aprow` is a muted label column and its
+screen readers only. The section list uses the app's list selection (`--accent-soft` and `--sel-bar`) on the dialog's own ground, with no band of its own. Inside a section, `.aprow` is a muted label column and its
 control (stacked on phones), and `.apacts` the section's actions at its foot
 with at most one hint under them. A new preference is one `.aprow` in the
 section it belongs to; a hint only where it prevents a mistake, one short line.
