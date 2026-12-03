@@ -41,7 +41,10 @@ const STATES: State[] = [
   settings('gen'), settings('map'), settings('plans'), settings('int'),
   // The map (#board). Selecting and focusing aren't saved; map-collapsed saves the collapse, so it runs last.
   { name: 'map-sel', run: async p => { await p.evaluate(() => ([...document.querySelectorAll('#grid .b')].find(b => b.querySelector('.cd')?.textContent === '2.1.3') as HTMLElement).click()); await p.waitForTimeout(250) } },
-  ...['blocked', 'late', 'risk', 'warn', 'bklink', 'ext'].map(k => ({ name: 'map-focus-' + k, run: press(`#tal .chip.alert[data-focus="${k}"]`) })),
+  ...['blocked', 'late', 'risk'].map(k => ({ name: 'map-focus-' + k, run: press(`#tal .chip.alert[data-focus="${k}"]`) })),
+  // The rest of the problems sit in the summary's Details popover.
+  ...['warn', 'bklink', 'ext'].map(k => ({ name: 'map-focus-' + k, run: async (p: Page) => { await p.click('#smd-btn'); await p.waitForSelector('#smd'); await press(`#smd .chip.alert[data-focus="${k}"]`)(p) } })),
+  menu('summary-details', '#smd-btn', '#smd'),
   { name: 'map-zoom-50', run: async p => { for (let i = 0; i < 5; i++) await press('#zm-out')(p) } },
   { name: 'map-zoom-150', run: async p => { for (let i = 0; i < 3; i++) await press('#zm-in')(p) } },
   menu2('map-lines-off', '#lines'), menu2('map-tags', '#tags'),

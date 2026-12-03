@@ -38,7 +38,7 @@
 .seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-line)}
 .seg>button:disabled{opacity:.4;cursor:default;background:none}
 
-/* Menu: a popover list under its button, opened and closed by menuSet() (wiring.js) for every menu. One family with the
+/* Menu: a popover list under its button, opened, closed and placed by Radix (Menu and Pop in ui/menus.tsx). One family with the
    fields: items are --ctl-sm rows at the fields' radius and inset, hover is the --hover tint, keyboard focus the same
    tint plus the --focus ring drawn inside. Items are buttons with role=menuitem; .msub is a second line, kbd.vkb a key
    hint, hr a full-width divider, .fh a group heading. .lgd (the legend) shares the popover surface. */
@@ -122,17 +122,17 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 /* Chip: a small rounded label. Modifiers: .rel (a release or team on a map row), .dir (Upstream/Downstream/Needed on the
    selected chain; .fdn filled, .rpre dashed), .late (overdue, late start; .rk dashed for at risk, .bad red), .st (a
    release's status; .active, .released), .ok. Map chips scale with --z. .alert (summary problems) is styled with the summary. */
-.chip{flex:none;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;padding:0 calc(var(--s3)*var(--z,1));border:1px solid var(--ink);border-radius:var(--r-full);background:var(--bg);color:var(--ink);font-size:calc(var(--t-xs)*var(--z,1));font-weight:var(--w-medium);font-style:normal;line-height:calc(18px*var(--z,1))}
+.chip{flex:none;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;padding:0 calc(var(--s3)*var(--z,1));border:1px solid var(--mark);border-radius:var(--r-full);background:var(--bg);color:var(--ink);font-size:calc(var(--t-xs)*var(--z,1));font-weight:var(--w-medium);font-style:normal;line-height:calc(18px*var(--z,1))}
 .chip.rel{max-width:7em}
 .chip.dir{font-weight:var(--w-bold)}
-.chip.dir.fdn{background:var(--ink);color:var(--bg)}
+.chip.dir.fdn{background:var(--mark);color:var(--bg)}
 .chip.dir.rpre{border-style:dashed}
 .chip.late{color:var(--late);border:1.5px solid var(--late);font-weight:var(--w-bold)}
 .chip.late.rk{border-style:dashed}
 .chip.late.bad{color:var(--red);border-color:var(--red)}
 .chip.st{justify-self:start;padding:var(--s1) var(--s3);font-size:var(--t-sm)}
 .chip.st.active{background:var(--conc)}
-.chip.st.released{background:var(--ink);color:var(--bg)}
+.chip.st.released{background:var(--mark);color:var(--bg)}
 .chip.ok{color:var(--ok);border-color:var(--ok)}
 
 /* Field: one control system for every text, number, date, URL and search input, select and textarea. It is styled by
@@ -223,12 +223,12 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .kpi.bad b{color:var(--red)}
 
 /* Toast: a short message at the bottom, gone after a few seconds. */
-.toast{position:fixed;left:50%;bottom:var(--s6);transform:translateX(-50%);z-index:var(--z-toast);max-width:min(560px,92vw);padding:var(--s3) var(--s5);border-radius:var(--r-2);background:var(--ink);color:var(--bg);box-shadow:var(--e2)}
+.toast{position:fixed;left:50%;bottom:var(--s6);transform:translateX(-50%);z-index:var(--z-toast);max-width:min(560px,92vw);padding:var(--s3) var(--s5);border-radius:var(--r-2);background:var(--mark);color:var(--bg);box-shadow:var(--e2)}
 .toast[hidden]{display:none}
 
 /* Status glyphs: one family of small inline shapes, the same states and colours as the map. .dot a task (round), .dia a
    milestone (diamond), .xq an external item (square). On the map they are .b bars, .mk diamonds and .xk squares. */
-.dot,.dia,.xq{flex:none;display:inline-block;background:var(--bg);border:2px solid var(--ink)}
+.dot,.dia,.xq{flex:none;display:inline-block;background:var(--bg);border:2px solid var(--mark)}
 .dot{width:calc(11px*var(--z,1));height:calc(11px*var(--z,1));margin:0 calc(9px*var(--z,1));border-width:1.5px;border-radius:var(--r-full)}
 .dot.done{background:var(--ok);border-color:var(--ok)}
 .dot.doing{background:var(--doing);border-color:var(--doing)}
@@ -239,7 +239,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .dot.lchain{border-color:var(--late);border-width:2px}
 .dot.chain{border-color:var(--red)}
 .dia{width:calc(10px*var(--z,1));height:calc(10px*var(--z,1));margin:0 calc(10px*var(--z,1));transform:rotate(45deg)}
-.dia.reached{background:var(--ink)}
+.dia.reached{background:var(--mark)}
 .dia.chain{border-color:var(--red);background:var(--red-soft)}
 .xq{width:calc(11px*var(--z,1));height:calc(11px*var(--z,1));margin:0 calc(9px*var(--z,1));border-radius:var(--r-1)}
 /* Link tag: a link's type and lag, lettered in the link's colour (decision 4). .bk blocked. */

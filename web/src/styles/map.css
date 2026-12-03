@@ -46,7 +46,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .lr .ico{font-size:calc(var(--t-md)*var(--z,1))}
 .lr.ms,.lr.ext{background:var(--bg)}
 .lr:not(.msh,.exth,.rlh):hover .nm{text-decoration:underline}
-.lr.on{box-shadow:inset 3px 0 0 var(--ink)}
+.lr.on{box-shadow:inset 3px 0 0 var(--mark)}
 .lr .cd{flex:none;color:var(--mute);font-size:calc(var(--t-sm)*var(--z,1));font-variant-numeric:tabular-nums}
 .lr .cd.idk,.tll .cd.idk{max-width:12em;overflow:hidden;text-overflow:ellipsis}
 .lr .ky{flex:none;font-size:calc(var(--t-sm)*var(--z,1));color:var(--accent);font-weight:var(--w-medium);white-space:nowrap}
@@ -101,7 +101,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .ah.bk{fill:var(--red)}
 .ah.ok{fill:var(--ok);opacity:.65}
 .g{stroke:var(--mute);stroke-width:1.2;stroke-dasharray:2 5;opacity:.7}
-.g.reached{stroke:var(--ink);stroke-dasharray:none;opacity:.45}
+.g.reached{stroke:var(--mark);stroke-dasharray:none;opacity:.45}
 .g.chain{stroke:var(--red)}
 .e.dim,.g.dim{opacity:.1}
 /* An item selected: only its chain's links show (hid hides the rest), thicker than normal, its direct links (cl1) thickest. */
@@ -113,7 +113,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .e.cl.sat{stroke-dasharray:6 5;opacity:1}
 .lk.cl{border-width:2px}
 .b,.sp{position:absolute;z-index:2;border-radius:var(--r-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-size:calc(var(--t-sm)*var(--z,1));padding:0 calc(8px*var(--z,1))}
-.b{border:1.5px solid var(--ink);background:var(--bg);cursor:grab;touch-action:none;--fc:0 0 transparent;--ls:0 0 transparent;--od:0 0 transparent;--cr:0 0 transparent;box-shadow:var(--fc),var(--ls),var(--od),var(--cr)}
+.b{border:1.5px solid var(--mark);background:var(--bg);cursor:grab;touch-action:none;--fc:0 0 transparent;--ls:0 0 transparent;--od:0 0 transparent;--cr:0 0 transparent;box-shadow:var(--fc),var(--ls),var(--od),var(--cr)}
 .b .cd{font-weight:var(--w-bold);margin-right:calc(5px*var(--z,1));font-variant-numeric:tabular-nums}
 .b.doing{background:color-mix(in srgb,var(--doing) 24%,var(--bg));border-color:var(--doing)}
 .b.done{background:color-mix(in srgb,var(--ok) 40%,transparent);border-color:var(--ok)}
@@ -130,13 +130,13 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .b.over{--od:inset -6px 0 0 var(--late)}
 .b.risk{--od:inset -6px 0 0 color-mix(in srgb,var(--late) 45%,var(--bg))}
 /* A release selected (#70): work outside it that it waits on is outlined, and its own done tasks show at half strength. */
-.b.rpre{outline:2px dashed var(--ink);outline-offset:2px}
+.b.rpre{outline:2px dashed var(--mark);outline-offset:2px}
 .rdn{opacity:.5}
-.b.on,.sp.on,.mk.on{outline:2px solid var(--ink);outline-offset:3px}
+.b.on,.sp.on,.mk.on{outline:2px solid var(--mark);outline-offset:3px}
 .b:hover{filter:brightness(.95)}
-.mk{position:absolute;z-index:3;width:calc(15px*var(--z,1));height:calc(15px*var(--z,1));transform:rotate(45deg);border:2px solid var(--ink);background:var(--bg);cursor:pointer}
+.mk{position:absolute;z-index:3;width:calc(15px*var(--z,1));height:calc(15px*var(--z,1));transform:rotate(45deg);border:2px solid var(--mark);background:var(--bg);cursor:pointer}
 .mk.lchain{border-color:var(--late)}
-.mk.reached{background:var(--ink)}
+.mk.reached{background:var(--mark)}
 .mk.chain{border-color:var(--red);background:var(--red-soft)}
 .mk.late{background:var(--late);border-color:var(--late)}
 .mk.risk{border-color:var(--late)}
@@ -149,15 +149,15 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .rlg{position:absolute;top:0;bottom:0}
 /* The triangle is 18 by 15 (at 100%); padding grows the button to a 24px-tall target (21px wide, so neighbours don't
    overlap) and the negative margin keeps the triangle where it was. */
-.rmk{--rpx:calc(1.5px*var(--z,1));--rpy:calc(4.5px*var(--z,1));position:absolute;z-index:2;display:inline-block;box-sizing:content-box;width:calc(18px*var(--z,1));height:calc(15px*var(--z,1));padding:var(--rpy) var(--rpx);margin:calc(-1*var(--rpy)) calc(-1*var(--rpx));border:0;background:none;cursor:pointer;--rs:var(--ink);--rf:var(--bg)}
+.rmk{--rpx:calc(1.5px*var(--z,1));--rpy:calc(4.5px*var(--z,1));position:absolute;z-index:2;display:inline-block;box-sizing:content-box;width:calc(18px*var(--z,1));height:calc(15px*var(--z,1));padding:var(--rpy) var(--rpx);margin:calc(-1*var(--rpy)) calc(-1*var(--rpx));border:0;background:none;cursor:pointer;--rs:var(--mark);--rf:var(--bg)}
 .rmk::before,.rmk::after{content:'';position:absolute;clip-path:polygon(0 0,100% 0,50% 100%)}
 .rmk::before{inset:var(--rpy) var(--rpx);background:var(--rs)}
 .rmk::after{inset:calc(var(--rpy) + 2px*var(--z,1)) calc(var(--rpx) + 3.5px*var(--z,1)) calc(var(--rpy) + 3.9px*var(--z,1));background:var(--rf)}
-.rmk.active{--rf:linear-gradient(90deg,var(--ink) 50%,var(--bg) 50%)}
-.rmk.released{--rf:var(--ink)}
+.rmk.active{--rf:linear-gradient(90deg,var(--mark) 50%,var(--bg) 50%)}
+.rmk.released{--rf:var(--mark)}
 .rmk.risk{--rs:var(--late)}
 .rmk.late{--rs:var(--late);--rf:var(--late)}
-.rmk.on{outline:2px solid var(--ink);outline-offset:0}
+.rmk.on{outline:2px solid var(--mark);outline-offset:0}
 .rmk:hover{filter:brightness(1.15)}
 .rml{position:absolute;z-index:1;overflow:hidden;font-size:calc(var(--t-xs)*var(--z,1));line-height:calc(16px*var(--z,1));color:var(--mute)}
 .rmn{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
@@ -166,10 +166,10 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .rmn:hover b{text-decoration:underline}
 /* A release's gate line, from under its triangle down the map: faint dashes (solid once released, late colour when
    overdue), full strength while the release is selected or hovered. */
-.rgl{position:absolute;top:0;z-index:1;width:calc(2px*var(--z,1));pointer-events:none;--rc:color-mix(in srgb,var(--ink) 35%,transparent);background:repeating-linear-gradient(to bottom,var(--rc) 0 calc(6px*var(--z,1)),transparent 0 calc(10px*var(--z,1)))}
-.rgl.released{background:var(--rc);--rc:color-mix(in srgb,var(--ink) 22%,transparent)}
+.rgl{position:absolute;top:0;z-index:1;width:calc(2px*var(--z,1));pointer-events:none;--rc:color-mix(in srgb,var(--mark) 35%,transparent);background:repeating-linear-gradient(to bottom,var(--rc) 0 calc(6px*var(--z,1)),transparent 0 calc(10px*var(--z,1)))}
+.rgl.released{background:var(--rc);--rc:color-mix(in srgb,var(--mark) 22%,transparent)}
 .rgl.late{--rc:color-mix(in srgb,var(--late) 70%,transparent)}
-.rgl.on,.rgl.hov{--rc:var(--ink)}
+.rgl.on,.rgl.hov{--rc:var(--mark)}
 .rgl.late:is(.on,.hov){--rc:var(--late)}
 .sp.feat{background:color-mix(in srgb,var(--conc) 55%,var(--bg))}
 /* Objective span: a thin summary bracket in the Gantt summary tones (bar plus end ticks turned down toward the rows below), drawn inside a transparent hit area. --p is the share of features done. */
@@ -199,15 +199,15 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .th{position:absolute;top:-4px;bottom:-4px;width:12px;cursor:ew-resize;z-index:1}
 .th.l{left:-6px}
 .th.r{right:-6px}
-.th::after{content:'';position:absolute;top:6px;bottom:6px;left:5px;width:2px;border-radius:var(--r-1);background:var(--ink);opacity:0}
+.th::after{content:'';position:absolute;top:6px;bottom:6px;left:5px;width:2px;border-radius:var(--r-1);background:var(--mark);opacity:0}
 .tk:hover .th::after,.tk.tdrag .th::after{opacity:1}
 .tk.tdrag,.tmk.tdrag{z-index:5;box-shadow:var(--e1);cursor:grabbing}
-.tk.draw{border-style:dashed;border-color:var(--ink)}
+.tk.draw{border-style:dashed;border-color:var(--mark)}
 .tsum{position:absolute;height:10px;border-radius:var(--r-1);background:var(--plan);border:1px solid var(--planb);cursor:pointer}
 .tsum i{position:absolute;left:0;top:0;bottom:0;background:var(--ok);border-radius:var(--r-1)}
 .tsum .cap{position:absolute;left:-3px;top:-3px;bottom:-3px;width:6px;border-radius:var(--r-1)}
-.tsum.obj{height:12px;border:2px solid var(--ink)}
-.tsum.obj::before,.tsum.obj::after{content:'';position:absolute;top:100%;border-top:6px solid var(--ink);border-left:5px solid transparent;border-right:5px solid transparent}
+.tsum.obj{height:12px;border:2px solid var(--mark)}
+.tsum.obj::before,.tsum.obj::after{content:'';position:absolute;top:100%;border-top:6px solid var(--mark);border-left:5px solid transparent;border-right:5px solid transparent}
 .tsum.obj::before{left:-2px}
 .tsum.obj::after{right:-2px}
 .tsum.late{border-color:var(--late)}
@@ -254,7 +254,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .tlp{position:absolute;z-index:1;overflow:hidden}
 .tlg{position:absolute;top:0;bottom:0;width:1px;background:color-mix(in srgb,var(--line) 75%,transparent)}
 .tlw{position:absolute;top:0;bottom:0;background:color-mix(in srgb,var(--conc) 40%,transparent)}
-.tlt{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.7}
+.tlt{position:absolute;top:0;bottom:0;width:2px;background:var(--mark);opacity:.7}
 .tlr{position:absolute;top:0;bottom:0;border-left:2px dashed var(--mute)}
 /* Gantt view: the timeline's parts, full height, its header sticky under the toolbar. */
 .ganttv{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-3);overflow:clip;touch-action:pan-y pinch-zoom}
@@ -308,15 +308,15 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .lkt{position:absolute;z-index:7;transform:translate(-50%,-100%);font-size:calc(var(--t-sm)*var(--z,1));font-weight:var(--w-bold);line-height:calc(18px*var(--z,1));padding:0 calc(6px*var(--z,1));border:1.5px solid var(--c);border-radius:var(--r-1);color:var(--c);background:var(--bg);white-space:nowrap;pointer-events:none}
 .xd{position:absolute;z-index:2;font-size:calc(var(--t-xs)*var(--z,1));color:var(--mute);white-space:nowrap;line-height:calc(18px*var(--z,1));pointer-events:none;padding:0 var(--s1);background:color-mix(in srgb,var(--bg) 85%,transparent)}
 .xd.late{color:var(--late);font-weight:var(--w-bold)}
-.xk{position:absolute;z-index:3;width:calc(14px*var(--z,1));height:calc(14px*var(--z,1));border:2px solid var(--ink);border-radius:var(--r-1);background:var(--bg);cursor:pointer}
+.xk{position:absolute;z-index:3;width:calc(14px*var(--z,1));height:calc(14px*var(--z,1));border:2px solid var(--mark);border-radius:var(--r-1);background:var(--bg);cursor:pointer}
 .xk.lchain{border-color:var(--late)}
-.xq.delivered,.xk.delivered{background:var(--ink)}
-.xq.committed,.xk.committed{background:linear-gradient(135deg,var(--bg) 50%,var(--ink) 50%)}
+.xq.delivered,.xk.delivered{background:var(--mark)}
+.xq.committed,.xk.committed{background:linear-gradient(135deg,var(--bg) 50%,var(--mark) 50%)}
 .xq.atrisk,.xk.atrisk{border-color:var(--late)}
 .xq.blocked,.xk.blocked{border-color:var(--red);background:var(--red-soft)}
 .xk.late{background:var(--late);border-color:var(--late)}
 .xk.crit{box-shadow:var(--crit-halo)}
-.xk.on{outline:2px solid var(--ink);outline-offset:3px}
+.xk.on{outline:2px solid var(--mark);outline-offset:3px}
 /* An external's run up to its gate: a thin dashed rail, tinted when blocked or at risk so it still reads as late. */
 .xb{position:absolute;z-index:2;height:calc(3px*var(--z,1));border-radius:var(--r-1);background:repeating-linear-gradient(90deg,var(--conc) 0 6px,transparent 6px 10px);cursor:pointer}
 .xb.delivered{background:var(--conc)}

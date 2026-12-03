@@ -5,7 +5,7 @@
 .scrim{display:none}
 /* The rail. color-scheme:dark keeps its native controls, scrollbars and var() colours on their dark values. One left
    edge (--s4 padding, items inset --s3) and one row height (--ctl-sm) for plans and releases. */
-.rail{position:sticky;top:0;z-index:var(--z-rail);display:flex;flex-direction:column;gap:var(--s3);height:100vh;overflow:auto;padding:var(--s4);background:var(--rail);color:var(--railink);color-scheme:dark}
+.rail{position:sticky;top:0;z-index:var(--z-rail);display:flex;flex-direction:column;gap:var(--s3);height:100vh;overflow:auto;padding:var(--s4);background:var(--rail);border-right:1px solid var(--railedge);color:var(--railink);color-scheme:dark}
 .rail .btn{border-color:var(--railline);background:transparent;color:inherit}
 .rail .btn:hover{background:var(--railhi)}
 .rail .btn.pri{background:var(--brand);border-color:var(--brand);color:var(--railstrong)}
@@ -66,11 +66,11 @@
 .ttl{flex:0 1 460px;padding:var(--s2) var(--s3);border:1px solid transparent;border-radius:var(--r-2);background:none;font-size:var(--t-lg);font-weight:var(--w-bold);line-height:1.25}
 .ttl:hover{border-color:var(--hair)}
 .ttl:focus{border-color:var(--accent);outline:none}
-.save{display:inline-flex;align-items:center;gap:var(--s2);font-size:var(--t-xs);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.save:not(:empty)::before{content:'';flex:none;width:6px;height:6px;border-radius:var(--r-full);background:var(--ok);opacity:.8}
-.save.err{color:var(--late);font-weight:var(--w-medium)}
-.save.err::before{background:var(--late)}
-.save.pend::before{background:var(--mute)}
+/* Save state: one dot left of History, in the state's colour; the words are its tooltip and accessible name. */
+.save{flex:none;display:grid;place-items:center;width:var(--ctl-xs);height:var(--ctl-xs);border-radius:var(--r-full);cursor:default}
+.save::before{content:'';width:8px;height:8px;border-radius:var(--r-full);background:var(--k,var(--mute))}
+.save.ok{--k:var(--ok)}.save.saving{--k:var(--doing)}.save.pend{--k:var(--todo)}.save.err{--k:var(--red)}.save.conflict{--k:var(--late)}
+.save[hidden]{display:none}
 .appbar .asof{font-weight:var(--w-regular)}
 .appbar .asof .ico{font-size:var(--ico-sm)}
 /* Rail footer (decision 34): you and the app, pinned to the bottom of the rail (and of the phone drawer) however far
@@ -184,7 +184,7 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .app.fullmap #views{flex:1;display:flex;flex-direction:column}
 .app.fullmap .board{flex:1}
 /* Sample-plan note: one slim dismissible line per plan. */
-.note{display:flex;align-items:center;gap:var(--s3);margin:0;padding:var(--s2) var(--s2) var(--s2) var(--s4);border-radius:var(--r-2);background:var(--accent-soft);color:var(--ink);font-size:var(--t-sm)}
+.note{display:flex;align-items:center;gap:var(--s3);margin:0;padding:var(--s2) var(--s2) var(--s2) var(--s4);border-radius:var(--r-2);background:var(--note);color:var(--ink);font-size:var(--t-sm)}
 .note[hidden]{display:none}
 .note .nti{color:var(--accent);font-size:var(--ico-md)}
 .note p{flex:1;margin:0}
@@ -203,7 +203,7 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .fltsum b{color:var(--ink)}
 .fltsum button{padding:var(--s2);border:0;background:none;color:var(--accent);font-size:var(--t-sm);font-weight:var(--w-medium);cursor:pointer}
 .fltsum button:hover{text-decoration:underline}
-/* Legend container (contents further down). Placed by placeMenu() like a menu. */
+/* Legend container (contents further down). Placed by Radix (Pop in ui/menus.tsx) like a menu. */
 .lgd{width:min(1120px,calc(100vw - 16px));font-size:var(--t-sm);line-height:1.35;color:var(--mute)}
 .lgd-hd{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:var(--s3);padding:var(--s2) var(--s2) var(--s2) var(--s5);background:var(--chrome);border-bottom:1px solid var(--hair)}
 .lgd-hd h2{margin:0;font-size:var(--t-lg);color:var(--ink)}
@@ -211,11 +211,11 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 
 /* ======================================================================= plan summary */
 /* plan summary (#47): one quiet line. A segmented bar in the map's status colours (every part a button that highlights
-   its tasks), "N of M tasks done · %", then each non-zero problem as coloured text with a small dot, separated by
-   middots (decision 26), or one quiet all-clear. Problems are plain text links: no pill border or fill, so the chart
-   below stays the loudest thing on screen. Pressed: a soft tint and underline. */
-.smry{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);min-height:28px;font-size:var(--t-sm)}
-.tpg{display:flex;align-items:center;gap:var(--s2) var(--s3);flex:0 1 auto;min-width:0}
+   its tasks), "N of M done · %", then at most three problems (blocked, late, at risk) as a dot and a count, or one
+   quiet all-clear, then Details: a popover with every problem at full count and the milestones and externals progress.
+   Problems are plain text buttons, no pill border or fill, so the chart below stays the loudest thing on screen.
+   Pressed: a soft tint and underline. */
+.smry{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4);min-height:28px;font-size:var(--t-sm)}
 .pb{display:flex;align-items:stretch;gap:var(--s1);width:clamp(90px,8vw,140px);height:18px;flex:none}
 .pbs{position:relative;flex:1 1 0;min-width:6px;padding:0;border:0;border-radius:var(--r-1);background:none;cursor:pointer;--c:var(--mute)}
 .pbs::before{content:'';position:absolute;inset:6px 0;border-radius:var(--r-1);background:var(--c);transition:inset var(--dur)}
@@ -230,24 +230,18 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .pbs.ready::before{box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--onyel) 30%,transparent)}
 .pbs.waiting::before{background:repeating-linear-gradient(135deg,var(--c) 0 2px,transparent 2px 5px);box-shadow:inset 0 0 0 1px var(--c)}
 .pbs.ready[aria-pressed=true]::before,.pbs.waiting[aria-pressed=true]::before{box-shadow:var(--ring-on)}
-.ptx{white-space:nowrap}
-.ptx b{font-variant-numeric:tabular-nums}
-.pmeta{color:var(--mute);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.pmeta>span::before{content:'·';margin-right:var(--s3);color:var(--mute);font-weight:var(--w-regular)}
+.ptx{white-space:nowrap;color:var(--mute)}
+.ptx b{color:var(--ink);font-variant-numeric:tabular-nums}
 .pmx{border:0;border-radius:var(--r-1);background:none;padding:var(--s1) var(--s2);margin:calc(-1*var(--s1)) calc(-1*var(--s2));color:inherit;font-size:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .pmx:hover{color:var(--accent);text-decoration-style:solid}
 .pmx[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);text-decoration:none}
-.att{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s5)}
-/* Above phone width the summary's parts are its own items: problems (spaced by their dots, no separators, so no line
-   starts with one) wrap one at a time only when the line is full, and the muted milestones and externals text goes
-   last with no width of its own, so it takes only the room left and is the first thing to give way. */
-@media(min-width:601px){
- .smry{column-gap:var(--s5)}
- .tpg,.att{display:contents}
- .pmeta{order:1;flex:1 1 0;container-type:inline-size}
- .pmeta>span{display:block;overflow:hidden;text-overflow:ellipsis}
- @container (width < 300px){.pmeta>span{visibility:hidden}}
-}
+.att{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s4)}
+#smd-btn{min-height:var(--ctl-xs);color:var(--mute)}
+/* Details: every problem with its full counts, then milestones and externals. */
+.smd{gap:0}
+.smd .chip.alert{margin:0;padding:var(--s1) var(--s3);min-height:var(--ctl-sm);justify-content:flex-start}
+.smd-p{margin:0;padding:var(--s1) var(--s3);color:var(--mute);font-size:var(--t-sm)}
+.smd .aok{margin:0;padding:var(--s2) var(--s3)}
 /* A problem: a dot and a count in its colour (--k), then plain words. */
 .chip.alert{display:inline-flex;align-items:center;max-width:none;min-height:var(--ctl-xs);padding:0 var(--s2);margin:0 calc(-1*var(--s2));border:0;border-radius:var(--r-1);background:none;color:var(--ink);font-size:var(--t-sm);font-weight:var(--w-regular);line-height:1.2;cursor:pointer;--k:var(--red)}
 .chip.alert>span{display:inline-flex;align-items:center;gap:var(--s2)}
@@ -260,6 +254,5 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .chip.alert.a-late{--k:var(--late)}
 .chip.alert.a-risk{--k:var(--late)}
 .chip.alert.a-risk>span::before{background:none;box-shadow:inset 0 0 0 1.5px var(--k)}
-.chip.amore{display:none;align-items:center;gap:var(--s2);min-height:var(--ctl-xs);padding:0 var(--s3);border:1px solid var(--hair);background:var(--bg);color:var(--ink);font-size:var(--t-sm);cursor:pointer}
 .aok{display:inline-flex;align-items:center;gap:var(--s2);font-weight:var(--w-medium);color:var(--ok)}
 .smry .asof{display:none;color:var(--mute)}

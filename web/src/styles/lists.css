@@ -43,7 +43,7 @@
 .gt .rn{display:table-cell;z-index:2;width:48px;min-width:48px;text-align:right;color:var(--mute);background:var(--chrome);font-variant-numeric:tabular-nums;cursor:pointer;padding:0 var(--s3);border-right:1px solid var(--line)}
 .gt th.rn{z-index:4}
 .gt td.rn:hover{color:var(--accent);text-decoration:underline}
-/* The Name column's width is --gnw on #gridv (#91, Sizes.gnApply()); longer names end in an ellipsis. Its header's right
+/* The Name column's width is --gnw on #gridv (#91, set from state/sizes.ts in Grid.tsx); longer names end in an ellipsis. Its header's right
    edge (.gnw) drags to resize it. */
 .gt .nmc{z-index:2;width:var(--gnw,320px);min-width:var(--gnw,320px);max-width:var(--gnw,320px);border-right:1px solid var(--line)}
 .gnw{position:absolute;top:0;bottom:0;right:-7px;width:12px;cursor:col-resize;touch-action:none}
