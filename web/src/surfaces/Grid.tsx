@@ -190,8 +190,9 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
     done(mv);
   };
   useLayoutEffect(() => {
+    // A long value shows from its start, as the classic editor (built as markup) did; React's select() scrolls to the end.
     const e = ref.current as HTMLInputElement; e.focus();
-    if (e.type === 'text') { if (ed.initial === undefined) e.select(); else { const n = e.value.length; e.setSelectionRange(n, n) } }
+    if (e.type === 'text') { if (ed.initial === undefined) { e.select(); e.scrollLeft = 0 } else { const n = e.value.length; e.setSelectionRange(n, n) } }
   }, []);
   const key = (e: KeyboardEvent) => {
     if (e.key === 'Enter') { e.preventDefault(); commit([1, 0]) }
