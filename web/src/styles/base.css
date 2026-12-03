@@ -1,0 +1,19 @@
+/* ======================================================================= base */
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:var(--t-md)/1.45 var(--font);overflow-x:clip;accent-color:var(--accent);caret-color:var(--accent);scrollbar-color:var(--conc) transparent}
+::selection{background:var(--accentbg);color:var(--ink)}
+table,input,.gt{font-variant-numeric:tabular-nums}
+:where(button,input,select,textarea){font:inherit;color:inherit}
+:focus-visible{outline:var(--focus);outline-offset:2px}
+.grow{flex:1}
+.ltc{color:var(--late);font-weight:700}
+.muted{margin:var(--s1) 0;color:var(--mute);font-size:var(--t-md)}
+.hint{margin:var(--s2) 0 0;color:var(--mute);font-size:var(--t-sm)}
+.empty{margin:0;padding:var(--s4);color:var(--mute)}
+/* Icon: an inline SVG from the sprite in index.html, drawn with icn('name') (core.js). Sized by font-size (1em), or the
+   --ico-* tokens; stroke follows currentColor. */
+.ico{width:1em;height:1em;flex:none;stroke-width:var(--ico-w,1.75);vertical-align:-.125em}
+.btn .ico,.menu [role^=menuitem]>.ico,.seg>button .ico{font-size:var(--ico-md)}
+.btn.icon .ico{font-size:var(--ico-lg)}
+.btn.icon.sm .ico,.btn .ico.cv{font-size:var(--ico-sm)}

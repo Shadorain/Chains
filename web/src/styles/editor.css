@@ -1,0 +1,45 @@
+/* ======================================================================= editor internals */
+/* A link row: its item, type tag, state, an Edit toggle and Remove; the type, lag, status and note open under it (.dbody).
+   Collapsed, a link with a note shows it as one muted line (.dnote). */
+.dep{border:1.5px solid var(--line);border-left:5px solid var(--c);border-radius:var(--r-sm);padding:var(--s1) var(--s1) var(--s1) var(--s3)}
+.dep:has(>.dbody:not([hidden])){padding-bottom:var(--s3);padding-right:var(--s3)}
+.dtop .lnk{flex:1;min-width:0}
+.dlk .cv{transition:transform var(--dur)}
+.dlk[aria-expanded=true] .cv{transform:rotate(180deg)}
+.dnote{margin:0 0 var(--s1);font-size:var(--t-sm);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.ilist+.btns,.ilist+.hint+.ilist+.btns{margin-top:var(--s2)}
+/* The editor's sections (decision 40): one ruled list of collapsed rows under the primary fields, each naming what is set. */
+.edsecs{margin-top:var(--s5);border-bottom:1px solid var(--line)}
+.edsecs>.more{margin-top:0;padding:var(--s1) 0}
+.edsecs>.more[open]{padding-bottom:var(--s4)}
+.edsecs>.more>summary .muted{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.edsecs>.more>summary>.edl{flex:none;white-space:nowrap}
+.edsecs>.more>.btns:first-of-type,.edsecs>.more>:is(.field,.two):nth-child(2){margin-top:var(--s2)}
+.dep.bk{border-color:var(--red);background:var(--redbg)}
+.dep.flash{animation:fl 1.2s}
+@keyframes fl{0%,40%{box-shadow:0 0 0 4px var(--yel)}100%{box-shadow:none}}
+.dtop{display:flex;align-items:center;gap:var(--s2)}
+.dtop .dot,.dtop .dia{margin:0 var(--s2) 0 0}
+.dst{flex:none;font-size:var(--t-sm);font-weight:700;white-space:nowrap}
+.dst.open{color:var(--ink)}
+.dst.satisfied{color:var(--mute)}
+.dst.blocked{color:var(--red)}
+.drow{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,.7fr) minmax(0,1.2fr);gap:var(--s3)}
+.drow label{display:block;margin-top:var(--s3);font-size:var(--t-sm);font-weight:600}
+.pick{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-sm);margin-top:var(--s3)}
+.pk{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s3);border-bottom:1px solid var(--line);font-size:var(--t-md);cursor:pointer}
+.pk input{margin:0}
+.pk .cd{flex:none;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:700;font-variant-numeric:tabular-nums}
+.pk .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pk.off{color:var(--mute);cursor:not-allowed}
+.pk em{font-size:var(--t-sm);font-style:normal;color:var(--mute);white-space:nowrap}
+/* The release editor's "left to release" parts (#70): each lists its items under it when clicked; "Hide the rest" follows. */
+.pk.rhd{padding:var(--s3) 0 0;border:0}
+.sws{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s3);align-items:center}
+.sw2{width:34px;height:34px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--mute);cursor:pointer;padding:0;display:grid;place-items:center;font-size:var(--t-lg);color:var(--mute);background:var(--bg)}
+.sw2.on{box-shadow:0 0 0 3px var(--ink)}
+/* The custom-colour swatch: a wheel through the PAL feature colours (map.js), so "any colour" reads at a glance. */
+.sw2.cust{position:relative;overflow:hidden;background:conic-gradient(#b64466,#cd9130,#3b874a,#038586,#3673cb,#725abd,#b64466)}
+.sw2.cust input{position:absolute;inset:-8px;width:50px;height:50px;opacity:0;cursor:pointer}
+
+@media(prefers-reduced-motion:reduce){.dep.flash{animation:none;box-shadow:0 0 0 4px var(--yel)}}

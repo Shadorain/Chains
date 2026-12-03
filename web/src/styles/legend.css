@@ -1,0 +1,41 @@
+/* ======================================================================= legend contents */
+/* legend: a panel over the view, opened with Legend in the toolbar and placed by placeMenu(). Its swatches are the
+   views' own elements (.b, .dot, .mk, .tk ...) taken out of absolute positioning, so they always match what's drawn. */
+.lgd-bd{isolation:isolate;padding:var(--s1) var(--s5) var(--s5)}
+.lgc{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:var(--s2) var(--s6);align-items:start}
+.lgd h3{margin:var(--s4) 0 var(--s3);font-size:var(--t-xs);font-weight:700;color:var(--ink);text-transform:uppercase;letter-spacing:.04em}
+.lgd h4{margin:var(--s4) 0 var(--s3);font-size:var(--t-sm);font-weight:700;color:var(--ink)}
+.lgh{margin:var(--s5) 0 0;padding-top:var(--s4);border-top:1px solid var(--hair);font-size:var(--t-lg);color:var(--ink)}
+.lgd ul{margin:0;padding:0 0 0 var(--s5)}
+.lgd li+li{margin-top:var(--s2)}
+.lgk ul{display:grid;gap:var(--s3);padding:0;list-style:none}
+.lgk li+li{margin:0}
+.lgk li{display:grid;grid-template-columns:120px minmax(0,1fr);gap:var(--s4);align-items:center}
+.lgd li b{font-weight:600;color:var(--ink);margin-right:var(--s2)}
+.lgw{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);min-height:20px}
+.lgd .lgw>*{margin:0;flex:none;cursor:default}
+.lgd :is(.b,.mk,.xk,.xb,.xd,.sp,.lk,.gapl,.fcs,.tk,.tmk,.tsum,.tln,.rmk,.rgl){position:relative;left:auto;top:auto}
+.lgd .b{display:inline-block;width:36px;height:18px;padding:0 var(--s2);line-height:14px}
+.lgd .b:hover{filter:none}
+.lgd .lgw>.mk{margin:0 var(--s2)}
+.lgd .lgw>.dia{margin:0 var(--s1)}
+.lgd .lgw>.rmk{--rpx:0px;--rpy:0px;margin:0 var(--s1)}
+.lgd .rgl{display:inline-block;height:20px}
+.lgd .lk,.lgd .lk:hover{transform:none}
+.lgd .xb{display:inline-block;width:30px}
+.lgd .sp{display:inline-block;width:52px;height:16px}
+.lgd .gapl,.lgd .fcs{display:inline-block;height:20px}
+/* #3673cb is PAL[0], the first feature colour */
+.lgd .fcs.lgf{background:#3673cb}
+.lgd .b.lgf{--fc:inset 0 4px 0 #3673cb}
+.lgd .tlp{position:static;overflow:visible;z-index:auto}
+.lgd .tk,.lgd .tsum{display:inline-block;width:40px}
+.lgd .tk .sg{left:3px;right:3px}
+.lgd .tsum i{width:45%}
+.lgd .tln{display:inline-block;width:20px}
+.lgv{position:relative;display:inline-block;width:24px;height:20px}
+.lgv>*{left:11px}
+.lgv>.tlw{left:3px;width:18px}
+.lgl{flex:none;overflow:visible}
+/* only the entries that apply to the current view (renderView sets data-view) */
+.lgd[data-view=map] [data-v]:not([data-v~=map]),.lgd[data-view=gantt] [data-v]:not([data-v~=gantt]),.lgd[data-view=list] [data-v]:not([data-v~=list]){display:none}

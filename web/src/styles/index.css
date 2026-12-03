@@ -1,0 +1,21 @@
+/* Relyk Chains stylesheet. The design system (tokens, components, rules) is documented in docs/DESIGN.md and shown
+   in docs/design-gallery.html. Never hard-code a colour or size in a rule: use a token below, or add one here.
+   VOICE work tool: calm, exact, dense
+   IDEA an engineer's network sheet: numbered work breakdown on the left, a ruled sequence grid on the right, gates drawn as diamonds on the column lines, every link lettered like a drawing callout
+   COLOUR one cool slate family for every neutral and the rail; one blue (indigo) for action and selection; link types ink, teal, violet, plum (none blue, so a line never reads as in progress); safety yellow for ready and the critical path, blue for in progress, grey for waiting, amber-brown for late, signal red only for blocked, green for done
+   TYPE the system UI font stack throughout (offline: no bundled or web fonts)
+   LAYOUT plan navigation in the dark left rail; app bar with the plan title; a one-line plan summary; the toolbar directly above the active view
+   (map, grid, Gantt or releases); menus and the legend open over the view; side panels slide in from the right, full screen on a phone */
+
+/* The stylesheet, one file per part, joined in this order by web/scripts/build.ts into dist/app.css. Order matters as in
+   one file: a later part wins over an earlier one at equal specificity. (No cascade layers: jsdom, which runs the smoke
+   test, can't parse them.) */
+@import "tokens.css";
+@import "base.css";
+@import "components.css";
+@import "shell.css";
+@import "map.css";
+@import "editor.css";
+@import "legend.css";
+@import "lists.css";
+@import "responsive.css";
