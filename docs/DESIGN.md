@@ -174,7 +174,7 @@ its slot today; any other hex shows as stored.
 
 Shared React pieces live in `web/src/ui/`: `controls.tsx` (`IconButton`,
 `PanelHeader`, `Segmented`, `CheckRow`, `LateFlag`), `fields.tsx` (`Select`,
-`Checkbox`, `NumberField`, `SwatchPicker`), `DateField.tsx` (`DateField`),
+`Checkbox`, `NumberField`, `SwatchPicker`), `DateField.tsx` (`DateField`), `Tip.tsx` (`Tip`, `TipProvider`),
 `Dialog.tsx` (`DialogShell`),
 `menus.tsx` (`Menu`, `Item`, `Check`, `Sep`, `Pop`) and `Icon.tsx` (`Ico`).
 The page has no native select, checkbox, number, colour or date input: use these. Each renders the classes below and passes ids, `data-*`
@@ -186,7 +186,7 @@ Modifiers: `.pri` the one main action, `.quiet` borderless (app bar, toolbar,
 "All releases"), `.danger` delete, `.icon` square icon-only button (close,
 remove, Undo, zoom, Legend, Full screen), `.sm` compact. An icon goes before the
 label (`icn('plus')+'Add'`); a button that opens a menu ends with
-`<Ico n="chev-down" c="cv" />`. An icon-only button is `<IconButton icon label>`: its label is the accessible name and the tooltip (`title` when the tooltip says more). `aria-pressed="true"` shows a toggle as on, in the soft accent;
+`<Ico n="chev-down" c="cv" />`. An icon-only button is `<IconButton icon label>`: its label is the accessible name and its tooltip (`tip` when the tooltip says more). `aria-pressed="true"` shows a toggle as on, in the soft accent;
 `data-armed` is the "click again to confirm" state set by `arm()`.
 
 ```html
@@ -337,7 +337,7 @@ markers, `--accent-soft` behind rows), apart from the open item's `--mark`.
 ### Resize edge `.sep`
 A 12px strip on an edge that drags to resize (panel widths, the Work breakdown
 column, the Grid's Name column, steps, the timeline height). `sepHandle(cls,
-'v'|'h', title, {label, min, max, now})` (`PanelEdge.tsx` and the map's handles) writes it as a focusable `role="separator"` with
+'v'|'h', tip, {label, min, max, now})` (`PanelEdge.tsx` and the map's handles) writes it as a focusable `role="separator"` with
 its values; without the object it's a pointer-only twin (`aria-hidden`). Its
 own class places it; `.sep` draws the 4px accent line on hover, focus and drag.
 Arrow keys resize it (Shift for bigger steps), double-click resets it.
@@ -443,6 +443,21 @@ for a year) and Home/End, Enter or a click to pick, Esc to close. Today has
 the `--accent-line` ring and `aria-current="date"`, the date the `--solid`
 fill, days outside `min`/`max` are off. Day cells are `--ctl-sm`, `--ctl` on
 touch screens.
+
+### Tooltip `.tip`
+`<Tip tip>` from `ui/Tip.tsx`, on `@radix-ui/react-tooltip`, wraps one element
+and shows its hint on hover (after 400ms; moving to a neighbour shows the next
+at once) and on keyboard focus, above it, in `--ink` on `--bg` at `--t-xs`,
+over dialogs (`--z-tip`). The tip describes; an icon-only control keeps its
+name in `aria-label` (`IconButton`'s `label`, which is also its tip unless
+`tip` says more), and map bars, markers and progress bars carry the same text
+as `aria-label`. A tip that explains why a button is off uses `wrap`, since a
+disabled button gets no hover. Menu items (`Item`, `Check`) and `Segmented`
+choices take `tip`. Touch screens show no tooltips: anything a tip says must
+be optional or also said elsewhere. The page uses no `title` attribute, with
+two exceptions where a tooltip can't attach: the `<title>` inside the map's SVG
+dependency lines and their drag handles, and the link handles and line tags the
+map's drag layer builds outside React (`mapDrag.ts`, `mapLayout.tsx`).
 
 ### Colour picker `.swp`
 `<SwatchPicker value onPick onHex onFocus>` in the feature editor: a `.btn`
