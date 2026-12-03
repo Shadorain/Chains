@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Relyk Chains design gallery</title>
-<link rel="stylesheet" href="../web/src/app.css">
+<link rel="stylesheet" href="../web/src/styles/index.css">
 <style>
 /* Gallery layout only. Popovers are shown in place instead of fixed under a button. */
 body{padding:var(--s5) var(--s6) 60px}
@@ -11,27 +11,27 @@ body{padding:var(--s5) var(--s6) 60px}
 .gx .row{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3)}
 .gx .demo-menu{position:static;display:flex;width:280px}
 .gx .demo-panel{position:static;transform:none;visibility:visible;width:440px;max-width:100%;height:auto;border:1px solid var(--hair);box-shadow:var(--e2)}
-.gx .demo-ov{position:static;padding:var(--s5);border-radius:var(--r-lg)}
-.gx .sw{display:inline-grid;place-items:end start;width:120px;height:56px;padding:var(--s2);border:1px solid var(--hair);border-radius:var(--r-md);font-size:var(--t-xs)}
+.gx .demo-ov{position:static;padding:var(--s5);border-radius:var(--r-3)}
+.gx .sw{display:inline-grid;place-items:end start;width:120px;height:56px;padding:var(--s2);border:1px solid var(--hair);border-radius:var(--r-2);font-size:var(--t-xs)}
 .gx code{font:var(--t-sm) var(--mono)}
 </style></head><body>
 <div class="gx">
 <div class="row"><h1 style="margin:0;font-size:var(--t-xl)">Relyk Chains design gallery</h1><span class="grow"></span>
 <div class="seg" role="group" aria-label="Theme"><button id="t-light" aria-pressed="true" onclick="document.documentElement.dataset.theme='light';this.setAttribute('aria-pressed','true');document.getElementById('t-dark').setAttribute('aria-pressed','false')">Light</button><button id="t-dark" aria-pressed="false" onclick="document.documentElement.dataset.theme='dark';this.setAttribute('aria-pressed','true');document.getElementById('t-light').setAttribute('aria-pressed','false')">Dark</button></div></div>
-<p class="muted">Every component from <code>web/src/app.css</code>, documented in <code>docs/DESIGN.md</code>. Switch the theme to check dark.</p>
+<p class="muted">Every component from <code>web/src/styles/</code>, documented in <code>docs/DESIGN.md</code>. Switch the theme to check dark.</p>
 
 <section><h2>Colour tokens</h2><p class="muted">Every colour is a step of a Radix Colors scale (Slate, Indigo, Blue, Red, Brown/Orange, Yellow, Grass, Teal, Violet, Plum); see docs/DESIGN.md, Colour.</p><div class="row">
 <span class="sw" style="background:var(--bg)">--bg</span><span class="sw" style="background:var(--chrome)">--chrome</span><span class="sw" style="background:var(--pane)">--pane</span><span class="sw" style="background:var(--raised)">--raised</span><span class="sw" style="background:var(--raised2)">--raised2</span><span class="sw" style="background:var(--conc)">--conc</span><span class="sw" style="background:var(--line)">--line</span>
-<span class="sw" style="background:var(--solid);color:var(--onsolid)">--solid</span>
-<span class="sw" style="background:var(--accent);color:var(--onfill)">--accent</span><span class="sw" style="background:var(--accentbg)">--accentbg</span><span class="sw" style="background:var(--ok);color:var(--onfill)">--ok</span><span class="sw" style="background:var(--late);color:var(--onfill)">--late</span>
-<span class="sw" style="background:var(--red);color:var(--onfill)">--red</span><span class="sw" style="background:var(--redbg)">--redbg</span><span class="sw" style="background:var(--yel);color:var(--onyel)">--yel</span><span class="sw" style="background:var(--doing);color:var(--onfill)">--doing</span><span class="sw" style="background:var(--todo);color:var(--onfill)">--todo</span><span class="sw" style="background:var(--hair)">--hair</span><span class="sw" style="background:var(--edge);color:var(--onfill)">--edge</span>
+<span class="sw" style="background:var(--solid);color:var(--on-solid)">--solid</span>
+<span class="sw" style="background:var(--accent);color:var(--onfill)">--accent</span><span class="sw" style="background:var(--accent-soft)">--accent-soft</span><span class="sw" style="background:var(--ok);color:var(--onfill)">--ok</span><span class="sw" style="background:var(--late);color:var(--onfill)">--late</span>
+<span class="sw" style="background:var(--red);color:var(--onfill)">--red</span><span class="sw" style="background:var(--red-soft)">--red-soft</span><span class="sw" style="background:var(--yel);color:var(--onyel)">--yel</span><span class="sw" style="background:var(--doing);color:var(--onfill)">--doing</span><span class="sw" style="background:var(--todo);color:var(--onfill)">--todo</span><span class="sw" style="background:var(--hair)">--hair</span><span class="sw" style="background:var(--edge);color:var(--onfill)">--edge</span>
 <span class="sw" style="background:var(--FS);color:var(--bg)">--FS</span><span class="sw" style="background:var(--SS);color:var(--onfill)">--SS</span><span class="sw" style="background:var(--FF);color:var(--onfill)">--FF</span><span class="sw" style="background:var(--SF);color:var(--onfill)">--SF</span><span class="sw" style="background:var(--rail);color:var(--railink)">--rail</span>
 </div>
-<p class="muted">Feature palette (PAL, map.js)</p><div class="row"><span class="sw" style="background:#3673cb"></span><span class="sw" style="background:#038586"></span><span class="sw" style="background:#725abd"></span><span class="sw" style="background:#b64466"></span><span class="sw" style="background:#cd9130"></span><span class="sw" style="background:#3b874a"></span><span class="sw" style="background:#708c34"></span><span class="sw" style="background:#93499e"></span><span class="sw" style="background:#4391b1"></span><span class="sw" style="background:#535c66"></span></div></section>
+<p class="muted">Feature palette (PAL, styles/palette.ts)</p><div class="row"><span class="sw" style="background:var(--pal-1)"></span><span class="sw" style="background:var(--pal-2)"></span><span class="sw" style="background:var(--pal-3)"></span><span class="sw" style="background:var(--pal-4)"></span><span class="sw" style="background:var(--pal-5)"></span><span class="sw" style="background:var(--pal-6)"></span><span class="sw" style="background:var(--pal-7)"></span><span class="sw" style="background:var(--pal-8)"></span><span class="sw" style="background:var(--pal-9)"></span><span class="sw" style="background:var(--pal-10)"></span></div></section>
 
 <section><h2>Type, spacing, radius, elevation</h2>
-<p style="font-size:var(--t-xs);margin:0">--t-xs 12</p><p style="font-size:var(--t-sm);margin:0">--t-sm 13</p><p style="font-size:var(--t-md);margin:0">--t-md 14 body</p><p style="font-size:var(--t-lg);margin:0">--t-lg 16</p><p style="font-size:var(--t-xl);margin:0">--t-xl 20</p><p style="font-size:var(--t-2xl);margin:0">--t-2xl 24</p>
-<div class="row" style="margin-top:var(--s4)"><span class="sw" style="border-radius:var(--r-sm)">--r-sm</span><span class="sw" style="border-radius:var(--r-md)">--r-md</span><span class="sw" style="border-radius:var(--r-lg)">--r-lg</span><span class="sw" style="box-shadow:var(--e1)">--e1</span><span class="sw" style="box-shadow:var(--e2)">--e2</span><span class="sw" style="box-shadow:var(--e3)">--e3</span></div>
+<p style="font-size:var(--t-xs);margin:0">--t-xs 12</p><p style="font-size:var(--t-sm);margin:0">--t-sm 13</p><p style="font-size:var(--t-md);margin:0">--t-md 14 body</p><p style="font-size:var(--t-lg);margin:0">--t-lg 16</p><p style="font-size:var(--t-xl);margin:0">--t-xl 20</p><p style="font-size:var(--t-xl);margin:0">--t-xl 24</p>
+<div class="row" style="margin-top:var(--s4)"><span class="sw" style="border-radius:var(--r-1)">--r-1</span><span class="sw" style="border-radius:var(--r-2)">--r-2</span><span class="sw" style="border-radius:var(--r-3)">--r-3</span><span class="sw" style="box-shadow:var(--e1)">--e1</span><span class="sw" style="box-shadow:var(--e2)">--e2</span><span class="sw" style="box-shadow:var(--e3)">--e3</span></div>
 <div class="row" style="margin-top:var(--s4);align-items:end"><i style="width:var(--s1);height:20px;background:var(--accent)"></i><i style="width:var(--s2);height:20px;background:var(--accent)"></i><i style="width:var(--s3);height:20px;background:var(--accent)"></i><i style="width:var(--s4);height:20px;background:var(--accent)"></i><i style="width:var(--s5);height:20px;background:var(--accent)"></i><i style="width:var(--s6);height:20px;background:var(--accent)"></i><span class="muted">--s1 … --s6</span></div>
 </section>
 
@@ -96,7 +96,7 @@ body{padding:var(--s5) var(--s6) 60px}
 <section><h2>Check rows <code>.fo</code> / <code>.pk</code>, resize edge <code>.sep</code></h2><div class="row" style="align-items:flex-start">
 <div class="menu fl demo-menu" style="flex-direction:column"><label class="fo"><input type="checkbox" checked><span class="dot ready"></span><span class="fl1">Ready to start</span><span class="fc">4</span></label><label class="fo"><input type="checkbox"><span class="dot done"></span><span class="fl1">Done</span><span class="fc">9</span></label></div>
 <div style="width:280px"><label class="pk"><input type="checkbox" checked><span class="cd">1.2.2</span><span class="nm">Connector for system A</span></label><label class="pk off"><input type="checkbox" disabled><span class="cd">2.1.4</span><span class="nm">Load and soak test</span><em>would loop</em></label></div>
-<div style="position:relative;width:160px;height:64px;border:1px solid var(--hair);border-radius:var(--r-md)"><div class="lbw sep sep-v" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Demo width" aria-valuenow="160" title="Focus or point at the edge"></div></div>
+<div style="position:relative;width:160px;height:64px;border:1px solid var(--hair);border-radius:var(--r-2)"><div class="lbw sep sep-v" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Demo width" aria-valuenow="160" title="Focus or point at the edge"></div></div>
 </div></section>
 </div>
 </body></html>

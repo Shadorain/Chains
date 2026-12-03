@@ -1,7 +1,7 @@
 # web/: the page
 
 The Relyk Chains page in React 19 and TypeScript, with Radix primitives for menus, popovers, dialogs and tabs, styled by
-`src/app.css`. The server (`server/`) serves its build at `/` and embeds it in the binary. Conventions and where each
+`src/styles/`. The server (`server/`) serves its build at `/` and embeds it in the binary. Conventions and where each
 surface lives: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Everything here is dev-time tooling except what ends up in `dist/`: three plain files (`index.html`, `app.js`,
