@@ -14,6 +14,14 @@ export function inlineScriptCsp(html: string | null): string {
     + "form-action 'none'; frame-ancestors 'none'").replaceAll("  ", " ");
 }
 
+let cspPage: Uint8Array | null = null;
+/** Re-hash when the served page differs from the last one hashed (a dev rebuild); the embedded page never changes. */
+export function refreshCsp(page: Uint8Array): void {
+  if (cspPage && Buffer.compare(cspPage, page) === 0) return;
+  cspPage = page;
+  CFG.csp = inlineScriptCsp(new TextDecoder().decode(page));
+}
+
 /** ipaddress.ip_address(name) succeeds: IPv4 in dotted quads, IPv6 with an optional %scope. */
 const ipLiteral = (name: string) => isIP(name) !== 0;
 
