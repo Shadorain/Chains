@@ -657,6 +657,10 @@ try {
     ok(!qe() && !isOpen(), 'a click outside closes quick edit');
     pc(barOf('2.1.3')); await sleep(60); $('#qe-full').click(); await sleep(60);
     ok(!qe() && isOpen() && $('#f-name').value === n0 && d.activeElement === $('#f-name'), 'Open in panel swaps quick edit for the drawer on the same item');
+    $('#dr [data-act=close]').click(); await sleep(30); $('#hist-btn').click(); await sleep(60); pc(barOf('2.1.3')); await sleep(60);
+    ok(qe() && $('#hist-btn').getAttribute('aria-pressed') === 'true', 'quick edit leaves History open');
+    $('#qe-full').click(); await sleep(60);
+    ok(isOpen() && $('#hist-btn').getAttribute('aria-pressed') === 'false', 'moving it to the drawer closes History');
     $('#dr [data-act=close]').click(); await sleep(30);
     pc(barOf('2.1.3'), {ctrlKey: true}); await sleep(60);
     ok(!qe() && isOpen() && $('#f-name').value === n0, 'Ctrl+click opens the drawer directly');
