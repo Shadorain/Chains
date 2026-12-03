@@ -245,8 +245,8 @@ Move up and Move down on the left and Delete on the right.
 
 ### Resize edge `.sep`
 A 12px strip on an edge that drags to resize (panel widths, the Work breakdown
-column, steps, the timeline height). `sepHandle(cls, 'v'|'h', title, {label,
-min, max, now})` in `core.js` writes it as a focusable `role="separator"` with
+column, the Grid's Name column, steps, the timeline height). `sepHandle(cls,
+'v'|'h', title, {label, min, max, now})` in `core.js` writes it as a focusable `role="separator"` with
 its values; without the object it's a pointer-only twin (`aria-hidden`). Its
 own class places it; `.sep` draws the 4px accent line on hover, focus and drag.
 Arrow keys resize it (Shift for bigger steps), double-click resets it.
