@@ -6,6 +6,7 @@ import { Gantt } from './Gantt';
 import { Grid } from './Grid';
 import { Releases } from './Releases';
 import { tl } from './Timeline';
+import { SaveDot } from './History';
 import { fd } from '../model/core';
 import { FST, fltOn, held, lateHeld } from '../model/compute';
 import { csv, exportText, jiraCsv } from '../model/export';
@@ -22,7 +23,7 @@ import legendHtml from './legend.html' with { type: 'text' };
 
 // ------------------------------------------------------------------ app bar
 function AppBar() {
-  const { S, C } = usePlan(), save = useStore(s => s.save), histOpen = useStore(s => s.v.histOpen), cur = useStore(s => s.cur);
+  const { S, C } = usePlan(), histOpen = useStore(s => s.v.histOpen), cur = useStore(s => s.cur);
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (set)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk are worked out as of this date. Click to change it';
   const dl = (ext: string, text: string, type?: string) => download('relyk-chains-' + fileSafe(S.title) + ext, text, type);
   return <header className="appbar">
@@ -31,8 +32,7 @@ function AppBar() {
       onBlur={e => { if (!e.target.value.trim()) soft(S => { S.title = 'Untitled plan' }) }} />
     <button className="btn quiet asof" id="asof-btn" data-cal="0" title={asTip} onClick={openPlanSettings}><Ico n="calendar" />{asTx}</button>
     <span className="grow"></span>
-    {/* The save state as one dot; its words are the tooltip, the accessible name and (read out) the live region's text. */}
-    <span id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} role="status" tabIndex={save.text ? 0 : -1} aria-label={save.tip || save.text} title={save.tip || save.text} hidden={!save.text}><span className="vh">{save.text}</span></span>
+    <SaveDot />
     <button className="btn quiet" id="hist-btn" aria-label="History" aria-pressed={histOpen} title="Change log and saved versions" disabled={!cur} onClick={() => setView({ histOpen: !histOpen, ...(histOpen ? {} : { sel: null, selRel: null, calOpen: false }) })}><Ico n="history" /><span className="bl">History</span></button>
     <Menu id="more" label="More" trigger={<button className="btn quiet icon" id="more-btn" aria-label="More" title="More: plan settings, copy, download, archive"><Ico n="more" /></button>}>
       <Item data-m="plan" onSelect={() => { openPlanSettings(); requestAnimationFrame(() => setTimeout(() => document.getElementById('c-ids')?.focus())) }}><Ico n="settings" />Plan settings</Item>
