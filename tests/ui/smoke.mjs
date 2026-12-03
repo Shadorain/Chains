@@ -1,7 +1,7 @@
 // UI smoke test: starts the server (server.py, or PLANNER_SERVER_CMD such as "bun run server/main.ts") with a
 // throwaway data folder, loads the page
 // in jsdom, creates the sample plan and clicks through the main features.
-//   cd tests/ui && npm install && npm test
+//   cd tests/ui && npm ci --ignore-scripts && npm test
 // Dev-only: jsdom is never needed to run Relyk Chains itself.
 import {JSDOM} from 'jsdom';
 import {spawn} from 'node:child_process';
