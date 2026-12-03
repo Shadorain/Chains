@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- launchd agent for Relyk Chains on macOS: starts when you log in.
-     Edit the two /Users/me/relyk-chains paths, then:
+     Put the binary (relyk-chains-darwin-arm64 or -darwin-x64) in /Users/me/relyk-chains and edit the two paths, then:
        cp deploy/com.relyk.chains.plist ~/Library/LaunchAgents/
        launchctl load ~/Library/LaunchAgents/com.relyk.chains.plist
      Stop with `launchctl unload` on the same file. -->
@@ -10,8 +10,7 @@
   <key>Label</key><string>com.relyk.chains</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/usr/bin/python3</string>
-    <string>/Users/me/relyk-chains/server.py</string>
+    <string>/Users/me/relyk-chains/relyk-chains-darwin-arm64</string>
   </array>
   <key>WorkingDirectory</key><string>/Users/me/relyk-chains</string>
   <key>RunAtLoad</key><true/>

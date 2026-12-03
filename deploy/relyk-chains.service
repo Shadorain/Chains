@@ -1,4 +1,5 @@
-# systemd unit for Relyk Chains. Assumes the app is unpacked in /opt/relyk-chains.
+# systemd unit for Relyk Chains. Assumes the binary is at /opt/relyk-chains/relyk-chains
+# (dist/relyk-chains-linux-x64 or -linux-arm64, renamed).
 #
 # As a system service (starts at boot):
 #   sudo cp deploy/relyk-chains.service /etc/systemd/system/
@@ -15,9 +16,9 @@ After=network.target
 
 [Service]
 WorkingDirectory=/opt/relyk-chains
-ExecStart=/usr/bin/python3 /opt/relyk-chains/server.py
+ExecStart=/opt/relyk-chains/relyk-chains
 # Data in /var/lib/relyk-chains; use PLANNER_HOST=0.0.0.0 to let other machines in.
-Environment=PLANNER_DATA=/var/lib/relyk-chains PLANNER_PORT=8080 PYTHONUNBUFFERED=1
+Environment=PLANNER_DATA=/var/lib/relyk-chains PLANNER_PORT=8080
 # Integrations: keep the admin token in a root-only file (chmod 600) and hand it over as a credential,
 # never on ExecStart, where every local user can see it in the process list.
 #LoadCredential=admin-token:/etc/relyk-chains/admin-token
