@@ -10,6 +10,7 @@ import { Hsb, hsBusyWhen, hsFit, hsReveal, useHScroll } from '../state/hscroll';
 import { GNMIN, gnMax, gnWidth, setGnW, sizes, useSizes } from '../state/sizes';
 import { editView, mutate, pollBusyWhen, store, toast } from '../state/store';
 import { openItem } from './QuickEdit';
+import { mselRange } from './Bulk';
 import { Ico } from '../ui/Icon';
 import { Fcs, KindGlyph, Tk } from './rowbits';
 
@@ -223,8 +224,8 @@ function gridHead(gsort: boolean, nw: number, W: number) {
     : <th key={c.k} style={{ minWidth: c.w + 'px' }}>{c.l}</th>)}</tr></thead>;
 }
 
-type BodyArgs = { S: Plan; C: Computed; rows: GRow[]; gsort: boolean; gsel: Sel | null; ed: Ed | null; done: (s: Sel) => (mv: [number, number] | null) => void };
-function gridBody({ S, C, rows, gsort, gsel, ed, done }: BodyArgs) {
+type BodyArgs = { S: Plan; C: Computed; rows: GRow[]; gsort: boolean; gsel: Sel | null; ed: Ed | null; msel: string[]; done: (s: Sel) => (mv: [number, number] | null) => void };
+function gridBody({ S, C, rows, gsort, gsel, ed, msel, done }: BodyArgs) {
   let n = 0;
   const span = GCOLS.length - 1;
   return rows.map(r => {
@@ -232,7 +233,7 @@ function gridBody({ S, C, rows, gsort, gsel, ed, done }: BodyArgs) {
     if (r.type === 'msh' || r.type === 'exth') { const ms = r.type === 'msh'; return <tr key={r.id} className="lane"><td className="rn"></td><td className="nmc" data-tog={r.id}><span className="gcar"><Ico n={(ms ? S.msCollapsed : S.extCollapsed) ? 'chev-right' : 'chev-down'} /></span>{ms ? 'Milestones' : 'External dependencies'}</td><td colSpan={span}><button className="lnk bare accent" data-gadd={ms ? 'ms' : 'ext'}><Ico n="plus" />{`Add ${ms ? 'milestone' : 'external dependency'}`}</button></td></tr> }
     if (r.type === 'nph') return <tr key={r.id} className="lane np"><td className="rn"></td><td className="nmc"><span className="gcar"></span>Not prioritized</td><td colSpan={span}></td></tr>;
     n++; const it = r as Item, lvl = gsort ? 0 : lvlOf(C, it);
-    return <tr key={it.id} className={it.type}><td className="rn" data-open={it.id} title="Open in editor">{n}</td>{GCOLS.map((c, ci) => {
+    return <tr key={it.id} className={it.type + (msel.includes(it.id) ? ' msel' : '')}><td className="rn" data-open={it.id} title="Open in editor">{n}</td>{GCOLS.map((c, ci) => {
       const can = canEdit(it, c.k), isSel = gsel?.id === it.id && gsel.k === c.k, editing = !!ed && ed.id === it.id && ed.k === c.k;
       const body = editing ? <Editor S={S} C={C} it={it} ed={ed} done={done(ed)} /> : null;
       if (ci === 0) return <td key={c.k} className={'nmc ed' + (isSel ? ' sel' : '') + (editing ? ' editing' : '')} data-id={it.id} data-k="name" style={{ paddingLeft: 8 + lvl * 20 + 'px' }}>{body ?? <>
@@ -296,7 +297,9 @@ export function Grid() {
     const ad = c('[data-add]'); if (ad) { add(ad.dataset.add as ItemType, ad.dataset.p || undefined); return }
     const ga = c('[data-gadd]'); if (ga) { add(ga.dataset.gadd as ItemType); return }
     const tg2 = c('[data-tog]'); if (tg2) { const id = tg2.dataset.tog!; editView((S, C) => { if (id === '__ms') S.msCollapsed = !S.msCollapsed; else if (id === '__ext') S.extCollapsed = !S.extCollapsed; else C.map[id]!.collapsed = !C.map[id]!.collapsed }); return }
-    const op = c('[data-open]'); if (op) { openItem(op.dataset.open!, { full: e.metaKey || e.ctrlKey, el: op }); return }
+    const op = c('[data-open]');
+    if (op && e.shiftKey) { mselRange([...gridEl()!.querySelectorAll<HTMLElement>('[data-open]')].map(r => r.dataset.open!), op.dataset.open!); return }
+    if (op) { openItem(op.dataset.open!, { full: e.metaKey || e.ctrlKey, el: op }); return }
     const td = c('td[data-k]'); if (!td) return;
     // A ticket link opens in a new tab on its own, without selecting the cell.
     if (c('a[href]')) return;
@@ -324,7 +327,7 @@ export function Grid() {
   const nw = gnWidth(W);
   return <div id="gridv" className="gridv" tabIndex={0} style={{ '--gnw': nw + 'px' } as CSSProperties} hidden={!on} role="tabpanel" aria-labelledby="tab-grid" onClick={onClick} onDoubleClick={onDbl} onKeyDown={onKey}>
     {on ? <table className="gt">{gridHead(gsort, nw, W)}
-      <tbody>{gridBody({ S, C, rows, gsort, gsel, ed, done })}</tbody></table> : null}
+      <tbody>{gridBody({ S, C, rows, gsort, gsel, ed, msel: v.msel, done })}</tbody></table> : null}
     <Hsb />
   </div>;
 }

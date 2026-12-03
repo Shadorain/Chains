@@ -540,6 +540,14 @@ selectors) and rewrites every reference to it.
   600px or narrower open the drawer. The popover leaves outside presses to the
   page (`onInteractOutside` prevented), so a drag on a bar never closes it and
   the views' own clicks switch or toggle it.
+- **Multi-select and the bulk bar** (`surfaces/Bulk.tsx`, decision 54): `v.msel`
+  lists the picked ids in the order picked; it is view state, never saved, and
+  cleared on opening a plan or an item. Shift+click toggles (map, Gantt),
+  Shift+click on Grid row numbers adds the range from the last pick; Ctrl/Cmd+A
+  (`Keys.tsx`, not in a field or an open menu/dialog) picks every task,
+  milestone and external drawn in the view, Esc clears. Each bulk action is one
+  `mutate()`, so one Undo. Shift+drag stays the step-width gesture on step
+  edges; Shift+Enter opens the drawer.
 - **Re-rendering panels**: React updates the drawer, menus, summary, History,
   Releases and the Integrations cards in place, so focus, the caret, a value
   being typed, scroll and open `<details>` survive a re-render. Give list

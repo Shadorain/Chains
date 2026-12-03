@@ -695,6 +695,63 @@ try {
     ok(!qe() && isOpen(), 'with Full panel, a click opens the drawer');
     $('#dr [data-act=close]').click(); await sleep(30)}
 
+  // multi-select: Shift+click picks items for the bulk bar; each bulk action is one Undo step; Esc clears
+  {const sc = (el, o = {}) => {fire(el, 'pointerdown'); fire(el, 'pointerup'); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: 5, clientY: 5, shiftKey: true, ...o}))};
+    const pdata = async () => {await sleep(1300); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data};
+    const cnt = () => $('#bulk .bulk-n')?.textContent, ids = ['2.1.1', '2.1.2', '2.1.3'].map(c => barOf(c).dataset.id);
+    const byId = (P, id) => P.items.find(i => i.id === id), undo = async () => {$('#undo').click(); await sleep(60)};
+    for (const c of ['2.1.1', '2.1.2', '2.1.3']) {sc(barOf(c)); await sleep(30)}
+    ok(cnt() === '3 selected' && $$('#grid .b.msel').length === 3 && $$('#grid .lr.msel').length === 3 && !isOpen() && !$('#qe'), 'Shift+click on three bars picks them: the bulk bar says 3 selected and they are marked');
+    sc(barOf('2.1.2')); await sleep(30);
+    ok(cnt() === '2 selected' && !barOf('2.1.2').classList.contains('msel'), 'Shift+click on a picked bar takes it out');
+    sc(barOf('2.1.2')); await sleep(30);
+    const blk0 = ['2.1.1', '2.1.2', '2.1.3'].map(c => barOf(c).classList.contains('blocked')).join();
+    $('#bulk-st-btn').click(); await sleep(40); $('#bulk-st [data-st=blocked]').click(); await sleep(80);
+    ok(['2.1.1', '2.1.2', '2.1.3'].every(c => barOf(c).classList.contains('blocked')), 'Status > Blocked sets all three');
+    await undo();
+    ok(['2.1.1', '2.1.2', '2.1.3'].map(c => barOf(c).classList.contains('blocked')).join() === blk0 && cnt() === '3 selected', 'one Undo takes the bulk status back on all three, keeping the selection');
+    const P0 = await pdata();
+    $('#bulk-ow-btn').click(); await sleep(40); typeTo($('#bulk-ow-in'), 'Bulk owner'); $('#bulk-ow-go').click(); await sleep(60);
+    $('#bulk-rel-btn').click(); await sleep(40); $('#bulk-rel [data-rel="-"]').click(); await sleep(60);
+    $('#bulk-dt-btn').click(); await sleep(40); typeTo($('#bulk-dt-in'), '7'); $('#bulk-dt-late').click(); await sleep(60);
+    let P = await pdata();
+    const shifted = ids.every(id => {const a = byId(P0, id), b = byId(P, id); return ['startBy', 'due'].every(f => !a[f] ? !b[f] : (Date.parse(b[f]) - Date.parse(a[f])) / 864e5 === 7)});
+    ok(ids.every(id => byId(P, id).owner === 'Bulk owner' && byId(P, id).rel === '-') && shifted, 'Owner, Release > No release and Dates > Later by 7 days apply to every picked item');
+    await undo(); await undo(); await undo(); P = await pdata();
+    ok(ids.every(id => JSON.stringify(byId(P, id)) === JSON.stringify(byId(P0, id))), 'three Undos take back the three bulk actions');
+    const links = Q => Q.items.reduce((n, i) => n + i.deps.length, 0);
+    // picked order: 2.1.1, 2.1.3, then 2.1.2 (taken out and picked again)
+    const ord = [ids[0], ids[2], ids[1]]; $('#bulk-chain').click(); await sleep(60); const say = $('#toast')?.textContent || ''; P = await pdata();
+    ok(/^\d+ links? added/.test(say) && ord.slice(1).every((id, i) => byId(P, id).deps.some(l => l.id === ord[i]) || say.includes('loop')), 'Link in order makes each picked item wait on the one picked before it (' + say + ')');
+    await undo(); P = await pdata();
+    ok(links(P) === links(P0), 'one Undo takes back every link it added');
+    const n0 = P.items.length; $('#bulk-del').click(); await sleep(20);
+    ok($('#bulk-del').textContent === 'Delete 3?' && $$('#grid .b').some(b => b.dataset.id === ids[0]), 'Delete asks for a second click first');
+    $('#bulk-del').click(); await sleep(60); P = await pdata();
+    ok(P.items.length === n0 - 3 && !$('#bulk'), 'the second click deletes all three and clears the selection');
+    await undo(); P = await pdata();
+    ok(P.items.length === n0, 'one Undo brings all three back');
+    sc(barOf('2.1.1')); await sleep(30); press('Escape'); await sleep(30);
+    ok(!$('#bulk') && !$$('#grid .msel').length, 'Esc clears the selection');
+    press('a', d, {ctrlKey: true}); await sleep(40);
+    const pick = $$('#grid .labels .lr').filter(r => /\b(task|ms|ext)\b/.test(r.className)).length;
+    ok(cnt() === `${pick} selected`, `Ctrl+A on the map picks every task, milestone and external shown (${pick})`);
+    pclick(barOf('2.1.1')); await sleep(40);
+    ok(!$('#bulk') && isOpen(), 'a plain click opens the item and clears the selection');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    {const f = $('#q-name') || $('#ttl'); f.focus(); press('a', f, {ctrlKey: true}); await sleep(30);
+      ok(!$('#bulk'), 'Ctrl+A in a text field selects its text, not items'); f.blur()}
+    $('[data-view=grid]').click(); await sleep(60);
+    const rn = $$('#gridv tr.task .rn'); sc(rn[0]); await sleep(30); sc(rn[3]); await sleep(30);
+    const all = $$('#gridv [data-open]'), a = all.indexOf(rn[0]), z = all.indexOf(rn[3]), want = all.slice(a, z + 1).filter(r => /\b(task|ms|ext)\b/.test(r.parentNode.className)).length;
+    ok(cnt() === `${want} selected` && $$('#gridv tr.msel').length === want, `Shift+click on two Grid row numbers picks the range between (${want})`);
+    press('Escape'); await sleep(30);
+    $('[data-view=gantt]').click(); await sleep(60);
+    const tk = $$('#ganttv .tk[data-id]'); sc(tk[0]); await sleep(30); sc(tk[1]); await sleep(30);
+    ok(cnt() === '2 selected' && $$('#ganttv .tk.msel').length === 2 && $$('#ganttv .tll.msel').length === 2, 'Shift+click picks Gantt bars too');
+    press('Escape'); await sleep(30);
+    $('[data-view=map]').click(); await sleep(60)}
+
   // undo
   {const name0 = $('#grid .lr.task .nm').textContent;
     $('#grid .lr.task').click(); await sleep(30);

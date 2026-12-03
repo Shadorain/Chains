@@ -32,7 +32,7 @@ export function openItem(id: string, o: { full?: boolean; el?: Element | null; t
   if (o.toggle && v.sel === id && !(o.full && v.qe === id)) { setView({ sel: null, selRel: null }); return }
   const q = !o.full && !!n && !!QUICK[n.type] && clickOpensQuick() && innerWidth > NARROW;
   anchor = o.el instanceof HTMLElement ? o.el : null;
-  setView({ sel: id, selRel: null, calOpen: false, qe: q ? id : null });
+  setView({ sel: id, selRel: null, calOpen: false, qe: q ? id : null, ...(v.msel.length ? { msel: [] } : {}) });
   if (!q && o.key) requestAnimationFrame(() => document.getElementById('f-name')?.focus());
 }
 /** The item's element in the view on screen: where it was clicked, else its bar, row or Grid name cell. */

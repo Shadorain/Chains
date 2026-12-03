@@ -18,6 +18,8 @@ export interface ViewState extends ViewCtx {
   prioRows: boolean;
   /** The item `sel` shows in quick edit instead of the drawer (surfaces/QuickEdit.tsx); quick edit only while it equals sel. */
   qe: string | null;
+  /** Items picked with Shift+click or Ctrl/Cmd+A for the bulk bar (surfaces/Bulk.tsx), in the order picked. Never saved. */
+  msel: string[];
   critOn: boolean; linesOn: boolean; tagsOn: boolean;
   /** Plan settings open in the drawer; History panel open. */
   calOpen: boolean; histOpen: boolean;
@@ -56,7 +58,7 @@ export interface AppState {
 
 const initView = (): ViewState => ({
   sel: null, selRel: null, focus: null, flt: { hide: [], compact: true }, view: 'map', relHide: null, relPage: null,
-  prioRows: false, qe: null, critOn: false, linesOn: LS.get(K.lines) !== '0', tagsOn: LS.get(K.tags) === '1',
+  prioRows: false, qe: null, msel: [], critOn: false, linesOn: LS.get(K.lines) !== '0', tagsOn: LS.get(K.tags) === '1',
   calOpen: false, histOpen: false, mapZ: zClamp(parseFloat(LS.get(K.mapzoom) || '')), full: false, railOpen: false, findOpen: false, importOpen: false,
 });
 export const ZMIN = .5, ZMAX = 2, ZSTEPS = [.5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -223,7 +225,7 @@ export async function openPlan(id: string) {
   conflicted = false; hist = []; behind = false;
   const S = norm(p.data) || blank(); if (!S.title) S.title = p.name;
   lastSaved = JSON.stringify(S); LS.set(K.last, p.id);
-  const v: ViewState = { ...state.v, view: (S.view || 'map'), flt: fltLoad(p.id), prioRows: LS.get(K.rows(p.id)) === 'prio', sel: null, selRel: null, relPage: null, calOpen: false, focus: null };
+  const v: ViewState = { ...state.v, view: (S.view || 'map'), flt: fltLoad(p.id), prioRows: LS.get(K.rows(p.id)) === 'prio', sel: null, selRel: null, relPage: null, calOpen: false, focus: null, msel: [] };
   set({
     cur: { id: p.id, rev: p.rev, name: p.name, archived: p.archived, updated: p.updated }, conflict: null, noteX: LS.get(K.notex(p.id)) === '1',
     save: savedSay(p),

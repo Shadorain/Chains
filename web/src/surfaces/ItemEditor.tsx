@@ -139,14 +139,13 @@ function TkSay({ S, it }: { S: Plan; it: Item }) {
 }
 
 // ------------------------------------------------------------------ item editor
-/** Status changes stamp the started and done dates (handlers.js). */
-export function setStatus(id: string, v: string) {
-  mutate(S => {
-    const it = itm(S, id)!, td = todayIso(); it.status = v; if (v === 'done') it.blocker = '';
-    if (it.type === 'ext') { if (v === 'delivered') { if (!it.doneOn) it.doneOn = td } else it.doneOn = '' }
-    if (it.type === 'task') { if (v === 'doing') { if (!it.startedOn) it.startedOn = td; it.doneOn = '' } else if (v === 'done') { if (!it.startedOn) it.startedOn = td; if (!it.doneOn) it.doneOn = td } else if (v === 'todo') { it.startedOn = ''; it.doneOn = '' } else it.doneOn = '' }
-  });
+/** Sets a status on an item in a plan edit, stamping the started and done dates (handlers.js). */
+export function stampStatus(it: Item, v: string) {
+  const td = todayIso(); it.status = v; if (v === 'done') it.blocker = '';
+  if (it.type === 'ext') { if (v === 'delivered') { if (!it.doneOn) it.doneOn = td } else it.doneOn = '' }
+  if (it.type === 'task') { if (v === 'doing') { if (!it.startedOn) it.startedOn = td; it.doneOn = '' } else if (v === 'done') { if (!it.startedOn) it.startedOn = td; if (!it.doneOn) it.doneOn = td } else if (v === 'todo') { it.startedOn = ''; it.doneOn = '' } else it.doneOn = '' }
 }
+export function setStatus(id: string, v: string) { mutate(S => stampStatus(itm(S, id)!, v)) }
 export const relName = (S: Plan, id: string) => S.releases.find(r => r.id === id)?.name;
 export function RelOpts({ S }: { S: Plan }) { return <>{S.releases.map(r => <option key={r.id} value={r.id}>{r.name || 'Untitled release'}</option>)}</> }
 

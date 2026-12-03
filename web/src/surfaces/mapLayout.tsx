@@ -104,12 +104,12 @@ function rowBits({ C, v, zf, sel, F, LW0, bx, step, rx, SC, cy }: Ctx) {
   const dirPill = (id: string) => { const c = cdir(id); return c ? <i className={`chip dir ${c}`} title={c === 'fup' ? `Upstream: ${C.lbl[sel!]} waits on this` : `Downstream: this waits on ${C.lbl[sel!]}`}>{(c === 'fup' ? 'Up' : 'Down') + (LW0 < 300 ? '' : 'stream')}</i> : null };
   const pt: Record<string, PtGeo> = {}, ptM = (id: string, i: number) => { const x = bx(step(id)); pt[id] = { l: x - 16 * zf, r: x + 16 * zf, y: cy(i), h: 20 * zf, row: i } };
   const msMark = (m: Item, i: number, key: string) => {
-    ptM(m.id, i); const g = step(m.id), ef = C.eff[m.id]!, cls = [ef, lateHeld(C, m.id) ? 'lchain' : '', held(C, m.id) ? 'chain' : '', C.df[m.id]?.od ? 'late' : C.df[m.id]?.rk ? 'risk' : '', v.critOn && C.crit.has(m.id) ? 'crit' : '', sel === m.id ? 'on' : '', cdir(m.id), F && !F.has(m.id) ? 'dim' : ''].join(' ');
+    ptM(m.id, i); const g = step(m.id), ef = C.eff[m.id]!, cls = [ef, lateHeld(C, m.id) ? 'lchain' : '', held(C, m.id) ? 'chain' : '', C.df[m.id]?.od ? 'late' : C.df[m.id]?.rk ? 'risk' : '', v.critOn && C.crit.has(m.id) ? 'crit' : '', sel === m.id ? 'on' : '', v.msel.includes(m.id) ? 'msel' : '', cdir(m.id), F && !F.has(m.id) ? 'dim' : ''].join(' ');
     return <div key={key} className={`mk ${cls}`} data-id={m.id} title={`${C.lbl[m.id]} ${m.name}: ${LBL[ef]}, gate after step ${g}${m.gate ? ' (pinned)' : ''}${dirTip(m.id)}${preTip(m.id)}. Drag to move`} style={{ left: bx(g) - 7.5 * zf, top: cy(i) - 7.5 * zf }}></div>;
   };
   const dueTag = (n: Item, i: number, x: number) => { const f = C.df[n.id] || {}, dl = n.type === 'ext' && n.status === 'delivered' ? (n.doneOn ? 'Delivered ' + fd(dn(n.doneOn)!) : '') : n.due ? (n.type === 'ext' ? 'Expected ' : 'Due ') + fd(dn(n.due)!) : ''; return dl ? <span key={'xd' + n.id} className={`xd${f.od ? ' late' : ''}${F && !F.has(n.id) ? ' dim' : ''}`} style={{ left: x, top: cy(i) - 9 * zf }}>{dl}</span> : null };
   const xMark = (x: Item, i: number, bar: boolean, key: string) => {
-    ptM(x.id, i); const g = step(x.id), ef = C.eff[x.id]!, f = C.df[x.id] || {}, dm = F && !F.has(x.id) ? ' dim' : '', cls = [ef, lateHeld(C, x.id) ? 'lchain' : '', f.od ? 'late' : '', v.critOn && C.crit.has(x.id) ? 'crit' : '', sel === x.id ? 'on' : '', cdir(x.id)].join(' ');
+    ptM(x.id, i); const g = step(x.id), ef = C.eff[x.id]!, f = C.df[x.id] || {}, dm = F && !F.has(x.id) ? ' dim' : '', cls = [ef, lateHeld(C, x.id) ? 'lchain' : '', f.od ? 'late' : '', v.critOn && C.crit.has(x.id) ? 'crit' : '', sel === x.id ? 'on' : '', v.msel.includes(x.id) ? 'msel' : '', cdir(x.id)].join(' ');
     const tip = `${C.lbl[x.id]} ${x.name}${x.team ? ' (' + x.team + ')' : ''}: ${LBL[ef]}${x.due ? ', expected ' + fd(dn(x.due)!) : ''}${dirTip(x.id)}${preTip(x.id)}`;
     return [bar && g > 0 ? <div key={key + 'b'} className={`xb ${ef}${dm}`} data-id={x.id} title={tip} style={{ left: 0, width: Math.max(0, bx(g) - 12 * zf), top: cy(i) - 4 * zf }}></div> : null,
       <div key={key} className={`xk ${cls}${dm}`} data-id={x.id} title={`${tip}${x.gate ? `, pinned to ${gateTxt(g)}` : ''}. Drag to move`} style={{ left: bx(g) - 7 * zf, top: cy(i) - 7 * zf }}></div>];
@@ -142,7 +142,7 @@ function mapRows(K: Ctx) {
     }
     const it = row as Item;
     const lvl = PM ? 0 : lvlOf(C, it), cd = C.lbl[it.id]!, pad = rowPad(lvl, W, zf), leaf = it.type === 'task' || it.type === 'ms' || it.type === 'ext';
-    const dim = (leaf ? F && !F.has(it.id) : !grpIn(it)) ? ' dim' : '', on = sel === it.id ? ' on' : '';
+    const dim = (leaf ? F && !F.has(it.id) : !grpIn(it)) ? ' dim' : '', on = (sel === it.id ? ' on' : '') + (v.msel.includes(it.id) ? ' msel' : '');
     const ef = C.eff[it.id]!, chn = leaf && held(C, it.id) ? ' chain' : '';
     const relN = it.type === 'task' ? S.releases.find(r => r.id === C.relOf[it.id])?.name : it.type === 'feat' ? S.releases.find(r => r.id === it.rel)?.name : '';
     const icon = leaf ? <KindGlyph C={C} n={it} rich /> : <button className="car" data-tog={it.id} aria-expanded={!it.collapsed} aria-label={`${it.collapsed ? 'Expand' : 'Collapse'} ${cd}`}><Ico n={it.collapsed ? 'chev-right' : 'chev-down'} /></button>;

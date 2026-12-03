@@ -1,0 +1,98 @@
+// Multi-select and the bulk bar (decision 54). Shift+click on a task, milestone or external (map, Gantt) adds or removes
+// it; on the Grid's row numbers it extends a range from the last one picked, as in a spreadsheet. Ctrl/Cmd+A picks every
+// item shown in the view, Esc clears. The selection is view state (v.msel), never saved. Each bulk action is one
+// mutate(), so one Undo takes it back.
+import { useState } from 'react';
+import { dn, iso, link } from '../model/core';
+import { downOf } from '../model/compute';
+import { delApply, delPlan } from '../model/items';
+import type { Item } from '../model/types';
+import { usePlan, useStore } from '../state/hooks';
+import { mutate, setView, store, toast } from '../state/store';
+import { IconButton } from '../ui/controls';
+import { Ico } from '../ui/Icon';
+import { Item as MItem, Menu, Pop, Sep } from '../ui/menus';
+import { Arm } from './edparts';
+import { stampStatus } from './ItemEditor';
+
+const PICK: Record<string, true> = { task: true, ms: true, ext: true };
+const pickable = (id: string) => !!PICK[store.get().plan.C.map[id]?.type ?? ''];
+/** Where a Grid range starts: the last row picked. */
+let rangeFrom: string | null = null;
+
+export function mselToggle(id: string) {
+  if (!pickable(id)) return;
+  const m = store.get().v.msel; rangeFrom = id;
+  setView({ msel: m.includes(id) ? m.filter(x => x !== id) : [...m, id] });
+}
+/** Shift+click on a Grid row: every pickable row from the last one picked to this one, in the order shown. */
+export function mselRange(order: string[], id: string) {
+  const a = rangeFrom ? order.indexOf(rangeFrom) : -1, b = order.indexOf(id);
+  if (a < 0 || b < 0) { mselToggle(id); return }
+  const m = store.get().v.msel, add = order.slice(Math.min(a, b), Math.max(a, b) + 1).filter(x => pickable(x) && !m.includes(x));
+  setView({ msel: [...m, ...(a > b ? add.reverse() : add)] });
+}
+export function mselClear() { rangeFrom = null; if (store.get().v.msel.length) setView({ msel: [] }) }
+/** Ctrl/Cmd+A: every task, milestone and external drawn in the open view, top to bottom. */
+export function mselAll() {
+  const v = store.get().v, sel = ({ map: '#grid .lr[data-id]', grid: '#gridv [data-open]', gantt: '#ganttv .tll[data-id]' } as Record<string, string>)[v.view];
+  if (!sel) return false;
+  const ids = [...new Set([...document.querySelectorAll<HTMLElement>(sel)].map(e => e.dataset.id ?? e.dataset.open!))].filter(pickable);
+  setView({ msel: ids }); return true;
+}
+
+// ------------------------------------------------------------------ the actions, each one plan edit
+const STATUS: [string, string][] = [['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done'], ['blocked', 'Blocked']];
+/** A task status as a milestone's or external's own. */
+const asKind = (it: Item, v: string) => it.type === 'ms' ? (v === 'done' ? 'done' : 'todo') : it.type === 'ext' ? ({ todo: 'pending', doing: 'committed', done: 'delivered', blocked: 'blocked' } as Record<string, string>)[v]! : v;
+const each = (ids: string[], f: (it: Item) => void) => mutate((_, C) => { for (const id of ids) { const it = C.map[id]; if (it) f(it) } });
+const setRelAll = (ids: string[], r: string) => each(ids, it => { if (it.type === 'task') it.rel = r });
+function shiftAll(ids: string[], n: number) {
+  each(ids, it => { for (const f of ['startBy', 'due'] as const) { const d = dn(it[f]); if (d !== null) it[f] = iso(d + n) } });
+}
+/** Links each picked item to the one before it (finish to start), in the order picked; a link that would close a loop is skipped. */
+function chainAll(ids: string[]) {
+  const C = store.get().plan.C; let made = 0, loop = 0;
+  mutate((_, C2) => {
+    for (let i = 1; i < ids.length; i++) {
+      const a = ids[i - 1]!, b = C2.map[ids[i]!]; if (!b || !C2.map[a] || b.deps.some(l => l.id === a)) continue;
+      if (downOf(C, [b.id]).has(a)) { loop++; continue }
+      b.deps.push(link(a, 'FS')); made++;
+    }
+  });
+  toast(`${made} ${made === 1 ? 'link' : 'links'} added${loop ? `; ${loop} skipped, ${loop === 1 ? 'it' : 'they'} would make a loop` : ''}.`);
+}
+function deleteAll(ids: string[]) {
+  mutate(S => { for (const id of ids) { if (!S.items.some(i => i.id === id)) continue; const { gone, back } = delPlan(S, id); delApply(S, gone, back) } });
+  setView({ msel: [], sel: null });
+}
+
+export function BulkBar() {
+  const msel = useStore(s => s.v.msel), { S, C } = usePlan(), [owner, setOwner] = useState(''), [days, setDays] = useState('7');
+  const ids = msel.filter(id => C.map[id]), n = ids.length;
+  if (!n) return null;
+  const tasks = ids.filter(id => C.map[id]!.type === 'task').length, dated = ids.some(id => C.map[id]!.startBy || C.map[id]!.due);
+  const sh = (sign: number) => { const d = Math.floor(+days); if (d > 0) shiftAll(ids, sign * d) };
+  return <div id="bulk" className="bulk" role="toolbar" aria-label="Bulk actions">
+    <b className="bulk-n">{`${n} selected`}</b>
+    <Menu id="bulk-st" label="Set status" trigger={<button className="btn sm" id="bulk-st-btn">Status<Ico n="chev-down" /></button>}>
+      {STATUS.map(([v, l]) => <MItem key={v} data-st={v} onSelect={() => each(ids, it => stampStatus(it, asKind(it, v)))}>{l}</MItem>)}
+    </Menu>
+    <Pop id="bulk-ow" label="Set owner" trigger={<button className="btn sm" id="bulk-ow-btn">Owner<Ico n="chev-down" /></button>}>
+      <form className="bulk-f" onSubmit={e => { e.preventDefault(); const o = owner.trim(); each(ids, it => { it.owner = o }) }}>
+        <label className="field">Owner<input id="bulk-ow-in" value={owner} placeholder="Blank clears it" onChange={e => setOwner(e.target.value)} /></label>
+        <button className="btn sm pri" id="bulk-ow-go">{`Set on ${n}`}</button></form>
+    </Pop>
+    <Menu id="bulk-rel" label="Move to release" trigger={<button className="btn sm" id="bulk-rel-btn" disabled={!tasks} title={tasks ? undefined : 'Only tasks have a release'}>Release<Ico n="chev-down" /></button>}>
+      <MItem data-rel="" onSelect={() => setRelAll(ids, '')}>Same as feature</MItem><MItem data-rel="-" onSelect={() => setRelAll(ids, '-')}>No release</MItem><Sep />
+      {S.releases.map(r => <MItem key={r.id} data-rel={r.id} onSelect={() => setRelAll(ids, r.id)}>{r.name || 'Untitled release'}</MItem>)}
+    </Menu>
+    <Pop id="bulk-dt" label="Shift dates" trigger={<button className="btn sm" id="bulk-dt-btn" disabled={!dated} title={dated ? undefined : 'None of them has a start-by or due date'}>Dates<Ico n="chev-down" /></button>}>
+      <div className="bulk-f"><label className="field">Shift start-by and due dates by<input id="bulk-dt-in" type="number" min="1" step="1" inputMode="numeric" value={days} onChange={e => setDays(e.target.value)} /></label>
+        <div className="btns"><button className="btn sm" id="bulk-dt-early" onClick={() => sh(-1)}>Earlier</button><button className="btn sm" id="bulk-dt-late" onClick={() => sh(1)}>Later</button></div></div>
+    </Pop>
+    <button className="btn sm" id="bulk-chain" disabled={n < 2} title="Each one waits on the one picked before it (finish to start)" onClick={() => chainAll(ids)}><Ico n="link" />Link in order</button>
+    <Arm className="btn sm danger" id="bulk-del" label="Delete" armed={`Delete ${n}?`} onFire={() => deleteAll(ids)} />
+    <IconButton icon="x" id="bulk-x" label="Clear selection" title="Clear selection (Esc)" onClick={mselClear} />
+  </div>;
+}

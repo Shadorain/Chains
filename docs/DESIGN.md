@@ -317,6 +317,13 @@ status, expected date and contact for an external. Its `.panel-hd` carries the
 kind and ID, *Open in panel* (`i-panel`) and close. No links, notes or actions:
 those stay in the drawer, one click away.
 
+### Bulk bar `#bulk`
+`surfaces/Bulk.tsx` (decision 54). Floats at the foot of the window while items
+are picked: "N selected", then Status, Owner, Release and Dates (menus and
+popovers in the shared `.menu` shell), *Link in order*, Delete (asks once more)
+and clear. Picked items wear the accent (`.msel`: an outline on bars and
+markers, `--accent-soft` behind rows), apart from the open item's `--mark`.
+
 ### Resize edge `.sep`
 A 12px strip on an edge that drags to resize (panel widths, the Work breakdown
 column, the Grid's Name column, steps, the timeline height). `sepHandle(cls,

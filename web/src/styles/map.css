@@ -328,3 +328,6 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
    release selected, Needed (dashed) on work outside it that it waits on. It takes the place of the owner and release pills
    on those rows until the selection is cleared. */
 .lr:has(.chip.dir) .ow{display:none}
+/* Multi-select (surfaces/Bulk.tsx): items picked for the bulk bar, in the accent so they read apart from the open item (--mark). */
+.lr.msel,.tll.msel,#gridv tr.msel>td{background:var(--accent-soft)}
+.b.msel,.mk.msel,.xk.msel,.tk.msel{outline:2px solid var(--accent);outline-offset:2px}

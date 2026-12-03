@@ -247,3 +247,8 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .FS{--c:var(--FS)}.SS{--c:var(--SS)}.FF{--c:var(--FF)}.SF{--c:var(--SF)}
 .tp.FS,.tp.SS,.tp.FF,.tp.SF{color:var(--c)}
 .tp.bk{background:var(--red);border-color:var(--red);color:var(--onfill)}
+/* Bulk bar #bulk (surfaces/Bulk.tsx): floats at the foot of the window while items are picked. */
+.bulk{position:fixed;left:50%;bottom:var(--s5);transform:translateX(-50%);z-index:var(--z-panel);display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:var(--s2);max-width:calc(100vw - 2*var(--s3));padding:var(--s2) var(--s3);background:var(--raised);border:1px solid var(--rim);border-radius:var(--r-3);box-shadow:var(--e2)}
+.bulk-n{padding:0 var(--s2);font-weight:var(--w-medium);white-space:nowrap}
+.bulk-f{display:flex;flex-direction:column;gap:var(--s3);padding:var(--s2)}
+.bulk-f .field{margin-top:0}

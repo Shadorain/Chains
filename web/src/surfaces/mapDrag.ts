@@ -14,6 +14,7 @@ import { relShow } from '../state/releases';
 import { setLbW, setStDef, setStLive, setTlH, sizes, stMin } from '../state/sizes';
 import { editView, mutate, pollBusyWhen, setFlt, setView, store, toast, zClamp } from '../state/store';
 import { openItem } from './QuickEdit';
+import { mselToggle } from './Bulk';
 import { zoomTo } from '../state/actions';
 import type { Geo, GeoLine } from './mapLayout';
 import { rowPad } from './mapLayout';
@@ -499,7 +500,7 @@ export function installMap(x: MapCtx): () => void {
     if (rm) { const id = rm.dataset.rmk!, nx = v.selRel === id ? null : id; if (nx) relShow(nx); setView({ selRel: nx, sel: null }); return }
     const tg = t.closest<HTMLElement>('[data-tog]'); if (tg) { toggle(tg.dataset.tog!); return }
     const el = t.closest<HTMLElement>('[data-id]');
-    if (el) { openItem(el.dataset.id!, { full: e.metaKey || e.ctrlKey, el, toggle: true }); return }
+    if (el) { if (e.shiftKey) mselToggle(el.dataset.id!); else openItem(el.dataset.id!, { full: e.metaKey || e.ctrlKey, el, toggle: true }); return }
     if (v.sel || v.selRel || v.calOpen) setView({ sel: null, selRel: null, calOpen: false });
   });
   on(board, 'keydown', (e: KeyboardEvent) => {
