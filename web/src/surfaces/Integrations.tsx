@@ -56,7 +56,7 @@ export function useIntegrations(open: boolean, showTab: () => void) {
 }
 export type IntApi = ReturnType<typeof useIntegrations>;
 
-function Chip({ p, on }: { p: IntItem; on: boolean }) {
+export function Chip({ p, on }: { p: IntItem; on: boolean }) {
   if (!p.enabled) return <span className="chip">{on ? 'Not saved yet' : 'Off'}</span>;
   return p.can_write ? <span className="chip late"><Ico n="alert" />Can write</span> : <span className="chip ok"><Ico n="check" />Read only</span>;
 }

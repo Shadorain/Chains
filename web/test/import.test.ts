@@ -1,0 +1,95 @@
+// Golden tests for import and live sync: the classic import.js and sync.js model functions, sliced out of their files and
+// run in a vm beside core.js, against the TS port on the same rows. Made-up ids are renamed to positions before comparing.
+import { describe, expect, test } from 'bun:test';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import vm from 'node:vm';
+import * as core from '../src/model/core';
+import * as cm from '../src/model/compute';
+import * as ex from '../src/model/export';
+import * as im from '../src/model/import';
+import * as sy from '../src/model/sync';
+import type { Plan } from '../src/model/types';
+
+const ROOT = join(import.meta.dir, '..', '..'), JS = join(ROOT, 'static', 'js');
+const slice = (f: string, from: string, to: string) => { const s = readFileSync(join(JS, f), 'utf8'); return s.slice(s.indexOf(from), s.indexOf(to)) };
+/** core.js plus import.js's model part (and sync.js's, on request) in a fresh context. */
+function classic() {
+  const ctx: any = { document: { querySelector: () => null, addEventListener() {} }, Store: { relPage: null }, console, Date, Math, JSON, Set, Map, Object, Array, String, Number, TextDecoder };
+  vm.createContext(ctx);
+  vm.runInContext(readFileSync(join(JS, 'core.js'), 'utf8'), ctx, { filename: 'core.js' });
+  vm.runInContext(slice('import.js', 'const IMP=', 'function impPreview') + ';this.Import={IFIELDS,parseCSV,pdate,pstatus,guessMap,buildImport,impMatch,impApply,JMARK};', ctx);
+  vm.runInContext(slice('sync.js', 'function syncRows', 'const syncSeenKey') + slice('sync.js', 'const SYST=', 'let syncOut=') + ';this.Sync={syncRows,syncApply,syncGone,syncPending};', ctx);
+  return ctx;
+}
+const put = (ctx: any, name: string, v: unknown) => { ctx.__v = v; vm.runInContext(name + '=__v', ctx) };
+const clone = <T>(v: T): T => JSON.parse(JSON.stringify(v));
+/** JSON with every id from these lists (in order) renamed to its position. */
+function canon(v: unknown, ...lists: { id: string }[][]) {
+  const m = new Map<string, string>(); lists.forEach((l, k) => l.forEach((x, n) => { if (!m.has(x.id)) m.set(x.id, `#${k}.${n}`) }));
+  return JSON.parse(JSON.stringify(v, (_k, x) => typeof x === 'string' && m.has(x) ? m.get(x) : x));
+}
+const src = (rows: string[][], objName: string, m?: im.FieldMap) => ({ head: rows[0]!.map(h => String(h).trim()), rows: rows.slice(1), m: m || im.guessMap(rows[0]!.map(h => String(h).trim())), objName });
+const builtOut = (b: any) => canon(b, b.items, b.rels);
+
+const jira = readFileSync(join(ROOT, 'tests', 'jira-export.csv'), 'utf8');
+const smp = () => core.norm(core.sample())!;
+const jiraOf = (S: Plan) => ex.jiraCsv(S, cm.recalc(S, { sel: null, selRel: null, focus: null, flt: { hide: [], compact: true }, view: 'map', relHide: null, relPage: null }).C);
+const CSVS: [string, string][] = [
+  ['jira export', jira],
+  ['sample plan Jira download', jiraOf(smp())],
+  ['plain sheet', 'Task name,Owner,Start,Finish,Predecessors,Status,Feature,Notes\nDesign,Ann,3/4/2027,3/14/2027,,Done,UI,"multi\nline"\nBuild,Bo,15/04/2027,2027-05-01,1FS;3,in progress,UI,\nTest,,04-May-27,46000,2 SS,blocked,QA,=1+1\nShip,,,,"1, 2, 9",,QA,\'=x\n'],
+  ['semicolons and tabs', 'name;deps;type\nA;;epic\nB;A-1;story\n'],
+  ['tabbed', 'Summary\tIssue key\tIssue Type\tParent\nE\tK-1\tEpic\t\nS\tK-2\tStory\tK-1\nSub\tK-3\tSub-task\tK-2\n'],
+];
+
+describe('import matches import.js', () => {
+  test('parseCSV(), pdate(), pstatus()', () => {
+    const O = classic().Import;
+    for (const [, t] of CSVS) expect(im.parseCSV(t)).toEqual(clone(O.parseCSV(t)));
+    for (const v of ['2027-01-05x', '45000', '45000.5', '3/4/27', '13/4/2027', '2/30/2027', '15/Jan/27 12:00 AM', '1 March 2027', 'March 3, 2027', 'nope', '', null, '19999'])
+      expect(im.pdate(v)).toBe(O.pdate(v));
+    for (const v of ['Closed', 'In Review', 'On hold', 'Backlog', '', null]) expect(im.pstatus(v)).toBe(O.pstatus(v));
+  });
+  for (const [name, t] of CSVS) test('buildImport(): ' + name, () => {
+    const O = classic().Import, rows = im.parseCSV(t);
+    expect(im.guessMap(rows[0]!)).toEqual(clone(O.guessMap(rows[0])));
+    expect(builtOut(im.buildImport(src(rows, 'Imported work')))).toEqual(builtOut(clone(O.buildImport(src(rows, 'Imported work')))));
+  });
+  for (const [name, t] of CSVS) test('impApply() into a new plan and again into it: ' + name, () => {
+    const old = classic(), rows = im.parseCSV(t);
+    const run = (I: any, P: Plan) => { const a = I.impApply(P, I.buildImport(src(rows, 'X'))); const b = I.impApply(P, I.buildImport(src(rows, 'X'))); return { a: [a.upd.length, a.add.length], b: [b.upd.length, b.add.length], P } };
+    const mine = run(im, { ...core.blank(), items: [] }), theirs = clone(run(old.Import, { ...old.Core.blank(), items: [] }));
+    expect(canon(mine, mine.P.items, mine.P.releases)).toEqual(canon(theirs, theirs.P.items, theirs.P.releases));
+  });
+  test('impApply() into the sample plan from its own Jira download changes nothing', () => {
+    const old = classic(), S = smp(), rows = im.parseCSV(jiraOf(S));
+    const P = clone(S), x = im.impApply(P, im.buildImport(src(rows, 'X')));
+    const Q = clone(S); put(old, 'S', Q); const y = old.Import.impApply(Q, old.Import.buildImport(src(rows, 'X')));
+    expect([x.upd.length, x.add.length]).toEqual([y.upd.length, y.add.length]);
+    expect(x.add.length).toBe(0);
+    expect(canon(P, P.items, P.releases)).toEqual(canon(clone(Q), Q.items, Q.releases));
+    expect(im.impSummary(im.buildImport(src(rows, 'X')), S)).toMatch(new RegExp(`${S.items.length} already in this plan will be updated; 0 will be added`));
+  });
+});
+
+describe('live sync matches sync.js', () => {
+  const rec = (key: string, title: string, type: string, cat: string, o: Partial<sy.SyncRec> = {}): sy.SyncRec => ({ key, title, type, status: '', status_category: cat, assignee: '', due: '', start: '', done: '', parent_key: '', blocks: [], labels: [], release: '', url: 'http://jira.example/browse/' + key, ...o });
+  const pull = (): sy.SyncState & { records: sy.SyncRec[] } => ({ label: 'Jira', owns: ['name', 'status', 'owner', 'due'], records: [rec('SYN-1', 'Epic one', 'Epic', 'doing'), rec('SYN-2', 'Story two', 'Story', 'done', { parent_key: 'SYN-1', assignee: 'Kim', due: '2027-05-01', blocks: ['SYN-3'] }), rec('SYN-3', 'Story three', 'Story', 'todo', { parent_key: 'SYN-1', release: 'R9' }), rec('S1-T1', 'Renamed', 'Story', 'done', { assignee: '' })] });
+  test('syncApply() three times, syncGone(), syncPending()', () => {
+    const old = classic(), S = smp(); S.items.find(i => i.type === 'task')!.key = 'S1-T1'; S.items.filter(i => i.type === 'task')[1]!.key = 'GONE-1';
+    const steps = (Sy: any, P: Plan) => {
+      const st = pull(), out: any[] = [];
+      Sy.syncApply(P, st); out.push(clone(P)); Sy.syncApply(P, st); out.push(JSON.stringify(P) === JSON.stringify(out[0]));
+      st.records[1]!.assignee = ''; st.records[1]!.due = ''; st.records[1]!.title = 'Story 2'; Sy.syncApply(P, st); out.push(clone(P));
+      out.push(Sy.syncGone(P, st).map((i: any) => i.key));
+      P.items.find(i => i.key === 'SYN-3')!.status = 'doing'; P.items.find(i => i.key === 'SYN-2')!.owner = 'Lee';
+      out.push(Sy === sy ? sy.syncPending(P, st, true) : (put(old, 'S', P), old.Sync.syncPending(st, true)));
+      return { out, P };
+    };
+    const A = clone(S); put(old, 'S', A);
+    const theirs = clone(steps(old.Sync, A)), mine = steps(sy, clone(S));
+    expect(canon(mine, mine.P.items, mine.P.releases)).toEqual(canon(theirs, theirs.P.items, theirs.P.releases));
+    expect(mine.out[1]).toBe(true);
+  });
+});

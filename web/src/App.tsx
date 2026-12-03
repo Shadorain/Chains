@@ -7,6 +7,11 @@ import { conflictKeep, conflictLoad, setView } from './state/store';
 import { Main } from './surfaces/Main';
 import { Rail } from './surfaces/Rail';
 import { Settings } from './surfaces/Settings';
+import { QuickFind, Shortcuts } from './surfaces/Find';
+import { History, SaveVersion } from './surfaces/History';
+import { Import } from './surfaces/Import';
+import { Keys } from './surfaces/Keys';
+import { SyncRunner } from './surfaces/Sync';
 
 /** "This plan changed somewhere else": a 409 on save. Load drops local edits; Keep saves over theirs. */
 function Conflict() {
@@ -41,9 +46,15 @@ export function App() {
     </div>
     <aside id="dr" className="panel" aria-label="Edit item"></aside>
     <div className="drh sep sep-v" data-pw="drw" role="separator" tabIndex={0} aria-orientation="vertical" aria-controls="dr" aria-label="Editor width" title="Drag to resize the panel. Double-click to reset it"></div>
-    <aside id="hp" className="panel aux" aria-label="History"></aside>
+    <History />
     <div className="drh sep sep-v" data-pw="hpw" role="separator" tabIndex={0} aria-orientation="vertical" aria-controls="hp" aria-label="History width" title="Drag to resize the panel. Double-click to reset it"></div>
     <Settings open={settings} onClose={() => setSettings(false)} />
+    <Import />
+    <SaveVersion />
+    <QuickFind />
+    <Shortcuts />
+    <Keys />
+    <SyncRunner settingsOpen={settings} showSettings={() => setSettings(true)} />
     <Conflict />
     <Toast />
   </>;

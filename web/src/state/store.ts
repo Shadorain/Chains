@@ -194,6 +194,19 @@ export function conflict(b: Record<string, unknown>) {
 export async function conflictLoad() { set({ conflict: null }); if (!await openPlan(state.cur!.id)) conflict({}) }
 export async function conflictKeep() { set({ conflict: null }); await flush(true) }
 addEventListener('beforeunload', e => { if (state.cur && JSON.stringify(state.plan.S) !== lastSaved) { flush(); e.preventDefault() } });
+/** Import restoring a backup: the plan list again from the server. */
+export async function reloadPlans() { set({ plans: await db.list(false) }) }
+/** History > Restore: the server's restored plan replaces S, and the plan before it stays in Undo. */
+export function restored(data: unknown, rev: number) {
+  histPush(JSON.stringify(state.plan.S));
+  const S = norm(data) || state.plan.S; lastSaved = JSON.stringify(S);
+  if (state.cur) set({ cur: { ...state.cur, rev } });
+  commit(S);
+}
+/** Save version: take the new rev only if nothing else saved in between, or the next autosave would conflict. */
+export function versionSaved(rev: number) { if (state.cur && rev === state.cur.rev + 1) set({ cur: { ...state.cur, rev } }) }
+/** A 409 waits on the conflict dialog: autosave and live sync hold. */
+export const isConflicted = () => conflicted;
 
 // ------------------------------------------------------------------ plans
 export async function openPlan(id: string) {

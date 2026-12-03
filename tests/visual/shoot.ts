@@ -32,8 +32,19 @@ const STATES: State[] = [
   menu('menu-more', '#more-btn', '#more'), menu('menu-view', '#vw-btn', '#vwl'), menu('menu-add', '#add-btn', '#add'), menu('menu-filter', '#flt-btn', '#flt'),
   { name: 'menu-account', run: async p => { if ((p.viewportSize()?.width || 0) < 900) await press('#rail-tg')(p); await p.click('#acct-btn'); await p.waitForSelector('#acct'); await p.waitForTimeout(150) } },
   settings('gen'), settings('map'), settings('plans'), settings('int'),
+  // Import, History, Save version, Quick find and the shortcuts panel. History's panel is unmasked for its states.
+  { name: 'import-empty', run: async p => { await press('#imp-file')(p); await p.waitForSelector('#impd #impf') } },
+  { name: 'import-csv', run: async p => { await press('#imp-file')(p); await p.setInputFiles('#impf', { name: 'work.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) }); await p.waitForSelector('#impsum'); await p.waitForTimeout(150) } },
+  { name: 'import-jira', run: async p => { await press('#imp-file')(p); await p.setInputFiles('#impf', join(ROOT, 'tests', 'jira-export.csv')); await p.waitForSelector('#impsum'); await p.waitForTimeout(150) } },
+  { name: 'history', run: async p => { await p.addStyleTag({ content: UNHP }); await press('#hist-btn')(p); await p.waitForSelector('#hpl .hc'); await p.waitForTimeout(150) } },
+  { name: 'history-versions', run: async p => { await p.addStyleTag({ content: UNHP }); await press('#hist-btn')(p); await press('#hp [data-ht=versions]')(p); await p.waitForSelector('#hpl .hv'); await p.waitForTimeout(150) } },
+  { name: 'save-version', run: async p => { await p.addStyleTag({ content: UNHP }); await press('#hist-btn')(p); await press('#ver-btn')(p); await p.waitForSelector('#vdl #vdn'); await p.waitForTimeout(150) } },
+  { name: 'quick-find', run: async p => { await p.keyboard.press('Control+k'); await p.waitForSelector('#qf-q'); await p.keyboard.type('log'); await p.waitForTimeout(200) } },
+  { name: 'shortcuts', run: async p => { await p.keyboard.press('?'); await p.waitForSelector('#qf-keys'); await p.waitForTimeout(150) } },
   { name: 'settings-int-unlocked', run: async p => { await settings('int').run!(p); await p.click('[data-int="jira"] [data-ion]'); await p.waitForSelector('[data-int="jira"] [data-pane]'); await p.waitForTimeout(150) } },
 ];
+const CSV = 'Task name,Owner,Start,Finish,Predecessors,Status,Feature\nDesign,Ann,3/4/2027,3/14/2027,,Done,UI\nBuild,Bo,3/15/2027,4/30/2027,1,In progress,UI\nTest,Cy,5/3/2027,5/20/2027,2,,QA\n';
+const UNHP = '#hp{visibility:visible!important}';
 const THEMES = ['light', 'dark'] as const;
 const SIZES = [[1440, 900], [390, 844]] as const;
 // Pinned: the clock (so "As of", times and "ago" agree), the viewer's preferences and fonts (Chromium flags below).
