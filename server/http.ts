@@ -4,7 +4,7 @@ import type { Server } from "bun";
 import { CFG, MAX_BODY, VERSION, WRITE_METHODS } from "./config";
 import { tx } from "./db";
 import { routeInt } from "./integrations/routes";
-import { dumps, head, isDict, loads, lstripChars, parseQs, pyInt, strftime, strip, unquote, urlparse, ValueErr, type Dict } from "./py";
+import { dumps, head, isDict, loads, lower, lstripChars, parseQs, pyInt, strftime, strip, unquote, urlparse, ValueErr, type Dict } from "./py";
 import { route, type Reply } from "./routes";
 import { blocked } from "./security";
 import { contentType, type StaticFiles } from "./static";
@@ -15,6 +15,26 @@ const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
 function log(line: string): void {
   if (process.env.PLANNER_QUIET) return;
   process.stderr.write(`${strftime("%H:%M:%S")} ${line}\n`);
+}
+
+/** Who is asking. With --trust-user-header, the sign-in proxy's header (its --users display name if it has one), or
+ * null when the request doesn't carry exactly one; X-User is ignored. Else the page's X-User. */
+export function userOf(h: Headers): string | null {
+  const name = CFG.user_header;
+  if (!name) return head(strip(unquote(h.get("x-user") ?? "")) || "unknown", 80);
+  // Bun joins repeated headers with ", ", so two copies (the proxy passed on one the client sent instead of replacing
+  // it) show as a comma; trust neither. A single value with ", " in it is refused too: sign-in names don't have one.
+  const raw = h.get(name);
+  let u = raw === null || raw.includes(", ") ? "" : strip(raw);
+  if (!u) return null;
+  // Header bytes arrive as Latin-1; proxies send UTF-8.
+  const bytes = Buffer.from(u, "latin1");
+  try {
+    u = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  } catch {
+    // not UTF-8: keep the Latin-1 reading, as server.py does
+  }
+  return head(CFG.users.get(lower(u)) || u, 80);
 }
 
 function sendBytes(code: number, data: Uint8Array | string, ctype: string, cache = "no-store", close = false): Response {
@@ -132,6 +152,12 @@ export function makeHandler(files: StaticFiles) {
       if (!got) return fail(404, "Not found");
       return sendBytes(200, got.data, contentType(got.name), "no-cache", clientClose);
     }
+    const user = userOf(req.headers);
+    // Health stays open so container health checks and the page's first probe work without a sign-in.
+    if (user === null && !(parts.length === 2 && parts[1] === "health")) {
+      return fail(401, `Not signed in: this server takes your name from the sign-in proxy's ${CFG.user_header} header, `
+        + "and this request has no single one", true);
+    }
     // Read the body before touching the database, and answer after, so one slow client can't stall everyone.
     let b: Dict = {};
     if (WRITE_METHODS.includes(method)) {
@@ -144,13 +170,12 @@ export function makeHandler(files: StaticFiles) {
         throw e;
       }
     }
-    const user = head(strip(unquote(req.headers.get("x-user") ?? "")) || "unknown", 80);
     let res: Reply;
     try {
       // Integration calls wait on outside servers, so they run their own short transactions between calls.
       if (parts[1] === "integrations" || (parts.length === 4 && parts[1] === "plans" && (parts[3] === "sync" || parts[3] === "push"))) {
         const ip = server.requestIP(req)?.address ?? "";
-        res = await routeInt(method, parts.slice(1), b, user, ip.startsWith("::ffff:") ? ip.slice(7) : ip, req.headers.get("x-admin-token") ?? "");
+        res = await routeInt(method, parts.slice(1), b, user ?? "", ip.startsWith("::ffff:") ? ip.slice(7) : ip, req.headers.get("x-admin-token") ?? "");
       } else {
         res = tx(con => route(method, parts.slice(1), q, b, con, user));
       }

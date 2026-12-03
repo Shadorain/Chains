@@ -4,7 +4,7 @@
 var Grid=(()=>{
 // ----------------------------------------------------------------------- grid
 const GCOLS=[
- {k:'name',l:'Name',w:320},{k:'key',l:'Ticket',w:110},{k:'kind',l:'Type',w:120},{k:'owner',l:'Owner',w:130},
+ {k:'name',l:'Name'},{k:'key',l:'Ticket',w:110},{k:'kind',l:'Type',w:120},{k:'owner',l:'Owner',w:130},
  {k:'status',l:'Status',w:150},{k:'startBy',l:'Start by',w:112,d:1},{k:'due',l:'Due',w:112,d:1},{k:'startedOn',l:'Started',w:112,d:1},{k:'doneOn',l:'Done',w:112,d:1},
  {k:'rel',l:'Release',w:150},{k:'deps',l:'Depends on',w:230},{k:'step',l:'Step',w:64},{k:'prio',l:'Priority',w:84},{k:'flags',l:'Flags',w:190},{k:'notes',l:'Notes',w:280}];
 const GEDIT={obj:['name','key','owner','notes'],feat:['name','key','owner','rel','deps','notes'],task:['name','key','owner','status','startBy','due','startedOn','doneOn','rel','deps','prio','notes'],ms:['name','owner','status','due','deps','notes'],ext:['name','key','owner','status','due','doneOn','deps','notes']};
@@ -62,7 +62,7 @@ function gridRows(){
 }
 function renderGrid(){
  const el=$('#gridv'),rows=gridRows();let n=0;
- const head=`<tr><th class="rn">#</th>${GCOLS.map((c,i)=>c.k==='prio'?`<th style="min-width:${c.w}px" aria-sort="${gsort?'ascending':'none'}"><button class="gsb" data-gsort aria-pressed="${gsort}" title="${gsort?'Back to the work breakdown order':'Sort by priority'}">${c.l}${gsort?' ▲':''}</button></th>`:`<th class="${i===0?'nmc':''}" style="min-width:${c.w}px">${c.l}</th>`).join('')}</tr>`;
+ const head=`<tr><th class="rn">#</th>${GCOLS.map(c=>c.k==='prio'?`<th style="min-width:${c.w}px" aria-sort="${gsort?'ascending':'none'}"><button class="gsb" data-gsort aria-pressed="${gsort}" title="${gsort?'Back to the work breakdown order':'Sort by priority'}">${c.l}${gsort?' ▲':''}</button></th>`:c.k==='name'?`<th class="nmc">${c.l}${Sizes.gnHtml()}</th>`:`<th style="min-width:${c.w}px">${c.l}</th>`).join('')}</tr>`;
  const body=rows.map(r=>{
   if(r.add){const lab={task:'Add task',feat:'Add feature',obj:'Add objective'}[r.add];return `<tr class="addr"><td class="rn"></td><td class="nmc" data-add="${r.add}" data-p="${esc(r.parent||'')}" style="padding-left:${12+r.lvl*20}px">${icn('plus')} ${lab}</td><td colspan="${GCOLS.length-1}"></td></tr>`}
   if(r.type==='msh'||r.type==='exth'){const ms=r.type==='msh';return `<tr class="lane"><td class="rn"></td><td class="nmc" data-tog="${r.id}"><span class="gcar">${icn((ms?S.msCollapsed:S.extCollapsed)?'chev-right':'chev-down')}</span>${ms?'Milestones':'External dependencies'}</td><td colspan="${GCOLS.length-1}"><button class="glink" data-gadd="${ms?'ms':'ext'}">${icn('plus')}Add ${ms?'milestone':'external dependency'}</button></td></tr>`}
@@ -77,7 +77,7 @@ function renderGrid(){
   return `<tr class="${it.type}"><td class="rn" data-open="${esc(it.id)}" title="Open in editor">${n}</td>${cells}</tr>`;
  }).join('');
  el.innerHTML=`<table class="gt"><thead>${head}</thead><tbody>${body}</tbody></table>`+Scroll.HSB;
- Scroll.hsFit('grid');
+ Sizes.gnApply();Scroll.hsFit('grid');
 }
 const gridTrs=()=>[...$('#gridv').querySelectorAll('tbody tr')].filter(tr=>tr.querySelector('td[data-k]'));
 function gridGo(rows,ri,ci){const td=rows[ri].querySelectorAll('td[data-k]')[ci];if(td){Store.gsel={id:td.dataset.id,k:td.dataset.k};renderGrid();const n=$('#gridv').querySelector('td.sel');if(n){n.scrollIntoView({block:'nearest'});Scroll.hsReveal('grid',n)}}}
@@ -177,7 +177,7 @@ $('#gridv').addEventListener('click',e=>{
 });
 $('#gridv').addEventListener('dblclick',e=>{const td=e.target.closest('td[data-k]');if(!td||Store.gedit||e.target.closest('a[href]'))return;Store.gsel={id:td.dataset.id,k:td.dataset.k};renderGrid();gridEdit()});
 $('#gridv').addEventListener('keydown',e=>{
- if(Store.gedit||e.target!==$('#gridv'))return;
+ if(Store.gedit||Sizes.gn||e.target!==$('#gridv'))return;
  const k=e.key;
  if(k==='ArrowDown'){e.preventDefault();gridMove(1,0)}else if(k==='ArrowUp'){e.preventDefault();gridMove(-1,0)}
  else if(k==='ArrowRight'){e.preventDefault();gridMove(0,1)}else if(k==='ArrowLeft'){e.preventDefault();gridMove(0,-1)}

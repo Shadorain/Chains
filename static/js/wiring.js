@@ -115,18 +115,25 @@ $('#plan-q').addEventListener('input',Store.renderPlans);
 $('#show-arch').onclick=async()=>{Store.showArch=!Store.showArch;$('#rail-plans').open=true;if(Store.showArch){try{Store.archList=await Store.db.list(true)}catch(e){Store.archList=[]}}Store.renderPlans()};
 $('#new-plan').onclick=async()=>{await Store.newPlan(Core.blank(),'Untitled plan');Core.ttl.focus();Core.ttl.select()};
 $('#imp-file').onclick=()=>{$('#app').classList.remove('railopen');Import.openImport()};
-// Your name: in the account menu and in Settings, both kept in step and saved per browser.
+// Your name: in the account menu and in Settings, both kept in step and saved per browser. When the server takes names
+// from a sign-in proxy (Store.db.signin), both show that name read only.
 for(const id of ['me','ap-me']){
  const f=$('#'+id);
  f.addEventListener('input',()=>{for(const o of [$('#me'),$('#ap-me')])if(o!==f)o.value=f.value;meBtn()});
- f.addEventListener('change',()=>{Store.LS.set('planner.user',f.value.trim());Actions.toast('Name saved. Your next changes will show it in History.')});
+ f.addEventListener('change',()=>{if(f.readOnly)return;Store.LS.set('planner.user',f.value.trim());Actions.toast('Name saved. Your next changes will show it in History.')});
+}
+function meLoad(){
+ const si=Store.db.signin,n=si?Store.db.who:Store.LS.get('planner.user')||'';
+ for(const f of [$('#me'),$('#ap-me')]){f.value=n;f.readOnly=si;f.title=si?'From your sign-in. The server records your changes under this name.':''}
+ $('#me-h').textContent=!si?'Shown next to your changes in History.':n?'From your sign-in. Shown next to your changes in History.':'Your sign-in did not reach the server. Reload the page, or sign in again.';
+ meBtn();
 }
 // The account button at the foot of the rail: the viewer's initials and name, or a person icon with a small dot and
 // "Add your name" while no name is set.
 function meBtn(){
  const n=$('#me').value.trim(),ini=n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),b=$('#acct-btn');
  $('#avi').innerHTML=ini?esc(ini):icn('user');$('#me-n').textContent=n||'Add your name';b.classList.toggle('nudge',!n);
- b.title=n?`${n}: your name, theme and connection`:'Add your name, and choose a theme';b.setAttribute('aria-label',b.title);
+ b.title=n?(Store.db.signin?`Signed in as ${n}: theme and connection`:`${n}: your name, theme and connection`):'Add your name, and choose a theme';b.setAttribute('aria-label',b.title);
 }
 // Settings (decisions 34, 40): the viewer's own preferences and where plans are kept, from the rail's footer or the
 // account menu, one section at a time; the last one shown opens again. Plan settings (openCal) stay with the plan, under More.
@@ -168,8 +175,8 @@ $('#ap-lines').onchange=e=>Handlers.linesSet(e.target.checked);
 $('#ap-tags').onchange=e=>{Core.tagsOn=e.target.checked;Store.LS.set('planner.tags',Core.tagsOn?'1':'');render()};
 $('#ap-edmore').onchange=e=>{Store.LS.set('planner.edmore',e.target.checked?'1':'0');const d=$('#ed-more');if(d)d.open=e.target.checked};
 $('#ap-lay').onclick=()=>{
- for(const k of ['lbw','stepw','tlh','mapzoom'])Store.LS.set('planner.'+k,'');
- Sizes.lbW=null;Sizes.stDef=null;Sizes.tlH=null;Sizes.mapZ=1;for(const k in Sizes.pnW){Sizes.pnW[k]=null;Store.LS.set('planner.'+k,'');Sizes.drApply(k)}
+ for(const k of ['lbw','gnw','stepw','tlh','mapzoom'])Store.LS.set('planner.'+k,'');
+ Sizes.lbW=null;Sizes.gnW=null;Sizes.stDef=null;Sizes.tlH=null;Sizes.mapZ=1;for(const k in Sizes.pnW){Sizes.pnW[k]=null;Store.LS.set('planner.'+k,'');Sizes.drApply(k)}
  render();Sizes.zoomUi();Actions.toast('Sizes and zoom are back to their defaults.');
 };
 $('#rail-tg').onclick=()=>$('#app').classList.toggle('railopen');
@@ -178,12 +185,13 @@ document.querySelector('.tabs').addEventListener('click',/** @param {ElEvent<Mou
 // View tabs (APG tabs, automatic activation): Left and Right, Home and End move to a tab and show its view.
 document.querySelector('.tabs').addEventListener('keydown',/** @param {ElEvent<KeyboardEvent>} e */e=>{const ts=[...e.currentTarget.querySelectorAll('[role=tab]')],i=ts.indexOf(e.target),k={ArrowRight:i+1,ArrowLeft:i-1,Home:0,End:ts.length-1}[e.key];if(i<0||k===undefined)return;e.preventDefault();const t=ts[(k+ts.length)%ts.length];t.click();t.focus()});
 $('#rail-rel-l').addEventListener('click',e=>{const b=e.target.closest('[data-rp]');if(b)Views.openRel(b.dataset.rp)});
-// Collapsed sidebar sections, the map zoom, dependency lines, link tags, the Work breakdown width, the step width, the timeline height and the side panel widths are per-viewer preferences.
+// Collapsed sidebar sections, the map zoom, dependency lines, link tags, the Work breakdown width, the Grid's Name column width, the step width, the timeline height and the side panel widths are per-viewer preferences.
 for(const d of document.querySelectorAll('.rsec[data-ls]')){if(Store.LS.get(d.dataset.ls)==='0')d.open=false;d.addEventListener('toggle',()=>Store.LS.set(d.dataset.ls,d.open?'1':'0'))}
 Sizes.mapZ=Sizes.zClamp(parseFloat(Store.LS.get('planner.mapzoom')));
 Core.linesOn=Store.LS.get('planner.lines')!=='0';
 Core.tagsOn=Store.LS.get('planner.tags')==='1';
 {const v=parseFloat(Store.LS.get('planner.lbw'));Sizes.lbW=Number.isFinite(v)?Math.max(Sizes.LBMIN,v):null}
+{const v=parseFloat(Store.LS.get('planner.gnw'));Sizes.gnW=Number.isFinite(v)?Math.max(Sizes.GNMIN,Math.round(v)):null}
 {const v=parseFloat(Store.LS.get('planner.stepw'));Sizes.stDef=Number.isFinite(v)?Sizes.stClamp(v):null}
 {const v=parseFloat(Store.LS.get('planner.tlh'));Sizes.tlH=Number.isFinite(v)?Math.max(Sizes.TLMIN,Math.round(v)):null}
 for(const k in Sizes.pnW){const v=parseFloat(Store.LS.get('planner.'+k));Sizes.pnW[k]=Number.isFinite(v)?Math.max(Sizes.DRMIN,Math.round(v)):null;Sizes.drApply(k)}
@@ -214,7 +222,7 @@ const ro=new ResizeObserver(()=>{if(C&&Math.abs(Core.views.clientWidth-Store.las
 ro.observe(Core.views);
 Store.boot();
 const ns={
- apClose,apTab,fltLoad,meBtn,menuClose,menuSet,renderFlt,rowsLoad,verOpen,
+ apClose,apTab,fltLoad,meLoad,menuClose,menuSet,renderFlt,rowsLoad,verOpen,
  // State: other files read and set these through the namespace.
  get menuOn(){return menuOn},set menuOn(v){menuOn=v}
 };

@@ -440,6 +440,26 @@ try {
     $$('#gridv td[data-k]')[0].click(); await sleep(20); const outStart = !tab({shiftKey: true}), on = tab();
     ok(outEnd && backEnd && outStart && on, 'Tab past the last grid cell, or Shift+Tab before the first, leaves the Grid; inside it moves between cells');
     $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))}
+  // Grid Name column width (#91): drag the header's right edge, arrow keys, double-click to reset; a press there
+  // selects no cell and doesn't close the editor
+  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5}));
+    const edge = () => $('#gridv th.nmc .gnw'), gw = () => parseFloat($('#gridv').style.getPropertyValue('--gnw')), saved = () => w.localStorage.getItem('planner.gnw');
+    const dragTo = async x => {at(edge(), 'pointerdown', 320); at(edge(), 'pointermove', x); await sleep(40); at(w, 'pointerup', x); at(edge(), 'click', x); await sleep(20)};
+    const dblPress = async () => {for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0); at(edge(), 'click', 0)} await sleep(20)};
+    ok(gw() === 320 && edge().getAttribute('role') === 'separator' && edge().getAttribute('aria-label') === 'Name column width', 'the Grid Name column is 320px with a labelled resize edge');
+    $('#gridv td.rn[data-open]').click(); await sleep(30);
+    await dragTo(420);
+    ok(gw() === 420 && saved() === '420' && edge().getAttribute('aria-valuenow') === '420' && !$('#gridv td.sel, #gridv td.editing') && $('#dr').classList.contains('open'), 'dragging the Name edge widens the column and remembers it, without selecting a cell or closing the editor');
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(20);
+    ok(gw() === 410 && d.activeElement === edge() && !$('#gridv td.sel'), 'Left arrow on the focused edge narrows it and keeps focus');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    ok(gw() === 410 && edge().getAttribute('aria-valuenow') === '410', 'the width survives a re-render');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    await dragTo(0);
+    ok(gw() === 160 && saved() === '160', 'the Name column stops at 160px');
+    await dblPress();
+    ok(gw() === 320 && !saved() && $('#dr').classList.contains('open'), 'double-clicking the edge resets it to 320px and keeps the editor open');
+    $('#dr [data-act=close]').click(); await sleep(30)}
   $('[data-view=gantt]').click(); await sleep(50);
   ok($('#ganttv').innerHTML.length > 1000, 'gantt view renders');
   $('[data-view=rel]').click(); await sleep(50);
@@ -711,7 +731,10 @@ try {
     ok(jc.includes("'=1+1") && !jc.includes('=1+1') && jc.includes("'-2+3") && jc.includes('- note'), 'Jira CSV export guards formulas in its Summary column too')}
 
   // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
+  // The page is hidden meanwhile, so the check for other people's saves (#56) can't load theirs before the edit.
+  const vis = st => {Object.defineProperty(d, 'visibilityState', {value: st, configurable: true}); d.dispatchEvent(new w.Event('visibilitychange'))};
   {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
+    vis('hidden');
     await sleep(1500); const sv = await (await fetch(url)).json();
     await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: {...sv.data, title: sv.data.title + ' (theirs)'}, base_rev: sv.rev})});
     let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT' && String(u).includes('api/plans/')) puts++; return f0(u, o)};
@@ -724,7 +747,36 @@ try {
     $('#cf-keep').click(); await sleep(500);
     const after = await (await fetch(url)).json();
     ok($('#cfd').hidden && puts === 2 && after.rev === sv.rev + 2, `Keep mine saves over it and closes the dialog (${puts} PUT, rev ${sv.rev}→${after.rev})`);
-    w.fetch = f0}
+    w.fetch = f0; vis('visible')}
+
+  // Someone else's save shows on the open plan without a reload (#56): the editor stays open on the same item, undo
+  // can't take their change back, and a field with focus waits until it is left
+  {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
+    const theirs = async f => {const sv = await (await fetch(url)).json(); f(sv.data.items.filter(i => i.type === 'task'));
+      const r = await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({data: sv.data, base_rev: sv.rev})}); return (await r.json()).rev};
+    let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT') puts++; return f0(u, o)};
+    $('#grid .lr.task').click(); await sleep(30); const tid = w.sel, other = $$('#grid .lr.task')[1].dataset.id;
+    $('#f-name').focus(); $('#f-name').value = 'Mine first'; $('#f-name').dispatchEvent(new w.Event('input', {bubbles: true})); $('#f-name').dispatchEvent(new w.Event('change', {bubbles: true}));
+    $('#f-name').blur(); await sleep(1500); puts = 0;
+    const rev = await theirs(ts => {ts.find(t => t.id === tid).name = 'Named by Alex'; ts.find(t => t.id === other).name = 'Also Alex'});
+    await w.Store.poll();
+    ok(w.Store.cur.rev === rev && w.sel === tid && $('#dr').classList.contains('open') && $('#f-name').value === 'Named by Alex' && $(`#grid .lr[data-id="${other}"]`).textContent.includes('Also Alex'), 'another person\'s save loads into the open plan, keeping the open editor');
+    ok($('#toast').textContent.startsWith('Updated with Alex\'s changes') && $('#save').title.includes('by Alex') && $('#undo').disabled, 'a note says whose changes loaded, and Undo can\'t revert them');
+    $('#f-name').focus(); await theirs(ts => {ts.find(t => t.id === tid).name = 'Alex again'}); await w.Store.poll();
+    ok($('#f-name').value === 'Named by Alex' && w.map[tid].name === 'Named by Alex', 'a newer version waits while a plan field has focus');
+    $('#f-name').blur(); await sleep(300);
+    ok($('#f-name').value === 'Alex again' && puts === 0, `it loads once the field is left, with nothing saved back (${puts} PUT)`);
+    vis('hidden'); await theirs(ts => {ts.find(t => t.id === tid).name = 'While hidden'});
+    vis('visible'); await sleep(300);
+    ok(w.map[tid].name === 'While hidden', 'coming back to the tab checks right away');
+    const np = await (await fetch(base + 'api/plans', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({name: 'Alex plan'})})).json();
+    await w.Store.poll(); const listed = () => $$('#plans [data-plan]').map(r => r.dataset.plan);
+    ok(listed().includes(np.id), 'a plan someone else creates appears in the sidebar');
+    await fetch(base + 'api/plans/' + np.id, {method: 'PATCH', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({archived: true})});
+    await w.Store.poll();
+    ok(!listed().includes(np.id) && puts === 0, 'and leaves it when they archive it');
+    await fetch(base + 'api/plans/' + np.id, {method: 'DELETE', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}});
+    $('#dr [data-act=close]').click(); await sleep(30); w.fetch = f0}
 
   // Account menu: name and theme are per browser, outside the plan
   const thm = () => [d.documentElement.dataset.theme || 'system', $('#acct [aria-pressed=true]')?.dataset.thm, w.localStorage.getItem('planner.theme')].join();
@@ -739,6 +791,14 @@ try {
   // Rail footer and the Settings split (decision 34)
   ok($('.rail-ft #acct-btn') && $('.rail-ft #app-set') && !$('.appbar #acct-btn') && !$('#set-btn'), 'the account button and Settings sit in the rail footer, not the app bar');
   ok($('#me-n').textContent === 'Smoke test', 'the rail footer shows your name');
+  // Behind a sign-in proxy (--trust-user-header) the server's name replaces the typed one, read only
+  {const f0 = w.fetch;
+    w.fetch = (u, o) => String(u).endsWith('api/health') ? Promise.resolve(new Response(JSON.stringify({ok: true, version: 'x', signin: true, user: 'Alex Kim'}), {status: 200})) : f0(u, o);
+    await w.Store.db.init(); w.Wiring.meLoad(); w.fetch = f0;
+    $('#me').focus(); $('#me').dispatchEvent(new w.Event('change', {bubbles: true}));
+    ok($('#me').readOnly && $('#ap-me').readOnly && $('#me').value === 'Alex Kim' && $('#me-n').textContent === 'Alex Kim' && $('#avi').textContent === 'AK' && $('#acct-btn').title.startsWith('Signed in as Alex Kim') && $('#me-h').textContent.includes('sign-in') && w.Store.db.user() === 'Alex Kim' && w.localStorage.getItem('planner.user') === 'Smoke test', 'signed in through a proxy, Your name shows the sign-in name read only and leaves the typed one alone');
+    w.Store.db.signin = false; w.Store.db.who = ''; w.Wiring.meLoad();
+    ok(!$('#me').readOnly && $('#me').value === 'Smoke test' && !$('#me-h').textContent.includes('sign-in'), 'without a sign-in proxy Your name is typed as before')}
   ok($('#plans .rli.on[data-plan] .pdot + .rln') && $('#rail-rel-l .rli[data-rp=""] .rln').textContent === 'All releases' && $$('#rail-rel-l .rli .rail-rel-d + .rln + .rlt').length === $$('#rail-rel-l .rli').length - 1, 'plans and releases in the sidebar share one row anatomy: dot, name, trailing note');
   $('#acct-set').click(); await sleep(20);
   ok($('#acct').hidden && !$('#apd').hidden && $('#ap-me').value === 'Smoke test' && $('#ap-conn').textContent.includes('local server'), 'All settings opens app Settings with your name and the connection');

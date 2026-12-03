@@ -19,7 +19,7 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
 
 ## Server (`server/`, ported from `server.py`)
 
-The server is being moved from Python to TypeScript on Bun (decision 45). Both
+The server is being moved from Python to TypeScript on Bun (decision 46). Both
 give the same API, files and flags, and the Python tests run against either
 (`PLANNER_SERVER_CMD="bun run server/main.ts"` or a built binary). The
 description below names `server.py`'s functions; the Bun modules keep the same
@@ -39,14 +39,21 @@ names in camelCase:
 
 Bun runs requests on one thread and `bun:sqlite` is synchronous, so each
 request's statements run in one transaction without interleaving, which is what
-`server.py`'s `LOCK` gave it; tracker calls are awaited between transactions.
+`server.py`'s `LOCK` gave it; tracker calls are awaited between transactions. Transactions start
+with `BEGIN IMMEDIATE`, as `server.py`'s `txn()` does, so a second server on
+the same folder can't slip a save between the rev check and the update. Bun
+joins repeated request headers with ", ", so with `--trust-user-header` a
+sign-in header holding ", " is refused (401) like two copies of it are.
 
 ### How `server.py` works
 
 - `ThreadingHTTPServer`. Each API request reads its body first, then runs
-  under one global `LOCK` with its own SQLite connection (WAL) and one
-  transaction, and is answered after the lock is released, so a slow client
-  can't stall others.
+  in `txn()`: one global `LOCK` with its own SQLite connection (WAL) and one
+  `BEGIN IMMEDIATE` transaction, and is answered after the lock is released,
+  so a slow client can't stall others. `LOCK` covers one process; `BEGIN
+  IMMEDIATE` takes SQLite's write lock before the first read, so the `rev`
+  a save checks is still current when it writes, even with a second server
+  on the same data folder.
 - Tables:
   - `plans(id, name, created, updated, updated_by, rev, archived, data)`:
     `data` is the plan JSON, stored whole.
@@ -87,8 +94,14 @@ request's statements run in one transaction without interleaving, which is what
 - **Backups**: `backup_now()` copies the database with SQLite's backup API to
   `<data>/backups/planner-YYYY-MM-DD.db` at startup and then hourly if today's
   copy is missing, keeping the newest `--backups` (default 14; 0 = off).
-- **Attribution**: the `X-User` header (URL-encoded) from the account menu's
-  name.
+- **Attribution**: `Api.user()`, from the `X-User` header (URL-encoded) the
+  page fills from the account menu's name. With `--trust-user-header`
+  (`CFG["user_header"]`) it is that header's value instead, set by a sign-in
+  proxy and renamed through the `--users` file (`CFG["users"]`, keys
+  lower-case); `handle_any()` answers 401 to every `/api` request but
+  `health` that lacks exactly one copy, and `/api/health` adds `signin` and
+  `user`, which `Store.db.init()` reads so `Wiring.meLoad()` shows the name
+  read only.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG["integrations"]`; `_http()` checks it on every
   call). `INT_KINDS` maps a kind (`jira`, `github`, `gitlab`) to a provider
@@ -181,13 +194,13 @@ page's `querySelector` habits need no casts.
 | `js/handlers.js` | click and key handlers for the views, releases and drawer fields; toolbar toggles |
 | `js/sizes.js` | map zoom, resizable Work breakdown column, steps, timeline and side panels; `fullScreen` |
 | `js/views.js` | `renderView`, `renderGantt`, Releases tab (`openRel`, `renderRelv`, `renderRailRels`, `relSay`) |
-| `js/store.js` | `LS` (safe localStorage), `db` (server or local mode: `Store.db.mode`), `save`/`flush`, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, downloads, `boot` |
+| `js/store.js` | `LS` (safe localStorage), `db` (server or local mode: `Store.db.mode`), `save`/`flush`, conflict dialog, `openPlan`, `poll` (other people's saves), `renderPlans`, `newPlan`, downloads, `boot` |
 | `js/grid.js` | `GCOLS`, `GEDIT`, `cellHtml`, `renderGrid`, keyboard moves, `setCell`, `findRef`, `parseDeps` |
 | `js/history.js` | History panel: change log and versions (`loadHist`, `renderHist`) |
 | `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing (including Jira exports), `buildImport`, `impMatch`/`impApply` (re-import updates matched items). The Jira download, `jiraCsv`, sits next to `csv` in `actions.js` |
 | `js/sync.js` | Integrations: Settings cards (`intLoad`, `intRender`, `intCard`) and a plan's live sync (`syncSet`, `syncCheck`, `syncRun`, `syncApply`, `syncPending`, *Send changes* `#syd`); see *Live sync* below |
 | `js/find.js` | Quick find (`qfOpen`; Ctrl/Cmd+K or `/`) and the keyboard shortcuts dialog (`?`) |
-| `js/wiring.js` | menus (`menuSet`, `placeMenu`, `menuOn`), filter menu (`renderFlt`), account menu (`meBtn`, `setTheme`), `addState`, Save version (`verOpen`), click-outside closing (`panelSig`), rail and tabs; ends with `boot()` |
+| `js/wiring.js` | menus (`menuSet`, `placeMenu`, `menuOn`), filter menu (`renderFlt`), account menu (`meLoad`, `meBtn`, `setTheme`), `addState`, Save version (`verOpen`), click-outside closing (`panelSig`), rail and tabs; ends with `boot()` |
 
 ### Data model (plan JSON, `S`)
 
@@ -426,6 +439,10 @@ selectors) and rewrites every reference to it.
 
 - **Grid** (`renderGrid`): columns `GCOLS`, editable cells per type `GEDIT`,
   spreadsheet keys; "Depends on" takes `1.2.3 SS+1, M2` (`parseDeps`).
+  Name column width (#91, `gnW`; `null` = 320px): `--gnw` on `#gridv`, set
+  by `gnApply()` after each render; drag `.gnw` in `th.nmc` (only the
+  variable changes, no re-render), Left/Right, double-click reset (`gnSet`);
+  `gnWidth()` clamps to 160px … 70% of the Grid's width. Longer names end in "…".
 - **Gantt** (`renderGantt` → `renderTimeline(…, true)`): dates only; drag or
   resize bars to change `startBy`/`due`. `tlReset` centres today on open.
   Timelines clamp to ±10 years around the status date.
@@ -507,6 +524,18 @@ selectors) and rewrites every reference to it.
   sets `conflicted` (autosave pauses) and opens the conflict dialog: *load
   theirs* or *keep mine* (forced save). A 404 marks the plan gone (`goneId`)
   and stops saving it.
+- Other people's saves (#56): in server mode `poll()` runs every 10 s
+  (`setTimeout`, so slow replies don't stack) while the tab is visible, and
+  on `visibilitychange` back to visible. It fetches the plan list (no plan
+  data; also refreshes the sidebar) and fetches the open plan only when its
+  `rev` is newer than `cur.rev`. `pullIn()` loads it keeping this page's
+  view state (`VIEW_KEYS` and each item's `collapsed`; selection, editor,
+  filters, zoom and scroll live outside the plan), sets `cur.rev` and
+  `lastSaved` so nothing is saved back, clears Undo so it can't revert their
+  change, and toasts whose changes loaded. It waits (`behind`) while the page
+  has unsaved edits or a save in flight (autosave then meets the 409 and the
+  conflict dialog, until #55 merges), a plan field (`#dr`, `#gridv`, `#ttl`)
+  has focus, or a drag is on; leaving the field checks again.
 - Undo keeps the last 80 snapshots (`histPush`).
 - CSV: downloads start with a BOM and prefix cells starting `= + - @` with
   `'`; import strips that quote. Import dates are M/D/Y unless the first part
@@ -514,7 +543,8 @@ selectors) and rewrites every reference to it.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
   `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
   (map Rows: `prio` or Breakdown), `planner.mapzoom`,
-  `planner.lines`, `planner.tags`, `planner.lbw`, `planner.stepw`, `planner.tlh`,
+  `planner.lines`, `planner.tags`, `planner.lbw`, `planner.gnw` (Grid Name
+  column), `planner.stepw`, `planner.tlh`,
   `planner.drw` (drawer width) / `planner.hpw` (History width; dragged on
   `.drh`, applied as `--drw`/`--hpw`), `planner.theme`, `planner.edmore`,
   `planner.plansrail` / `planner.relrail` (rail sections collapsed),

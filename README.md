@@ -71,6 +71,8 @@ The program and `python3 server.py` take the same flags; `start.sh` and
 | `--integrations-admin-token-file` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN_FILE` | *(none)* | Read the admin token from this file instead (keep it `chmod 600`) |
 | `--integrations-pull-timeout` | `PLANNER_INTEGRATIONS_PULL_TIMEOUT` | `120` | Seconds one sync may take in total before the server gives up on it |
 | `--integrations-sync-gap` | `PLANNER_INTEGRATIONS_SYNC_GAP` | `30` | Seconds between two *Sync now* presses for the same issues |
+| `--trust-user-header` | `PLANNER_USER_HEADER` | *(none)* | Take each person's name from this header, set by a sign-in proxy (such as `Remote-User`), instead of *Your name*. See *Sign-in through a proxy* |
+| `--users` | `PLANNER_USERS` | *(none)* | With `--trust-user-header`: a JSON file that gives sign-in names a display name |
 
 Opening `static/index.html` straight from disk also works, but then plans are
 kept only in that browser and there is no version history.
@@ -299,7 +301,8 @@ Behind a reverse proxy every browser shares the proxy's address, so one person
 guessing locks everyone out for that time. Everyone who can open
 the app can sync (read) the allowed projects, and, once an admin allowed
 writing, send changes to issues their plan synced; every send is in History
-under the name they gave, which nothing checks. Anyone with the admin token, or
+under the name they gave, which nothing checks unless the server takes names
+from a sign-in proxy (*Sign-in through a proxy*). Anyone with the admin token, or
 with the server's account on its machine (`<data>/secrets.json` holds the
 tracker tokens), controls the integration. The server makes everything it
 writes in the data folder readable only by its own account. Backups made before
@@ -323,10 +326,98 @@ stay in history). To share it:
 
 1. Run with `--host 0.0.0.0` (or change the compose port to `"8080:8080"`).
 2. Put it behind your usual reverse proxy for TLS and sign-in. Relyk Chains has
-   no login of its own yet; it trusts the name each person enters. Start the
-   server with `--allowed-hosts <the name people type>` (for example
-   `--allowed-hosts planner.corp`), or it will refuse requests that arrive
-   under that name.
+   no login of its own; without the next section it trusts the name each person
+   enters. Start the server with `--allowed-hosts <the name people type>` (for
+   example `--allowed-hosts planner.corp`), or it will refuse requests that
+   arrive under that name.
+
+### Sign-in through a proxy
+
+So that History records who really made each change, let the proxy that signs
+people in tell the server who they are. Start the server with
+`--trust-user-header <header>` (or `PLANNER_USER_HEADER`), naming the header
+your proxy sets after sign-in, for example `Remote-User`, `X-Forwarded-User`
+or `X-Auth-Request-Email`. Then:
+
+- Every save, version, restore, rename, archive, integration send and change-log
+  line is recorded under that header's value. The name typed in the page
+  (`X-User`) is ignored.
+- A request without the header, or with it twice, gets 401 instead of being
+  saved as anonymous. `/api/health` still answers, for health checks.
+- *Your name* at the foot of the sidebar shows the signed-in name and can't be
+  edited.
+
+Sign-in names are shown as the proxy sends them. To show `alex@agency.mil` as
+"Alex Kim", pass `--users users.json` (or `PLANNER_USERS`) with one entry per
+person; capitals in the sign-in name don't matter, and anyone not listed keeps
+their sign-in name. Restart the server after changing the file.
+
+```json
+{"alex@agency.mil": "Alex Kim", "sam@agency.mil": "Sam Ortiz"}
+```
+
+**This is only safe when nobody can reach the server except through the
+proxy**, because anyone who can send requests to it directly can put any name
+in that header. Keep the server on `--host 127.0.0.1` with the proxy on the same
+machine, or behind a firewall or Docker network that lets only the proxy in. The
+proxy must also **replace** any copy of the header a browser sends, never pass it
+on. Both examples below do that.
+
+nginx with [oauth2-proxy](https://oauth2-proxy.github.io/oauth2-proxy/) on port
+4180 (started with `--set-xauthrequest`), and the server started with
+`--trust-user-header Remote-User --allowed-hosts planner.corp`:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name planner.corp;
+    # ssl_certificate and ssl_certificate_key here
+
+    location /oauth2/ {
+        proxy_pass http://127.0.0.1:4180;
+        proxy_set_header Host $host;
+    }
+    location = /oauth2/auth {
+        internal;
+        proxy_pass http://127.0.0.1:4180;
+        proxy_set_header Host $host;
+        proxy_pass_request_body off;
+        proxy_set_header Content-Length "";
+    }
+    location / {
+        auth_request /oauth2/auth;
+        error_page 401 =403 /oauth2/sign_in;
+        auth_request_set $signed_in $upstream_http_x_auth_request_email;
+        # Replaces any Remote-User the browser sent; left out when empty, so the server answers 401.
+        proxy_set_header Remote-User $signed_in;
+        proxy_set_header Host $host;
+        proxy_pass http://127.0.0.1:8080;
+    }
+}
+```
+
+Caddy 2.11.2 or later (earlier 2.10 and 2.11 releases let a browser's own copy
+of a `copy_headers` header through), with the same oauth2-proxy and server
+settings:
+
+```caddy
+planner.corp {
+    handle /oauth2/* {
+        reverse_proxy 127.0.0.1:4180
+    }
+    handle {
+        forward_auth 127.0.0.1:4180 {
+            uri /oauth2/auth
+            copy_headers X-Auth-Request-Email>Remote-User
+            @signin status 401
+            handle_response @signin {
+                redir * /oauth2/sign_in?rd={scheme}://{host}{uri}
+            }
+        }
+        reverse_proxy 127.0.0.1:8080
+    }
+}
+```
 
 ## Development
 
@@ -346,7 +437,9 @@ cd tests/ui && npm install && npm test           # optional UI smoke test (Node 
 
 ## API
 
-All JSON. Send `X-User: <name>` (URL-encoded) to attribute changes. The server
+All JSON. Send `X-User: <name>` (URL-encoded) to attribute changes; with
+`--trust-user-header` the server uses that header instead, answers 401 to any
+request but `/api/health` without it, and ignores `X-User`. The server
 answers only to a `Host` that is an IP address, `localhost`, this machine's
 name or one in `--allowed-hosts` (403 otherwise). Writes (POST, PUT, PATCH,
 DELETE) must send `Content-Type: application/json` (415 otherwise), and one
@@ -356,7 +449,7 @@ non-integer `base_rev` gets 400.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | Server check |
+| GET | `/api/health` | Server check: `{ok, version}`, plus `signin: true` and `user` (the signed-in name, or `null`) with `--trust-user-header` |
 | GET | `/api/plans?archived=1` | List plans (archived ones with the flag) |
 | POST | `/api/plans` | Create `{name, data}` or copy `{copy_from}` |
 | GET | `/api/plans/{id}` | Plan with data and `rev` |
