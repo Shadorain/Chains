@@ -1,0 +1,240 @@
+// CSV and .xlsx import (import.js): parsing, the column guess, building plan items from rows, and re-import matching
+// (impMatch/impApply) so importing the same file again updates instead of duplicating. Live sync reuses buildImport and
+// impApply with a field map of its own. readXlsx needs DOMParser (the page's); everything else is plain data.
+import { iso, link, mk, MON, nid } from './core';
+import { JMARK } from './export';
+import type { Item, ItemType, Plan, Release } from './types';
+
+/** An imported item: rid is the Relyk Chains id a Jira download carries, used for matching and dropped on apply. */
+export type ImpItem = Item & { rid?: string };
+/** [field, label, required, header names it's guessed from] */
+export const IFIELDS: [string, string, boolean, string[]][] = [
+  ['name', 'Name', true, ['summary', 'task name', 'name', 'title', 'task', 'issue summary']],
+  ['key', 'Ticket key', false, ['issue key', 'key', 'ticket', 'ticket key', 'id']],
+  ['iid', 'Issue id', false, ['issue id']],
+  ['type', 'Type (epic/story/task)', false, ['issue type', 'type', 'level', 'work type']],
+  ['parent', 'Parent (key or issue id)', false, ['parent id', 'parent', 'parent key', 'parent link']],
+  ['feature', 'Feature or epic it belongs to', false, ['epic link', 'epic name', 'parent summary', 'feature', 'epic', 'custom field (epic link)']],
+  ['objective', 'Objective', false, ['objective', 'initiative', 'theme']],
+  ['owner', 'Owner', false, ['assignee', 'assigned to', 'owner', 'resource']],
+  ['status', 'Status', false, ['status', 'state']],
+  ['cat', 'Status category', false, ['status category']],
+  ['startBy', 'Start by', false, ['start date', 'start', 'planned start', 'target start', 'begin']],
+  ['due', 'Due', false, ['due date', 'due', 'finish', 'end date', 'target end', 'end']],
+  ['startedOn', 'Started', false, ['actual start', 'started', 'actual start date']],
+  ['doneOn', 'Done', false, ['resolved', 'resolution date', 'actual finish', 'completed', 'done date', 'actual end date']],
+  ['deps', 'Depends on (keys or row numbers)', false, ['predecessors', 'depends on', 'blocked by', 'inward issue link (blocks)', 'dependencies', 'dependency']],
+  ['blocks', 'Blocks (issues this one blocks)', false, ['outward issue link (blocks)']],
+  ['rel', 'Release (Jira Fix Version)', false, ['fix version/s', 'fix versions', 'fix version', 'release']],
+  ['labels', 'Labels', false, ['labels']],
+  ['rid', 'Relyk Chains id', false, ['relyk chains id']],
+  ['notes', 'Notes', false, ['description', 'notes', 'comments', 'comment']]];
+// Jira repeats a column header once per value (links, versions, labels): every column with the mapped header is read.
+const IMULTI = new Set(['deps', 'blocks', 'rel', 'labels']);
+/** Field → column index, -1 when not in the file. */
+export type FieldMap = Record<string, number>;
+export type Rows = string[][];
+
+export function parseCSV(text: string): Rows {
+  text = text.replace(/^\ufeff/, ''); const first = text.split(/\r?\n/)[0] || '';
+  const d = (first.split('\t').length > first.split(',').length) ? '\t' : (first.split(';').length > first.split(',').length) ? ';' : ',';
+  // csv() prefixes formula-like cells with ' so spreadsheets show them as text; drop it again here.
+  const rows: Rows = []; let row: string[] = [], f = '', q = false; const cell = (v: string) => /^'[=+\-@]/.test(v) ? v.slice(1) : v;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { f += '"'; i++ } else q = false } else f += c }
+    else if (c === '"' && f === '') q = true;
+    else if (c === d) { row.push(cell(f)); f = '' }
+    else if (c === '\n' || c === '\r') { if (c === '\r' && text[i + 1] === '\n') i++; row.push(cell(f)); rows.push(row); row = []; f = '' }
+    else f += c;
+  }
+  if (f !== '' || row.length) { row.push(cell(f)); rows.push(row) }
+  return rows.filter(r => r.some(v => String(v).trim() !== ''));
+}
+
+const colIdx = (s: string) => { let n = 0; for (const ch of s.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64); return n - 1 };
+/** The first sheet of an .xlsx as rows: the zip read by hand, deflate by DecompressionStream, XML by DOMParser. */
+export async function readXlsx(buf: ArrayBuffer): Promise<Rows> {
+  const u8 = new Uint8Array(buf), dv = new DataView(buf); let e = u8.length - 22;
+  while (e >= 0 && dv.getUint32(e, true) !== 0x06054b50) e--; if (e < 0) throw new Error('This is not an .xlsx file.');
+  const n = dv.getUint16(e + 10, true); let p = dv.getUint32(e + 16, true); const files: Record<string, { meth: number; csz: number; lo: number }> = {}, td2 = new TextDecoder();
+  for (let i = 0; i < n; i++) { const meth = dv.getUint16(p + 10, true), csz = dv.getUint32(p + 20, true), nl = dv.getUint16(p + 28, true), el = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true), lo = dv.getUint32(p + 42, true); files[td2.decode(u8.subarray(p + 46, p + 46 + nl))] = { meth, csz, lo }; p += 46 + nl + el + cl }
+  const read = async (name: string) => {
+    const f = files[name]; if (!f) return null; const st = f.lo + 30 + dv.getUint16(f.lo + 26, true) + dv.getUint16(f.lo + 28, true), data = u8.slice(st, st + f.csz);
+    if (f.meth === 0) return td2.decode(data); if (typeof DecompressionStream === 'undefined') throw new Error('This browser cannot open .xlsx files. Save the sheet as CSV instead.');
+    return td2.decode(await new Response(new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer());
+  };
+  const X = (s: string | null) => new DOMParser().parseFromString(s || '', 'application/xml');
+  const wb = X(await read('xl/workbook.xml')), sh = wb.getElementsByTagName('sheet')[0];
+  const rid = sh && (sh.getAttribute('r:id') || [...sh.attributes].find(a => a.localName === 'id')?.value);
+  let target = 'worksheets/sheet1.xml'; const relx = await read('xl/_rels/workbook.xml.rels');
+  if (relx) for (const r of X(relx).getElementsByTagName('Relationship')) if (r.getAttribute('Id') === rid) target = r.getAttribute('Target')!;
+  const path = target.startsWith('/') ? target.slice(1) : 'xl/' + target.replace(/^\.\//, '');
+  const ssx = await read('xl/sharedStrings.xml'), ss = ssx ? [...X(ssx).getElementsByTagName('si')].map(si => [...si.getElementsByTagName('t')].map(t => t.textContent).join('')) : [];
+  const sx = X(await read(path)), rows: Rows = [];
+  for (const r of sx.getElementsByTagName('row')) {
+    const row: string[] = [];
+    for (const c of r.getElementsByTagName('c')) {
+      const col = colIdx((c.getAttribute('r') || 'A').replace(/\d+/g, '')); const t = c.getAttribute('t'), v = c.getElementsByTagName('v')[0]?.textContent ?? '';
+      row[col] = t === 's' ? (ss[+v] ?? '') : t === 'inlineStr' ? [...c.getElementsByTagName('t')].map(x => x.textContent).join('') : t === 'b' ? (v === '1' ? 'TRUE' : 'FALSE') : v;
+    }
+    rows.push(Array.from(row, v => v ?? ''));
+  }
+  return rows.filter(r => r.some(v => String(v).trim() !== ''));
+}
+
+export function pdate(v: unknown): string {
+  const s = String(v ?? '').trim(); if (!s) return '';
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  if (/^\d{4,5}(\.\d+)?$/.test(s)) { const n = +s; if (n > 20000 && n < 80000) return iso(Math.floor(n) - 25569) }
+  // M/D/Y unless the first part can't be a month (then D/M/Y); impossible dates are skipped, not rolled over.
+  let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
+  if (m) {
+    let y = +m[3]!; if (y < 100) y += 2000; const df = +m[1]! > 12, mo = df ? +m[2]! : +m[1]!, d = df ? +m[1]! : +m[2]!;
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return ''; return iso(Math.round(Date.UTC(y, mo - 1, d) / 864e5));
+  }
+  m = s.match(/^(\d{1,2})[\/\- ]([A-Za-z]{3})[A-Za-z]*[\/\- ,]+(\d{2,4})/);
+  if (m) { const mi = MON.findIndex(x => x.toLowerCase() === m![2]!.toLowerCase()); let y = +m[3]!; if (y < 100) y += 2000; if (mi >= 0) return iso(Math.round(Date.UTC(y, mi, +m[1]!) / 864e5)) }
+  const t = Date.parse(s); if (!isNaN(t)) { const d = new Date(t); return iso(Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5)) }
+  return '';
+}
+export function pstatus(v: unknown) { const s = String(v || '').toLowerCase(); if (/done|closed|resolved|complete|released|finished|accepted/.test(s)) return 'done'; if (/progress|doing|review|active|testing|dev|started|implement/.test(s)) return 'doing'; if (/block|imped|hold/.test(s)) return 'blocked'; return 'todo' }
+
+export function guessMap(head: string[]): FieldMap {
+  const lh = head.map(h => String(h).trim().toLowerCase()), m: FieldMap = {};
+  for (const [f, , , alts] of IFIELDS) { let i = -1; for (const a of alts) { i = lh.indexOf(a); if (i >= 0) break } if (i < 0) for (const a of alts) { i = lh.findIndex(h => h.includes(a)); if (i >= 0) break } m[f] = i }
+  if (m.name! < 0) m.name = 0; return m;
+}
+/** A Jira export names Issue Type and Issue key or Issue id. */
+export const isJira = (head: string[]) => { const lh = head.map(h => h.toLowerCase()); return lh.includes('issue type') && (lh.includes('issue key') || lh.includes('issue id')) };
+
+export interface ImportSrc { head: string[]; rows: Rows; m: FieldMap; objName: string }
+export interface Built {
+  items: ImpItem[]; rels: Release[]; nl: number; miss: number; sub: number; multiRel: number; skip: string[]; hasSt: boolean;
+  counts: Record<'obj' | 'feat' | 'task' | 'ms' | 'ext', number>;
+}
+export function buildImport({ m, rows, head, objName }: ImportSrc): Built {
+  const cols = (f: string) => m[f]! < 0 ? [] : IMULTI.has(f) ? head.map((h, i) => h === head[m[f]!] ? i : -1).filter(i => i >= 0) : [m[f]!];
+  const vals = (r: string[], f: string) => cols(f).map(i => String(r[i] ?? '').trim()).filter(Boolean);
+  const val = (r: string[], f: string) => vals(r, f).join(IMULTI.has(f) ? ',' : ' ');
+  // Rows by ticket key or Jira issue id, so Parent and link columns may name either.
+  const rowBy: Record<string, number> = {}; rows.forEach((r, ri) => { for (const f of ['key', 'iid']) { const k = val(r, f).toLowerCase(); if (k && !(k in rowBy)) rowBy[k] = ri } });
+  const pr = rows.map(r => { const p = val(r, 'parent').toLowerCase(); return p && p in rowBy ? rowBy[p]! : -1 });
+  const ty = rows.map(r => val(r, 'type').toLowerCase()), lab = rows.map(r => new Set(vals(r, 'labels').flatMap(v => v.toLowerCase().split(/[\s,]+/))));
+  const epic = (ri: number) => /^(epic|feature|capability)/.test(ty[ri]!), up = new Set(rows.map((r, ri) => epic(ri) ? pr[ri] : -1));
+  // Plan level per row: the parent of an epic is an objective, as are initiatives; Jira has no milestones or externals, so the Jira download labels them.
+  const lvl = rows.map((r, ri) => !val(r, 'name') ? '' : lab[ri]!.has('relyk-milestone') ? 'ms' : lab[ri]!.has('relyk-external') ? 'ext' : /^(initiative|objective|theme)/.test(ty[ri]!) || up.has(ri) ? 'obj' : epic(ri) ? 'feat' : 'task');
+  const hasSt = m.status! >= 0 || m.cat! >= 0;
+  const st = (r: string[]) => { const c = val(r, 'cat').toLowerCase(), p = pstatus(val(r, 'status')); if (!c || p === 'blocked') return m.status! >= 0 ? p : 'todo'; return /done|complete/.test(c) ? 'done' : /progress/.test(c) ? 'doing' : 'todo' };
+  const notes = (r: string[]) => { const v = val(r, 'notes'), i = v.indexOf(JMARK); return (i < 0 ? v : v.slice(0, i)).trim() };
+  const rels: Release[] = [], relBy: Record<string, Release> = {}; let multiRel = 0;
+  const relOf = (r: string[]) => { const vs = vals(r, 'rel'); if (!vs.length) return ''; if (vs.length > 1) multiRel++; const k = vs[0]!.toLowerCase(); if (!relBy[k]) { relBy[k] = { id: nid(), name: vs[0]!, target: '', status: 'planned', notes: '' }; rels.push(relBy[k]) } return relBy[k].id };
+  const items: ImpItem[] = [], objBy: Record<string, ImpItem> = {}, featBy: Record<string, ImpItem> = {}, rowItem: (ImpItem | undefined)[] = [];
+  const keyed = (it: ImpItem, r: string[]) => { it.key = val(r, 'key'); const id = val(r, 'rid'); if (id) it.rid = id; return it };
+  // auto marks groups made up by the import (not rows), dropped when importing into a plan that already has all their items.
+  const obj = (name: string) => { const k = name.toLowerCase(); if (!objBy[k]) { const o: ImpItem = mk(nid(), 'obj', null, name); o.auto = true; items.push(o); objBy[k] = o } return objBy[k] };
+  const group = (k: string, o: ImpItem, name: string) => { if (!featBy[k]) { const f: ImpItem = mk(nid(), 'feat', o.id, name); f.auto = true; items.push(f); featBy[k] = f } return featBy[k] };
+  rows.forEach((r, ri) => { if (lvl[ri] !== 'obj') return; const o = keyed(obj(val(r, 'name')), r); delete o.auto; o.owner = val(r, 'owner'); o.notes = notes(r); rowItem[ri] = o });
+  rows.forEach((r, ri) => {
+    if (lvl[ri] !== 'feat') return; const nm = val(r, 'name'), po = rowItem[pr[ri]!];
+    const f = keyed(mk(nid(), 'feat', (po?.type === 'obj' ? po : obj(val(r, 'objective') || objName)).id, nm, { owner: val(r, 'owner'), notes: notes(r), rel: relOf(r) }), r); items.push(f); rowItem[ri] = f; featBy[nm.toLowerCase()] = f;
+  });
+  const featFor = (r: string[], ri: number): ImpItem => {
+    const p = rowItem[pr[ri]!];
+    if (p?.type === 'feat') return p; if (p?.type === 'task') return items.find(x => x.id === p.parent)!; if (p?.type === 'obj') return group('\n' + p.id, p, 'Ungrouped');
+    const fv = val(r, 'feature'), fr = rowItem[rowBy[fv.toLowerCase()]!]; if (fr?.type === 'feat') return fr;
+    const fname = fv || 'Ungrouped'; return group(fname.toLowerCase(), obj(val(r, 'objective') || objName), fname);
+  };
+  const task = (r: string[], ri: number) => { const t = keyed(mk(nid(), 'task', featFor(r, ri).id, val(r, 'name'), { owner: val(r, 'owner'), status: hasSt ? st(r) : 'todo', startBy: pdate(val(r, 'startBy')), due: pdate(val(r, 'due')), startedOn: pdate(val(r, 'startedOn')), doneOn: pdate(val(r, 'doneOn')), notes: notes(r), rel: relOf(r) }), r); items.push(t); rowItem[ri] = t };
+  // Sub-tasks go after the tasks they belong to and join the same feature: the plan has three levels.
+  let sub = 0;
+  rows.forEach((r, ri) => { if (lvl[ri] === 'task' && lvl[pr[ri]!] !== 'task') task(r, ri) });
+  rows.forEach((r, ri) => { if (lvl[ri] === 'task' && !rowItem[ri]) { sub++; task(r, ri) } });
+  rows.forEach((r, ri) => {
+    const l = lvl[ri]; if (l !== 'ms' && l !== 'ext') return; const dn = hasSt && st(r) === 'done';
+    const x = keyed(mk(nid(), l as ItemType, null, val(r, 'name'), { owner: val(r, 'owner'), status: l === 'ms' ? (dn ? 'done' : 'todo') : (dn ? 'delivered' : 'pending'), due: pdate(val(r, 'due')), notes: notes(r) }), r); items.push(x); rowItem[ri] = x;
+  });
+  let nl = 0, miss = 0;
+  // A new link "it waits on src" loops when src already (transitively) waits on it, or on a task under it if it is a feature.
+  // A task also waits on what its feature waits on, as compute() does.
+  const byId = Object.fromEntries(items.map(i => [i.id, i]));
+  const loops = (src: ImpItem, it: ImpItem) => {
+    const tg = new Set([it.id]); if (it.type === 'feat') for (const t of items) if (t.parent === it.id) tg.add(t.id);
+    const seen = new Set<string>(), stk: (ImpItem | undefined)[] = [src];
+    while (stk.length) {
+      const n = stk.pop(); if (!n || seen.has(n.id)) continue; seen.add(n.id); if (tg.has(n.id)) return true;
+      for (const l of n.deps) stk.push(byId[l.id]); const f = n.type === 'task' && byId[n.parent!]; if (f) for (const l of f.deps) stk.push(byId[l.id]);
+    }
+    return false;
+  };
+  // A whole entry that is a key in the file wins, so GitHub and GitLab references (group/project#12) work too.
+  const find = (s: string) => {
+    const w = s.trim().toLowerCase(); if (w in rowBy) return { it: rowItem[rowBy[w]!], ty: 'FS' };
+    const mm = s.match(/([A-Za-z][A-Za-z0-9_]*-\d+|^\d+)\s*(FS|SS|FF|SF)?/i); if (!mm) return null;
+    const k = mm[1]!.toLowerCase(), ri = k in rowBy ? rowBy[k]! : /^\d+$/.test(k) ? +k - 1 : -1; return { it: rowItem[ri], ty: (mm[2] || 'FS').toUpperCase() };
+  };
+  const add = (to: ImpItem | undefined, from: ImpItem | undefined, type: string) => {
+    if (!to || !from || to === from || to.type === 'obj' || !['task', 'ms', 'ext'].includes(from.type)) { miss++; return }
+    if (to.deps.some(d => d.id === from.id)) return; if (loops(from, to)) { miss++; return } to.deps.push(link(from.id, type)); nl++;
+  };
+  const toks = (r: string[], f: string) => val(r, f).split(/[,;\n]+/).map(s => s.trim()).filter(Boolean);
+  rows.forEach((r, ri) => {
+    const it = rowItem[ri]; if (!it) return;
+    for (const s of toks(r, 'deps')) { const h = find(s); if (h) add(it, h.it, h.ty); else miss++ }
+    // "Outward issue link (Blocks)" on this row names the issues this one blocks: each waits for it to finish.
+    for (const s of toks(r, 'blocks')) { const h = find(s); if (h) add(h.it, it, 'FS'); else miss++ }
+  });
+  const used = new Set(IFIELDS.flatMap(([f]) => cols(f))), skip = [...new Set(head.filter((h, i) => h && !used.has(i)))];
+  const n = (t: string) => items.filter(i => i.type === t).length;
+  return { items, rels, nl, miss, sub, multiRel, skip, hasSt, counts: { obj: n('obj'), feat: n('feat'), task: n('task'), ms: n('ms'), ext: n('ext') } };
+}
+
+export interface Matched { idm: Record<string, string>; upd: [Item, ImpItem][]; add: ImpItem[] }
+// Pairs imported items with items already in plan P, so importing the same file again updates instead of duplicating:
+// by Relyk Chains id (from the Jira download), then ticket key, then same type, parent and name when neither has a key.
+export function impMatch(P: Plan, b: Built): Matched {
+  const idm: Record<string, string> = {}, upd: [Item, ImpItem][] = [], used = new Set<string>(), k = (i: Item) => String(i.key || '').trim().toLowerCase(), nm = (i: Item) => i.name.trim().toLowerCase(); let add: ImpItem[] = [];
+  for (const it of b.items) {
+    const p = it.parent ? idm[it.parent] || it.parent : null, ok = (e: Item) => e.type === it.type && !used.has(e.id);
+    const e = (it.rid && P.items.find(e => ok(e) && e.id === it.rid)) || (k(it) && P.items.find(e => ok(e) && k(e) === k(it))) || P.items.find(e => ok(e) && e.parent === p && nm(e) === nm(it) && !(k(e) && k(it)));
+    if (e) { idm[it.id] = e.id; used.add(e.id); upd.push([e, it]) } else add.push(it);
+  }
+  for (const t of ['feat', 'obj']) { const has = new Set(add.map(i => i.parent)); add = add.filter(i => !(i.auto && i.type === t && !has.has(i.id))) }
+  return { idm, upd, add };
+}
+// Adds an import to plan P (inside mutate() for the open plan). Matched items get the file's non-empty values and any new links; they are not moved.
+export function impApply(P: Plan, b: Built): Matched {
+  const x = impMatch(P, b), rm: Record<string, string> = {};
+  for (const r of b.rels) { const e = P.releases.find(q => q.name.trim().toLowerCase() === r.name.toLowerCase()); if (e) rm[r.id] = e.id; else P.releases.push(r) }
+  const id = (v: string) => x.idm[v] || v, fix = (it: ImpItem) => { if (it.parent) it.parent = id(it.parent); it.deps = it.deps.map(l => ({ ...l, id: id(l.id) })); if (it.rel) it.rel = rm[it.rel] || it.rel; delete it.auto; delete it.rid; return it };
+  // Jira puts the Fix Version on every issue; a task whose feature already has that release just inherits it.
+  const inh = (it: ImpItem, par: string | null) => { if (it.type === 'task' && it.rel && (P.items.find(i => i.id === par) || x.add.find(i => i.id === par))?.rel === it.rel) it.rel = '' };
+  for (const [e, it] of x.upd) {
+    fix(it); inh(it, e.parent); e.name = it.name;
+    for (const f of ['owner', 'notes', 'due', 'startBy', 'startedOn', 'doneOn', 'key', 'rel'] as const) if (it[f]) e[f] = it[f];
+    // A file only says whether an external is delivered, so a not-delivered row keeps its finer state (committed, at risk…).
+    if (b.hasSt && e.type !== 'obj' && e.type !== 'feat' && !(e.type === 'ext' && it.status === 'pending' && e.status !== 'delivered')) e.status = it.status;
+    for (const l of it.deps) if (l.id !== e.id && !e.deps.some(d => d.id === l.id)) e.deps.push(l);
+  }
+  for (const it of x.add) { fix(it); inh(it, it.parent) }
+  P.items.push(...x.add);
+  return x;
+}
+
+const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
+/** The preview's summary line (impPreview), with the match counts when importing into plan P. */
+export function impSummary(b: Built, P: Plan | null) {
+  const c = b.counts;
+  let s = `Found ${pl(c.obj, 'objective')}, ${pl(c.feat, 'feature')}, ${pl(c.task, 'task')}${c.ms ? ', ' + pl(c.ms, 'milestone') : ''}${c.ext ? ', ' + pl(c.ext, 'external') : ''}, ${pl(b.nl, 'link')} and ${pl(b.rels.length, 'release')}.`;
+  if (P) { const x = impMatch(P, b); s += ` ${x.upd.length} already in this plan will be updated; ${x.add.length} will be added.` }
+  return s;
+}
+/** The preview's notes: what changed shape or was skipped, and why. */
+export function impNotes(b: Built) {
+  const nt: string[] = [];
+  if (b.sub) nt.push(`${pl(b.sub, 'sub-task')} became ${b.sub === 1 ? 'a task' : 'tasks'} in the parent's feature: plans have three levels.`);
+  if (b.miss) nt.push(`${b.miss} dependency ${b.miss === 1 ? 'entry names' : 'entries name'} no item in the file and will be skipped.`);
+  if (b.multiRel) nt.push(`${pl(b.multiRel, 'issue')} with more than one Fix Version will go in the first one: an item has one release.`);
+  if (b.skip.length) nt.push(`Not imported, no matching plan field: ${b.skip.slice(0, 8).join(', ')}${b.skip.length > 8 ? ` and ${b.skip.length - 8} more` : ''}.`);
+  return nt;
+}

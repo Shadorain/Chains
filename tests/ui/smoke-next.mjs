@@ -15,10 +15,16 @@
 // - grid and gantt checks that go through the editor drawer or the map (267-268, 450-457, 466-490, 825-845);
 //   the Show on map check reads the editor drawer (#f-rdue), so it checks the map tab only.
 // - history, import, quick find, keyboard shortcuts (800-900): their dialogs and panels;
+// - grid, gantt and releases pages (440-447, 528-565): view contents (the tabs and panels are checked here);
+// - Quick find's "Enter opens the match in the editor" (806-807) needs the editor drawer; here Enter only closes it;
+// - the Priority rows, Grid sort and "Enter on a row" checks around Import (822-845, 858-861) belong to the map and grid;
+// - the Live sync checks in Plan settings (961-969) need the editor drawer; syncApply (970-976) is a golden test now
+//   (web/test/import.test.ts), since there is no Sync global to call.
+// The Jira checks read the plan from /api after it saves, and the Jira download through the More menu, not from globals.
 // - "a card switched on but not saved" (smoke.mjs 954-959) set Sync.intOn from outside; no such hook exists now.
 import {JSDOM} from 'jsdom';
 import {spawn} from 'node:child_process';
-import {mkdtempSync, rmSync} from 'node:fs';
+import {mkdtempSync, rmSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join, dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
@@ -724,6 +730,104 @@ try {
     {const b = $('#dr [data-act=del-rel]'); b.click(); await sleep(20); ok(b.textContent.startsWith('Click again'), 'Delete release asks for a second click'); b.click(); await sleep(50);
       ok(!open() && $('#rail-rel-n').textContent === '3', 'the second click deletes the release')}
     $('[data-view=map]').click(); await sleep(30)}
+  // History, Save version, Quick find, the shortcuts panel and Import (smoke.mjs 790-821, 852-857, 862-917)
+  {    $('#hist-btn').click(); await sleep(300);
+    ok($('#hp #ver-btn') && $('#hist-btn').getAttribute('aria-pressed') === 'true', 'History opens with Save version at its top');
+    ok($('#hp.open #hpl .hc') && /Smoke test/.test($('#hpl').textContent), 'the change log lists who changed what');
+    $('#ver-btn').click(); await sleep(50);
+    ok($('#vdl') && d.activeElement === $('#vdn'), 'Save version opens its dialog with the name field focused');
+    setv($('#vdn'), 'Smoke baseline'); $('#vd-save').click(); await sleep(800);
+    ok(!$('#vdl') && $('#hp [data-ht=versions]').getAttribute('aria-pressed') === 'true' && $('#hpl .hv b')?.textContent === 'Smoke baseline' && /Current/.test($('#hpl .hv').textContent), 'the named version is saved and shows first in Versions');
+    $('#hp [data-hp=close]').click(); await sleep(30);
+    ok(!$('#hp').classList.contains('open') && !$('#hp .panel-hd') && d.activeElement === $('#hist-btn'), 'closing History empties it and puts focus back on its button');
+    $('#hist-btn').click(); await sleep(50); key('Escape'); await sleep(30);
+    ok(!$('#hp').classList.contains('open'), 'Esc closes History')}
+
+  {const key = (k, o = {}, t = d.activeElement || d.body) => t.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...o}));
+    const S = (await api('plans/' + $('#plans .rli.on').dataset.plan)).data, ts = S.items.filter(i => i.type === 'task'), name = ts[ts.length - 1].name;
+    const back = $('#hist-btn'); back.focus();
+    key('k', {ctrlKey: true}); await sleep(50);
+    const dlg = () => $('#qf'), q = $('#qf-q');
+    ok(dlg() && dlg().getAttribute('role') === 'dialog' && dlg().getAttribute('aria-modal') === 'true' && d.activeElement === q, 'Ctrl+K opens the Quick find dialog with the search box focused');
+    setv(q, name); await sleep(50);
+    const opts = $$('#qf-list [role=option]');
+    ok(opts.length >= 1 && opts[0].querySelector('.qf-nm').textContent === name && opts[0].querySelector('mark') && q.getAttribute('aria-activedescendant') === opts[0].id, `typing a task name filters to it (${opts.length} match)`);
+    key('Enter', {}, q); await sleep(50);
+    ok(!dlg(), 'Enter picks the match and closes Quick find');
+    back.focus(); key('/'); await sleep(50);
+    ok(dlg(), '/ also opens Quick find');
+    key('Escape'); await sleep(50);
+    ok(!dlg() && d.activeElement === back, 'Esc closes Quick find and puts focus back');
+    key('?', {shiftKey: true}); await sleep(50);
+    const ks = () => $('#qf-keys');
+    ok(ks() && /Quick find/.test(ks().textContent) && /Undo/.test(ks().textContent), '? opens the Keyboard shortcuts panel');
+    key('Escape'); await sleep(50);
+    ok(!ks(), 'Esc closes the shortcuts panel')}
+
+  {const pl = {title: 'Priority smoke', itemIds: 'key', items: [{id: 'o', type: 'obj', parent: null, name: 'Obj'}, {id: 'f', type: 'feat', parent: 'o', name: 'Feat', color: '#2f6fdb'},
+      {id: 'a', type: 'task', parent: 'f', name: 'Task 1', key: 'UDM-101'}, {id: 'b', type: 'task', parent: 'f', name: 'Task 2', key: 'UDM-102', deps: [{id: 'a'}]}, {id: 'c', type: 'task', parent: 'f', name: 'Task 3', key: 'UDM-103', deps: [{id: 'a'}]}]};
+    $('#imp-file').click(); await sleep(50); $('#impx').value = JSON.stringify(pl); $('#impparse').click(); await sleep(800);
+    ok(!$('#impd') && $('#ttl').value === 'Priority smoke', 'a plan file pasted into Import opens as a new plan');
+    const more = $('#imp-file'); more.focus(); more.click(); await sleep(50);
+    ok($('#impd') && d.activeElement === $('#impf'), 'a dialog takes focus when it opens');
+    d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); await sleep(50);
+    ok(!$('#impd') && d.activeElement === more, 'Esc closes the dialog and focus goes back to its opener')}
+
+  // Downloads through More, read back from the Blob they make.
+  const grab = async name => {const got = [], co = w.URL.createObjectURL, click = w.HTMLAnchorElement.prototype.click;
+    w.URL.createObjectURL = b => {got.push(b); return 'blob:smoke'}; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {got.name = this.download};
+    $('#more-btn').click(); await sleep(50); $(`[data-m=${name}]`).click(); await sleep(80);
+    w.URL.createObjectURL = co; w.HTMLAnchorElement.prototype.click = click;
+    const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(got[0])});
+    return {text, name: got.name}};
+  const src = readFileSync(join(ROOT, 'static', 'js', 'import.js'), 'utf8'), parseCSV = new Function(src.slice(src.indexOf('function parseCSV'), src.indexOf('const colIdx')) + 'return parseCSV')();
+  {const live = async () => (await api('plans')).length, n0 = await live(), all = await (await fetch(origin + 'api/export')).text();
+    $('#imp-file').click(); await sleep(50); const imp = $('#impf');
+    Object.defineProperty(imp, 'files', {configurable: true, value: [Object.assign(new w.File([all], 'planner-backup-2026-01-01.json'), {text: async () => all})]});
+    imp.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(800);
+    const k = JSON.parse(all).plans.length; ok(k > 0 && await live() === n0 + k && !$('#impd'), `an old planner-backup-….json still imports (${k} plans restored)`)}
+
+  // Jira: a Jira CSV export maps to the plan, the Jira download parses back, and importing it into the same plan adds nothing
+  {const plan = async () => {await sleep(1300); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data}, jtxt = readFileSync(join(ROOT, 'tests', 'jira-export.csv'), 'utf8');
+    const drop = async (txt, name) => {$('#imp-file').click(); await sleep(50); const imp = $('#impf'); Object.defineProperty(imp, 'files', {configurable: true, value: [Object.assign(new w.File([txt], name), {text: async () => txt})]}); imp.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(200)};
+    const toCur = async () => {const s = $('#im-dest'); s.value = 'cur'; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
+    await drop(jtxt, 'jira-export.csv');
+    ok(/Jira export/.test($('#impmap').textContent) && $('#im-blocks').value !== '-1' && $('#im-cat').value !== '-1' && $('#im-parent').value !== '-1', 'a Jira CSV is recognised and its Parent, Blocks and Status Category columns are mapped');
+    ok(/2 objectives, 3 features, 5 tasks, 3 links and 2 releases/.test($('#impsum').textContent), 'the import summary counts what it found: ' + $('#impsum').textContent);
+    const nt = $('#impnote').textContent;
+    ok(/1 sub-task became a task/.test(nt) && /1 dependency entry names no item/.test(nt) && /1 issue with more than one Fix Version/.test(nt) && /Priority, Sprint, Original estimate, Outward issue link \(Relates\)/.test(nt), 'it says what was skipped and why: ' + nt);
+    $('#impgo').click(); await sleep(800);
+    const p = await plan(), by = k => p.items.find(i => i.key === k), nm = id => p.items.find(i => i.id === id)?.name, rel = k => p.releases.find(r => r.id === by(k).rel)?.name;
+    ok(by('INI-1').type === 'obj' && by('PLAT-10').type === 'feat' && by('PLAT-10').parent === by('INI-1').id && by('PLAT-11').parent === by('PLAT-10').id && by('PLAT-13').type === 'task' && by('PLAT-13').parent === by('PLAT-10').id && nm(by('PLAT-20').parent) === 'jira-export' && nm(by('PLAT-30').parent) === 'Ungrouped', 'initiative → objective, epic → feature, story, bug and sub-task → tasks under the epic');
+    ok(by('PLAT-12').deps.some(l => l.id === by('PLAT-11').id && l.type === 'FS') && by('PLAT-21').deps.some(l => l.id === by('PLAT-11').id) && by('PLAT-30').deps.map(l => l.id).join() === by('PLAT-21').id, 'outward and inward Blocks links become FS dependencies');
+    ok(by('PLAT-11').owner === 'Priya Shah' && by('PLAT-11').status === 'done' && by('PLAT-12').status === 'doing' && by('PLAT-21').status === 'blocked' && by('PLAT-13').status === 'todo' && by('PLAT-11').due === '2027-01-15' && by('PLAT-11').startBy === '2027-01-05' && by('PLAT-11').notes === 'Single sign-on, with "remember me".', 'assignee, status category, dates and description carry over');
+    ok(p.releases.map(r => r.name).join() === 'R1,R2' && rel('PLAT-10') === 'R1' && by('PLAT-11').rel === '' && rel('PLAT-21') === 'R2', 'Fix Versions become releases; a task in its epic\'s version inherits it');
+    const jd = await grab('jira'), rows = parseCSV(jd.text), h = rows[0], col = n => h.indexOf(n), row = s => rows.find(r => r[col('Summary')] === s), iid = s => row(s)[col('Issue Id')];
+    const blk = s => row(s).filter((v, i) => v && h[i] === 'Outward issue link (Blocks)').sort().join();
+    ok(rows.length === 11 && row('Profile page')[col('Parent')] === iid('Account portal') && row('Account portal')[col('Issue Type')] === 'Epic' && row('Customer self-service')[col('Issue Type')] === 'Initiative' && blk('Login page') === [iid('Profile page'), iid('Invoice list')].sort().join() && row('Login page')[col('Assignee')] === 'Priya Shah' && row('Login page')[col('Due date')] === '2027-01-15' && row('Login page')[col('Fix Version/s')] === 'R1' && row('Invoice list')[col('Status')] === 'Blocked', 'the Jira download parses back: Issue Id/Parent hierarchy, Blocks links, assignee, due date, Fix Version');
+    ok(jd.name === 'relyk-chains-jira-export-jira.csv', 'More > Download for Jira (CSV) saves ' + jd.name);
+    await drop(jd.text, 'jira-again.csv'); await toCur();
+    ok(/10 already in this plan will be updated; 0 will be added/.test($('#impsum').textContent), 'importing the Jira download into the same plan matches every item: ' + $('#impsum').textContent);
+    $('#impgo').click(); await sleep(300);
+    const p2 = await plan();
+    ok(JSON.stringify(p2.items) === JSON.stringify(p.items) && p2.releases.length === 2, 'and changes nothing');
+    $('#app-set').click(); await sleep(400); $('#ap-sample').click(); await sleep(1000);
+    const sp = await plan(), sd = await grab('jira'), srows = parseCSV(sd.text), sh = srows[0], lab = srows.filter(r => r.some((v, i) => sh[i] === 'Labels' && v === 'relyk-milestone')).length;
+    ok(lab === sp.items.filter(i => i.type === 'ms').length && srows.some(r => /-- Relyk Chains --\n[^]*\(SS/.test(r[sh.indexOf('Description')])), 'milestones go out labelled and SS links as description text');
+    await drop(sd.text, 'sample-jira.csv'); await toCur();
+    ok(new RegExp(`${sp.items.length} already in this plan will be updated; 0 will be added`).test($('#impsum').textContent), 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
+    $('#impclose').click(); await sleep(50);
+    ok(!$('#impd'), 'Cancel closes Import')}
+
+  // Undo and the L key reach the page when no field has focus
+  {const before = $('#ttl').value; const t = $('#ttl'); t.focus(); setv(t, before + ' x'); t.blur(); await sleep(400);
+    d.body.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true, cancelable: true})); await sleep(50);
+    ok($('#ttl').value === before, 'Ctrl+Z outside a field undoes the last change');
+    const lines = () => w.localStorage.getItem('planner.lines'), l0 = lines();
+    d.body.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'l', bubbles: true, cancelable: true})); await sleep(30);
+    ok(lines() !== l0, 'L toggles dependency lines');
+    d.body.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'l', bubbles: true, cancelable: true})); await sleep(30)}
+
 
   ok(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) {

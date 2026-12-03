@@ -32,7 +32,7 @@ function AppBar() {
     <span id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} role="status" title={save.tip}>{save.text}</span>
     <button className="btn quiet asof" id="asof-btn" data-cal="0" title={asTip} onClick={openPlanSettings}><Ico n="calendar" />{asTx}</button>
     <span className="grow"></span>
-    <button className="btn quiet" id="hist-btn" aria-label="History" title="Change log and saved versions" disabled={!cur} onClick={() => setView({ histOpen: !histOpen, ...(histOpen ? {} : { sel: null, selRel: null, calOpen: false }) })}><Ico n="history" /><span className="bl">History</span></button>
+    <button className="btn quiet" id="hist-btn" aria-label="History" aria-pressed={histOpen} title="Change log and saved versions" disabled={!cur} onClick={() => setView({ histOpen: !histOpen, ...(histOpen ? {} : { sel: null, selRel: null, calOpen: false }) })}><Ico n="history" /><span className="bl">History</span></button>
     <Menu id="more" label="More" trigger={<button className="btn quiet icon" id="more-btn" aria-label="More" title="More: plan settings, copy, download, archive"><Ico n="more" /></button>}>
       <Item data-m="plan" onSelect={() => { openPlanSettings(); requestAnimationFrame(() => setTimeout(() => document.getElementById('c-ids')?.focus())) }}><Ico n="settings" />Plan settings</Item>
       <Item data-m="dup" onSelect={duplicatePlan}><Ico n="copy" />Duplicate plan</Item>

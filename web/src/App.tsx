@@ -9,6 +9,11 @@ import { Main } from './surfaces/Main';
 import { PanelEdge } from './surfaces/PanelEdge';
 import { Rail } from './surfaces/Rail';
 import { Settings } from './surfaces/Settings';
+import { QuickFind, Shortcuts } from './surfaces/Find';
+import { History, SaveVersion } from './surfaces/History';
+import { Import } from './surfaces/Import';
+import { Keys } from './surfaces/Keys';
+import { SyncRunner } from './surfaces/Sync';
 
 /** "This plan changed somewhere else": a 409 on save. Load drops local edits; Keep saves over theirs. */
 function Conflict() {
@@ -43,9 +48,15 @@ export function App() {
     </div>
     <Editor openSettings={() => setSettings(true)} />
     <PanelEdge pw="drw" controls="dr" label="Editor width" />
-    <aside id="hp" className="panel aux" aria-label="History"></aside>
+    <History />
     <PanelEdge pw="hpw" controls="hp" label="History width" />
     <Settings open={settings} onClose={() => setSettings(false)} />
+    <Import />
+    <SaveVersion />
+    <QuickFind />
+    <Shortcuts />
+    <Keys />
+    <SyncRunner settingsOpen={settings} showSettings={() => setSettings(true)} />
     <Conflict />
     <Toast />
   </>;
