@@ -26,6 +26,11 @@ const settings = (k: string): State => ({ name: 'settings-' + k, run: async p =>
 const press = (sel: string) => async (p: Page) => { await p.evaluate(s => (document.querySelector(s) as HTMLElement).click(), sel); await p.waitForTimeout(150) };
 /** A popover from the toolbar or app bar, opened by a click like the user's (it sits in view at both widths). */
 const menu = (name: string, btn: string, pop: string): State => ({ name, run: async p => { await p.click(btn); await p.waitForSelector(pop); await p.waitForTimeout(150) } });
+/** The editor drawer: Add > kind opens the new item's editor on both pages; then optional steps inside it. */
+const add = (k: string) => async (p: Page) => { await press('#add-btn')(p); await press(`[data-add="${k}"]`)(p); await p.waitForSelector('#dr.open') };
+const secs = async (p: Page) => { await p.evaluate(() => document.querySelectorAll<HTMLElement>('#dr details[data-sec] > summary').forEach(s => s.click())); await p.waitForTimeout(150) };
+const linked = async (p: Page) => { await press('#f-pick')(p); await press('#pick [data-dep]')(p); await press('#pick [data-dep]:not(:checked)')(p) };
+const ed = (name: string, ...steps: ((p: Page) => Promise<void>)[]): State => ({ name, run: async p => { for (const s of steps) await s(p); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(150) } });
 const STATES: State[] = [
   { name: 'shell' },
   { name: 'rail', run: press('#rail-tg') },
@@ -33,13 +38,21 @@ const STATES: State[] = [
   { name: 'menu-account', run: async p => { if ((p.viewportSize()?.width || 0) < 900) await press('#rail-tg')(p); await p.click('#acct-btn'); await p.waitForSelector('#acct'); await p.waitForTimeout(150) } },
   settings('gen'), settings('map'), settings('plans'), settings('int'),
   { name: 'settings-int-unlocked', run: async p => { await settings('int').run!(p); await p.click('[data-int="jira"] [data-ion]'); await p.waitForSelector('[data-int="jira"] [data-pane]'); await p.waitForTimeout(150) } },
+  ...['task', 'feat', 'obj', 'ms', 'ext'].flatMap(k => [ed('ed-' + k, add(k)), ed(`ed-${k}-open`, add(k), secs)]),
+  ed('ed-pick', add('task'), press('#f-pick')),
+  ed('ed-links', add('task'), linked, press('#dr [data-lko]')),
+  ed('ed-go', add('task'), linked, press('#dr .dep .dtop [data-go]')),
+  ed('ed-go-open', add('task'), linked, press('#dr .dep:last-child .dtop [data-go]'), secs),
+  ed('ed-task-rich', add('task'), press('#f-pick'), async p => { await p.fill('#f-q', 'Role mapping'); await press('#pick [data-dep]')(p) }, press('#dr .dep .dtop [data-go]'), secs),
+  ed('ed-rel', add('rel')),
+  ed('plan-settings', press('#more-btn'), press('[data-m="plan"]')),
 ];
 const THEMES = ['light', 'dark'] as const;
 const SIZES = [[1440, 900], [390, 844]] as const;
 // Pinned: the clock (so "As of", times and "ago" agree), the viewer's preferences and fonts (Chromium flags below).
 const NOW = new Date('2026-12-03T15:00:00Z');
 // Surfaces not ported yet are hidden on both sides, so a diff means the shell or Settings differ.
-const MASK = '#views,#dr,#hp,.drh{visibility:hidden!important} #save{visibility:hidden!important}';
+const MASK = '#views,#hp,.drh{visibility:hidden!important} #save{visibility:hidden!important}';
 
 async function shoot(b: Browser, path: string, st: State, theme: string, [w, h]: readonly [number, number]) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme as 'light' | 'dark' });

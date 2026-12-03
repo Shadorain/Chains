@@ -1,9 +1,11 @@
 // Plan actions shared by several surfaces (actions.js and handlers.js). Each goes through mutate() or editView().
 // Surfaces that are only one control's handler keep it in the component instead.
 import { mk, nid } from '../model/core';
+import { FST } from '../model/compute';
 import type { Computed, Item, ItemType } from '../model/types';
 import { editView, mutate, setView, store, toast, ZMAX, ZMIN, ZSTEPS } from './store';
 import { K, LS } from './prefs';
+import { reveal } from './items';
 
 const featsOf = (C: Computed, o: Item) => (C.kids[o.id] || []).filter(f => f.type === 'feat');
 /** Where Add > Feature or Task puts the new item: under the selection's objective or feature, else the last one. */
@@ -21,11 +23,19 @@ export function addItem(type: ItemType, parent?: string | null) {
   const v = store.get().v;
   mutate((S, C) => { S.items.push(it); for (let p = parent ? C.map[parent] : undefined; p; p = C.map[p.parent!]) p.collapsed = false; if (type === 'ms') S.msCollapsed = false; if (type === 'ext') S.extCollapsed = false });
   setView({ sel: it.id, selRel: null, view: v.view === 'rel' ? 'map' : v.view });
+  requestAnimationFrame(() => { nameFocus(); reveal(it.id) });
+  // The status filter keeps the selected item visible; say so, or the new task seems to vanish once it's closed.
+  const { C } = store.get().plan, flt = store.get().v.flt, fh = it.type === 'task' && C.fs && FST.find(f => f[0] === C.eff[it.id] && flt.hide.includes(f[0]));
+  if (fh) toast(`The filter hides "${fh[1]}" tasks, so ${C.lbl[it.id]} shows only while it's open. Clear the filter to keep it in view.`);
 }
+/** A new item or release opens with its name selected, ready to type over. */
+// After the Add menu's own focus return (Radix restores its trigger in a timeout when the menu unmounts).
+const nameFocus = () => setTimeout(() => { const n = document.getElementById('f-name') as HTMLInputElement | null; if (n) { n.focus(); n.select() } });
 export function addRel() {
   const r = { id: nid(), name: 'R' + (store.get().plan.S.releases.length + 1), target: '', status: 'planned', notes: '' };
   mutate(S => { S.releases.push(r) });
   setView({ view: 'rel', relPage: r.id, selRel: r.id, sel: null });
+  requestAnimationFrame(nameFocus);
 }
 export function openRel(id: string | null) { setView({ view: 'rel', relPage: id || null, sel: null, selRel: null, calOpen: false, railOpen: false }) }
 export function expandAll() { editView(S => { S.items.forEach(i => i.collapsed = false); S.msCollapsed = false; S.extCollapsed = false; S.relCollapsed = false }) }

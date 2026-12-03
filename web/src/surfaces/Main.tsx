@@ -29,7 +29,7 @@ function AppBar() {
     <span className="grow"></span>
     <button className="btn quiet" id="hist-btn" aria-label="History" title="Change log and saved versions" disabled={!cur} onClick={() => setView({ histOpen: !histOpen, ...(histOpen ? {} : { sel: null, selRel: null, calOpen: false }) })}><Ico n="history" /><span className="bl">History</span></button>
     <Menu id="more" label="More" trigger={<button className="btn quiet icon" id="more-btn" aria-label="More" title="More: plan settings, copy, download, archive"><Ico n="more" /></button>}>
-      <Item data-m="plan" onSelect={openPlanSettings}><Ico n="settings" />Plan settings</Item>
+      <Item data-m="plan" onSelect={() => { openPlanSettings(); requestAnimationFrame(() => setTimeout(() => document.getElementById('c-ids')?.focus())) }}><Ico n="settings" />Plan settings</Item>
       <Item data-m="dup" onSelect={duplicatePlan}><Ico n="copy" />Duplicate plan</Item>
       <p className="fh" aria-hidden="true">Download</p>
       <Item data-m="json" aria-label="Download plan file (JSON)" onSelect={() => dl('.json', exportText(S))}><Ico n="download" />Plan file (JSON)</Item>

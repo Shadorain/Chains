@@ -4,6 +4,7 @@ import * as Dialog from '@radix-ui/react-dialog';
 import { useState } from 'react';
 import { useStore, useView } from './state/hooks';
 import { conflictKeep, conflictLoad, setView } from './state/store';
+import { Editor } from './surfaces/Editor';
 import { Main } from './surfaces/Main';
 import { Rail } from './surfaces/Rail';
 import { Settings } from './surfaces/Settings';
@@ -39,7 +40,7 @@ export function App() {
       <div className="scrim" id="scrim" onClick={() => setView({ railOpen: false })}></div>
       <Main />
     </div>
-    <aside id="dr" className="panel" aria-label="Edit item"></aside>
+    <Editor openSettings={() => setSettings(true)} />
     <div className="drh sep sep-v" data-pw="drw" role="separator" tabIndex={0} aria-orientation="vertical" aria-controls="dr" aria-label="Editor width" title="Drag to resize the panel. Double-click to reset it"></div>
     <aside id="hp" className="panel aux" aria-label="History"></aside>
     <div className="drh sep sep-v" data-pw="hpw" role="separator" tabIndex={0} aria-orientation="vertical" aria-controls="hp" aria-label="History width" title="Drag to resize the panel. Double-click to reset it"></div>

@@ -1,7 +1,7 @@
 // Per-browser preferences, under the classic page's localStorage keys so they carry over (AGENTS.md: stored names keep
 // "planner" on purpose). Every key the app reads or writes is listed here; add new ones here too.
 export const K = {
-  user: 'planner.user', theme: 'planner.theme', lines: 'planner.lines', tags: 'planner.tags', edmore: 'planner.edmore',
+  user: 'planner.user', theme: 'planner.theme', lines: 'planner.lines', tags: 'planner.tags', edmore: 'planner.edmore', edsec: 'planner.edsec',
   apsec: 'planner.apsec', mapzoom: 'planner.mapzoom', last: 'planner.last', namehint: 'planner.namehint',
   plansRail: 'planner.plansrail', relRail: 'planner.relrail',
   /** Sizes reset by Settings > Map > Reset sizes and zoom (the side panel widths drw and hpw too). */

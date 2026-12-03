@@ -10,7 +10,7 @@
 // - React tracks input values: a check sets a controlled field through HTMLInputElement's value setter (setv).
 // Skipped until their surface is ported (web/ARCHITECTURE.md, Port checklist), with smoke.mjs line numbers:
 // - map, links, drag, sizes, timeline (57-175, 191-440, 448-565, 595-650): bars, links, zoom redraws, nudges, steps;
-// - editor drawer and Plan settings (130-150, 651-700, 761-800, 965-985): item editing, Live sync, More > Plan settings;
+// - editor checks that click map bars (130-150, 651-670), and Live sync in Plan settings (965-985, the data port);
 // - grid, gantt and releases pages (440-447, 528-565): view contents (the tabs and panels are checked here);
 // - history, import, quick find, keyboard shortcuts (800-900): their dialogs and panels;
 // - "a card switched on but not saved" (smoke.mjs 954-959) set Sync.intOn from outside; no such hook exists now.
@@ -299,6 +299,105 @@ try {
     $('#app-set').click(); await sleep(400);
     ok(card().querySelector('[data-ik=allow]').value === '' && !card().hasAttribute('data-dirty'), 'opening Settings again starts from the server\'s values');
     $('#ap-done').click(); await sleep(20)}
+
+  // Editor drawer and Plan settings (smoke.mjs 130-150, 651-700, 761-800). Items open through Add and the editor's own
+  // item links, not map bars, until the map is ported.
+  {const open = () => $('#dr').classList.contains('open'), h2 = () => $('#dr .panel-hd h2')?.textContent || '';
+    const setta = (el, v) => {Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new w.Event('input', {bubbles: true}))};
+    const change = (el, v) => {if (v !== undefined) {const P = el.tagName === 'SELECT' ? w.HTMLSelectElement : w.HTMLInputElement; Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(el, v)} el.dispatchEvent(new w.Event('change', {bubbles: true}))};
+    const addTask = async () => {$('#add-btn').click(); await sleep(30); $('#add [data-add=task]').click(); await sleep(80)};
+    $('#more-btn').click(); await sleep(30); $('#more [data-m=plan]').click(); await sleep(80);
+    ok(open() && h2() === 'Plan settings' && $('#dr .dsay.scope') && d.activeElement === $('#c-ids'), 'More > Plan settings opens the plan-scoped panel, which says it is for everyone, on Item IDs');
+    change($('#c-asof'), '2026-11-20'); await sleep(30);
+    ok($('#asof-btn').textContent.endsWith('(set)') && $('#dr [data-act=asof-today]'), 'setting the status date shows it in the app bar and offers Use today');
+    $('#dr [data-act=asof-today]').click(); await sleep(30);
+    ok(!$('#asof-btn').textContent.includes('(set)') && $('#c-asof').value === '' && d.activeElement === $('#c-asof') && /blank, so today/.test($('#dr').textContent), 'Use today instead clears it and keeps focus on the field');
+    {const f = $('#c-tku'); f.focus(); change(f, 'javascript:alert(1)'); await sleep(30);
+      ok(f.getAttribute('aria-invalid') === 'true' && $('#dr .ferr')?.textContent.startsWith('Only http'), 'a ticket link address that is not http(s) is marked and explained');
+      change(f, ''); f.blur(); await sleep(30)}
+    change($('#c-tw'), 'fixed'); await sleep(30);
+    ok($('#c-twpx')?.value === '140' && /140px wide/.test($('#dr').textContent), 'a fixed task width shows its pixel field');
+    change($('#c-twpx'), '9999'); await sleep(30);
+    ok($('#c-twpx').value === '400', 'the task width is kept within its limits');
+    change($('#c-tw'), 'fill'); await sleep(30);
+    ok($('#dr h3:last-of-type')?.textContent === 'Live sync' || $$('#dr h3').some(h => h.textContent === 'Live sync'), 'Plan settings has its Live sync section');
+    $('#dr [data-act=close]').focus(); $('#dr [data-act=close]').click(); await sleep(30);
+    ok(!open() && d.activeElement === $('#more-btn'), 'closing Plan settings returns focus to More');
+
+    await addTask();
+    ok(open() && /^Task /.test(h2()) && d.activeElement === $('#f-name') && $('#f-name').selectionEnd === $('#f-name').value.length, 'Add > Task opens the new task with its name selected');
+    {const mo = () => $('#ed-more');
+      ok(mo() && !mo().open && mo().contains($('#f-url')), 'rarely used editor fields sit in a closed More options');
+      mo().open = true; mo().dispatchEvent(new w.Event('toggle')); await sleep(20);
+      ok(w.localStorage.getItem('planner.edmore') === '1', 'More options stays open for this viewer');
+      mo().open = false; mo().dispatchEvent(new w.Event('toggle')); await sleep(20)}
+    {const sec = k => $(`#dr details[data-sec=${k}]`);
+      ok($('#f-name') && $('#f-status') && $('#f-owner') && $('#f-due') && !$('#f-name').closest('details') && !$('#f-status').closest('details') && !$('#f-due').closest('details'), 'a task\'s name, status, owner and dates sit above its sections');
+      ok(sec('det') && !sec('det').open && sec('det').contains($('#f-key')) && sec('det').contains($('#f-prio')) && sec('step').contains($('#dr [data-act=mvr]')) && sec('notes').contains($('#f-notes')), 'ticket key, priority, step buttons and notes sit in collapsed sections');
+      sec('det').open = true; sec('det').dispatchEvent(new w.Event('toggle')); $('#dr [data-act=close]').click(); await sleep(30);
+      await addTask();
+      ok(sec('det').open && JSON.parse(w.localStorage.getItem('planner.edsec')).det === true, 'an editor section stays open for this viewer');
+      sec('det').open = false; sec('det').dispatchEvent(new w.Event('toggle')); await sleep(20)}
+    ok(!$('#f-q') && $('#dr [data-act=pick]').getAttribute('aria-expanded') === 'false', 'the link search stays closed behind Add link');
+    $('#dr [data-act=pick]').click(); await sleep(30);
+    ok(d.activeElement === $('#f-q') && $('#pick [data-dep]') && $('#dr [data-act=pick]').getAttribute('aria-expanded') === 'true', 'Add link opens the search and focuses it');
+    setv($('#f-q'), 'Role mapping'); await sleep(30);
+    ok($$('#pick [data-dep]').length === 1 && $('#pick .nm').textContent === 'Role mapping with security office', 'typing in the link search filters it');
+    $('#pick [data-dep]').click(); await sleep(30);
+    const lid = $('#pick [data-dep]').dataset.dep;
+    ok($(`#dep-${lid}`) && $('#pick [data-dep]').checked && /Depends on 1/.test($('#dr h3').textContent), 'ticking an item adds it as a link');
+    // typing survives a re-render from another edit (and the autosave landing), with focus and caret
+    {const f = $('#f-name'); f.focus(); setv(f, 'Half-typed nam'); f.setSelectionRange(4, 4);
+      setv($('#f-q'), ''); await sleep(30); f.focus(); f.setSelectionRange(4, 4); $$('#pick [data-dep]').find(c => !c.checked && !c.disabled).click(); await sleep(1500);
+      ok($('#f-name') === f && f.value === 'Half-typed nam' && d.activeElement === f && f.selectionStart === 4 && $('#save').textContent.startsWith('Saved'), 'typing the name survives a re-render from another edit and the autosave, with focus and caret');
+      const s = $('#f-status'); s.focus(); change(s, 'doing'); await sleep(30);
+      ok(d.activeElement === s && /In progress/.test($('#dr .info').textContent), 'changing the status re-renders the editor and focus stays on the status select')}
+    $('#dr [data-act=pick]').click(); await sleep(20);
+    ok(d.activeElement === $('#f-pick') && !$('#f-q'), 'Close link search returns focus to its button');
+    {const t = $(`#dlo-${lid}`), body = () => $('#dlk-' + lid);
+      ok(body().hidden && t.getAttribute('aria-expanded') === 'false', 'a link is one compact row until edited');
+      t.click(); await sleep(20);
+      ok(!body().hidden && body().querySelector('[data-lf=type]') && $('#dlo-' + lid).getAttribute('aria-expanded') === 'true' && d.activeElement === $('#dlo-' + lid), 'Edit opens a link\'s type, lag, status and note and keeps focus');
+      change($('#lt-' + lid), 'SS'); await sleep(20);
+      ok($(`#dep-${lid} .tp`).textContent === 'SS' && $(`#dep-${lid}`).classList.contains('SS'), 'changing a link\'s type updates its row');
+      {const lg = $('#lg-' + lid); lg.focus(); change(lg, '12'); await sleep(20);
+        ok($(`#dep-${lid} .tp`).textContent === 'SS+9', 'lag commits on change, clamped to 9')}
+      change($('#ls-' + lid), 'blocked'); await sleep(20);
+      ok($(`#dep-${lid}`).classList.contains('bk') && $(`#dep-${lid} .dst`).textContent === 'Blocked', 'a link marked blocked shows it')}
+    {const n = $('#f-notes'), pclick2 = (el, x = 5, y = 5, x2 = x) => {fire(el, 'pointerdown', x, y); fire(el, 'pointerup', x2, y); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: x2, clientY: y}))};
+      pclick2($('#dr .info')); pclick2($('#tal'), 5, 5, 60); $('#tal').click(); await sleep(30);
+      ok(open(), 'clicks inside the editor, a press that moved and keyboard clicks leave it open');
+      n.focus(); setta(n, 'Typed before clicking away');
+      pclick2($('#rail .brand')); await sleep(30);
+      ok(!open() && !$('#dr').contains(d.activeElement), 'clicking the sidebar closes the editor');
+      $('#undo').click(); await sleep(30);
+      ok(!open(), 'undo after closing leaves it closed')}
+    // a chip opens the item it names
+    await addTask(); $('#dr [data-act=pick]').click(); await sleep(20); setv($('#f-q'), 'Enforce row-level'); await sleep(20); $('#pick [data-dep]').click(); await sleep(30);
+    $('#dr .dep [data-go]').click(); await sleep(50);
+    ok(h2() === 'Task 2.2.2' && $('#f-name').value === 'Enforce row-level access' && /Held up by:/.test($('#dr .info').textContent), 'an item link opens that item, with what holds it up');
+    {const t = $$('#dr .dep [data-go]').find(b => b.textContent.startsWith('2.2.1')); t.click(); await sleep(50)}
+    ok(h2() === 'Task 2.2.1' && /Blocked: Waiting on the approved role list/.test($('#dr .info').textContent), 'a blocked task says why');
+    // Move up and down, then Delete with its confirm click
+    {const up = $('#dr [data-act=up]'); up.click(); await sleep(30);
+      ok(h2() === 'Task 2.2.1', 'Move up at the top of its feature does nothing');
+      $('#dr [data-act=down]').click(); await sleep(30);
+      ok(h2() === 'Task 2.2.2' && $('#f-name').value === 'Role mapping with security office', 'Move down swaps it with the next task');
+      $('#dr [data-act=up]').click(); await sleep(30);
+      const del = $('#dr [data-act=del]'); del.click(); await sleep(20);
+      ok(open() && del.textContent === 'Click again to delete', 'Delete asks for a second click');
+      del.click(); await sleep(50);
+      await sleep(1300);
+      ok(!open() && !(await plan()).data.items.some(i => i.name === 'Role mapping with security office'), 'the second click deletes it and closes the editor');
+      $('#undo').click(); await sleep(30)}
+    // a release's editor
+    $('#add-btn').click(); await sleep(30); $('#add [data-add=rel]').click(); await sleep(80);
+    ok(open() && h2() === 'Release' && d.activeElement === $('#f-name') && /No tasks yet/.test($('#dr .info').textContent), 'Add > Release opens its editor with the name ready to type');
+    setv($('#f-name'), 'R9 Smoke'); await sleep(30);
+    ok($('#rail-rel-l .rli.on .rln').textContent === 'R9 Smoke', 'typing the release name renames it in the sidebar');
+    {const b = $('#dr [data-act=del-rel]'); b.click(); await sleep(20); ok(b.textContent.startsWith('Click again'), 'Delete release asks for a second click'); b.click(); await sleep(50);
+      ok(!open() && $('#rail-rel-n').textContent === '3', 'the second click deletes the release')}
+    $('[data-view=map]').click(); await sleep(30)}
 
   ok(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
 } catch (e) {
