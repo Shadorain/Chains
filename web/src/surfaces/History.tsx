@@ -148,20 +148,20 @@ const SAVE_STATE: Record<string, string> = { ok: 'Saved', saving: 'Saving…', p
  * read out, a live region inside it. A click opens what was saved when, the last change in the log and History.
  */
 export function SaveDot() {
-  const save = useStore(s => s.save), cur = useStore(s => s.cur), [last, setLast] = useState<Change | null | undefined>(undefined);
+  const save = useStore(s => s.save), cur = useStore(s => s.cur), [last, setLast] = useState<Change | null | undefined | { err: string }>(undefined);
   const say = save.tip || save.text;
   const onOpen = (o: boolean) => {
     if (!o || !store.get().cur) return;
     setLast(undefined);
-    api<Change[]>('GET', planUrl('changes?limit=1')).then(cs => setLast(cs[0] ?? null), () => setLast(null));
+    api<Change[]>('GET', planUrl('changes?limit=1')).then(cs => setLast(cs[0] ?? null), (e: unknown) => setLast({ err: 'Could not load the change log: ' + (e as Error).message }));
   };
   const openHist = () => setView({ histOpen: true, sel: null, selRel: null, calOpen: false });
   return <Pop id="savep" className="menu savep" label="Save state" onOpenChange={onOpen}
-    trigger={<button id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} aria-label={say} title={say} hidden={!save.text || !cur}><span className="vh" role="status">{save.text}</span></button>}>
+    trigger={<button id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} aria-label={say} title={say} hidden={!save.text || !cur}><span className="vh" role="status">{save.text}</span>{save.cls === 'err' || save.cls === 'conflict' ? <span className="save-t" aria-hidden="true">Not saved</span> : null}</button>}>
     <p className="fh">{SAVE_STATE[save.cls] ?? 'Saved'}</p>
     <p className="savep-l">{save.tip || save.text}</p>
     <p className="fh">Last change</p>
-    <p className="savep-l">{last === undefined ? 'Loading…' : last ? <><b>{last.user || 'Someone'}</b>{` · ${dtFmt(last.ts)}`}<br />{last.item_name ? last.item_name + ': ' : ''}<Delta c={last} /></> : 'No changes recorded yet.'}</p>
+    <p className="savep-l">{last === undefined ? 'Loading…' : last && 'err' in last ? <span className="ferr">{last.err}</span> : last ? <><b>{last.user || 'Someone'}</b>{` · ${dtFmt(last.ts)}`}<br />{last.item_name ? last.item_name + ': ' : ''}<Delta c={last} /></> : 'No changes recorded yet.'}</p>
     <button className="lnk bare accent savep-h" data-act="open-hist" onClick={openHist}><Ico n="history" />Open History</button>
   </Pop>;
 }
