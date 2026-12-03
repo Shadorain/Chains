@@ -4,6 +4,7 @@ import { days, fd, TYPES, tag } from '../model/core';
 import { lateHeld, rkTxt, tasksUnder, upOf } from '../model/compute';
 import type { Computed, Item, Link, RelStat } from '../model/types';
 import { go } from '../state/items';
+import { featDone, featLate, KindGlyph } from './rowbits';
 
 /** Children with neighbouring strings joined into one, so each run of text is one text node as in the classic markup
  * (web/ARCHITECTURE.md, Markup parity). Falsy parts are dropped. */
@@ -19,20 +20,7 @@ export function J(...p: ReactNode[]): ReactNode[] {
   return Children.toArray(out);
 }
 
-export const PAL = ['#3673cb', '#038586', '#725abd', '#b64466', '#cd9130', '#3b874a', '#708c34', '#93499e', '#4391b1', '#535c66'];
-const PAL0 = ['#2f6fdb', '#0c8599', '#7048e8', '#c2255c', '#f59f00', '#2b8a3e', '#5c940d', '#9c36b5', '#1098ad', '#495057'];
-export const palNow = (c: string) => { const i = PAL0.indexOf(c); return i < 0 ? c : PAL[i]! };
-export const okc = (v: unknown) => /^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : '';
-export const featsOf = (C: Computed, o: Item) => (C.kids[o.id] || []).filter(f => f.type === 'feat');
-export const featDone = (C: Computed, f: Item) => { const ts = tasksUnder(C, f); return ts.length > 0 && ts.every(t => t.status === 'done') };
-export const featLate = (C: Computed, f: Item) => tasksUnder(C, f).some(t => C.df[t.id]?.od || C.df[t.id]?.ls);
-export const featRisk = (C: Computed, f: Item) => !featLate(C, f) && tasksUnder(C, f).some(t => C.df[t.id]?.rk);
 
-const GLYPH: Record<string, string> = { task: 'dot', ms: 'dia', ext: 'xq' };
-export function Glyph({ C, id }: { C: Computed; id: string }) {
-  const g = GLYPH[C.map[id]!.type];
-  return g ? <span className={`${g} ${C.eff[id]}`}></span> : null;
-}
 export const nameOf = (C: Computed, d: string) => `${C.lbl[d]} ${C.map[d]!.name}`;
 export function Ltag({ l }: { l: Link }) { return <i className={`tp ${l.type}${l.st === 'blocked' ? ' bk' : ''}`} title={TYPES[l.type]}>{tag(l)}</i> }
 /** A feature's state as a status dot, so feature rows line up with task rows. */
@@ -41,7 +29,7 @@ export function FeatDot({ C, f }: { C: Computed; f: Item }) {
 }
 /** An item as a chip (docs/DESIGN.md, Item chip): status shape, ID and name opening it, optional link tag and meta. */
 export function ItemChip({ C, d, all, pre, l, meta }: { C: Computed; d: string; all?: boolean; pre?: ReactNode; l?: Link; meta?: ReactNode }) {
-  return <span className="irow">{pre ?? (all || C.isP(d) ? <Glyph C={C} id={d} /> : null)}<button className="lnk" data-go={d} onClick={() => go(d)}>{nameOf(C, d)}</button>{l ? <Ltag l={l} /> : null}{meta}</span>;
+  return <span className="irow">{pre ?? (all || C.isP(d) ? <KindGlyph C={C} n={C.map[d]!} /> : null)}<button className="lnk" data-go={d} onClick={e => { e.preventDefault(); go(d) }}>{nameOf(C, d)}</button>{l ? <Ltag l={l} /> : null}{meta}</span>;
 }
 export function CheckRow({ cls, inner, ...input }: { cls: string; inner: ReactNode } & React.InputHTMLAttributes<HTMLInputElement> & Record<`data-${string}`, string>) {
   return <label className={cls}><input type="checkbox" {...input} />{inner}</label>;

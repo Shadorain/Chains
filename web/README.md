@@ -2,7 +2,7 @@
 
 The Relyk Chains page rebuilt in React 19 and TypeScript, with Radix primitives for menus, popovers, dialogs and tabs,
 styled by the classic `static/app.css` (copied into the build unchanged). It runs beside the classic page at `/next/`
-until R3 makes it the page at `/`. Conventions and the list of surfaces still to port: [ARCHITECTURE.md](ARCHITECTURE.md).
+until R3 makes it the page at `/`. Conventions and where each classic surface landed: [ARCHITECTURE.md](ARCHITECTURE.md).
 
 Everything here is dev-time tooling except what ends up in `dist/`: three plain files (`index.html`, `app.js`,
 `app.css`) with React, react-dom and the Radix packages bundled in. No CDN, no network calls but the page's own server.
@@ -50,7 +50,7 @@ dev proxy serves today and the R1 server can embed in its binary.
 ```sh
 bun test                                  # golden tests: the TS model against static/js/core.js, links.js, actions.js
 bun run typecheck                         # tsc over web/ and tests/visual
-cd ../tests/ui && npm install && node smoke-next.mjs    # shell and Settings smoke checks against /next
+cd ../tests/ui && npm install && node smoke-next.mjs    # every smoke.mjs check, against /next
 ```
 
 `smoke-next.mjs` starts its own `server.py` and dev server. It needs `bun` on `PATH` (or `BUN=/path/to/bun`).
@@ -67,7 +67,7 @@ PLANNER_INTEGRATIONS_ADMIN_TOKEN=<same> bun run shoot     # or: bun run shoot --
 ```
 
 It uses `playwright-core` (no browser download) with `/usr/bin/chromium`, or `$CHROMIUM`. The clock is pinned, the
-viewer's preferences are set, and panels of surfaces not yet ported are hidden on both sides. Each state is shot at
+viewer's preferences are set, and the save time is hidden on both sides. Each state is shot at
 1440 and 390 wide, light and dark. A pixel counts as different when it doesn't match within one pixel or after 3×3
 averaging (the sub-pixel shifts Radix's whole-pixel positioning makes, shown yellow); a state fails above 0.1% of
 pixels.

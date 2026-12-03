@@ -9,7 +9,7 @@ import { relShow } from '../state/releases';
 import { setView, store } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Flags, StatusCell } from './Grid';
-import { FeatDot, ItemChip } from './rowbits';
+import { FeatDot, ItemChip } from './edparts';
 import { tl } from './Timeline';
 
 /** Overdue or at-risk chip of a release. */
@@ -71,6 +71,7 @@ function Page({ C, x }: { C: Computed; x: RelStat }) {
 
 function onClick(e: MouseEvent) {
   const b = (e.target as HTMLElement).closest('button'), a = b?.dataset.act, v = store.get().v;
+  if (e.defaultPrevented) return;
   if (b?.dataset.go) { go(b.dataset.go); return }
   if (b?.dataset.rel) { openRel(b.dataset.rel); return }
   if (a === 'add-rel') { addRel(); return }

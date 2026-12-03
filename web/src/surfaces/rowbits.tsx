@@ -60,12 +60,3 @@ export function Tk({ S, it, cls, children }: { S: Plan; it: Item; cls?: string; 
   return cls ? <span className={cls}>{children}</span> : <>{children}</>;
 }
 
-/** editor.js featDot: a feature's state as a status dot, so feature rows line up with task rows in item lists. */
-export function FeatDot({ C, f }: { C: Computed; f: Item }) {
-  return <span className={'dot ' + (featDone(C, f) ? 'done' : featLate(C, f) ? 'blocked' : tasksUnder(C, f).some(t => t.status === 'doing' || t.status === 'done') ? 'doing' : '')}></span>;
-}
-/** editor.js itemChip: an item's status shape (milestones and externals, or every kind with all; pre replaces it), then its ID and name opening it. */
-export function ItemChip({ C, d, all, pre }: { C: Computed; d: string; all?: boolean; pre?: ReactNode }) {
-  const n = C.map[d]!;
-  return <span className="irow">{pre ?? (all || C.isP(d) ? <KindGlyph C={C} n={n} /> : null)}<button className="lnk" data-go={d}>{`${C.lbl[d]} ${n.name}`}</button></span>;
-}

@@ -7,9 +7,10 @@ import { KIND, LBL, RST, tkKey } from '../model/core';
 import { tasksUnder } from '../model/compute';
 import type { Computed, Plan } from '../model/types';
 import { openRel } from '../state/actions';
+import { go } from '../state/items';
 import { cell } from '../state/cell';
 import { usePlan, useView } from '../state/hooks';
-import { editView, setView, store } from '../state/store';
+import { setView, store } from '../state/store';
 import { useBack } from '../ui/back';
 import { Ico } from '../ui/Icon';
 
@@ -18,15 +19,6 @@ const QF_MAX = 50;
 export const keysOpen = cell(false);
 export function openFind() { keysOpen.set(false); setView({ findOpen: true }) }
 export function openKeys() { setView({ findOpen: false }); keysOpen.set(true) }
-
-/** Selects an item and opens its groups (actions.js go): the editor opens on it. The Releases page shows no items, so
- * it goes back to the map, as the tab does. */
-export function goItem(id: string) {
-  const { plan: { C }, v } = store.get(), n = C.map[id]; if (!n) return;
-  const top = !n.parent || v.view === 'map' && v.prioRows;
-  editView((S, C) => { if (n.type === 'ms' && top) S.msCollapsed = false; if (n.type === 'ext' && top) S.extCollapsed = false; for (let p = C.map[n.parent!]; p; p = C.map[p.parent!]) p.collapsed = false });
-  setView({ sel: id, selRel: null, ...(v.view === 'rel' ? { view: 'map' as const, relPage: null } : {}) });
-}
 
 interface Hit { kind: 'item' | 'rel'; id: string; type?: string; eff?: string; code: string; name: string; owner: string; st: string; hay: string }
 /** Everything findable in the open plan: items in outline order, then releases. */
@@ -83,7 +75,7 @@ export function QuickFind() {
     const h = hits[i]; if (!h) return;
     back.stay(); setView({ findOpen: false });
     if (h.kind === 'rel') { openRel(h.id); setView({ selRel: h.id }); return }
-    goItem(h.id);
+    go(h.id);
     setTimeout(() => document.getElementById('f-name')?.focus());
   };
   const key = (e: KeyboardEvent) => {

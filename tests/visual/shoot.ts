@@ -50,7 +50,7 @@ const STATES: State[] = [
   { name: 'gantt', run: press('#tab-gantt') },
   { name: 'rel-list', run: press('#tab-rel') },
   { name: 'rel-page', run: async p => { await press('#tab-rel')(p); await p.click('#relv .rr'); await p.waitForSelector('#relv .relp'); await p.waitForTimeout(100) } },
-  // Import, History, Save version, Quick find and the shortcuts panel. History's panel is unmasked for its states.
+  // Import, History, Save version, Quick find and the shortcuts panel.
   { name: 'import-empty', run: async p => { await press('#imp-file')(p); await p.waitForSelector('#impd #impf') } },
   { name: 'import-csv', run: async p => { await press('#imp-file')(p); await p.setInputFiles('#impf', { name: 'work.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) }); await p.waitForSelector('#impsum'); await p.waitForTimeout(150) } },
   { name: 'import-jira', run: async p => { await press('#imp-file')(p); await p.setInputFiles('#impf', join(ROOT, 'tests', 'jira-export.csv')); await p.waitForSelector('#impsum'); await p.waitForTimeout(150) } },
@@ -147,6 +147,6 @@ for (const st of STATES) {
   }
 }
 await b.close();
-writeFileSync(join(o.out!, 'summary.md'), `Visual parity, / vs /next/ (threshold ${o.threshold}% of pixels; sub-pixel shifts, yellow in the diff images, not counted; unported view panels masked)\n\n${rows.join('\n')}\n`);
+writeFileSync(join(o.out!, 'summary.md'), `Visual parity, / vs /next/ (threshold ${o.threshold}% of pixels; sub-pixel shifts, yellow in the diff images, not counted; the save time masked)\n\n${rows.join('\n')}\n`);
 console.log(`\n${bad ? bad + ' state(s) differ' : 'all states match'}; images and summary.md in ${o.out}`);
 process.exit(bad ? 1 : 0);

@@ -90,11 +90,12 @@ const TABS: [View, string, string][] = [['map', 'map', 'Dependency map'], ['grid
 const PANEL: Record<View, string> = { map: 'board', grid: 'gridv', gantt: 'ganttv', rel: 'relv' };
 function Tabs({ view }: { view: View }) {
   const ref = useRef<HTMLDivElement>(null);
-  const go = (v: View) => { tl.reset = true; setView({ view: v, relPage: v === 'rel' ? null : store.get().v.relPage }); if (v === 'grid') setTimeout(() => document.getElementById('gridv')?.focus({ preventScroll: true })) };
+  // A click on the Grid tab hands focus to the grid, as the classic page ends up; arrow keys keep it on the tabs.
+  const go = (v: View, kb?: boolean) => { tl.reset = true; setView({ view: v, relPage: v === 'rel' ? null : store.get().v.relPage }); if (v === 'grid' && !kb) setTimeout(() => document.getElementById('gridv')?.focus({ preventScroll: true })) };
   // APG tabs, automatic activation: Left and Right, Home and End move to a tab and show its view.
   const key = (e: KeyboardEvent) => {
     const ts = [...ref.current!.querySelectorAll<HTMLButtonElement>('[role=tab]')], i = ts.indexOf(e.target as HTMLButtonElement), k = ({ ArrowRight: i + 1, ArrowLeft: i - 1, Home: 0, End: ts.length - 1 } as Record<string, number>)[e.key];
-    if (i < 0 || k === undefined) return; e.preventDefault(); const t = ts[(k + ts.length) % ts.length]!; t.click(); t.focus();
+    if (i < 0 || k === undefined) return; e.preventDefault(); const t = ts[(k + ts.length) % ts.length]!; go(t.dataset.view as View, true); t.focus();
   };
   return <div className="seg tabs" role="tablist" aria-label="View" ref={ref} onKeyDown={key}>
     {TABS.map(([v, icon, l]) => <button key={v} role="tab" id={'tab-' + v} aria-controls={PANEL[v]} data-view={v} title={l} aria-selected={view === v} tabIndex={view === v ? 0 : -1} onClick={() => go(v)}><Ico n={icon} /><span className="tbl">{l}</span></button>)}

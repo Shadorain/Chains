@@ -9,7 +9,7 @@ import { usePlan, useStore, useView } from '../state/hooks';
 import { conflict, dtFmt, flush, restored, setView, store, toast, versionSaved } from '../state/store';
 import { useBack } from '../ui/back';
 import { Ico } from '../ui/Icon';
-import { goItem } from './Find';
+import { go } from '../state/items';
 
 interface Version { id: number; note: string; user: string; ts: number; nchanges: number }
 interface Change { id: number; user: string; ts: number; item_id: string; item_type: string; item_name: string; field: string; old: string; new: string }
@@ -55,7 +55,7 @@ function Changes({ cs, more, older }: { cs: Change[]; more: boolean; older: () =
   if (!cs.length) return <p className="muted">No changes recorded yet.</p>;
   return <>{cs.map(c => <div key={c.id} className="hc">
     <div className="hcm"><b>{c.user || ''}</b>{' '}<span className="muted">{dtFmt(c.ts)}</span></div>
-    <div>{c.item_type && c.item_type !== 'plan' ? <><span className="muted">{c.item_type}</span>{' '}</> : null}{C.map[c.item_id] ? <button className="lnk inl" data-go={c.item_id} onClick={() => goItem(c.item_id)}>{c.item_name}</button> : <b>{c.item_name}</b>}{': '}<Delta c={c} /></div>
+    <div>{c.item_type && c.item_type !== 'plan' ? <><span className="muted">{c.item_type}</span>{' '}</> : null}{C.map[c.item_id] ? <button className="lnk inl" data-go={c.item_id} onClick={() => go(c.item_id)}>{c.item_name}</button> : <b>{c.item_name}</b>}{': '}<Delta c={c} /></div>
   </div>)}{more ? <button className="btn hmore" data-hmore={cs[cs.length - 1]!.id} onClick={older}>Load older changes</button> : null}</>;
 }
 

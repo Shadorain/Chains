@@ -1,6 +1,6 @@
-# web/ architecture and porting guide
+# web/ architecture
 
-How the React app is put together, the rules every ported surface follows, and what is left to port. Read
+How the React app is put together, the rules every surface follows, and where each classic surface landed. Read
 `docs/DESIGN.md` for the look and `docs/ARCHITECTURE.md` for the model; both still apply.
 
 ## Layout
@@ -19,15 +19,24 @@ web/
       compute.ts        compute, relStats, calc, recalc, fltSet, rowsVisible, selChain, focusSet, helpers
       links.ts          poly, route, fanOut, laneOut, xings, tagAt (shapes frozen: decision 9)
       export.ts         exportText, csv, jiraCsv, csvQ
+      items.ts          item actions as plan edits: move, gates, delete, place (actions.js)
+      import.ts         CSV/xlsx/Jira parsing, column mapping, re-import matching (import.js)
+      sync.ts           Live sync's pull apply and gone list (sync.js syncApply)
     state/
-      store.ts          the store: S, C, view state, plans, saving, conflicts, Undo, toasts
+      store.ts          the store: S, C, view state, plans, saving, conflicts, Undo, toasts (toast, toastClear)
       hooks.ts          useStore, usePlan, useComputed, useView
       actions.ts        plan actions shared by surfaces (add, expand, zoom…)
+      items.ts          go, reveal and the item actions through mutate()
+      releases.ts       relShow, relLeft, relLeftShort
+      sizes.ts          panel, column, step and timeline sizes; hscroll.ts sideways scrolling; cell.ts small shared cells
       api.ts            the HTTP API (unchanged paths and shapes), download()
       prefs.ts          every planner.* localStorage key, theme
-    ui/                 Icon (the sprite), menus (Radix patterns)
-    surfaces/           one file per surface: Rail, Main (app bar, summary, toolbar, panels), Settings, Integrations
-  test/golden.test.ts   classic static/js run in node:vm beside the port
+    ui/                 Icon (the sprite), menus (Radix patterns), back (focus return)
+    surfaces/           one file per surface: Rail, Main (app bar, summary, toolbar, tabs), Map (+ mapLayout, mapDrag),
+                        Timeline, Grid, Gantt, Releases, Editor (+ edparts), PanelEdge, History, Import, Find, Keys,
+                        Sync, Settings, Integrations; rowbits holds row pieces the views share
+  test/                 golden.test.ts (model, links, items, exports) and import.test.ts (import, sync) against the
+                        classic static/js run in node:vm
 ```
 
 ## Where a surface goes
@@ -122,32 +131,33 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 
 - Model: a case in `test/golden.test.ts`. Load the classic function into the vm context (`classic()`, or slice it from
   its file as `classicExport()` does) and compare canonical output with `toEqual`.
-- Behaviour: port the surface's checks from `tests/ui/smoke.mjs` into `tests/ui/smoke-next.mjs` and delete them from its
-  "Skipped" list. Use `setv()` for controlled inputs, `!$('#id')` for closed popovers, and space keys sent to Radix
-  lists a few ms apart. No globals: drive the DOM, read results through the DOM or `/api`.
-- Visual: add a `State` to `STATES` in `tests/visual/shoot.ts` (steps that work on both pages, by shared ids), and
-  remove the surface's container from `MASK` once it's ported. Run `bun run shoot -- --only <state>`; a state passes at
+- Behaviour: add the check to both `tests/ui/smoke.mjs` and `tests/ui/smoke-next.mjs` while the classic page lives.
+  Use `typeTo()`/`commit()` for controlled fields, `press()` for page keys, `!$('#id')` for closed popovers, and space
+  keys sent to Radix lists a few ms apart. No globals: drive the DOM, read results through the DOM or `/api`.
+- Visual: add a `State` to `STATES` in `tests/visual/shoot.ts` (steps that work on both pages, by shared ids). Run `bun run shoot -- --only <state>`; a state passes at
   ≤0.1% differing pixels. Look at `<state>-<theme>-<width>-diff.png` (red: different, yellow: sub-pixel shift).
 
 ## Port checklist
 
-Done in the foundation: model (core.js model, compute, filters, rows, chains, focus), link routing (links.js), the
-downloads (More > JSON, CSV, Jira), store (Undo, autosave, conflicts, soft typing, preferences), shell (rail, app bar,
-summary, sample note, toolbar with every menu, Legend, zoom control, full screen, filter summary), Settings (all four
-sections, admin lock, cards), the conflict dialog and toasts. Editor drawer and Plan settings (`surfaces/Editor.tsx`,
-`surfaces/edparts.tsx`), with the item actions in `state/items.ts` (moveTo, moveGate, moveRelGate, placeItem, del, move,
-prioMove, go, reveal) over `model/items.ts`; Plan settings mounts Live sync where `SyncSection` stands.
+Every classic surface is ported. Where each one landed:
 
-| Surface | Classic sources | Notes |
+| Surface | Classic sources | React |
 |---|---|---|
-| Map, links, drag, sizes, timeline | `map.js` (renderBoard, row helpers, PAL, renderTimeline), `links.js` (model done), `drag.js`, `sizes.js` (zoom done, step/column/timeline/panel sizes, `fullScreen`'s re-render), `scroll.js`, `actions.js` (moveTo, moveGate, moveRelGate, placeItem, go, reveal, gateRow…), `handlers.js` (board clicks, toggles), `core.js` (DEFS markers) | Biggest surface; `Settings > Reset sizes` (`K.sizes`) must also reset the sizes' state. Row heights and widths feed links.ts |
-| Live sync in Plan settings | `sync.js` (syncSet, syncCheck, syncRun, syncNow, syncPending, Send changes dialog `#syd`) | Needs Import's `buildImport`/`impApply` ported first. Reads integrations like `useIntegrations` |
-| Grid | `grid.js` | Each cell editor keeps its own local state (AGENTS.md gotcha) |
-| Gantt | `views.js` renderGantt, `map.js` renderTimeline, `scroll.js` | Shares the timeline with the map |
-| Releases list and page | `views.js` (renderRelv, relListHtml, openRel (done in actions.ts), relShow, relLeft, relSay, relFlag) | The rail list is done |
-| History | `history.js`, `wiring.js` (verOpen, `#vdl` Save version, conflict on 409) | `v.histOpen`; server only |
-| Import (CSV, xlsx, Jira) | `import.js`, `#impd` markup | `v.importOpen`; re-import matching (impMatch/impApply) is model code: golden-test it |
-| Quick find and shortcuts panel | `find.js` | `v.findOpen` (View > Find an item sets it) |
-| Keyboard shortcuts | `handlers.js`, `find.js`, `sizes.js` (Esc exits full screen) | L, T, Ctrl/Cmd Z, Ctrl/Cmd K, `/`, `?`, Esc; ignore keys while typing in a field |
-| Toasts | `actions.js` toast | Done (`toast()`); keep using it |
-| Re-render on resize | `wiring.js` ResizeObserver on `#views` | Map and Gantt layouts depend on the width |
+| Shell: rail, app bar, summary, toolbar, menus, Legend, zoom, full screen | `index.html`, `wiring.js`, `handlers.js` | `Rail.tsx`, `Main.tsx`, `ui/menus.tsx` |
+| Settings and Integrations | `wiring.js`, `sync.js` (intRender…) | `Settings.tsx`, `Integrations.tsx` |
+| Map, links, drags, sizes, timeline | `map.js`, `links.js`, `drag.js`, `sizes.js`, `scroll.js` | `Map.tsx`, `mapLayout.tsx`, `mapDrag.ts`, `Timeline.tsx`, `state/sizes.ts`, `state/hscroll.ts`, `model/links.ts` |
+| Editor drawer and Plan settings | `editor.js`, `handlers.js`, `actions.js` | `Editor.tsx`, `edparts.tsx`, `PanelEdge.tsx`, `state/items.ts`, `model/items.ts` |
+| Live sync and Send changes | `sync.js` | `Sync.tsx` (`LiveSync` in Plan settings, `SyncRunner`), `model/sync.ts` |
+| Grid | `grid.js` | `Grid.tsx` |
+| Gantt | `views.js` renderGantt, `map.js` renderTimeline | `Gantt.tsx`, `Timeline.tsx` |
+| Releases list and page | `views.js` | `Releases.tsx`, `state/releases.ts` |
+| History and Save version | `history.js`, `wiring.js` | `History.tsx` |
+| Import (CSV, xlsx, Jira, plan files, backups) | `import.js` | `Import.tsx`, `model/import.ts` |
+| Quick find and the shortcuts panel | `find.js` | `Find.tsx` |
+| Page keys (L, T, Ctrl/Cmd Z, Ctrl/Cmd K, `/`, `?`, Esc) | `handlers.js`, `find.js`, `sizes.js` | `Keys.tsx`; drags cancel on Esc first (capture listeners in `mapDrag.ts` and `Timeline.tsx`) |
+| Downloads | `actions.js` | `model/export.ts`, `state/api.ts` download |
+| Toasts | `actions.js` toast | `store.ts` `toast`, `toastClear` |
+| Re-render on resize | `wiring.js` ResizeObserver | `Map.tsx`, `Gantt.tsx` |
+
+Checks: `tests/ui/smoke-next.mjs` carries every `smoke.mjs` check (its header lists the few adapted because the page
+has no globals), and `tests/visual/shoot.ts` covers each surface's states.

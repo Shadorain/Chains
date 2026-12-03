@@ -7,7 +7,7 @@ import { days, dn, dObj, fd, fr, iso, LBL, MON, uLabel, uNext, uStart, ZO } from
 import { idk, lvlOf, tasksUnder } from '../model/compute';
 import type { Computed, Item, Plan, Release, Row } from '../model/types';
 import { usePlan } from '../state/hooks';
-import { editView, mutate, setView, store, toast } from '../state/store';
+import { editView, mutate, setView, store, toast, toastClear } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Fcs, fcol, featDone, featLate, featRisk, featsOf, KindGlyph, rowLbl, tipA, tlDates } from './rowbits';
 
@@ -69,7 +69,7 @@ export function tdEnd(cancel: boolean) {
   noClick = true; setTimeout(() => { noClick = false }, 0);
   const [s, en, D] = tdRange(t), C = store.get().plan.C, n = C.map[t.id]!, c = C.lbl[n.id];
   undrag(t);
-  if (cancel || (D === 0 && t.mode !== 'n')) return;
+  if (cancel || (D === 0 && t.mode !== 'n')) { toastClear(); return }
   mutate(() => { if (t.mode === 'd') n.due = iso(s); else if (t.mode === 's') n.startBy = iso(s); else if (t.mode === 'e') n.due = iso(en); else { n.startBy = iso(s); n.due = iso(en) } });
   toast(t.mode === 'd' ? `${c} ${n.type === 'ext' ? 'expected' : 'due'} ${fd(s)}.` : t.mode === 's' ? `${c} start by ${fd(s)}.` : t.mode === 'e' ? `${c} due ${fd(en)}.` : `${c} start by ${fd(s)}, due ${fd(en)}.`);
 }
@@ -79,7 +79,8 @@ function tdWire() {
   window.addEventListener('pointermove', tdMove, { passive: false });
   window.addEventListener('pointerup', () => tdEnd(false));
   window.addEventListener('pointercancel', () => tdEnd(true));
-  window.addEventListener('keydown', e => { if (e.key === 'Escape' && td) tdEnd(true) });
+  // Capture, like the map's drags: Esc cancels the drag before the page's Esc closes the drawer.
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && td) { e.preventDefault(); e.stopImmediatePropagation(); tdEnd(true) } }, { capture: true });
 }
 function tdStart(e: RPointerEvent) {
   if (e.button !== 0 || !tlGeo) return;

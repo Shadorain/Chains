@@ -122,6 +122,8 @@ export function setView(p: Partial<ViewState>) { commit(state.plan.S, { ...state
 // ------------------------------------------------------------------ toasts
 let toastT: Timer;
 export function toast(msg: string) { clearTimeout(toastT); set({ toast: { msg, n: (state.toast?.n || 0) + 1 } }); toastT = setTimeout(() => set({ toast: null }), 4200) }
+/** Hides the toast now (a cancelled drag takes back the toast it was updating). */
+export function toastClear() { clearTimeout(toastT); if (state.toast) set({ toast: null }) }
 
 // ------------------------------------------------------------------ preferences
 export function setTheme(t: string) { const v = applyTheme(t); LS.set(K.theme, v); set({ theme: v }) }

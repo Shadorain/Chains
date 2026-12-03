@@ -12,7 +12,9 @@ import { K, LS } from '../state/prefs';
 import { beginEdit, dtFmt, mutate, setView, soft, store, type ViewState } from '../state/store';
 import { addItem } from '../state/actions';
 import { Ico } from '../ui/Icon';
-import { CheckRow, CommitInput, DateSay, FeatDot, featDone, featLate, featRisk, featsOf, Glyph, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf, okc, PAL, palNow, PanelHd, RelSay, relLeft } from './edparts';
+import { LiveSync } from './Sync';
+import { CheckRow, CommitInput, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf, PanelHd, RelSay, relLeft } from './edparts';
+import { featDone, featLate, featRisk, featsOf, KindGlyph, okc, PAL, palNow } from './rowbits';
 
 // ------------------------------------------------------------------ open, close, focus return
 /** Opens Plan settings; k scrolls a Live sync row into view. */
@@ -121,7 +123,7 @@ function DepCard({ C, n, l, bump }: { C: Computed; n: Item; l: Link; bump: () =>
   const s = linkState(C, l), bk = l.st === 'blocked', id = l.id, on = edLk.has(n.id + '>' + id), name = C.lbl[id];
   const setL = (f: 'type' | 'st' | 'lag', v: string) => mutate(S => { const x = linkOf(S, n.id, id); if (!x) return; if (f === 'lag') x.lag = clampLag(v); else x[f] = v });
   return <div className={`dep ${l.type}${bk ? ' bk' : ''}`} id={'dep-' + id}>
-    <div className="dtop"><Glyph C={C} id={id} /><button className="lnk" data-go={id} onClick={() => go(id)}>{nameOf(C, id)}</button><i className={`tp ${l.type}${bk ? ' bk' : ''}`}>{l.type + lagTxt(l)}</i><span className={'dst ' + s.toLowerCase()}>{s}</span>
+    <div className="dtop"><KindGlyph C={C} n={C.map[id]!} /><button className="lnk" data-go={id} onClick={() => go(id)}>{nameOf(C, id)}</button><i className={`tp ${l.type}${bk ? ' bk' : ''}`}>{l.type + lagTxt(l)}</i><span className={'dst ' + s.toLowerCase()}>{s}</span>
       <button className="btn icon sm dlk" id={'dlo-' + id} data-lko={id} aria-expanded={on} aria-controls={'dlk-' + id} aria-label={`Edit the link to ${name}`} title="Type, lag, status and note" onClick={e => { const k = n.id + '>' + id; if (!edLk.delete(k)) edLk.add(k); e.currentTarget.focus(); bump() }}><Ico n="chev-down" c="cv" /></button>
       <button className="btn icon sm danger" data-rmdep={id} aria-label={`Remove link to ${name}`} title="Remove link" onClick={() => mutate(S => { const o = itm(S, n.id); if (o) o.deps = o.deps.filter(x => x.id !== id) })}><Ico n="x" /></button></div>
     {!on && l.note ? <p className="dnote">{l.note}</p> : null}
@@ -341,15 +343,6 @@ function ReleaseEditor({ S, C, v, rx }: { S: Plan; C: Computed; v: ViewState; rx
 }
 
 // ------------------------------------------------------------------ Plan settings
-/** Live sync's place in Plan settings. The sync itself (sync.js syncSet and friends) is the data port's LiveSync; this
- * shell shows the classic lines for a server with integrations off or none turned on until it lands. */
-function SyncSection({ openSettings }: { openSettings: () => void }) {
-  const up = useStore(s => s.server.up), [intg, setIntg] = useState<{ enabled: boolean; items: { enabled: boolean }[] } | null | undefined>(undefined);
-  useEffect(() => { if (up) api<{ enabled: boolean; items: { enabled: boolean }[] }>('GET', '/api/integrations').then(setIntg, () => setIntg(null)) }, [up]);
-  const set = <button className="lnk inl" data-appset="" onClick={openSettings}>Settings</button>;
-  return <><h3>Live sync</h3>{!intg ? <p className="hint">Loading…</p> : !intg.enabled ? <p className="hint">{'Integrations are off on this server. '}{set}{' > '}<i>Integrations</i>{' says how to turn them on.'}</p>
-    : <><label className="field">Follow issues from<select id="c-sync" data-sf="int" value="" disabled><option value="">Nothing: not linked</option></select></label>{intg.items.some(p => p.enabled) ? null : <p className="hint">{'No integration is turned on yet. Set one up in '}{set}{' > '}<i>Integrations</i>.</p>}</>}</>;
-}
 function PlanSettings({ S, openSettings }: { S: Plan; openSettings: () => void }) {
   const k = S.itemIds === 'key', tu = S.ticketUrl || '', a = okUrl(tu), ex = S.items.map(tkKey).find(x => x && !okUrl(x)) || 'UDM-123';
   const tw = S.taskW, kl = S.taskLabel === 'key', n = Object.keys(S.stepW || {}).length;
@@ -372,7 +365,7 @@ function PlanSettings({ S, openSettings }: { S: Plan; openSettings: () => void }
     <p className="hint">{kl ? 'Task bars on the map show just their ticket key, or their ID when they have no key. The name is in the bar\'s tooltip and everywhere else.' : 'Task bars on the map show their ID and name.'}</p>
     <div className="field">Step widths</div><p className="hint">{`${n ? `${n} ${n === 1 ? 'step has its' : 'steps have their'} own width. ` : 'Every step uses the default width. '}Drag a step's right edge on the map to resize just that step, or Shift+drag to resize all of them.`}</p>
     <div className="btns"><button className="btn" data-act="st-reset" disabled={!n} onClick={() => set(S => { S.stepW = {} })}>Reset step widths</button></div>
-    <SyncSection openSettings={openSettings} />
+    <LiveSync />
   </>;
 }
 

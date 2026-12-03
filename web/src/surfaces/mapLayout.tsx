@@ -2,7 +2,7 @@
 // the Work breakdown rows, bars, markers, link lines and tags. layoutMap() returns the #grid content and the geometry
 // (geo) the drags and hovers read, as the classic Core.geo. Pure apart from what it's given; the component measures.
 import type { CSSProperties, ReactNode } from 'react';
-import { days, dn, fd, KIND, LBL, lagTxt, nzSig, RST, tag, tkKey, TYPES } from '../model/core';
+import { days, dn, fd, LBL, lagTxt, nzSig, RST, tag, tkKey, TYPES } from '../model/core';
 import { focusSet, held, idk, lateHeld, linkState, lvlOf, placedIn, rkTxt, rowsVisible, selChain, stepsShown, tasksUnder } from '../model/compute';
 import { fanOut, laneOut, poly, route, tagAt, type Port, type Route, type RouteTask } from '../model/links';
 import type { Computed, Item, Link, Nudge, Plan, RelStat } from '../model/types';
