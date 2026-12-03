@@ -70,9 +70,9 @@ export function CtxItem({ onSelect, disabled, children, ...rest }: { onSelect?: 
 }
 export const CtxSep = () => <CM.Separator asChild><hr /></CM.Separator>;
 /** A submenu in the same .menu shell; its trigger opens it on hover, Right or Enter. */
-export function CtxSub({ label, icon, id, children }: { label: string; icon?: string; id: string; children: ReactNode }) {
+export function CtxSub({ label, icon, id, className, children }: { label: string; icon?: string; id: string; className?: string; children: ReactNode }) {
   return <CM.Sub>
-    <CM.SubTrigger asChild><button data-sub={id}>{icon ? <Ico n={icon} /> : null}{label}<Ico n="chev-right" c="sub-chev" /></button></CM.SubTrigger>
+    <CM.SubTrigger asChild><button data-sub={id} className={className}>{icon ? <Ico n={icon} /> : null}{label}<Ico n="chev-right" c="sub-chev" /></button></CM.SubTrigger>
     <CM.Portal><CM.SubContent id={'cm-' + id} className="menu" sideOffset={4} collisionPadding={8} loop style={inFlow('context-menu')}>{children}</CM.SubContent></CM.Portal>
   </CM.Sub>;
 }

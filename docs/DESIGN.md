@@ -248,9 +248,11 @@ view is hidden, not disabled (Filter and View on Releases).
 ### Context menu `#cm`
 `surfaces/ContextMenus.tsx` (decision 55): the `.menu` shell at the pointer (or
 under the focused element). A muted `.cm-hd` line names the target, then its
-actions, icons only where the toolbar has them; `CtxSub` opens a submenu
-(`chev-right` on the right), and the current status or link type carries a
-check. Delete is a submenu holding one red item that says what goes.
+actions, each led by an icon (the toolbar's or editor's where they have one;
+status choices and the Add kinds show their status glyph in `.cm-mk`);
+`CtxSub` opens a submenu (`chev-right` on the right), and the current status or
+link type carries a check. Delete is a red `trash` submenu holding one red item
+that says what goes.
 
 ### Menu `.menu`
 A popover under its button. The button names it with `aria-haspopup` and
@@ -269,6 +271,8 @@ rather than dividers between every few items; keep `hr` for the one item set
 apart (Archive, Find) and `.msub` for a fact that changes (where Add puts a
 task), not for a description. Items are optionally led by a 16px icon where it
 aids scanning (Duplicate copy, Archive archive, Download download), `kbd.vkb` a key hint.
+Leading icons sit in one fixed column, muted until the item is highlighted;
+once any item in a menu has one, the others keep the column empty so labels line up.
 The Legend `.lgd` is a `Pop` too. **A new menu is a `Menu` (a list of
 actions) or a `Pop` (fields), with its trigger button.**
 
@@ -487,7 +491,8 @@ control carries the label. Sizes: `--ico-sm` 14px (carets, inline), `--ico-md`
 upload, download, search, archive, history, settings, more, user, filter, undo,
 view, zoom-in, zoom-out, info, maximize, minimize, x, check, chev-down/-up/-left/-right,
 grip, map, grid, gantt, flag, calendar, link, copy, sun, moon, monitor, server,
-alert, menu, tree, rank. Add a new one as a
+alert, menu, tree, rank, trash, pencil, rename, folder-open, status, unfold,
+fold, clock, unlink, reset, swap. Add a new one as a
 `<symbol>` in the same style. Icons replace text stand-ins (×, ▾, ✓, ←); status
 glyphs below are data marks, not icons.
 
