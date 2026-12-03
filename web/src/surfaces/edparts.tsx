@@ -24,7 +24,7 @@ export function J(...p: ReactNode[]): ReactNode[] {
 
 
 export const nameOf = (C: Computed, d: string) => `${C.lbl[d]} ${C.map[d]!.name}`;
-export function Ltag({ l }: { l: Link }) { return <i className={`tp ${l.type}${l.st === 'blocked' ? ' bk' : ''}`} title={TYPES[l.type]}>{tag(l)}</i> }
+function Ltag({ l }: { l: Link }) { return <i className={`tp ${l.type}${l.st === 'blocked' ? ' bk' : ''}`} title={TYPES[l.type]}>{tag(l)}</i> }
 /** A feature's state as a status dot, so feature rows line up with task rows. */
 export function FeatDot({ C, f }: { C: Computed; f: Item }) {
   return <span className={'dot ' + (featDone(C, f) ? 'done' : featLate(C, f) ? 'blocked' : tasksUnder(C, f).some(t => t.status === 'doing' || t.status === 'done') ? 'doing' : '')}></span>;

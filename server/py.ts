@@ -18,7 +18,6 @@ export function get(d: unknown, k: string, def: unknown = null): PyVal {
   return Object.hasOwn(d, k) ? d[k] : def;
 }
 
-export const has = (d: Dict, k: string) => Object.hasOwn(d, k);
 
 /** A value used as a dict key: lists and dicts are unhashable in Python (TypeError, so a 500). */
 export function hkey(v: unknown): unknown {
@@ -95,7 +94,7 @@ export const capitalize = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1).t
 
 // ------------------------------------------------------------- str / repr
 
-export function floatRepr(n: number): string {
+function floatRepr(n: number): string {
   if (Number.isNaN(n)) return "nan";
   if (!Number.isFinite(n)) return n > 0 ? "inf" : "-inf";
   const [m, e] = n.toExponential().split("e") as [string, string];
@@ -106,7 +105,7 @@ export function floatRepr(n: number): string {
 }
 
 /** A JSON number as Python prints it. JSON.parse can't tell 2.0 from 2, so integral values print as ints. */
-export function num(n: number): string {
+function num(n: number): string {
   // Past 1e16 a whole number was a float in the JSON (or lost its digits in any case): print it as Python prints floats.
   if (Number.isInteger(n) && Math.abs(n) < 1e16) return String(n);
   return floatRepr(n);
@@ -189,7 +188,7 @@ const INDEX_KEY = /^(?:0|[1-9]\d{0,9})$/;
 const HAS_INDEX_KEY = /"(?:0|[1-9]\d{0,9})"\s*:/;
 
 /** The keys of d in Python's order. */
-export function keysOf(d: Dict): string[] {
+function keysOf(d: Dict): string[] {
   const keys = Object.keys(d);
   const order = (d as { [ORDER]?: string[] })[ORDER];
   if (!order) return keys;

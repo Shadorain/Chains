@@ -63,7 +63,7 @@ function tdMove(e: PointerEvent) {
 }
 function undrag(t: Td) { if (t.mode === 'n') t.el.remove(); else { t.el.classList.remove('tdrag'); t.el.style.left = t.l0; t.el.style.width = t.w0 } }
 /** Ends a date drag; cancel puts the bar back. */
-export function tdEnd(cancel: boolean) {
+function tdEnd(cancel: boolean) {
   if (!td) return; const t = td; td = null;
   if (!t.on) { if (t.mode === 'n') t.el.remove(); return }
   noClick = true; setTimeout(() => { noClick = false }, 0);

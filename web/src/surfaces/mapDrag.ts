@@ -11,7 +11,7 @@ import { addItem } from '../state/actions';
 import { hsBusyWhen, hsGet, hsSet } from '../state/hscroll';
 import { edLk, go, moveGate, moveRelGate, moveTo, placeItem } from '../state/items';
 import { relShow } from '../state/releases';
-import { setLbW, setStDef, setStLive, setTlH, sizes, stMin, tlBody } from '../state/sizes';
+import { setLbW, setStDef, setStLive, setTlH, sizes, stMin } from '../state/sizes';
 import { editView, mutate, pollBusyWhen, setFlt, setView, store, toast, zClamp } from '../state/store';
 import { zoomTo } from '../state/actions';
 import type { Geo, GeoLine } from './mapLayout';
@@ -44,7 +44,7 @@ let lb: { x0: number; w0: number; w: number; prev: number | null; on: boolean } 
 let stD: { x0: number; ci: number; k: number; all: boolean; own: boolean; mb: number; a: number; sl: number; cw: number; w0: number; gw: number; prev: number | null; w: number | null; on: boolean } | null = null;
 let tz: { y0: number; h0: number; h: number; prev: number | null; on: boolean } | null = null;
 /** Any map drag or resize in progress (zoom and touch swipes wait for it). */
-export const mapBusy = () => !!(drag || ld || lnd?.on || pan?.on || lb || stD || tz || rowMv?.on || tdActive());
+const mapBusy = () => !!(drag || ld || lnd?.on || pan?.on || lb || stD || tz || rowMv?.on || tdActive());
 pollBusyWhen(mapBusy);
 hsBusyWhen(() => !!(drag || ld || lnd || pan || lb || stD || rowMv?.on || tdActive()));
 /** The click that ends a drag is swallowed. After Esc the button is still down, so the click after its release too. */
@@ -481,11 +481,10 @@ const toggle = (id: string) => editView((S, C) => { const k = (TOGK as Record<st
 // ------------------------------------------------------------------ zoom keeping the point under the pointer
 let zPend: { z: number; cx?: number; cy?: number } | null = null, zRaf = 0;
 /** The anchor of the zoom the next render applies: a point in the window, or null for the map's visible middle. */
-export let zAnchor: { cx?: number; cy?: number } | null = null;
+let zAnchor: { cx?: number; cy?: number } | null = null;
 export const zAnchorTake = () => { const a = zAnchor; zAnchor = null; return a };
-export function zoomAt(z: number, cx?: number, cy?: number) {
+function zoomAt(z: number, cx?: number, cy?: number) {
   if (vw().view !== 'map' || mapBusy()) return;
   zPend = { z: zClamp(z), cx, cy };
   if (!zRaf) zRaf = requestAnimationFrame(() => { zRaf = 0; const p = zPend; zPend = null; if (!p || Math.abs(p.z - vw().mapZ) < 1e-4) return; zAnchor = { cx: p.cx, cy: p.cy }; zoomTo(p.z) });
 }
-export { tlBody };

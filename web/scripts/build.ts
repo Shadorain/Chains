@@ -1,6 +1,8 @@
 // Builds the app into web/dist: index.html (with the icon sprite inline), app.js and app.css (src/app.css, verbatim).
-//   bun run build            # once
-//   bun run build --watch    # again whenever web/src or web/index.html changes (the server reads dist/ from disk)
+//   bun run build                  # once
+//   bun run build --watch --dev    # again whenever web/src or web/index.html changes (the server reads dist/ from disk)
+// --dev is the development build: React's development mode under <StrictMode> (main.tsx), unminified, with a linked
+// source map. The release build writes app.js.map beside it but links nothing: the binary leaves the map out.
 // One classic script (format iife), not an ES module: jsdom runs it for tests/ui/smoke.mjs, and the server
 // embeds three plain files.
 import { copyFileSync, mkdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
@@ -9,11 +11,11 @@ import { join } from 'node:path';
 const WEB = join(import.meta.dir, '..'), OUT = join(WEB, 'dist');
 const CSS = join(WEB, 'src', 'app.css');
 
-export async function build() {
+export async function build(dev = false) {
   rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
   const r = await Bun.build({
     entrypoints: [join(WEB, 'src', 'main.tsx')], outdir: OUT, naming: 'app.js', target: 'browser', format: 'iife',
-    minify: true, sourcemap: 'linked', define: { 'process.env.NODE_ENV': '"production"' },
+    minify: !dev, sourcemap: dev ? 'linked' : 'external', define: { 'process.env.NODE_ENV': dev ? '"development"' : '"production"' },
   });
   if (!r.success) { for (const m of r.logs) console.error(m); throw new Error('build failed') }
   copyFileSync(CSS, join(OUT, 'app.css'));
@@ -21,10 +23,11 @@ export async function build() {
   writeFileSync(join(OUT, 'index.html'), page);
 }
 if (import.meta.main) {
-  const t = performance.now(); await build(); console.log(`built web/dist in ${Math.round(performance.now() - t)} ms`);
+  const dev = process.argv.includes('--dev'), t = performance.now();
+  await build(dev); console.log(`built web/dist${dev ? ' (development)' : ''} in ${Math.round(performance.now() - t)} ms`);
   if (process.argv.includes('--watch')) {
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const again = () => { clearTimeout(timer); timer = setTimeout(() => build().then(() => console.log('rebuilt'), e => console.error(String(e))), 80) };
+    const again = () => { clearTimeout(timer); timer = setTimeout(() => build(dev).then(() => console.log('rebuilt'), e => console.error(String(e))), 80) };
     for (const p of [join(WEB, 'src'), join(WEB, 'index.html')]) watch(p, { recursive: true }, again);
   }
 }

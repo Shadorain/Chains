@@ -16,7 +16,7 @@ import { Ico } from '../ui/Icon';
 
 const QF_MAX = 50;
 /** The shortcuts panel open. Quick find's own flag is v.findOpen. */
-export const keysOpen = cell(false);
+const keysOpen = cell(false);
 export function openFind() { keysOpen.set(false); setView({ findOpen: true }) }
 export function openKeys() { setView({ findOpen: false }); keysOpen.set(true) }
 

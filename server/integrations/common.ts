@@ -1,5 +1,5 @@
 // Pieces every provider shares: the admin's allow-list, normalized issue records, git paths and keys.
-import { D, get, isDict, lower, or, str, strip, stripChars, truthy, W, WS, type Dict, type PyVal } from "../py";
+import { D, get, isDict, or, str, strip, stripChars, truthy, W, WS, type Dict, type PyVal } from "../py";
 import { IntError, type IntCfg } from "./http";
 
 export const INT_MAX = 2000;   // issues per pull, so one huge scope can't fill the database
@@ -134,7 +134,6 @@ export function iter(v: unknown): PyVal[] {
   throw new TypeError("not iterable");
 }
 
-export { get, lower };
 
 /** What a provider offers; registered in INT_KINDS. */
 export interface Provider {

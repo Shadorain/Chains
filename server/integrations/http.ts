@@ -9,13 +9,13 @@ import { dumps, now, str as pyText, urlparse, type Dict, type PyVal } from "../p
 /** A provider call failed; the message is safe to show (it never holds the token). */
 export class IntError extends Error {}
 
-export const INT_BODY = 20 * 1024 * 1024; // largest provider reply read
+const INT_BODY = 20 * 1024 * 1024; // largest provider reply read
 
 /** Settings a provider call uses: the stored ones, the token and, during a sync, its deadline. */
 export type IntCfg = Dict & { _deadline?: number };
 
 /** A short message from a provider's error body (Jira errorMessages/errors, GitHub/GitLab message). */
-export function errText(raw: string): string {
+function errText(raw: string): string {
   let j: unknown;
   try {
     j = JSON.parse(raw);

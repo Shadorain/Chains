@@ -14,7 +14,7 @@ import { fcol, Fcs, featDone, KindGlyph, rowLbl, tipA, Tk } from './rowbits';
 import { relLeft, relLeftShort } from '../state/releases';
 import { Timeline, tlLayout } from './Timeline';
 
-export interface PtGeo { l: number; r: number; y: number; h: number; row: number }
+interface PtGeo { l: number; r: number; y: number; h: number; row: number }
 export interface GeoLine { l: Link; n: Item; draw: (nz?: Nudge) => [Route, string, Pt[]]; R: Route; tg: ((p: Pt[]) => [number, number]) | null; th: (() => HTMLElement) | null; i: number }
 export interface Geo {
   W: number; LW: number; LW0: number; X0: number; CW: number; CW0: number; w0: number[]; ex: number[]; cu: (x: number) => number; cx: (u: number) => number;
@@ -23,7 +23,7 @@ export interface Geo {
 interface MapLine { l: Link; n: Item; m: Item; r: number; vis: boolean; t: { a: Port; b: Port; ln: Record<string, number>; R?: Route }; draw?: GeoLine['draw']; R?: Route; pa?: string; pts?: Pt[] }
 
 /** core.js sepHandle: a resize edge, a focusable separator when it has a value. */
-export function Sep({ cls, o, title, a, ...extra }: { cls: string; o: 'v' | 'h'; title: string; a?: { label: string; min?: number; max?: number; now: number } | false; style?: CSSProperties; 'data-ci'?: number }) {
+function Sep({ cls, o, title, a, ...extra }: { cls: string; o: 'v' | 'h'; title: string; a?: { label: string; min?: number; max?: number; now: number } | false; style?: CSSProperties; 'data-ci'?: number }) {
   const aria = a ? { role: 'separator', tabIndex: 0, 'aria-orientation': o === 'v' ? 'vertical' : 'horizontal', 'aria-label': a.label, 'aria-valuemin': a.min, 'aria-valuemax': a.max, 'aria-valuenow': a.now } as const : { 'aria-hidden': true } as const;
   return <div className={`${cls} sep sep-${o}`} {...aria} {...extra} title={title}></div>;
 }

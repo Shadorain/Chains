@@ -15,7 +15,7 @@ import { Jira } from "./jira";
 
 export const INT_KINDS = new Map<string, Provider>([["jira", Jira], ["github", GitHub], ["gitlab", GitLab]]);
 // Settings a provider row keeps besides its token. All optional except base_url (required to turn it on).
-export const INT_CFG = ["deployment", "base_url", "email", "start_field", "epic_field", "project", "issue_type", "ca_file",
+const INT_CFG = ["deployment", "base_url", "email", "start_field", "epic_field", "project", "issue_type", "ca_file",
   "insecure", "allow", "allow_http"];
 // On-premises transport options. A cloud deployment never uses them; they stay stored for switching back.
 const INT_ONPREM = ["ca_file", "insecure", "allow_http"];
@@ -28,7 +28,7 @@ export interface IntRow { id: string; enabled: number; can_write: number; can_cr
 export const intRow = (con: Database, kind: string) => con.query("SELECT * FROM integrations WHERE id=?").get(kind) as IntRow | null;
 
 /** "cloud" or "server": the stored choice or, for settings saved before there was one, a guess from the base URL. */
-export function intDeployment(kind: string, cfg: Dict): string {
+function intDeployment(kind: string, cfg: Dict): string {
   const d = cfg.deployment;
   if (d === "cloud" || d === "server") return d;
   const host = (hostname(urlparse(truthy(cfg.base_url) ? String(cfg.base_url) : "").netloc) ?? "").toLowerCase();

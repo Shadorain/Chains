@@ -48,7 +48,7 @@ function syncRun(st: SyncState, manual: boolean) {
   const now = store.get().plan.S, upd = now.items.filter(i => old.has(i.id) && old.get(i.id) !== JSON.stringify(i)).length, add = x.add.filter(i => i.key).length;
   toast(`From ${st.label}: ${add} added, ${upd} updated. Undo puts it back.${gs}`);
 }
-export async function syncCheck() {
+async function syncCheck() {
   if (!intg.get()) await intLoad();
   if (!syncOn() || isConflicted() || !store.get().plan.S.sync!.scope) return;
   const pid = store.get().cur!.id; let st: SyncState;

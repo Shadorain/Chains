@@ -30,7 +30,7 @@ export interface ViewState extends ViewCtx {
   /** The Import dialog open (rail > Import). */
   importOpen: boolean;
 }
-export interface Cur { id: string; rev: number; name: string; archived?: boolean; updated?: number }
+interface Cur { id: string; rev: number; name: string; archived?: boolean; updated?: number }
 export interface SaveLine { text: string; cls: '' | 'pend' | 'ok' | 'err'; tip: string }
 export interface AppState {
   /** S and C together, replaced on every commit so hooks see a new object. S itself is edited in place by mutate(). */
@@ -145,7 +145,7 @@ function fltLoad(id: string): Flt {
 }
 
 // ------------------------------------------------------------------ saving (store.js save/flush/saveNow)
-export const tmFmt = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const tmFmt = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 export const dtFmt = (ts: number) => new Date(ts * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) + ' ' + tmFmt(ts);
 export const ago = (ts: number) => { const s = Date.now() / 1000 - ts; return s < 60 ? 'just now' : s < 3600 ? Math.floor(s / 60) + 'm ago' : s < 86400 ? Math.floor(s / 3600) + 'h ago' : new Date(ts * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' }) };
 const setSave = (text: string, cls: SaveLine['cls'] = '', tip = '') => set({ save: { text, cls, tip } });
@@ -246,7 +246,7 @@ const VIEW_KEYS = ['view', 'relOpen', 'msCollapsed', 'extCollapsed', 'relCollaps
 let pollT: Timer | undefined, pollP: Promise<void> | null = null, behind = false;
 function pollLater() { clearTimeout(pollT); if (state.server.up && document.visibilityState !== 'hidden') pollT = setTimeout(poll, POLL_MS) }
 /** Resolves once the check, and any update it loads, is done. A check already running is shared, not doubled. */
-export function poll(): Promise<void> {
+function poll(): Promise<void> {
   clearTimeout(pollT);
   if (!pollP) pollP = pollRun().catch(() => {}).finally(() => { pollP = null; pollLater() });
   return pollP;

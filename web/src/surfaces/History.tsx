@@ -20,7 +20,7 @@ const reloads = cell(0);
 export const reloadHist = () => reloads.set(reloads.get() + 1);
 const vdl = cell(false);
 /** Save version: needs the server, which the React page always has. */
-export const verOpen = () => vdl.set(true);
+const verOpen = () => vdl.set(true);
 const planUrl = (p: string) => `/api/plans/${encodeURIComponent(store.get().cur!.id)}/${p}`;
 const bare = ['Created', 'Deleted', 'Plan created'];
 

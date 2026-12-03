@@ -19,14 +19,14 @@ import { featDone, featLate, featRisk, KindGlyph, okc, PAL, palNow } from './row
 
 // ------------------------------------------------------------------ open, close, focus return
 /** Opens Plan settings; k scrolls a Live sync row into view. */
-export function openCal(k?: number | null) {
+function openCal(k?: number | null) {
   setView({ calOpen: true, sel: null, selRel: null, histOpen: false });
   if (k) requestAnimationFrame(() => document.getElementById('srow-' + k)?.scrollIntoView({ block: 'nearest' }));
 }
 /** Set by closeEditor() when it blurred a field in the editor, so focus still goes back once it closes. */
 let backNext = false;
 /** Closes the editor. A field in focus is blurred first, so its change handler commits it before the drawer empties. */
-export function closeEditor() {
+function closeEditor() {
   const a = document.activeElement as HTMLElement | null, dr = document.getElementById('dr');
   if (a && dr && a !== dr && dr.contains(a)) { a.blur(); backNext = true }
   setView({ sel: null, selRel: null, calOpen: false });

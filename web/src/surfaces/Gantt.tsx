@@ -6,7 +6,7 @@ import { Hsb, hsFit, hsSet, useHScroll } from '../state/hscroll';
 import { tl, Timeline, tlLayout } from './Timeline';
 
 /** The width of a view's box, kept up to date (wiring.js re-rendered the views on resize). */
-export function useBoxWidth(id: string, on: boolean) {
+function useBoxWidth(id: string, on: boolean) {
   const [w, setW] = useState(0);
   useLayoutEffect(() => {
     const el = document.getElementById(id); if (!el || !on) return;

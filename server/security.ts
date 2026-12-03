@@ -15,7 +15,7 @@ export function inlineScriptCsp(html: string | null): string {
 }
 
 /** ipaddress.ip_address(name) succeeds: IPv4 in dotted quads, IPv6 with an optional %scope. */
-export const ipLiteral = (name: string) => isIP(name) !== 0;
+const ipLiteral = (name: string) => isIP(name) !== 0;
 
 function isLoopback(name: string): boolean {
   const v = isIP(name);
@@ -49,7 +49,7 @@ export function originOk(origin: string, host: string | null): boolean {
 }
 
 /** email.message's get_content_type(): the media type in lower case, text/plain when missing or malformed. */
-export function contentTypeOf(v: string | null): string {
+function contentTypeOf(v: string | null): string {
   if (v === null) return "text/plain";
   const t = strip(v.split(";")[0]!).toLowerCase();
   return t.split("/").length === 2 ? t : "text/plain";
@@ -77,7 +77,7 @@ export function blocked(method: string, h: Headers): [number, string] | null {
 
 // ------------------------------------------------------------------ admin token
 
-export const ADMIN_TRIES = 10;          // distinct wrong admin tokens one client may send per window
+const ADMIN_TRIES = 10;          // distinct wrong admin tokens one client may send per window
 export const ADMIN_WINDOW = 15 * 60;    // seconds; after ADMIN_TRIES the client is locked out until the window ends
 // client address -> [time of its first failure, {sha256 of each wrong token}]
 const ADMIN_FAILS = new Map<string, [number, Set<string>]>();

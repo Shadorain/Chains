@@ -13,7 +13,7 @@ import { FeatDot, ItemChip, RelSay } from './edparts';
 import { tl } from './Timeline';
 
 /** Overdue or at-risk chip of a release. */
-export function RelFlag({ x }: { x: RelStat }) {
+function RelFlag({ x }: { x: RelStat }) {
   return x.od ? <i className="chip late">{`Overdue ${x.od}d`}</i> : x.rk ? <i className="chip late rk" title="Work due after the release date">At risk</i> : null;
 }
 const when = (x: RelStat) => `${x.r.target || 'No target set'}${x.due != null ? ` · due ${fd(x.due)}` : ''}`;
