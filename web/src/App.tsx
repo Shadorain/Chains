@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { useStore, useView } from './state/hooks';
 import { conflictKeep, conflictLoad, setView } from './state/store';
 import { Editor } from './surfaces/Editor';
+import { QuickEdit } from './surfaces/QuickEdit';
 import { Main } from './surfaces/Main';
 import { PanelEdge } from './surfaces/PanelEdge';
 import { Rail } from './surfaces/Rail';
@@ -41,6 +42,7 @@ export function App() {
       <Main />
     </div>
     <Editor openSettings={() => setSettings(true)} />
+    <QuickEdit />
     <PanelEdge pw="drw" controls="dr" label="Editor width" />
     <History />
     <PanelEdge pw="hpw" controls="hp" label="History width" />

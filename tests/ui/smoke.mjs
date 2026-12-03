@@ -49,6 +49,9 @@ try {
     w.localStorage.setItem('planner.user', 'Smoke test');
     w.sessionStorage.setItem('planner.intadmin', 'smoke-admin-token');
     w.localStorage.setItem('planner.theme', 'dark');
+    // A click opens quick edit by default; the older checks expect the drawer, so they run with Settings > Map > Click opens
+    // set to Full panel. The quick edit checks switch it back.
+    w.localStorage.setItem('planner.clickopens', 'panel');
     w.addEventListener('error', e => errors.push(e.message));
     w.onunhandledrejection = e => errors.push(String(e.reason && e.reason.stack || e.reason));
     const ce = w.console.error; w.console.error = (...a) => {errors.push(a.map(String).join(' ')); ce(...a)};
@@ -627,6 +630,65 @@ try {
     pclick2($('[data-view=grid]')); await sleep(30);
     ok(!isOpen() && !$('#gridv').hidden, 'clicking a view tab closes the editor and switches the view');
     pclick2($('[data-view=map]')); await sleep(30)}
+
+  // quick edit: a click opens a popover with the main fields; Cmd/Ctrl+click, Shift+Enter or its panel button the drawer
+  {const pc = (el, o = {}) => {fire(el, 'pointerdown'); fire(el, 'pointerup'); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: 5, clientY: 5, ...o}))};
+    const qe = () => $('#qe'), rowOf = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c), id = barOf('2.1.3').dataset.id;
+    w.localStorage.setItem('planner.clickopens', 'quick');
+    pc(barOf('2.1.3')); await sleep(60);
+    ok(qe() && !isOpen() && $('#qe-h').textContent === 'Task 2.1.3' && d.activeElement === $('#q-name') && $('#grid .b.on')?.dataset.id === id, 'clicking a task bar opens quick edit on it, Name focused, with its chain still highlighted');
+    ok(['q-name', 'q-status', 'q-owner', 'q-startBy', 'q-due', 'q-rel'].every(i => $('#qe #' + i)), 'quick edit holds name, status, owner, start by, due and release');
+    const n0 = $('#q-name').value; typeTo($('#q-name'), 'Quick renamed'); await sleep(300);
+    ok(rowOf('2.1.3').querySelector('.nm').textContent === 'Quick renamed', 'typing a name in quick edit updates the map');
+    commit($('#q-status'), 'blocked'); await sleep(60);
+    ok($('#q-status').value === 'blocked' && barOf('2.1.3').classList.contains('blocked'), 'changing the status in quick edit updates the bar');
+    $('#undo').click(); await sleep(60); $('#undo').click(); await sleep(60);
+    ok(rowOf('2.1.3').querySelector('.nm').textContent === n0 && !barOf('2.1.3').classList.contains('blocked') && qe(), 'undo takes back each quick edit change in one step, leaving quick edit open');
+    press('Escape', $('#q-name')); await sleep(60);
+    ok(!qe() && !$('#grid .b.on') && d.activeElement === rowOf('2.1.3'), 'Esc closes quick edit and focus goes back to the item');
+    pc(barOf('2.1.3')); await sleep(60); pc(barOf('2.1.3')); await sleep(60);
+    ok(!qe() && !isOpen(), 'clicking the open item again closes quick edit');
+    pc(barOf('2.1.3')); await sleep(60); pc($('#tal')); await sleep(60);
+    ok(!qe() && !isOpen(), 'a click outside closes quick edit');
+    pc(barOf('2.1.3')); await sleep(60); $('#qe-full').click(); await sleep(60);
+    ok(!qe() && isOpen() && $('#f-name').value === n0 && d.activeElement === $('#f-name'), 'Open in panel swaps quick edit for the drawer on the same item');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    pc(barOf('2.1.3'), {ctrlKey: true}); await sleep(60);
+    ok(!qe() && isOpen() && $('#f-name').value === n0, 'Ctrl+click opens the drawer directly');
+    pc(barOf('2.1.3')); await sleep(60);
+    ok(!isOpen() && !qe(), 'a click on the item open in the drawer closes it');
+    pc(barOf('2.1.3')); await sleep(60); pc(barOf('2.1.3'), {metaKey: true}); await sleep(60);
+    ok(!qe() && isOpen(), 'Cmd+click on the item in quick edit moves it to the drawer');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    pc($$('#grid .lr.feat')[0]); await sleep(60);
+    ok(!qe() && isOpen(), 'features still open in the drawer');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    const r = rowOf('2.1.3'); r.focus(); press('Enter', r); await sleep(60);
+    ok(qe() && d.activeElement === $('#q-name'), 'Enter on a focused map row opens quick edit');
+    press('Escape', $('#q-name')); await sleep(60); r.focus(); press('Enter', r, {shiftKey: true}); await sleep(60);
+    ok(!qe() && isOpen() && d.activeElement === $('#f-name'), 'Shift+Enter on a focused map row opens the drawer');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    const ms = $$('#grid .mk')[0]; pc(ms); await sleep(60);
+    ok(qe() && $('#qe-h').textContent.startsWith('Milestone ') && $('#qe #q-due') && !$('#qe #q-rel'), 'a milestone opens quick edit with its own fields');
+    press('Escape', $('#q-name')); await sleep(60);
+    $('[data-view=grid]').click(); await sleep(60);
+    const gn = $$('#gridv tr.task .rn')[0]; pc(gn); await sleep(60);
+    ok(qe() && !isOpen() && $('#qe-h').textContent.startsWith('Task '), 'clicking a task\'s row number in the Grid opens quick edit');
+    press('Escape', $('#q-name')); await sleep(60);
+    $('[data-view=gantt]').click(); await sleep(60);
+    const k = $('#ganttv .tk[data-id]'); pc(k); await sleep(60);
+    ok(qe() && !isOpen(), 'clicking a Gantt bar opens quick edit');
+    press('Escape', $('#q-name')); await sleep(60);
+    ok(!qe() && d.activeElement === $(`#ganttv .tll[data-id="${k.dataset.id}"]`), 'Esc in the Gantt returns focus to its row');
+    $('[data-view=map]').click(); await sleep(60);
+    $('#app-set').click(); await sleep(300); $('#ap-tab-map').click(); await sleep(60);
+    ok($('#ap-click [data-click=quick]').getAttribute('aria-pressed') === 'true', 'Settings > Map shows Click opens: Quick edit');
+    $('#ap-click [data-click=panel]').click(); await sleep(30);
+    ok(w.localStorage.getItem('planner.clickopens') === 'panel' && $('#ap-click [data-click=panel]').getAttribute('aria-pressed') === 'true', 'Click opens: Full panel is kept in this browser');
+    $('#ap-done').click(); await sleep(300);
+    pc(barOf('2.1.3')); await sleep(60);
+    ok(!qe() && isOpen(), 'with Full panel, a click opens the drawer');
+    $('#dr [data-act=close]').click(); await sleep(30)}
 
   // undo
   {const name0 = $('#grid .lr.task .nm').textContent;

@@ -303,6 +303,15 @@ else goes in `.edsecs`, a ruled list of collapsed sections built with
 what is set inside, so a value is never out of sight. The footer `.acts` row has
 Move up and Move down on the left and Delete on the right.
 
+### Quick edit `#qe`
+`surfaces/QuickEdit.tsx` (decision 53). A plain click on a task, milestone or
+external opens a `.menu.qe` popover anchored under it (map bar or row, Gantt
+bar, Grid name), on the drawer's own fields: name, then status and owner, start
+by and due, and release for a task; reached, owner and due for a milestone;
+status, expected date and contact for an external. Its `.panel-hd` carries the
+kind and ID, *Open in panel* (`i-panel`) and close. No links, notes or actions:
+those stay in the drawer, one click away.
+
 ### Resize edge `.sep`
 A 12px strip on an edge that drags to resize (panel widths, the Work breakdown
 column, the Grid's Name column, steps, the timeline height). `sepHandle(cls,

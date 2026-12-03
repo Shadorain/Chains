@@ -23,7 +23,7 @@ export function closeEditor() {
   setView({ sel: null, selRel: null, calOpen: false });
 }
 /** Focus goes back to where the editor was opened from (editor.js edBack). */
-function edBack(v: ViewState, id: string | null, rid: string | null, cal: boolean) {
+export function edBack(v: ViewState, id: string | null, rid: string | null, cal: boolean) {
   const q = (s: string) => document.querySelector<HTMLElement>(s);
   const el = id ? (v.view === 'gantt' ? q(`#ganttv .tll[data-id="${id}"]`) : v.view === 'grid' ? q('#gridv') : v.view === 'map' ? q(`#grid .lr[data-id="${id}"]`) : null)
     : rid ? (v.view === 'map' && q(`#grid .rmk[data-rmk="${rid}"]`)) || (v.view === 'rel' && q('#relv [data-act="rel-edit"]')) || q(`#rail-rel-l [data-rp="${rid}"]`) : cal ? q('#more-btn') : null;
@@ -36,7 +36,7 @@ function useOutsideClose() {
   useEffect(() => {
     let press: { x: number; y: number } | null = null;
     const inPanel = (t: Element) => !t.isConnected || !!t.closest('#dr,#hp,.drh,.gnw,.ov,.lnh,.hsb,[role=dialog]');
-    const sig = () => { const v = store.get().v; return [v.sel, v.selRel, v.calOpen, v.histOpen].join() };
+    const sig = () => { const v = store.get().v; return [v.sel, v.qe, v.selRel, v.calOpen, v.histOpen].join() };
     const down = (e: PointerEvent) => { press = e.button === 0 && e.isPrimary !== false && !inPanel(e.target as Element) ? { x: e.clientX, y: e.clientY } : null };
     let tUp: number | undefined, tClose: number | undefined;
     const up = () => { clearTimeout(tUp); tUp = window.setTimeout(() => { press = null }, 0) }, cancel = () => { press = null };
@@ -54,7 +54,8 @@ function useOutsideClose() {
 // ------------------------------------------------------------------ the drawer
 export function Editor({ openSettings }: { openSettings: () => void }) {
   const { S, C } = usePlan(), v = useView();
-  const it = v.sel ? C.map[v.sel] : undefined, rx = v.selRel ? C.rel.find(x => x.r.id === v.selRel) : undefined, open = !!(it || rx || v.calOpen);
+  // An item in quick edit (v.qe) shows in its popover, not here.
+  const it = v.sel && v.qe !== v.sel ? C.map[v.sel] : undefined, rx = v.selRel ? C.rel.find(x => x.r.id === v.selRel) : undefined, open = !!(it || rx || v.calOpen);
   useOutsideClose();
   // Focus return: when the editor closes with focus inside it, focus goes back to where it was opened from.
   const was = useRef<[string | null, string | null, boolean]>([null, null, false]), ref = useRef<HTMLElement>(null), gone = useRef(false);

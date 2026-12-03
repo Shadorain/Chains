@@ -40,7 +40,12 @@ const STATES: State[] = [
   { name: 'menu-account', run: async p => { if ((p.viewportSize()?.width || 0) < 900) await press('#rail-tg')(p); await p.click('#acct-btn'); await p.waitForSelector('#acct'); await p.waitForTimeout(150) } },
   settings('gen'), settings('map'), settings('plans'), settings('int'),
   // The map (#board). Selecting and focusing aren't saved; map-collapsed saves the collapse, so it runs last.
-  { name: 'map-sel', run: async p => { await p.evaluate(() => ([...document.querySelectorAll('#grid .b')].find(b => b.querySelector('.cd')?.textContent === '2.1.3') as HTMLElement).click()); await p.waitForTimeout(250) } },
+  // Ctrl+click opens the drawer on this build and the earlier ones alike (a plain click opens quick edit since decision 53).
+  { name: 'map-sel', run: async p => { await p.evaluate(() => ([...document.querySelectorAll('#grid .b')].find(b => b.querySelector('.cd')?.textContent === '2.1.3') as HTMLElement).dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }))); await p.waitForTimeout(250) } },
+  { name: 'quick-edit', run: async p => { await p.evaluate(() => ([...document.querySelectorAll('#grid .b')].find(b => b.querySelector('.cd')?.textContent === '2.1.3') as HTMLElement).click()); await p.waitForTimeout(250) } },
+  { name: 'quick-edit-ms', run: async p => { await p.evaluate(() => document.querySelector<HTMLElement>('#grid .mk')!.click()); await p.waitForTimeout(250) } },
+  { name: 'quick-edit-gantt', run: async p => { await press('#tab-gantt')(p); await p.evaluate(() => document.querySelector<HTMLElement>('#ganttv .tk[data-id]')!.click()); await p.waitForTimeout(250) } },
+  { name: 'quick-edit-grid', run: async p => { await press('#tab-grid')(p); await p.evaluate(() => document.querySelector<HTMLElement>('#gridv tr.task .rn')!.click()); await p.waitForTimeout(250) } },
   ...['blocked', 'late', 'risk'].map(k => ({ name: 'map-focus-' + k, run: press(`#tal .chip.alert[data-focus="${k}"]`) })),
   // The rest of the problems sit in the summary's Details popover.
   ...['warn', 'bklink', 'ext'].map(k => ({ name: 'map-focus-' + k, run: async (p: Page) => { await p.click('#smd-btn'); await p.waitForSelector('#smd'); await press(`#smd .chip.alert[data-focus="${k}"]`)(p) } })),
