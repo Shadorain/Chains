@@ -10,6 +10,7 @@
     "shoot": "bun ../tests/visual/shoot.ts"
   },
   "devDependencies": {
+    "@radix-ui/colors": "3.0.0",
     "@types/bun": "1.4.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

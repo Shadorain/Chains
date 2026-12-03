@@ -7,6 +7,7 @@ import { openRel } from '../state/actions';
 import { useStore } from '../state/hooks';
 import { K, LS } from '../state/prefs';
 import { ago, newPlan, openPlan, restorePlan, setTheme, setView, toggleArchived } from '../state/store';
+import { IconButton } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
 import { Conn, MeHint, NameInput, ThemeSeg } from './shared';
@@ -41,7 +42,7 @@ function Plans() {
           extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); void restorePlan(p.id) }}>Restore</button> : null} />)
           : <p className="pe">{showArch ? 'No archived plans.' : qv ? 'No plans match.' : 'No plans yet.'}</p>}
       </nav>
-    </RailSec><button className="btn icon sm rarch" id="show-arch" aria-pressed={showArch} aria-label={archL} title={archL} onClick={toggleArchived}><Ico n="archive" /></button></div>
+    </RailSec><IconButton icon="archive" className="sm rarch" id="show-arch" aria-pressed={showArch} label={archL} onClick={toggleArchived} /></div>
   </>;
 }
 
@@ -73,7 +74,7 @@ function Account({ openSettings }: { openSettings: () => void }) {
 
 export function Rail({ openSettings, openImport }: { openSettings: () => void; openImport: () => void }) {
   return <aside className="rail" id="rail" aria-label="Plans, releases and settings">
-    <div className="brand"><svg className="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" fill="#1864cb" /><g fill="#fff"><rect x="10" y="10" width="7" height="7" rx="1" /><rect x="10" y="31" width="7" height="7" rx="1" /><rect x="29" y="10" width="6" height="28" rx="1" /></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" stroke="#fff" strokeWidth="3.5" /><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" fill="#fff" stroke="#1864cb" strokeWidth="2" /></svg><h1>Relyk Chains</h1></div>
+    <div className="brand"><svg className="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" style={{ fill: 'var(--logo)' }} /><g style={{ fill: 'var(--on-solid)' }}><rect x="10" y="10" width="7" height="7" rx="1" /><rect x="10" y="31" width="7" height="7" rx="1" /><rect x="29" y="10" width="6" height="28" rx="1" /></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" style={{ stroke: 'var(--on-solid)' }} strokeWidth="3.5" /><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" style={{ fill: 'var(--on-solid)', stroke: 'var(--logo)' }} strokeWidth="2" /></svg><h1>Relyk Chains</h1></div>
     <div className="rail-acts">
       <button className="btn pri" id="new-plan" onClick={async () => { await newPlan(blank(), 'Untitled plan'); const t = document.getElementById('ttl') as HTMLInputElement | null; t?.focus(); t?.select() }}><Ico n="plus" />New plan</button>
       <button className="btn" id="imp-file" title="Import a CSV, Excel or plan file" onClick={() => { setView({ railOpen: false }); openImport() }}><Ico n="upload" />Import</button>
@@ -83,7 +84,7 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
     {/* Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. */}
     <div className="rail-ft">
       <Account openSettings={openSettings} />
-      <button className="btn icon sm" id="app-set" aria-label="Settings" title="Settings: you, this browser and the server" onClick={openSettings}><Ico n="settings" /></button>
+      <IconButton icon="settings" className="sm" id="app-set" label="Settings" title="Settings: you, this browser and the server" onClick={openSettings} />
     </div>
   </aside>;
 }

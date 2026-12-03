@@ -7,6 +7,7 @@ import { api, ApiError } from '../state/api';
 import { K, SS } from '../state/prefs';
 import { ago, store } from '../state/store';
 import { useStore } from '../state/hooks';
+import { CheckRow, Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 
 export interface IntItem {
@@ -79,7 +80,7 @@ function fieldMakers(p: IntItem, locked: boolean) {
   const val = (k: string) => String(p[k] ?? '');
   const tf = (k: string, l: string, ph: string, ty = 'text', hint = '') => <div><label className="field">{l}<input data-ik={k} type={ty} defaultValue={val(k)} placeholder={ph} autoComplete="off" disabled={locked} /></label>{hint ? <p className="hint">{hint}</p> : null}</div>;
   const token = (l: string, sayT: string) => <div><label className="field">{l}<input data-ik="token" type="password" defaultValue="" placeholder={p.has_token ? 'Saved. Type to replace it' : 'Paste a token'} autoComplete="new-password" disabled={locked} /></label><p className="hint">{p.has_token ? <><Ico n="check" /> A token is saved on the server. </> : null}{sayT}</p></div>;
-  const ck = (k: string, l: React.ReactNode, sayT: React.ReactNode, extra?: { disabled?: boolean; checked?: boolean; onChange?: (v: boolean) => void }) => <div className="ifw"><label className="ckf"><input type="checkbox" data-ik={k} {...(extra?.checked !== undefined ? { checked: extra.checked } : { defaultChecked: !!p[k] })} onChange={extra?.onChange && (e => extra.onChange!(e.target.checked))} disabled={extra?.disabled ?? locked} /><span>{l}<span className="hint">{sayT}</span></span></label></div>;
+  const ck = (k: string, l: React.ReactNode, sayT: React.ReactNode, extra?: { disabled?: boolean; checked?: boolean; onChange?: (v: boolean) => void }) => <div className="ifw"><CheckRow cls="ckf" data-ik={k} {...(extra?.checked !== undefined ? { checked: extra.checked } : { defaultChecked: !!p[k] })} onChange={extra?.onChange && (e => extra.onChange!(e.target.checked))} disabled={extra?.disabled ?? locked} inner={<span>{l}<span className="hint">{sayT}</span></span>} /></div>;
   return { tf, token, ck };
 }
 
@@ -120,7 +121,7 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
   return <div className="icard" data-int={p.kind} ref={ref} data-dirty={a.dirty[p.kind] ? '' : undefined}
     onInput={e => { if ((e.target as HTMLElement).matches('[data-ik]')) a.markDirty(p.kind) }}>
     {hd}
-    <div className="icard-dep"><span className="seg" role="group" aria-label={`${p.label} deployment`}>{p.deployments.map(([v, l]) => <button key={v} data-idep={v} aria-pressed={v === dep} onClick={() => { a.markDirty(p.kind); setDep(v) }}>{l}</button>)}</span></div>
+    <div className="icard-dep"><Segmented aria-label={`${p.label} deployment`} attr="data-idep" value={dep} onPick={v => { a.markDirty(p.kind); setDep(v) }} choices={p.deployments.map(([v, l]) => ({ v, label: l }))} /></div>
     {pane('cloud', <>{p.cloud_base ? <div><label className="field">API address<input type="url" defaultValue={p.cloud_base} readOnly /></label><p className="hint">{h.cloud_say}</p></div>
       : <>{tf('base_url', 'Site URL', h.cloud_url || '', 'url', `${h.cloud_say} ${moved}`)}{tf('email', 'Email', 'name@example.com', 'email')}</>}{token(h.cloud_token_label || '', h.cloud_token || '')}</>)}
     {pane('server', <>{tf('base_url', 'Base URL', h.base_url || '', 'url', `${h.base_say} ${moved}`)}{token(h.token_label || '', h.token || '')}

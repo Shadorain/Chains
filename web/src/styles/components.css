@@ -1,0 +1,249 @@
+/* ======================================================================= components (docs/DESIGN.md) */
+/* Button: .btn, plus .pri (the one main action), .quiet (toolbar and app bar), .danger (delete), .icon (square, a glyph),
+   .sm (compact). aria-pressed=true shows a toggle as on; data-armed is the "click again to confirm" state (arm()). */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:var(--ctl);padding:0 var(--s4);border:1px solid var(--hair);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font-size:var(--t-md);font-weight:var(--w-medium);line-height:1.2;white-space:nowrap;cursor:pointer;text-decoration:none}
+.btn:hover{background:var(--chrome)}
+.btn:disabled{opacity:.4;cursor:default;background:var(--bg)}
+.btn.pri{background:var(--solid);border-color:var(--solid);color:var(--on-solid)}
+.btn.pri:hover{background:var(--solid-hover)}
+.btn.quiet{border-color:transparent;background:none;padding:0 var(--s3)}
+.btn.quiet:hover{background:var(--hover)}
+.btn.quiet:disabled{background:none}
+.btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
+.btn.danger{color:var(--red)}
+.btn.danger:hover{background:var(--red-soft);border-color:var(--red)}
+.btn[data-armed]{background:var(--red);border-color:var(--red);color:var(--onfill)}
+.btn.icon{width:var(--ctl);padding:0;border-color:transparent;background:none;color:var(--mute);font-size:var(--t-md);font-weight:var(--w-regular);line-height:1}
+.btn.icon:hover{background:var(--hover);color:var(--ink)}
+.btn.icon.danger:hover{background:var(--red-soft);color:var(--red)}
+.btn.sm{min-height:var(--ctl-sm);padding:0 var(--s3);font-size:var(--t-sm)}
+.btn.icon.sm{width:var(--ctl-sm);font-size:var(--t-xl)}
+/* Link button: a button that reads as text (names in lists, "plan settings" in a sentence). .inl sits inside a sentence. */
+.lnk{flex:1;text-align:left;border:0;background:none;padding:var(--s3) var(--s2);color:inherit;cursor:pointer;font-size:var(--t-md);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.lnk:hover{text-decoration:underline}
+.lnk:is(.inl,.rlp){display:inline;flex:none;padding:0;font-size:inherit;text-decoration:underline;white-space:normal}
+.lnk.rlp[aria-expanded=true]{font-weight:var(--w-bold)}
+/* .bare: words inside a line of text (a table head, a lane band), with no padding or size of their own; .accent: in the
+   accent colour. Pressed shows in the accent too. */
+.lnk.bare{flex:none;display:inline-flex;align-items:center;gap:var(--s2);padding:0;font:inherit;overflow:visible}
+.lnk.accent,.lnk.bare[aria-pressed=true]{color:var(--accent)}
+.lnk.accent{font-weight:var(--w-medium)}
+.lnk.bad{color:var(--red)}.lnk.late{color:var(--late);font-weight:var(--w-bold)}
+
+/* Segmented control: one choice of a few (view tabs, zoom, Gantt scale, theme, History's two lists). The chosen button
+   has aria-pressed=true (or aria-selected=true for tabs). */
+.seg{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1);background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-3)}
+.seg>button{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-width:max-content;min-height:calc(var(--ctl-sm) - 2px);padding:0 var(--s3);border:0;border-radius:var(--r-2);background:none;color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-medium);white-space:nowrap;cursor:pointer}
+.seg>button:hover{color:var(--ink);background:var(--hover)}
+.seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.seg>button:disabled{opacity:.4;cursor:default;background:none}
+
+/* Menu: a popover list under its button, opened, closed and placed by Radix (Menu and Pop in ui/menus.tsx). One family with the
+   fields: items are --ctl-sm rows at the fields' radius and inset, hover is the --hover tint, keyboard focus the same
+   tint plus the --focus ring drawn inside. Items are buttons with role=menuitem; .msub is a second line, kbd.vkb a key
+   hint, hr a full-width divider, .fh a group heading. .lgd (the legend) shares the popover surface. */
+/* Raised surfaces (menus, the legend, dialogs, side panels) take --raised as their ground, so everything inside that
+   paints --bg, --pane or --chrome (buttons, fields, callouts) sits on it rather than on the page's ground. */
+.menu,.lgd,.dlg,.panel{--bg:var(--raised);--pane:var(--raised2);--chrome:var(--raised2)}
+.menu,.lgd{position:fixed;z-index:var(--z-menu);background:var(--bg);border:1px solid var(--rim);border-radius:var(--r-3);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
+.menu[hidden],.lgd[hidden]{display:none}
+.menu:focus,.lgd:focus{outline:none}
+.menu{display:flex;flex-direction:column;gap:1px;min-width:240px;max-width:min(340px,calc(100vw - 16px));padding:var(--s2)}
+.menu [role^=menuitem]{display:flex;flex-wrap:wrap;align-items:center;gap:0 var(--s3);min-height:var(--ctl-sm);padding:var(--s2) var(--s3);border:0;border-radius:var(--r-2);background:none;color:var(--ink);font-size:var(--t-md);line-height:1.3;text-align:left;cursor:pointer}
+/* A leading icon (16px) sits in the label column's gutter; its .msub line lines up under the label. */
+.menu [role^=menuitem]>.ico{color:var(--mute)}
+.menu [role^=menuitem]:has(>.ico) .msub{padding-left:calc(var(--ico-md) + var(--s3))}
+.menu [role^=menuitem]:is(:hover,:focus-visible){background:var(--hover)}
+.menu [role^=menuitem]:hover>.ico{color:var(--ink)}
+.menu [role^=menuitem]:focus-visible{outline-offset:-2px}
+.menu [role^=menuitem]:is(:disabled,[aria-disabled=true]){color:var(--mute);cursor:default;background:none}
+.menu .msub{flex-basis:100%;font-size:var(--t-xs);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu hr{align-self:stretch;margin:var(--s2) calc(-1*var(--s2));border:0;border-top:1px solid var(--line)}
+.fh{margin:var(--s1) var(--s2) var(--s2);font-size:var(--t-xs);font-weight:var(--w-bold);color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.menu .fh{margin:var(--s2) var(--s3) var(--s1)}
+/* Toggle items (role=menuitemcheckbox, .vck) show the check the checkboxes use; plain items in the same menu line up with their labels. */
+.menu .vck::before{content:'';flex:none;width:var(--ico-md);height:var(--ico-md);background:var(--accent);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;visibility:hidden}
+.menu .vck[aria-checked=true]::before{visibility:visible}
+.menu:has(.vck) [role=menuitem]{padding-left:calc(var(--s3) + var(--ico-md) + var(--s3))}
+.vkb{margin-left:auto;padding:0 var(--s2);border:1px solid var(--hair);border-radius:var(--r-1);background:var(--chrome);font:inherit;font-size:var(--t-xs);color:var(--mute)}
+
+/* Panel: a side panel sliding in from the right (#dr the editor, Plan settings and Release; .aux History and System
+   settings). Its header (.panel-hd, from panelHd()) stays in view while the panel scrolls. Width is a per-viewer preference
+   set by dragging the panel's left edge (.drh, sizes.js): --drw / --hpw on <html>, kept between the default 440px and
+   70% of the window, and never wider than the window. */
+.panel,.drh{--pw:min(100%,max(440px,min(var(--drw,440px),70vw)))}
+.panel.aux,.panel.aux+.drh{--pw:min(100%,max(440px,min(var(--hpw,440px),70vw)))}
+.panel{position:fixed;top:0;right:0;bottom:0;z-index:var(--z-panel);width:var(--pw);overflow:auto;padding:0 var(--s5) 40px;background:var(--bg);border-left:1px solid var(--rim);transform:translateX(105%);visibility:hidden;transition:transform var(--dur) ease-out,visibility 0s var(--dur);container-type:inline-size}
+.panel.aux{z-index:var(--z-panel-aux)}
+.panel.open{transform:none;visibility:visible;box-shadow:var(--e3);transition:transform var(--dur) ease-out}
+.panel-hd{position:sticky;top:0;z-index:3;display:flex;align-items:center;justify-content:space-between;gap:var(--s4);margin:0 calc(-1*var(--s5)) var(--s3);padding:var(--s2) var(--s2) var(--s2) var(--s5);background:var(--bg);border-bottom:1px solid var(--line)}
+.panel-hd h2{margin:0;font-size:var(--t-md);font-weight:var(--w-medium);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+:is(.panel,.relp) h3{display:flex;align-items:baseline;gap:var(--s3);margin:var(--s5) 0 var(--s2);font-size:var(--t-lg)}
+:is(.panel,.relp) h3 span{color:var(--mute);font-weight:var(--w-regular)}
+.dsay{margin:var(--s3) 0 0;font-size:var(--t-md)}
+.panel-hd+.dsay{margin-top:0}
+/* Scope line at the top of Plan settings: who the settings apply to, and where your own are. */
+.dsay.scope{display:flex;gap:var(--s2);margin-bottom:var(--s3);padding:var(--s2) var(--s3);border-radius:var(--r-2);background:var(--pane);color:var(--mute);font-size:var(--t-sm)}
+.dsay.scope>.ico{flex:none;margin-top:2px;color:var(--accent)}
+.drh{display:none;position:fixed;top:0;bottom:0;right:calc(var(--pw) - 6px);width:12px;z-index:var(--z-panel);cursor:col-resize;touch-action:none}
+.panel.open+.drh{display:block}
+.panel.aux+.drh{z-index:var(--z-panel-aux)}
+/* Resize edge (.sep, sepHandle() in core.js): a 12px grab strip, placed by its own class, whose middle 4px lights up on
+   hover, keyboard focus or while it's dragged. .sep-v drags sideways, .sep-h up and down. */
+.sep::after{content:'';position:absolute}
+.sep-v::after{top:0;bottom:0;left:4px;width:4px}
+.sep-h::after{left:0;right:0;top:2px;height:4px}
+.sep:focus{outline:none}
+.sep:is(:hover,:focus-visible)::after,.grid:has(.lbw:hover) .lbw::after,html.drdrag .drh::after,html.lbdrag .lbw::after,html.stdrag .stw::after,html.tzdrag .tlrz::after,html.gndrag .gnw::after{background:var(--accent)}
+html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
+/* Under 629px (440 / 70%) there's no room to widen a panel, so no edge. */
+@media(max-width:629px){.panel.open+.drh{display:none}}
+
+/* Dialog: .ov is the dimmed backdrop (.top puts the dialog high, for Quick find), .dlg the box (.wide, .flush with no
+   padding for dialogs that lay out their own header and list). Esc closes the top one, except the conflict dialog. */
+.ov{position:fixed;inset:0;z-index:var(--z-dlg);display:grid;place-items:center;padding:var(--s5);background:var(--scrim)}
+.ov.top{place-items:start center;padding-top:12vh}
+.ov[hidden]{display:none}
+.dlg{width:min(680px,100%);max-height:90vh;overflow:auto;padding:var(--s5) var(--s6) var(--s6);background:var(--bg);color:var(--ink);border:1px solid var(--rim);border-radius:var(--r-3);box-shadow:var(--e3)}
+.dlg.wide{width:min(860px,100%)}
+.dlg.flush{display:flex;flex-direction:column;padding:0;overflow:hidden}
+.dlg>h2{margin:0 0 var(--s2);font-size:var(--t-xl)}
+.dlg>p{margin:0 0 var(--s3);color:var(--mute)}
+.dlg textarea{height:min(46vh,360px);font:var(--t-sm)/1.4 var(--mono);background:var(--pane)}
+.dlg .panel-hd{position:static;margin:0;padding-left:var(--s5)}
+
+/* Button rows: .btns lays out buttons (and a note) in a row; .acts is the footer row of a panel, ruled off above. */
+.btns,.acts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);margin-top:var(--s3)}
+.acts{margin-top:var(--s6);padding-top:var(--s4);border-top:1px solid var(--line)}
+.acts .danger{margin-left:auto}
+.panel .acts .btn{padding:0 var(--s3)}
+.btns .muted{margin:0;font-size:var(--t-sm)}
+
+/* Chip: a small rounded label. Modifiers: .rel (a release or team on a map row), .dir (Upstream/Downstream/Needed on the
+   selected chain; .fdn filled, .rpre dashed), .late (overdue, late start; .rk dashed for at risk, .bad red), .st (a
+   release's status; .active, .released), .ok. Map chips scale with --z. .alert (summary problems) is styled with the summary. */
+.chip{flex:none;display:inline-block;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle;padding:0 calc(var(--s3)*var(--z,1));border:1px solid var(--mark);border-radius:var(--r-full);background:var(--bg);color:var(--ink);font-size:calc(var(--t-xs)*var(--z,1));font-weight:var(--w-medium);font-style:normal;line-height:calc(18px*var(--z,1))}
+.chip.rel{max-width:7em}
+.chip.dir{font-weight:var(--w-bold)}
+.chip.dir.fdn{background:var(--mark);color:var(--bg)}
+.chip.dir.rpre{border-style:dashed}
+.chip.late{color:var(--late);border:1.5px solid var(--late);font-weight:var(--w-bold)}
+.chip.late.rk{border-style:dashed}
+.chip.late.bad{color:var(--red);border-color:var(--red)}
+.chip.st{justify-self:start;padding:var(--s1) var(--s3);font-size:var(--t-sm)}
+.chip.st.active{background:var(--conc)}
+.chip.st.released{background:var(--mark);color:var(--bg)}
+.chip.ok{color:var(--ok);border-color:var(--ok)}
+
+/* Field: one control system for every text, number, date, URL and search input, select and textarea. It is styled by
+   element (zero specificity, :where) so markup built in JS needs no class; controls with a look of their own opt out by
+   class: the plan title (.ttl), the rail search (.rq) and Quick find (.qf-q). --ctl tall in dialogs and menus; inside a
+   .panel (the editor, Plan settings, a release, History) and the Grid it is the compact --ctl-sm. States: hover darkens
+   the --edge border, keyboard or pointer focus draws --focus, disabled sits on --pane, :user-invalid or aria-invalid
+   turns the border red. Selects draw the sprite's chevron (--chev); date pickers and number spinners are themed.
+   .field is the label wrapping a control (the words above it); a .hint paragraph follows it, .ferr inside a hint names
+   a problem. .two puts two fields side by side; .w2 pairs its two children when the panel is wide, and two .two rows
+   inside make one row of four. */
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea){--fh:var(--ctl);display:block;width:100%;min-height:var(--fh);padding:0 var(--s3);border:1px solid var(--edge);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font-size:var(--t-md);font-weight:var(--w-regular);line-height:1.3;transition:border-color var(--dur)}
+:where(.panel,.gt) :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]),select){--fh:var(--ctl-sm)}
+:where(textarea){min-height:84px;padding:var(--s2) var(--s3);line-height:1.45;resize:vertical}
+:where(input,textarea)::placeholder{color:var(--mute);opacity:1}
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea):hover{border-color:var(--mute)}
+:where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),select,textarea):focus{border-color:var(--accent);outline:var(--focus);outline-offset:-1px}
+:where(input,select,textarea):disabled{border-color:var(--hair);background:var(--pane);color:var(--mute);cursor:not-allowed}
+/* A fixed value (GitHub.com's API address): plain text on the pane, no field border, so it doesn't read as editable. */
+:where(input,textarea)[readonly]{border-color:transparent;background:var(--pane);color:var(--mute);cursor:default}
+:where(input,textarea)[readonly]:hover{border-color:transparent}
+:where(input,select,textarea):is(:user-invalid,[aria-invalid=true]){border-color:var(--red)}
+:where(input,select,textarea):is(:user-invalid,[aria-invalid=true]):focus{outline-color:var(--red)}
+:where(select){-webkit-appearance:none;appearance:none;padding-right:calc(var(--s3) + var(--ico-md) + var(--s2));background:var(--chev) no-repeat right var(--s3) center/var(--ico-md) var(--bg);text-overflow:ellipsis;white-space:nowrap;cursor:pointer}
+:where(select):disabled{background-color:var(--pane)}
+:where(input[type=date]){height:var(--fh);line-height:calc(var(--fh) - 2px)}
+:where(input[type=date])::-webkit-datetime-edit{padding:0;line-height:inherit}
+:where(input[type=date])::-webkit-calendar-picker-indicator{margin:0 calc(-1*var(--s1)) 0 var(--s2);padding:var(--s1);border-radius:var(--r-1);opacity:.6;cursor:pointer}
+:where(input[type=date])::-webkit-calendar-picker-indicator:hover{opacity:1;background-color:var(--hover)}
+:where(input[type=number])::-webkit-inner-spin-button{opacity:.45}
+:where(input[type=number]):is(:hover,:focus)::-webkit-inner-spin-button{opacity:1}
+:where(input[type=search])::-webkit-search-cancel-button{opacity:.6;cursor:pointer}
+/* Checkbox and radio: the same --edge border, the accent when on, with the sprite's check (or a dot) in --onfill. */
+:where(input[type=checkbox],input[type=radio]){-webkit-appearance:none;appearance:none;flex:none;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1.5px solid var(--edge);border-radius:var(--r-1);background:var(--bg);vertical-align:-.2em;cursor:pointer;transition:background-color var(--dur),border-color var(--dur)}
+:where(input[type=radio]){border-radius:var(--r-full)}
+:where(input[type=checkbox])::before{content:'';width:12px;height:12px;background:var(--on-solid);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;transform:scale(0);transition:transform var(--dur)}
+:where(input[type=radio])::before{content:'';width:6px;height:6px;border-radius:var(--r-full);background:var(--on-solid);transform:scale(0);transition:transform var(--dur)}
+:where(input[type=checkbox],input[type=radio]):hover{border-color:var(--mute)}
+:where(input[type=checkbox],input[type=radio]):checked{border-color:var(--solid);background:var(--solid)}
+:where(input[type=checkbox],input[type=radio]):checked::before{transform:none}
+:where(input[type=checkbox],input[type=radio]):disabled{opacity:.45;cursor:not-allowed}
+/* File input: its button is a .btn; the file name beside it is muted. */
+:where(input[type=file]){max-width:100%;color:var(--mute);font-size:var(--t-sm)}
+:where(input[type=file])::file-selector-button{min-height:var(--ctl);margin-right:var(--s3);padding:0 var(--s4);border:1px solid var(--hair);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font:inherit;font-size:var(--t-md);font-weight:var(--w-medium);cursor:pointer}
+:where(input[type=file])::file-selector-button:hover{background:var(--chrome)}
+.field{display:block;margin-top:var(--s4);color:var(--ink);font-size:var(--t-sm);font-weight:var(--w-medium)}
+:is(.field,.drow label)>:is(input,select,textarea){margin-top:var(--s2)}
+.field #f-name{min-height:40px;font-size:var(--t-lg);font-weight:var(--w-bold)}
+.ferr{color:var(--red);font-weight:var(--w-medium)}
+/* A search field: the sprite's search icon inside the box (.srch wraps the input). */
+.srch{position:relative;display:block}
+.srch>.ico{position:absolute;left:var(--s3);top:50%;transform:translateY(-50%);font-size:var(--ico-sm);color:var(--mute);pointer-events:none}
+.srch>input{padding-left:calc(var(--s3) + var(--ico-sm) + var(--s2))}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
+@container (min-width:680px){.w2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s3)}.w2>.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
+
+/* Callout: .info is a state summary box (.blocked red, .ready yellow); .info.warn a red-ruled warning. */
+.info{margin-top:var(--s4);padding:var(--s3) var(--s4);background:var(--pane);border-radius:var(--r-2)}
+.info.blocked{background:var(--red-soft)}
+.info.ready{background:var(--yel-soft)}
+.info.warn{margin-top:var(--s3);background:var(--red-soft)}
+
+/* Item list: rows naming linked items (an icon, a link button, a tag or a count). */
+.ilist{display:flex;flex-direction:column;gap:var(--s2)}
+.info+.ilist{margin-top:var(--s2)}
+.irow{display:flex;align-items:center;gap:var(--s2);padding-right:var(--s2);border:1px solid var(--line);border-radius:var(--r-1)}
+.irow .dot{margin:0 var(--s2) 0 var(--s3)}
+.irow .dia{margin:0 var(--s2) 0 var(--s4)}
+.irow .muted{margin:0;white-space:nowrap}
+
+/* Disclosure: a collapsed section (the editor's More options and Change history, the import dialog's paste box). Its
+   summary leads with the sprite's chev-right (icn('chev-right','cv')), turned down while open; never the browser's ▶. */
+:is(.more,.impp)>summary{display:flex;align-items:center;gap:var(--s2);min-height:var(--ctl-sm);margin:0 calc(-1*var(--s2));padding:0 var(--s2);border-radius:var(--r-2);list-style:none;cursor:pointer}
+:is(.more,.impp)>summary::-webkit-details-marker{display:none}
+:is(.more,.impp)>summary:hover{background:var(--hover)}
+:is(.more,.impp)>summary>.cv{flex:none;font-size:var(--ico-sm);color:var(--mute);transition:transform var(--dur)}
+:is(.more,.impp)[open]>summary>.cv{transform:rotate(90deg)}
+.more{margin-top:var(--s5);padding-top:var(--s2);border-top:1px solid var(--line)}
+.more>summary{font-weight:var(--w-medium)}
+.more>summary .muted{margin:0;font-weight:var(--w-regular);font-size:var(--t-sm)}
+.more[open]>summary{margin-bottom:var(--s1)}
+
+/* KPI tiles: a number and what it counts (a release page). .bad turns the number red. */
+.kpis{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s3)}
+.kpi{display:flex;align-items:baseline;gap:var(--s3);min-height:var(--ctl);padding:var(--s2) var(--s4);border:1px solid var(--hair);border-radius:var(--r-3);background:var(--bg)}
+.kpi b{font-size:var(--t-lg);font-weight:var(--w-bold);line-height:1.1;font-variant-numeric:tabular-nums;white-space:nowrap}
+.kpi span{font-size:var(--t-sm);color:var(--mute);white-space:nowrap}
+.kpi.bad b{color:var(--red)}
+
+/* Toast: a short message at the bottom, gone after a few seconds. */
+.toast{position:fixed;left:50%;bottom:var(--s6);transform:translateX(-50%);z-index:var(--z-toast);max-width:min(560px,92vw);padding:var(--s3) var(--s5);border-radius:var(--r-2);background:var(--mark);color:var(--bg);box-shadow:var(--e2)}
+.toast[hidden]{display:none}
+
+/* Status glyphs: one family of small inline shapes, the same states and colours as the map. .dot a task (round), .dia a
+   milestone (diamond), .xq an external item (square). On the map they are .b bars, .mk diamonds and .xk squares. */
+.dot,.dia,.xq{flex:none;display:inline-block;background:var(--bg);border:2px solid var(--mark)}
+.dot{width:calc(11px*var(--z,1));height:calc(11px*var(--z,1));margin:0 calc(9px*var(--z,1));border-width:1.5px;border-radius:var(--r-full)}
+.dot.done{background:var(--ok);border-color:var(--ok)}
+.dot.doing{background:var(--doing);border-color:var(--doing)}
+.dot.ready{background:var(--yel);border-color:var(--onyel)}
+.dot.waiting{border-style:dashed;border-color:var(--todo)}
+/* Blocked carries a no-entry bar as well as its red, so it never depends on telling red from done green. */
+.dot.blocked{background:linear-gradient(var(--onfill) 0 0) center/60% 2px no-repeat var(--red);border-color:var(--red)}
+.dot.lchain{border-color:var(--late);border-width:2px}
+.dot.chain{border-color:var(--red)}
+.dia{width:calc(10px*var(--z,1));height:calc(10px*var(--z,1));margin:0 calc(10px*var(--z,1));transform:rotate(45deg)}
+.dia.reached{background:var(--mark)}
+.dia.chain{border-color:var(--red);background:var(--red-soft)}
+.xq{width:calc(11px*var(--z,1));height:calc(11px*var(--z,1));margin:0 calc(9px*var(--z,1));border-radius:var(--r-1)}
+/* Link tag: a link's type and lag, lettered in the link's colour (decision 4). .bk blocked. */
+.tp{flex:none;display:inline-block;padding:0 var(--s2);border:1.5px solid currentColor;border-radius:var(--r-1);background:var(--bg);font-size:var(--t-sm);font-weight:var(--w-bold);font-style:normal;line-height:16px;white-space:nowrap}
+.FS{--c:var(--FS)}.SS{--c:var(--SS)}.FF{--c:var(--FF)}.SF{--c:var(--SF)}
+.tp.FS,.tp.SS,.tp.FF,.tp.SF{color:var(--c)}
+.tp.bk{background:var(--red);border-color:var(--red);color:var(--onfill)}

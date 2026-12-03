@@ -1,0 +1,42 @@
+// Small shared controls (docs/DESIGN.md, Components). Each renders the classes the styles and tests know, and passes
+// ids, data-* and aria-* through.
+import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, Ref } from 'react';
+import { Ico } from './Icon';
+
+type Data = Partial<Record<`data-${string}`, string>>;
+
+/** A square button showing one icon (.btn.icon). The label is its accessible name and, unless title says more, its tooltip. */
+export function IconButton({ icon, label, title, className, ref, ...rest }: { icon: string; label: string; title?: string; ref?: Ref<HTMLButtonElement> } & ButtonHTMLAttributes<HTMLButtonElement> & Data) {
+  return <button {...rest} ref={ref} className={'btn icon' + (className ? ' ' + className : '')} aria-label={label} title={title ?? label}><Ico n={icon} /></button>;
+}
+
+/** A side panel's or panel-like dialog's header: its title and a close button. */
+export function PanelHeader({ title, close }: { title: ReactNode; close: { label: string; onClick: () => void; ref?: Ref<HTMLButtonElement> } & Data }) {
+  return <div className="panel-hd"><h2>{title}</h2><IconButton icon="x" title="Close" {...close} /></div>;
+}
+
+interface Choice<K extends string> { v: K; label: ReactNode; title?: string }
+/**
+ * Segmented control (.seg): one choice of a few, each a button with aria-pressed. `attr` names the data attribute each
+ * button carries (its value, or `data` of it); onPick is left out where a parent listens for clicks on that attribute.
+ */
+export function Segmented<K extends string>({ choices, value, onPick, attr, data, className, ...group }: {
+  choices: readonly Choice<K>[]; value: K; onPick?: (v: K) => void; attr: `data-${string}`; data?: (v: K) => string; className?: string;
+  id?: string; hidden?: boolean; 'aria-label'?: string; 'aria-labelledby'?: string;
+}) {
+  return <div {...group} className={'seg' + (className ? ' ' + className : '')} role="group">
+    {choices.map(c => <button key={c.v} {...{ [attr]: data ? data(c.v) : c.v }} aria-pressed={c.v === value} title={c.title} onClick={onPick && (() => onPick(c.v))}>{c.label}</button>)}
+  </div>;
+}
+
+/** A checkbox with its words, the whole row a label (.fo in menus, .ckf in Settings, .pk in pick lists). */
+export function CheckRow({ cls, inner, ...input }: { cls: string; inner: ReactNode } & InputHTMLAttributes<HTMLInputElement> & Data) {
+  return <label className={cls}><input type="checkbox" {...input} />{inner}</label>;
+}
+
+/** The date flag of an item or release (.chip.late): overdue, else a late start, else at risk (dashed). Each tip is optional. */
+export function LateFlag({ od, ls, rk, tips = {} }: { od?: number; ls?: number; rk?: number; tips?: { od?: string; ls?: string; rk?: string } }) {
+  return od ? <i className="chip late" title={tips.od}>{`Overdue ${od}d`}</i>
+    : ls ? <i className="chip late" title={tips.ls}>{`Late start ${ls}d`}</i>
+      : rk ? <i className="chip late rk" title={tips.rk}>At risk</i> : null;
+}

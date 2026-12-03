@@ -1,33 +1,54 @@
 # Design system
 
-How Relyk Chains looks and how to keep it consistent. Everything lives in one
-stylesheet, `web/src/app.css`: tokens at the top, then the components below,
-then the app shell and the views. To see every component in light and dark,
-open `docs/design-gallery.html` straight from disk.
+How Relyk Chains looks and how to keep it consistent. The styles live in
+`web/src/styles/`, one file per part, joined in order by `web/scripts/build.ts`
+into `dist/app.css`. To see every component in light and dark, open
+`docs/design-gallery.html` straight from disk.
+
+| File | Holds |
+|---|---|
+| `index.css` | the list of parts, in order |
+| `radix.css` | the Radix Colors scales; generated, never edited |
+| `tokens.css` | every semantic token below |
+| `base.css` | the page, focus, icons |
+| `components.css` | buttons, segmented control, menus, panels, dialogs, chips, fields, callouts, glyphs |
+| `shell.css` | rail, app bar, Settings, toolbar, summary line |
+| `map.css`, `editor.css`, `legend.css`, `lists.css` | the map, timeline and Gantt; the editor; the legend; releases, Grid, History, import, Quick find |
+| `responsive.css` | breakpoints, last so they win |
+| `palette.ts` | the feature palette `PAL` (stored on items) |
+
+The parts are joined in that order, so the cascade is that of one file: put a
+rule in the part it belongs to, and a later part wins at equal specificity.
+There are no cascade layers; jsdom, which runs the smoke test, can't parse
+them.
 
 ## Rules
 
 1. **Never hard-code a colour, size, radius, shadow, layer or duration.** Use a
-   token. If none fits, add one to `:root` at the top of `app.css` and to the
-   table below. The only exceptions: the feature colour palette `PAL` (also
-   the legend's feature swatch and the custom-colour wheel), the fixed rail
-   colours (also tokens), hairline borders (1-2px), the fixed sizes of status
-   glyphs and map geometry that the map (`surfaces/mapLayout.tsx`) computes in pixels, and small
-   optical nudges that line a glyph up with its text.
-2. **Light and dark come from the tokens.** Colours use `light-dark()`; check
-   both themes (account menu > Theme) after any change.
-3. **Reuse a component before writing a new rule.** A new button is `.btn` plus
-   a modifier, a new menu is a `.menu` opened with `menuSet()`, a new side
-   panel uses `panelHd()`, a new dialog is `.ov` + `.dlg`, a sidebar list row
-   is `railRow()`, an item's status shape is `kindGlyph()`.
-4. **Class names are global and short names collide.** Before adding a class,
-   search `web/src/app.css` and `web/src` for it (`.ghost`, for example, is the
+   token. If none fits, add one to `tokens.css` and to the table below. Colour
+   literals live only in `radix.css` (generated), `tokens.css` and
+   `palette.ts`; the favicon in `index.html` repeats `--logo`, since it can't
+   read CSS. Size exceptions: hairline borders (1-2px), status glyphs and map
+   geometry that `surfaces/mapLayout.tsx` computes in pixels, and small
+   optical nudges.
+2. **Rules use semantic tokens, never a scale step.** `--slate-3` and friends
+   appear only in `tokens.css`. Every scale step is `light-dark()`, so a token
+   takes the theme of the element that uses it; check both themes (account
+   menu > Theme) after any change.
+3. **One loud thing at a time.** Solid indigo (`--solid`) is for the one main
+   action and a ticked box. Selection is soft: `--accent-soft` ground and
+   `--accent` text. A selected row is marked with `--sel-bar`. Bold
+   (`--w-bold`) is for numbers and state words; headings and labels are
+   `--w-medium`.
+4. **Reuse a component before writing a new rule.** See Components below.
+5. **Class names are global and short names collide.** Before adding a class,
+   search `web/src/styles` and `web/src` for it (`.ghost`, for example, is the
    map's drag ghost). Modifiers are short words on the same element
    (`.btn.pri`), not BEM (`btn--primary`).
-5. **Map text scales with the map zoom**: write
+6. **Map text scales with the map zoom**: write
    `calc(var(--t-sm)*var(--z,1))`. Outside the map `--z` is unset, so the same
    rule works everywhere.
-6. **Keep the visual meaning of states**: green dotted satisfied links, red
+7. **Keep the visual meaning of states**: green dotted satisfied links, red
    blocked, orange late and held up by overdue work, yellow ready and critical
    path (decisions 5, 7, 26).
 
@@ -37,19 +58,21 @@ open `docs/design-gallery.html` straight from disk.
 |---|---|---|
 | Ground | `--bg` page, `--chrome` toolbar and table heads, `--pane` light band, `--raised` ground of menus, the legend, dialogs and side panels (a step above the page in dark), `--raised2` a band inside them, `--conc` concrete fill | surfaces |
 | Lines | `--line` row rules and menu dividers, `--hair` borders of buttons and cards, `--rim` the border of menus, the legend, dialogs and side panels (3:1 against the dark page), `--edge` field and checkbox borders (3:1) | borders |
-| Text | `--ink`, `--mute` | body and secondary text |
-| Accent | `--accent`, `--accentbg`; `--solid`, `--solidhi`, `--onsolid` | the accent (step 11) for selection, focus and links; the solid fill (step 9, white text) for the primary button, the selected tab or segment and a ticked box |
-| States | `--yel` ready/critical, `--todo` waiting on a link, `--doing` in progress, `--red` and `--redbg` blocked, `--ok` done/satisfied, `--late` overdue/late, `--onyel`, `--onfill` text on a state or accent fill | status colours; a task box is its state mixed into the ground (`--doing` 24%, `--todo` 16%) under a border in the full colour |
+| Text | `--ink`, `--mute`; `--mark` ink as a shape (glyph fills and outlines, the plain link line), Slate 11 in dark so marks don't glare | body and secondary text |
+| Accent | `--accent` text, `--accent-soft` ground, `--accent-line` border of a selected or pressed control; `--solid`, `--solid-hover`, `--on-solid` | the accent (step 11) for selection, focus and links; the soft ground (step 3) and its border (step 6) for anything selected; the solid fill (step 9, white text) only for the main action and a ticked box |
+| States | `--yel` ready/critical, `--todo` waiting on a link, `--doing` in progress, `--red` blocked, `--ok` done/satisfied, `--late` overdue/late; `--yel-soft`, `--red-soft`, `--ok-soft` their tinted grounds; `--onyel`, `--onfill` text on a state fill | status colours; a task box is its state mixed into the ground (`--doing` 24%, `--todo` 16%) under a border in the full colour |
 | Links | `--FS` ink, `--SS` teal, `--FF` violet, `--SF` plum | link type colours; none is blue, so a line never reads as in-progress work |
-| Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour | |
-| Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar (same in both themes): Indigo's dark grounds under Slate's dark borders and text; `--railstrong` white for hover and pressed text, `--brand` is Indigo 9, `--railacc` the accent's dark value |
+| Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour, `--logo` the mark's ground | |
+| Feature colours | `--pal-1` … `--pal-10` | `PAL` as CSS, for the legend and the custom-colour wheel |
+| Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar: Indigo grounds under Slate borders and text, taken from the dark steps because `.rail` is `color-scheme:dark` in both themes |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
-| Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px | padding, margin, gap |
-| Radius | `--r-sm` 3px, `--r-md` 6px, `--r-lg` 8px, `--r-pill`; `50%` only for round glyphs | corners |
-| Type | `--t-xs` 12, `--t-sm` 13, `--t-md` 14 (body), `--t-lg` 16 (inputs, headings), `--t-xl` 20 (title, dialog heading), `--t-2xl` 24 (close glyph); `--font`, `--mono` | font sizes |
-| Controls | `--ctl` 36px, `--ctl-sm` 30px | button heights, and table rows in the Grid and on a release page |
+| Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px, `--s7` 32px | padding, margin, gap |
+| Radius | `--r-1` 4px small marks and tags, `--r-2` 6px controls, fields, callouts, `--r-3` 8px menus, dialogs, frames, `--r-full` dots and pills | corners |
+| Type | `--t-xs` 12, `--t-sm` 13, `--t-md` 14 (body), `--t-lg` 16 (inputs, headings), `--t-xl` 20 (title, dialog heading); `--font`, `--mono` | font sizes |
+| Weights | `--w-regular` 400 text, `--w-medium` 600 labels, headings, controls, `--w-bold` 700 numbers and state words | font weights; no others |
+| Controls | `--ctl` 36px, `--ctl-sm` 30px, `--ctl-xs` 24px | button heights; table rows in the Grid and on a release page; summary problems |
 | Elevation | `--e1` lifted while dragged, `--e2` menus/popovers/toast, `--e3` dialogs and panels | box-shadow |
-| Rings | `--ring-on` a pressed part of the summary bar, `--crit-halo` the yellow critical-path halo | box-shadow drawn as a ring |
+| Rings | `--ring-on` a pressed part of the summary bar, `--crit-halo` the yellow critical-path halo, `--sel-bar` the selected-row bar | box-shadow drawn as a ring or bar |
 | Layers | see below | z-index |
 | Focus | `--focus` | `outline` on `:focus-visible` |
 | Motion | `--dur` (0s with reduced motion) | transitions |
@@ -79,16 +102,17 @@ plain `1`-`8` order the layers locally; they never meet the page scale.
 ## Colour
 
 Every colour is a step of a [Radix Colors](https://www.radix-ui.com/colors)
-scale (decision 39, refining 35), copied into the top of `app.css` as
-`--<scale>-<step>` (light) and `--<scale>-d<step>` (dark) under an MIT
-attribution; nothing is loaded at runtime. Only the steps in use are kept.
-Radix gives each step a job, and the tokens follow it: 1-2 grounds, 3-5
-component grounds and hover, 6-8 borders, 9-10 solid fills, 11-12 text.
+scale (decisions 39 and 52). `web/scripts/radix.ts` writes `radix.css` from
+the `@radix-ui/colors` devDependency (MIT; nothing is loaded at runtime): one
+var per step holding both themes, `--slate-3:light-dark(#f0f0f3,#212225)`.
+A test fails when the file is stale. Radix gives each step a job, and the
+tokens follow it: 1-2 grounds, 3-5 component grounds and hover, 6-8 borders,
+9-10 solid fills, 11-12 text.
 
 | Token | Scale | Light step | Dark step |
 |---|---|---|---|
-| `--bg` | Slate | 1 | 1 |
-| `--chrome` | Slate | 2 | 2 |
+| `--bg` | Slate | 1 | 2 |
+| `--chrome` | Slate | 2 | 3 |
 | `--pane` | Slate | 3 | 3 |
 | `--raised` (menus, dialogs, panels) | Slate | 1 | 3 |
 | `--raised2` (a band inside them) | Slate | 3 | 4 |
@@ -98,27 +122,35 @@ component grounds and hover, 6-8 borders, 9-10 solid fills, 11-12 text.
 | `--rim` (menu, dialog, panel border) | Slate | 7 | 8 |
 | `--edge` (field borders, 3:1) | Slate | 9 | 9 |
 | `--mute` / `--ink` | Slate | 11 / 12 | 11 / 12 |
-| `--accent` | Indigo | 11 | 11 |
-| `--accentbg` | Indigo | 3 | 3 |
-| `--solid` / `--solidhi` (= `--brand` / `--brandhi`) | Indigo | 9 / 10 | 9 / 10 |
-| `--red` / `--redbg` blocked | Red | 11 / 3 | 11 / 3 |
+| `--accent` / `--accent-soft` / `--accent-line` | Indigo | 11 / 3 / 6 | 11 / 3 / 6 |
+| `--solid` / `--solid-hover` (= `--brand` / `--brandhi`) | Indigo | 9 / 10 | 9 / 10 |
+| `--red` / `--red-soft` blocked | Red | 11 / 3 | 11 / 3 |
 | `--late` overdue, late | Brown / Orange | Brown 11 | Orange 11 |
-| `--yel` ready, critical | Yellow | 9 | 9 |
+| `--yel` / `--yel-soft` ready, critical | Yellow | 9 / 3 | 9 / 3 |
 | `--todo` waiting on a link | Slate | 9 | 10 |
 | `--doing` in progress | Blue | 11 | 11 |
-| `--ok` done | Grass | 11 | 11 |
+| `--ok` / `--ok-soft` done | Grass | 11 / 3 | 11 / 3 |
 | `--SS` | Teal | 11 mixed with 20% of 12 (4.5:1 on any ground) | 11 |
 | `--FF` | Violet | 11 | 11 |
 | `--SF` | Plum | 11 | 11 |
-| `--rail` / `--railhi` / `--railon` | Indigo (dark) | 2 / 3 / 4 | same |
-| `--railline` / `--railmute` / `--railink` | Slate (dark) | 9 / 11 / 12 | same |
+| `--rail` / `--railhi` / `--railon` | Indigo | dark 2 / 3 / 4 | same |
+| `--railline` / `--railmute` / `--railink` | Slate | dark 9 / 11 / 12 | same |
 
 Departures from the step roles, each for contrast: `--edge` is step 9
 because step 8 is under 3:1 against the ground; light `--late` is Brown 11
 because Amber 11 and Orange 11 fall under 4.5:1 on `--chrome` and `--pane`,
 and dark `--late` is Orange 11 because dark Amber 11 is yellow and would read
 as ready. Blue 9 fails 4.5:1 under white text, so the accent is Indigo, whose
-step 9 passes in both themes.
+step 9 passes in both themes. `--onyel` is light Slate 12 in both themes,
+since safety yellow doesn't change.
+
+Dark mode is tuned to read as calmly as light: the page sits on Slate 2 rather
+than near-black, chrome and bands share step 3, marks use `--mark` (Slate 11),
+the state colours (`--red`, `--late`, `--ok`, `--doing`) are their step 11
+mixed a fifth of the way to Slate 11 (still 4.5:1, without the pastel neon),
+the sample note is a plain band (`--note`), and the rail turns neutral Slate 1
+with a hairline edge instead of navy. Solid fills stay on step 9 for the main
+action only.
 
 Menus, the legend, dialogs and side panels redefine `--bg`, `--pane` and
 `--chrome` to `--raised` and `--raised2`, so in dark mode they sit a step
@@ -130,43 +162,78 @@ sets `opacity`; that is kept for focus dimming (`.dim`, `.rdn`). Body and hint t
 on the surface they sit on, raised surfaces included; field borders, focus
 rings and glyphs pass 3:1.
 
-Feature colours (`PAL` in `surfaces/rowbits.tsx`) keep ten slots and hue families (blue,
-teal, violet, raspberry, ochre, green, olive, purple, cyan, slate) at one
-lightness and chroma. Plans store the hex, so a colour from the old palette
-(`PAL0`) is shown as the new colour in its slot; any other hex shows as stored.
-`PAL` stays as it is under the Radix palette: its mid-tones sit between the
-scales' step 9 and 11 and carry white text, so none clashes with a state.
+Feature colours (`PAL` in `styles/palette.ts`) are ten light Radix steps:
+Blue 10, Teal 10, Violet 10, Ruby 10, Amber 11, Grass 10, Lime 11, Plum 10,
+Cyan 10, Slate 11 (Amber and Lime take 11 because their 10 is too pale on
+white). Plans store the hex, so the same light value shows in both themes,
+and a colour from an earlier palette (`PAL_OLD`) is shown as the colour in
+its slot today; any other hex shows as stored.
 
 ## Components
+
+Shared React pieces live in `web/src/ui/`: `controls.tsx` (`IconButton`,
+`PanelHeader`, `Segmented`, `CheckRow`, `LateFlag`), `Dialog.tsx`
+(`DialogShell`), `menus.tsx` (`Menu`, `Item`, `Check`, `Sep`, `Pop`) and
+`Icon.tsx` (`Ico`). Each renders the classes below and passes ids, `data-*`
+and `aria-*` through, so the styles and tests see the same markup. Use them
+rather than writing the markup again.
 
 ### Button `.btn`
 Modifiers: `.pri` the one main action, `.quiet` borderless (app bar, toolbar,
 "All releases"), `.danger` delete, `.icon` square icon-only button (close,
 remove, Undo, zoom, Legend, Full screen), `.sm` compact. An icon goes before the
 label (`icn('plus')+'Add'`); a button that opens a menu ends with
-`icn('chev-down','cv')`. Icon-only buttons always carry `aria-label` and `title`. `aria-pressed="true"` shows a toggle as on;
+`<Ico n="chev-down" c="cv" />`. An icon-only button is `<IconButton icon label>`: its label is the accessible name and the tooltip (`title` when the tooltip says more). `aria-pressed="true"` shows a toggle as on, in the soft accent;
 `data-armed` is the "click again to confirm" state set by `arm()`.
 
 ```html
 <button class="btn pri">Save version</button>
 <button class="btn quiet">History</button>
 <button class="btn danger" data-act="del">Delete task</button>
-<button class="btn icon" aria-label="Close" title="Close">${icn('x')}</button>
+<IconButton icon="x" label="Close" onClick={close} />
 ```
 
 A **link button** `.lnk` reads as text (item names in lists); `.lnk.inl` sits
-inside a sentence, `.bad`/`.late` colour it.
+inside a sentence, `.lnk.bare` inside a line with no padding or size of its own
+(the Grid's sort head and lane links), `.accent` colours it in the accent,
+`.bad`/`.late` in a state.
 
 ### Segmented control `.seg`
 One choice of a few: map zoom, Rows, Gantt scale, theme, History's
-Change log / Versions. The chosen button has `aria-pressed="true"`. Build one
-with buttons in a `.seg` group as `ThemeSeg` in `surfaces/shared.tsx` does (each button
-gets `data-<key>`). The view tabs share the look but are a
-real tab list (`role="tablist"`, `aria-selected`, arrow keys; see `Main.tsx`).
+Change log / Versions, an integration's deployment. Build one with
+`<Segmented attr="data-<key>" choices value onPick>`: a `role="group"` of
+buttons, the chosen one `aria-pressed="true"`, drawn in the soft accent
+(`--accent-soft` ground, `--accent` text, `--accent-line` edge), never solid.
+Its buttons never shrink below their content (`min-width:max-content`). It stays hand-built rather than Radix ToggleGroup, which would swap
+`aria-pressed` for radio roles. The view tabs share the look but are a real tab
+list (`role="tablist"`, `aria-selected`, arrow keys; see `Main.tsx`). The map
+zoom uses the `.seg` frame for three plain buttons.
 
-```html
-<div class="seg" role="group" aria-label="Theme"><button aria-pressed="true">System</button><button>Light</button><button>Dark</button></div>
+```tsx
+<Segmented aria-label="Show" attr="data-ht" value={t} onPick={setT} choices={[{ v: 'changes', label: 'Change log' }, { v: 'versions', label: 'Versions' }]} />
 ```
+
+### Plan summary `#tal`
+One quiet line under the app bar: the status bar (each part a button that
+highlights its tasks), "6 of 22 done · 27%", then at most three problems as
+compact chips, blocked, late and at risk (`.chip.alert`: a dot and a bold count
+in the problem's colour, plain words), or one all-clear. Everything else is on
+demand behind **Details** (`#smd-btn`, a `Pop` `#smd`): every problem at full
+count (held up, overdue, link conflicts, blocked links, externals) and the
+milestones and externals progress. Every item toggles the same highlight
+(`data-focus`, `aria-pressed`), wherever it sits.
+
+### Save state `#save`
+A single dot left of History, coloured by state: saved `--ok`, saving
+`--doing`, unsaved `--todo`, not saved `--red`, changed elsewhere `--late`.
+Its words ("Saved Dec 2 3:07 PM", by whom when loaded) are its tooltip and
+`aria-label`; it is focusable and `role="status"`, with the words in a
+visually hidden `.vh` span so screen readers hear each change. A click opens
+`#savep` (a `Pop`): the state, when and by whom it was saved, the last change in
+the change log (fetched as the popover opens) and *Open History*.
+
+The plan title (`.ttl`) is as wide as its text (`field-sizing:content`, up to
+half the bar), so *As of* sits right after the name.
 
 ### Toolbar `.toolbar`
 The one row of plan tools above the view (decision 16): view tabs, the map's
@@ -194,20 +261,19 @@ rather than dividers between every few items; keep `hr` for the one item set
 apart (Archive, Find) and `.msub` for a fact that changes (where Add puts a
 task), not for a description. Items are optionally led by a 16px icon where it
 aids scanning (Duplicate copy, Archive archive, Download download), `kbd.vkb` a key hint.
-The Legend `.lgd` is the same kind of popover. **Any new menu: add the button
-and the list to `index.html`; no new JS is needed to open or close it.**
+The Legend `.lgd` is a `Pop` too. **A new menu is a `Menu` (a list of
+actions) or a `Pop` (fields), with its trigger button.**
 
-```html
-<button class="btn quiet" id="more-btn" aria-haspopup="menu" aria-expanded="false" aria-controls="more" aria-label="More" title="More">${icn('more')}</button>
-<div class="menu" id="more" hidden role="menu" aria-label="More">
-  <button role="menuitem" tabindex="-1">Duplicate plan<span class="msub">Opens the copy</span></button><hr>
-</div>
+```tsx
+<Menu id="more" label="More" trigger={<IconButton icon="more" className="quiet" id="more-btn" label="More" />}>
+  <Item onSelect={duplicate}>Duplicate plan<span className="msub">Opens the copy</span></Item><Sep />
+</Menu>
 ```
 
 ### Panel `.panel`
 A side panel sliding in from the right: `#dr` (item editor, Plan settings,
 Release) and `.panel.aux` (History). Open with the `open`
-class. The header comes from `PanelHd` in `surfaces/edparts.tsx`
+class. The header is `<PanelHeader title close>` from `ui/controls.tsx`
 and stays in view while the panel scrolls. Section headings are `h3` (a count
 in a `span`), the footer actions an `.acts` row. Esc or a click outside closes
 it, and focus goes back to the row it was opened from. Width is dragged on its
@@ -222,7 +288,7 @@ opens on the last section shown (`planner.apsec`). Arrow keys, Home and End move
 along the list. `apNav()` builds the list from each `section[data-apsec]` in the
 dialog, in markup order: `data-aplabel` is the tab's name and `data-apicon` its
 icon, so a new section is markup only; a heading first in such a section is for
-screen readers only. Inside a section, `.aprow` is a muted label column and its
+screen readers only. The section list uses the app's list selection (`--accent-soft` and `--sel-bar`) on the dialog's own ground, with no band of its own. Inside a section, `.aprow` is a muted label column and its
 control (stacked on phones), and `.apacts` the section's actions at its foot
 with at most one hint under them. A new preference is one `.aprow` in the
 section it belongs to; a hint only where it prevents a mistake, one short line.
@@ -253,10 +319,12 @@ Arrow keys resize it (Shift for bigger steps), double-click resets it.
 ### Dialog `.ov` + `.dlg`
 `.ov` is the backdrop (`.top` puts the box high, as Quick find does), `.dlg`
 the box (`.wide`, `.flush` for no padding). Heading `h2`, text `p`, buttons in
-a `.btns` row. Build it on Radix `Dialog` as `Conflict` in `App.tsx` does
-(`web/ARCHITECTURE.md`): it remembers and restores focus, and Tab stays
-inside the open dialog. Esc closes the top dialog, except the conflict dialog,
-which needs an answer.
+a `.btns` row. Build it with `<DialogShell open onClose ovId labelledBy>`
+from `ui/Dialog.tsx` (Radix Dialog; `web/ARCHITECTURE.md`), with `useBack()`
+for focus return; Tab stays inside the open dialog. `dismiss` says what closes
+it: `esc` (default; Esc and its buttons), `backdrop` (also a click on the
+backdrop: Import), `any` (any click outside: Quick find) or `none` (only its
+buttons: the save conflict, which needs an answer).
 
 ### Button rows `.btns` and `.acts`
 `.btns`: buttons (and a short `.muted` note) in a wrapping row. `.acts`: the
@@ -266,10 +334,12 @@ same, ruled off as a panel's footer.
 A small rounded label. Modifiers: `.rel` a release or team on a map row, `.dir`
 Upstream/Downstream/Needed on the selected chain (`.fdn` filled, `.rpre`
 dashed), `.late` overdue or late start (`.rk` dashed at risk, `.bad` red),
-`.st` a release status (`.active`, `.released`), `.ok`. `.alert` is a summary
-problem: no border or fill, coloured text (`--k`; `.a-late`, `.a-risk` with a
-hollow dot) after a small dot, problems spaced apart by the `.att` gap; pressed
-shows a soft tint and underline.
+`.st` a release status (`.active`, `.released`), `.ok`. The date flag of an
+item or release is `<LateFlag od ls rk tips>`, one copy for the map and
+Releases. `.alert` is a summary problem: plain text with a small dot and the
+bold count in the problem's colour (`--k`; `.a-late`, `.a-risk` with a hollow
+dot), problems spaced apart by the `.att` gap; pressed shows a soft tint and
+underline.
 
 ```html
 <i class="chip late">Overdue 2d</i> <span class="chip st released">Released</span>
@@ -278,7 +348,7 @@ shows a soft tint and underline.
 ### Field `.field`
 One control system for every text, number, date, URL and search input, select
 and textarea, styled by element with zero specificity so JS-built markup needs
-no class. `--ctl` tall with `--edge` border, `--r-md` radius and the ground
+no class. `--ctl` tall with `--edge` border, `--r-2` radius and the ground
 fill; compact `--ctl-sm` inside a `.panel` and the Grid. Hover darkens the
 border, focus draws `--focus`, disabled sits on `--pane`, a `readonly` value
 (a fixed address) sits on `--pane` with no border, `:user-invalid` or
@@ -301,8 +371,10 @@ Text helpers: `.muted` secondary text, `.hint` a field's help line, `.empty`
 an empty state ("No tasks yet. …"), `.dsay` a sentence in a panel.
 
 ### Callout `.info`
-A state summary box: `.blocked` red, `.ready` yellow, `.warn` a red-ruled
-warning.
+A state summary box, one shape (`--r-2`, no stripe) on a tinted ground:
+neutral on `--pane`, `.blocked` and `.warn` on `--red-soft`, `.ready` on
+`--yel-soft`. Safety yellow at full strength stays on the map's ready glyphs
+and the critical path.
 
 ### Item list `.ilist` / `.irow`
 Rows naming linked items, from `ItemChip` in `surfaces/edparts.tsx`: a status
@@ -311,9 +383,12 @@ glyph (milestones and externals always, every kind with
 count in `meta`.
 
 ### Check row `.fo` / `.pk`
-A checkbox whose whole row is its label, from `CheckRow` in
-`surfaces/edparts.tsx`: the Filter menu (`.fo`), the editor's link picker
-behind *Add link* and *Hide the rest* (`.pk`).
+A checkbox whose whole row is its label, from `<CheckRow cls inner>` in
+`ui/controls.tsx`: the Filter menu (`.fo`), Settings and integration options
+(`.ckf`), the editor's link picker behind *Add link* and *Hide the rest*
+(`.pk`). A selected list row (Releases, Quick find, the rail's plans) is marked
+the same way everywhere: `--accent-soft` ground (the rail keeps its own) and
+the `--sel-bar` accent bar.
 
 ### Disclosure `.more`
 A collapsed section (`details.more > summary`): the editor's sections
@@ -326,7 +401,7 @@ wraps; only the muted summary after it is cut short.
 *Settings* > *Integrations* (`surfaces/Integrations.tsx`, decision 41). The admin lock is one
 `.ilock` bar: a state chip, one muted line, then the token field and Unlock
 (one `.ilock-f` group that wraps as a unit), or
-Lock. Each tracker is an `.icard` whose head row is its name, state chip (Off,
+Lock. Each tracker is an `.icard`, ruled off above rather than boxed, whose head row is its name, state chip (Off,
 Not saved yet, Read only, Can write) and a switch (`input.tgl` with
 `role="switch"`). Off, the card is only that row. On, its fields sit two to a
 row in `.icard-f`, each cell a field and at most one short hint; `.ifw` spans
@@ -368,5 +443,5 @@ A short message at the bottom (`toast(text)`).
 - Sentence case for buttons and headings ("Save version", not "Save Version").
 - Empty states say what is missing and how to fill it: "No tasks yet. Assign a
   feature or task to this release from its editor."
-- A button that opens a menu ends with `icn('chev-down','cv')`; buttons that
+- A button that opens a menu ends with `<Ico n="chev-down" c="cv" />`; buttons that
   open a dialog or panel (Settings, History) don't.

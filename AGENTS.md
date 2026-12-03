@@ -176,7 +176,7 @@ Closed menus and dialogs are not in the DOM (`!$('#more')`). jsdom lacks
   the binary.
 - `web/`: the React page. `src/model/` is pure TypeScript (no React, no DOM),
   `src/state/` the store, `src/surfaces/` one file per surface, `src/ui/` the
-  shared Radix patterns, `src/app.css` every style. Conventions:
+  shared Radix patterns, `src/styles/` every style (one file per part, docs/DESIGN.md). Conventions:
   `web/ARCHITECTURE.md`.
 - `scripts/build.ts`: builds the page, then the five binaries and
   `dist/SHA256SUMS`.
@@ -201,7 +201,7 @@ Closed menus and dialogs are not in the DOM (`!$('#more')`). jsdom lacks
 
 ## Gotchas
 
-- **Short global class names collide.** Grep `web/src/app.css` and
+- **Short global class names collide.** Grep `web/src/styles` and
   `web/src` before adding one (`.ms` became `.mk`; `.ghost` is the map's drag
   ghost).
 - **Split text renders off by a fraction of a pixel.** Build a run of text as

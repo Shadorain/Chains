@@ -8,9 +8,9 @@ How the React app is put together, the rules every surface follows, and where ea
 ```
 web/
   index.html            page template: theme script, app.css, <!--sprite--> (filled from src/sprite.svg), #root, app.js
-  scripts/build.ts      Bun.build → dist/ (iife app.js, src/app.css copied verbatim); --watch rebuilds on change
+  scripts/build.ts      Bun.build → dist/ (iife app.js, app.css joined from src/styles/); --watch rebuilds on change
   src/
-    app.css             every style: tokens, then components (docs/DESIGN.md)
+    styles/             every style: radix.css (generated), tokens.css, then one file per part; palette.ts PAL (docs/DESIGN.md)
     main.tsx            createRoot + boot()
     App.tsx             the classic <body>: #app (rail, scrim, main), #dr, #hp, dialogs, #toast
     model/              pure TypeScript, no React, no DOM (golden-tested)
@@ -105,7 +105,7 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
   `@radix-ui/react-popover` directly as Main.tsx does, with `style={inFlow('popover')}`.
 - Both: your own `<button>` is the trigger (with its classic id and classes) and toggles on click, as `menuSet()` did;
   content is portalled into `<body>` with the classic id, class and `aria-label`; placed 6 px under the trigger and
-  slid inside the window (8 px), flipping up when there's more room above. `.menu` is `position:fixed` in app.css, so
+  slid inside the window (8 px), flipping up when there's more room above. `.menu` is `position:fixed` in components.css, so
   Radix content always carries `inFlow(…)`, or Radix measures it as 0×0.
 - Dialogs: `Dialog.Overlay className="ov" id="…"` wrapping `Dialog.Content className="dlg …"` with `aria-modal`,
   `aria-labelledby` set to the classic heading id, and `onPointerDownOutside`/`onInteractOutside` prevented: classic
@@ -117,7 +117,7 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 
 ## Markup parity
 
-- Keep ids, classes, roles, `aria-*`, `data-*` and element types stable: app.css, the smoke test and the visual
+- Keep ids, classes, roles, `aria-*`, `data-*` and element types stable: the styles, the smoke test and the visual
   check select on them, and they are what the classic page had. Changing one means changing those selectors too; say so
   in the PR.
 - Icons: `<Ico n="name" c="cls" />` (the sprite, inlined in index.html from `src/sprite.svg`). Never Unicode.
@@ -126,7 +126,7 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
   classic page (dotted underlines restart too). The visual diff catches it.
 - Escaping is React's: never `dangerouslySetInnerHTML` with plan data. Static classic markup with no plan data (the
   Legend body) may be imported as text and inserted.
-- Colours and sizes come from app.css tokens; the feature palette `PAL` is the only literal colour list.
+- Colours and sizes come from styles/tokens.css; the feature palette `PAL` (styles/palette.ts) is the only literal colour list in TS.
 
 ## Adding checks
 

@@ -10,9 +10,11 @@ import { del, edLk, go, move, moveGate, moveTo, placeItem, prioMove, gateTxt, al
 import { K, LS } from '../state/prefs';
 import { beginEdit, dtFmt, mutate, soft, type ViewState } from '../state/store';
 import { addItem } from '../state/actions';
+import { CheckRow, IconButton, PanelHeader } from '../ui/controls';
 import { Ico } from '../ui/Icon';
-import { act, Arm, CheckRow, DateIn, opt, CommitInput, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf, PanelHd } from './edparts';
-import { featDone, featLate, featRisk, KindGlyph, okc, PAL, palNow } from './rowbits';
+import { act, Arm, DateIn, opt, CommitInput, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf } from './edparts';
+import { featDone, featLate, featRisk, KindGlyph, okc } from './rowbits';
+import { PAL, palNow } from '../styles/palette';
 import { closeEditor, openCal } from './Editor';
 
 // ------------------------------------------------------------------ sections (decision 40)
@@ -72,7 +74,7 @@ function DepCard({ C, n, l, bump }: { C: Computed; n: Item; l: Link; bump: () =>
   return <div className={`dep ${l.type}${bk ? ' bk' : ''}`} id={'dep-' + id}>
     <div className="dtop"><KindGlyph C={C} n={C.map[id]!} /><button className="lnk" data-go={id} onClick={() => go(id)}>{nameOf(C, id)}</button><i className={`tp ${l.type}${bk ? ' bk' : ''}`}>{l.type + lagTxt(l)}</i><span className={'dst ' + s.toLowerCase()}>{s}</span>
       <button className="btn icon sm dlk" id={'dlo-' + id} data-lko={id} aria-expanded={on} aria-controls={'dlk-' + id} aria-label={`Edit the link to ${name}`} title="Type, lag, status and note" onClick={e => { const k = n.id + '>' + id; if (!edLk.delete(k)) edLk.add(k); e.currentTarget.focus(); bump() }}><Ico n="chev-down" c="cv" /></button>
-      <button className="btn icon sm danger" data-rmdep={id} aria-label={`Remove link to ${name}`} title="Remove link" onClick={() => mutate(S => { const o = itm(S, n.id); if (o) o.deps = o.deps.filter(x => x.id !== id) })}><Ico n="x" /></button></div>
+      <IconButton icon="x" className="sm danger" data-rmdep={id} label={`Remove link to ${name}`} title="Remove link" onClick={() => mutate(S => { const o = itm(S, n.id); if (o) o.deps = o.deps.filter(x => x.id !== id) })} /></div>
     {!on && l.note ? <p className="dnote">{l.note}</p> : null}
     <div className="dbody" id={'dlk-' + id} hidden={!on}>
       <div className="drow"><label>Type<select id={'lt-' + id} data-lk={id} data-lf="type" value={l.type} onChange={e => setL('type', e.target.value)}>{Object.entries(TYPES).map(([k, v]) => opt(k, `${k}: ${v}`))}</select></label>
@@ -258,7 +260,7 @@ export function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState
   const nt = String(it.notes || '').trim();
   const up = (a: 'up' | 'down') => act(a, () => (pm ? prioMove : move)(id, a === 'up' ? -1 : 1));
   return <>
-    <PanelHd title={`${kind} ${C.lbl[id] || ''}`} label="Close editor" onClose={closeEditor} />
+    <PanelHeader title={`${kind} ${C.lbl[id] || ''}`} close={{ label: 'Close editor', 'data-act': 'close', onClick: closeEditor }} />
     <label className="field">Name<F it={it} f="name" id="f-name" /></label>
     {body}
     <div className="edsecs">{side}

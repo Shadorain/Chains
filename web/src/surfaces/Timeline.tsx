@@ -8,6 +8,7 @@ import { featsOf, idk, lvlOf, tasksUnder } from '../model/compute';
 import type { Computed, Item, Plan, Release, Row } from '../model/types';
 import { usePlan } from '../state/hooks';
 import { editView, mutate, setView, store, toast, toastClear } from '../state/store';
+import { Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { Fcs, fcol, featDone, featLate, featRisk, KindGlyph, rowLbl, tipA, tlDates } from './rowbits';
 
@@ -124,7 +125,7 @@ function Head({ S, full, range, open }: { S: Plan; full: boolean; range: string;
   return <div className="tlh">
     {full ? null : <button className="car" data-tl="toggle" aria-expanded={t.open} aria-label={`${t.open ? 'Collapse' : 'Expand'} timeline`}><Ico n={t.open ? 'chev-down' : 'chev-right'} /></button>}
     <b>{full ? 'Gantt' : 'Timeline'}</b><span className="muted">{range}</span>
-    {open ? <><span className="tlsp"></span><span className="seg" role="group" aria-label="Timeline scale">{Object.entries(ZO).map(([k, o]) => <button key={k} data-tl={'z-' + k} aria-pressed={k === t.zoom}>{o.label}</button>)}</span><button className="btn sm" data-tl="only" aria-pressed={t.only}>Dated items only</button></> : null}
+    {open ? <><span className="tlsp"></span><Segmented aria-label="Timeline scale" attr="data-tl" data={k => 'z-' + k} value={t.zoom} choices={Object.entries(ZO).map(([k, o]) => ({ v: k, label: o.label }))} /><button className="btn sm" data-tl="only" aria-pressed={t.only}>Dated items only</button></> : null}
   </div>;
 }
 

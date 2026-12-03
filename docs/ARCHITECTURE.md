@@ -5,7 +5,7 @@
 ```
 server/                The server in TypeScript on Bun (below)
 web/                   The page: React 19 + TypeScript, Radix primitives (web/ARCHITECTURE.md)
-  src/app.css          All styles (tokens first; see DESIGN.md)
+  src/styles/          All styles: Radix scales, tokens, then one file per part (see DESIGN.md)
   dist/                The build the server serves and embeds (gitignored)
 scripts/build.ts       Builds web/dist, then the five binaries and SHA256SUMS into dist/ (gitignored)
 data/                  Live data (planner.db, backups/). Gitignored. Never touch.

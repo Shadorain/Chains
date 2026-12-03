@@ -34,12 +34,6 @@ export function FeatDot({ C, f }: { C: Computed; f: Item }) {
 export function ItemChip({ C, d, all, pre, l, meta }: { C: Computed; d: string; all?: boolean; pre?: ReactNode; l?: Link; meta?: ReactNode }) {
   return <span className="irow">{pre ?? (all || C.isP(d) ? <KindGlyph C={C} n={C.map[d]!} /> : null)}<button className="lnk" data-go={d} onClick={e => { e.preventDefault(); go(d) }}>{nameOf(C, d)}</button>{l ? <Ltag l={l} /> : null}{meta}</span>;
 }
-export function CheckRow({ cls, inner, ...input }: { cls: string; inner: ReactNode } & React.InputHTMLAttributes<HTMLInputElement> & Record<`data-${string}`, string>) {
-  return <label className={cls}><input type="checkbox" {...input} />{inner}</label>;
-}
-export function PanelHd({ title, label, onClose }: { title: string; label: string; onClose: () => void }) {
-  return <div className="panel-hd"><h2>{title}</h2><button className="btn icon" data-act="close" aria-label={label} title="Close" onClick={onClose}><svg className="ico" aria-hidden="true"><use href="#i-x" /></svg></button></div>;
-}
 
 const goBtns = (C: Computed, list: string[], cls: string) => list.map((d, i) => [i ? ', ' : '', <button className={cls} data-go={d} onClick={() => go(d)}>{nameOf(C, d)}</button>]);
 /** "Held up by overdue: …" (core.js lateTxt). */

@@ -9,6 +9,7 @@ import type { Computed, Item, Link, Nudge, Plan, RelStat } from '../model/types'
 import { gateTxt } from '../model/items';
 import type { ViewState } from '../state/store';
 import { lbMax, LBMIN, LBNARROW, lbWidth, stClamp, stMin, tlBody, tlMax, TLMIN, type Sizes } from '../state/sizes';
+import { LateFlag } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { fcol, Fcs, featDone, KindGlyph, rowLbl, tipA, Tk } from './rowbits';
 import { relLeft, relLeftShort } from '../state/releases';
@@ -42,8 +43,8 @@ function SecRow({ tog, cls, open, name, meta, style, extra, title }: { tog: stri
 const lbHtml = (w: number, W: number, kb: boolean) => <Sep cls="lbw" o="v" title="Drag to resize the Work breakdown column. Double-click to reset it" a={kb && { label: 'Work breakdown column width', min: LBMIN, max: Math.max(w, lbMax(W)), now: w }} />;
 
 const latePill = (C: Computed, id: string) => {
-  const f = C.df[id]; if (!f) return null;
-  return f.od ? <i className="chip late" title={`Overdue by ${days(f.od)}`}>{`Overdue ${f.od}d`}</i> : f.ls ? <i className="chip late" title={`Its step started ${days(f.ls)} ago and it has not`}>{`Late start ${f.ls}d`}</i> : f.rk ? <i className="chip late rk" title={f.their ? 'The external team says this is at risk' : rkTxt(C, f)}>At risk</i> : null;
+  const f = C.df[id]; if (!f || !(f.od || f.ls || f.rk)) return null;
+  return <LateFlag od={f.od} ls={f.ls} rk={f.rk} tips={{ od: `Overdue by ${days(f.od || 0)}`, ls: `Its step started ${days(f.ls || 0)} ago and it has not`, rk: f.rk ? (f.their ? 'The external team says this is at risk' : rkTxt(C, f)) : undefined }} />;
 };
 /** One quiet meta per Work breakdown row: a date flag if there is one, else the owner, a milestone's note or an external's state. */
 const lrMeta = (C: Computed, it: Item, ef: string) => {

@@ -1,7 +1,6 @@
 // The Import dialog (import.js, #impd): a CSV, .xlsx or plan file chosen or pasted, each plan field's column (guessed,
 // then checked by the user), a preview of what it makes, and Import into a new plan or this one. A plan file or full
 // backup opens as new plans, never into the open one. The model is in model/import.ts.
-import * as Dialog from '@radix-ui/react-dialog';
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { blank, norm } from '../model/core';
 import { buildImport, guessMap, IFIELDS, impApply, impNotes, impSummary, isJira, parseCSV, readXlsx, type FieldMap, type Rows } from '../model/import';
@@ -9,6 +8,7 @@ import { db } from '../state/api';
 import { usePlan, useStore, useView } from '../state/hooks';
 import { mutate, newPlan, reloadPlans, setView, toast } from '../state/store';
 import { useBack } from '../ui/back';
+import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
 
 interface File_ { head: string[]; rows: Rows; name: string }
@@ -99,14 +99,7 @@ function Body() {
 /** Mounted only while open, so every opening starts empty, as openImport() reset it. */
 export function Import() {
   const open = useView().importOpen, back = useBack(() => document.getElementById('impf'));
-  return <Dialog.Root open={open} onOpenChange={o => { if (!o) close() }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="ov" id="impd">
-        <Dialog.Content className="dlg wide" aria-modal="true" aria-labelledby="impt" aria-describedby={undefined}
-          // A click on the backdrop closes Import (the classic #impd listened for it); the conflict dialog over it doesn't.
-          onPointerDownOutside={e => { if (!(e.target as Element).matches?.('#impd')) e.preventDefault() }} onInteractOutside={e => { if (!(e.target as Element).matches?.('#impd')) e.preventDefault() }}
-          onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}><Body /></Dialog.Content>
-      </Dialog.Overlay>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  // A click on the backdrop closes Import (the classic #impd listened for it); the conflict dialog over it doesn't.
+  return <DialogShell open={open} onClose={close} ovId="impd" className="wide" labelledBy="impt" dismiss="backdrop"
+    onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}><Body /></DialogShell>;
 }

@@ -1,12 +1,12 @@
 // The main column: app bar, plan summary, sample note, toolbar (view tabs, Rows, Filter, View, Add, Undo, zoom,
 // Legend, full screen), filter summary and the four view panels. Ported from index.html's <main>, map.js renderStats,
 // views.js renderView, wiring.js renderFlt and the toolbar handlers in handlers.js.
-import * as PO from '@radix-ui/react-popover';
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { Gantt } from './Gantt';
 import { Grid } from './Grid';
 import { Releases } from './Releases';
 import { tl } from './Timeline';
+import { SaveDot } from './History';
 import { fd } from '../model/core';
 import { FST, fltOn, held, lateHeld } from '../model/compute';
 import { csv, exportText, jiraCsv } from '../model/export';
@@ -15,23 +15,24 @@ import { addHome, addItem, addRel, collapseFeatures, expandAll, toggleFocus, unn
 import { download, fileSafe } from '../state/api';
 import { usePlan, useStore, useView } from '../state/hooks';
 import { archivePlan, beginEdit, store, canUndo, dismissNote, duplicatePlan, setFlt, setLines, setPrioRows, setTags, setView, soft, undo, ZMAX, ZMIN, type ViewState } from '../state/store';
+import { CheckRow, IconButton, Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
-import { Check, inFlow, Item, Menu, Pop, Sep } from '../ui/menus';
+import { Check, Item, Menu, Pop, Sep } from '../ui/menus';
 import { MapView } from './Map';
 import legendHtml from './legend.html' with { type: 'text' };
 
 // ------------------------------------------------------------------ app bar
 function AppBar() {
-  const { S, C } = usePlan(), save = useStore(s => s.save), histOpen = useStore(s => s.v.histOpen), cur = useStore(s => s.cur);
+  const { S, C } = usePlan(), histOpen = useStore(s => s.v.histOpen), cur = useStore(s => s.cur);
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (set)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk are worked out as of this date. Click to change it';
   const dl = (ext: string, text: string, type?: string) => download('relyk-chains-' + fileSafe(S.title) + ext, text, type);
   return <header className="appbar">
-    <button className="btn icon" id="rail-tg" aria-label="Show plans" title="Show plans" onClick={() => setView({ railOpen: !store.get().v.railOpen })}><Ico n="menu" /></button>
+    <IconButton icon="menu" id="rail-tg" label="Show plans" onClick={() => setView({ railOpen: !store.get().v.railOpen })} />
     <input id="ttl" className="ttl" aria-label="Plan name" value={S.title} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { S.title = v }) }}
       onBlur={e => { if (!e.target.value.trim()) soft(S => { S.title = 'Untitled plan' }) }} />
-    <span id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} role="status" title={save.tip}>{save.text}</span>
     <button className="btn quiet asof" id="asof-btn" data-cal="0" title={asTip} onClick={openPlanSettings}><Ico n="calendar" />{asTx}</button>
     <span className="grow"></span>
+    <SaveDot />
     <button className="btn quiet" id="hist-btn" aria-label="History" aria-pressed={histOpen} title="Change log and saved versions" disabled={!cur} onClick={() => setView({ histOpen: !histOpen, ...(histOpen ? {} : { sel: null, selRel: null, calOpen: false }) })}><Ico n="history" /><span className="bl">History</span></button>
     <Menu id="more" label="More" trigger={<button className="btn quiet icon" id="more-btn" aria-label="More" title="More: plan settings, copy, download, archive"><Ico n="more" /></button>}>
       <Item data-m="plan" onSelect={() => { openPlanSettings(); requestAnimationFrame(() => setTimeout(() => document.getElementById('c-ids')?.focus())) }}><Ico n="settings" />Plan settings</Item>
@@ -61,27 +62,33 @@ function Summary({ S, C, v }: { S: Plan; C: Computed; v: ViewState }) {
   const pr = (k: string) => ({ 'data-focus': k, 'aria-pressed': v.focus === k, onClick: () => toggleFocus(k) });
   const s = (x: number, one: string, many: string) => x === 1 ? one : many;
   const segs = ([['done', 'done'], ['doing', 'in progress'], ['ready', 'ready now'], ['waiting', 'waiting'], ['blocked', 'blocked']] as const).filter(([k]) => c[k]);
-  const chip = (k: string, cls: string, body: React.ReactNode, tip: string) => <button key={k} className={'chip alert ' + cls} {...pr(k)} title={tip + '. Click to highlight them'}><span>{body}</span></button>;
-  const chips = [
-    c.blocked || down ? chip('blocked', 'a-red', <><b>{c.blocked || 0}</b>{` blocked${down ? ` · ${down} held up` : ''}`}</>, 'Blocked tasks and the tasks held up behind them') : null,
-    nl || lh ? chip('late', 'a-late', <><b>{nl}</b>{` late${no ? ` · ${no} overdue` : ''}${lh ? ` · ${lh} held up` : ''}`}</>, 'Late or overdue items and the ones held up by overdue work') : null,
-    nr ? chip('risk', 'a-risk', <><b>{nr}</b>{' at risk'}</>, 'Items at risk of missing their date') : null,
-    nw ? chip('warn', 'a-red', <><b>{nw}</b>{' ' + s(nw, 'link conflict', 'link conflicts')}</>, 'Tasks whose status breaks a link: started or finished before what they wait on') : null,
-    bl ? chip('bklink', 'a-red', <><b>{bl}</b>{' blocked ' + s(bl, 'link', 'links')}</>, `${bl} of ${all.length} links are marked blocked`) : null,
-    xbad ? chip('ext', 'a-late', <><b>{xo.length}</b>{` ${s(xo.length, 'external', 'externals')} not delivered`}</>, 'External items not yet delivered, some overdue or at risk, and the work that waits on them') : null,
-  ].filter(Boolean);
+  // Three problems show as compact chips (blocked, late, at risk); every problem, with its full counts, and the
+  // milestones and externals progress sit behind Details. All of them toggle the same highlight.
+  const chip = (k: string, cls: string, n: number, word: string, tip: string) => <button key={k} className={'chip alert ' + cls} {...pr(k)} title={tip + '. Click to highlight them'}><span><b>{n}</b>{' ' + word}</span></button>;
+  // [key, class, count, chip word (blocked, late, at risk only), full words, tooltip, shown]. Blocked shows when only
+  // held-up work is left, late when only work held up by overdue items is.
+  const probs: [string, string, number, string, string, string, number][] = [
+    ['blocked', 'a-red', c.blocked || 0, 'blocked', `blocked${down ? ` · ${down} held up` : ''}`, 'Blocked tasks and the tasks held up behind them', (c.blocked || 0) + down],
+    ['late', 'a-late', nl, 'late', `late${no ? ` · ${no} overdue` : ''}${lh ? ` · ${lh} held up` : ''}`, 'Late or overdue items and the ones held up by overdue work', nl + lh],
+    ['risk', 'a-risk', nr, 'at risk', 'at risk', 'Items at risk of missing their date', nr],
+    ['warn', 'a-red', nw, '', s(nw, 'link conflict', 'link conflicts'), 'Tasks whose status breaks a link: started or finished before what they wait on', nw],
+    ['bklink', 'a-red', bl, '', 'blocked ' + s(bl, 'link', 'links'), `${bl} of ${all.length} links are marked blocked`, bl],
+    ['ext', 'a-late', xbad ? xo.length : 0, '', `${s(xo.length, 'external', 'externals')} not delivered`, 'External items not yet delivered, some overdue or at risk, and the work that waits on them', xbad ? xo.length : 0],
+  ];
+  const more = probs.filter(p => p[6]), top = more.filter(p => p[3]).map(p => chip(p[0], p[1], p[2], p[3] + (p[2] ? '' : p[4].slice(p[3].length)), p[5]));
   const ms = C.mss.length ? `${mr} of ${C.mss.length} milestones` : '', xb = C.exts.length ? <button className="pmx" {...pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">{`${xd} of ${C.exts.length} externals delivered`}</button> : null;
-  // The status date sits in the header next to Last saved; phones hide that, so the summary carries its own copy.
+  // The status date sits in the header; phones hide that, so the summary carries its own copy.
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (set)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk are worked out as of this date. Click to change it';
-  return <div id="tal" className={'smry' + (v.smryOpen ? ' open' : '')} role="region" aria-label="Plan summary">
-    <div className="tpg">
-      {n ? <div className="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">{segs.map(([k, l]) => <button key={k} className={'pbs ' + k} style={{ flexGrow: c[k] }} {...pr(k)} title={`${c[k]} ${l}`} aria-label={`${c[k]} ${l}`}></button>)}</div> : null}
-      <span className="ptx">{n ? <><b>{`${nd} of ${n}`}</b>{` ${s(n, 'task', 'tasks')} done · ${pct}%`}</> : 'No tasks yet'}</span>
-      {ms || xb ? <span className="pmeta"><span>{ms && xb ? ms + ' · ' : ms}{xb}</span></span> : null}
-      <button className="pmx asof" data-cal="0" title={asTip} onClick={openPlanSettings}>{asTx}</button>
-    </div>
-    {chips.length ? <button className="chip amore" aria-expanded={v.smryOpen} aria-controls="att" onClick={() => setView({ smryOpen: !v.smryOpen })}>{`${chips.length} need attention `}<Ico n="chev-down" /></button> : null}
-    <div className={'att' + (chips.length ? ' has' : '')} id="att" role="group" aria-label="Needs attention">{chips.length ? chips : <span className="aok"><Ico n="check" />Nothing blocked or late</span>}</div>
+  return <div id="tal" className="smry" role="region" aria-label="Plan summary">
+    {n ? <div className="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">{segs.map(([k, l]) => <button key={k} className={'pbs ' + k} style={{ flexGrow: c[k] }} {...pr(k)} title={`${c[k]} ${l}`} aria-label={`${c[k]} ${l}`}></button>)}</div> : null}
+    <span className="ptx">{n ? <><b>{`${nd} of ${n}`}</b>{` done · ${pct}%`}</> : 'No tasks yet'}</span>
+    <div className="att" role="group" aria-label="Needs attention">{top.length ? top : <span className="aok"><Ico n="check" />Nothing blocked or late</span>}</div>
+    <Pop id="smd" className="menu smd" label="Plan details"
+      trigger={<button className="btn quiet sm" id="smd-btn" aria-haspopup="dialog" title="Every problem, milestones and externals">Details<Ico n="chev-down" c="cv" /></button>}>
+      {more.length ? <><p className="fh">Needs attention</p>{more.map(p => chip(p[0], p[1], p[2], p[4], p[5]))}</> : <p className="aok"><Ico n="check" />Nothing needs attention</p>}
+      {ms || xb ? <><p className="fh">Progress</p>{ms ? <p className="smd-p">{ms}</p> : null}{xb ? <p className="smd-p">{xb}</p> : null}</> : null}
+    </Pop>
+    <button className="pmx asof" data-cal="0" title={asTip} onClick={openPlanSettings}>{asTx}</button>
   </div>;
 }
 
@@ -110,29 +117,30 @@ function Filter({ C, v }: { C: Computed; v: ViewState }) {
   return <Pop id="flt" className="menu fl" label="Filter by status"
     trigger={<button className="btn quiet" id="flt-btn" aria-haspopup="true" aria-pressed={on} hidden={rv} disabled={rv}><Ico n="filter" /><span className="tbl">{on ? `Filter (${v.flt.hide.length})` : 'Filter'}</span><Ico n="chev-down" c="cv" /></button>}>
     <p className="fh">Show tasks that are</p>
-    {FST.map(([k, l]) => <label key={k} className="fo"><input type="checkbox" data-fs={k} checked={!v.flt.hide.includes(k)} onChange={e => hideSet(k, e.target.checked)} /><span className={'dot ' + k}></span><span className="fl1">{l}</span><span className="fc">{c[k] || 0}</span></label>)}
+    {FST.map(([k, l]) => <CheckRow key={k} cls="fo" data-fs={k} checked={!v.flt.hide.includes(k)} onChange={e => hideSet(k, e.target.checked)} inner={<><span className={'dot ' + k}></span><span className="fl1">{l}</span><span className="fc">{c[k] || 0}</span></>} />)}
     <div className="fq" role="group" aria-label="Quick picks"><button className="btn sm" data-fp="done" onClick={() => pick('done')}>Hide done</button><button className="btn sm" data-fp="stuck" onClick={() => pick('stuck')}>Blocked and waiting</button><button className="btn sm" data-fp="all" disabled={!on} onClick={() => pick('all')}>Show all</button></div>
     <p className="fn">Done also hides reached milestones and delivered externals. The open item always shows.</p>
     <p className="fh">On the map</p>
-    <label className="fo"><input type="checkbox" data-fc="" checked={v.flt.compact} onChange={e => setFlt({ ...v.flt, compact: e.target.checked })} /><span className="fl1">Close up empty steps</span></label>
+    <CheckRow cls="fo" data-fc="" checked={v.flt.compact} onChange={e => setFlt({ ...v.flt, compact: e.target.checked })} inner={<span className="fl1">Close up empty steps</span>} />
   </Pop>;
 }
 
 function Legend({ view }: { view: View }) {
-  return <PO.Root>
-    <PO.Trigger asChild aria-controls="lgd"><button className="btn quiet icon" id="lgd-btn" aria-haspopup="dialog" aria-label="Legend" title="Legend: what each colour, shape and tag means"><Ico n="info" /></button></PO.Trigger>
-    <PO.Portal>
-      {/* Swatches use the classes the views draw with, so they can't drift. data-v lists the views an entry applies to. */}
-      <PO.Content id="lgd" className="lgd" aria-labelledby="lgd-h" tabIndex={-1} data-view={view === 'map' || view === 'gantt' ? view : 'list'} side="bottom" align="start" sideOffset={6} collisionPadding={8} sticky="always" style={inFlow('popover')}
-        onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}>
-        <div className="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on">{{ map: 'Dependency map', grid: 'Grid', gantt: 'Gantt', rel: 'Releases' }[view]}</span><PO.Close asChild><button className="btn icon" id="lgd-x" aria-label="Close legend" title="Close"><Ico n="x" /></button></PO.Close></div>
+  const [open, setOpen] = useState(false);
+  // Swatches use the classes the views draw with, so they can't drift. data-v lists the views an entry applies to.
+  return <Pop id="lgd" className="lgd" labelledBy="lgd-h" data={{ 'data-view': view === 'map' || view === 'gantt' ? view : 'list' }} open={open} onOpenChange={setOpen}
+    trigger={<IconButton icon="info" className="quiet" id="lgd-btn" aria-haspopup="dialog" label="Legend" title="Legend: what each colour, shape and tag means" />}>
+        <div className="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on">{{ map: 'Dependency map', grid: 'Grid', gantt: 'Gantt', rel: 'Releases' }[view]}</span><IconButton icon="x" id="lgd-x" label="Close legend" title="Close" onClick={() => setOpen(false)} /></div>
         {/* Static markup from the classic index.html, no plan data, so React needn't build it node by node. */}
         {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- legend.html is static, no plan data (hard rule 6) */}
         <div className="lgd-bd" dangerouslySetInnerHTML={{ __html: legendHtml }} />
-      </PO.Content>
-    </PO.Portal>
-  </PO.Root>;
+  </Pop>;
 }
+
+const ROWS = [
+  { v: 'tree', label: <><Ico n="tree" /><span className="tbl">Breakdown</span></>, title: 'Rows: Breakdown. Tasks grouped under their objectives and features' },
+  { v: 'prio', label: <><Ico n="rank" /><span className="tbl">Priority</span></>, title: 'Rows: Priority. One row per task, in priority order. Steps and links stay the same' },
+] as const;
 
 function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
   const rv = v.view === 'rel', map = v.view === 'map', pr = map && v.prioRows, prT = pr ? 'Priority rows have no objectives or features to expand or collapse' : undefined;
@@ -141,10 +149,7 @@ function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
   return <div className="toolbar" role="toolbar" aria-label="Plan tools">
     <Tabs view={v.view} />
     <span className="tsep" id="rows-sep" hidden={!map}></span>
-    <div className="seg" id="rows-sw" role="group" aria-label="Rows" hidden={!map}>
-      <button data-rows="tree" aria-pressed={!v.prioRows} title="Rows: Breakdown. Tasks grouped under their objectives and features" onClick={() => v.prioRows && setPrioRows(false)}><Ico n="tree" /><span className="tbl">Breakdown</span></button>
-      <button data-rows="prio" aria-pressed={v.prioRows} title="Rows: Priority. One row per task, in priority order. Steps and links stay the same" onClick={() => !v.prioRows && setPrioRows(true)}><Ico n="rank" /><span className="tbl">Priority</span></button>
-    </div>
+    <Segmented id="rows-sw" aria-label="Rows" hidden={!map} attr="data-rows" value={v.prioRows ? 'prio' : 'tree'} onPick={r => { if ((r === 'prio') !== v.prioRows) setPrioRows(r === 'prio') }} choices={ROWS} />
     <span className="tsep" id="flt-sep" hidden={rv}></span>
     <Filter C={C} v={v} />
     <Menu id="vwl" label="View options" trigger={<button className="btn quiet" id="vw-btn" hidden={rv} disabled={rv}><Ico n="view" /><span className="tbl">View</span><Ico n="chev-down" c="cv" /></button>}>
@@ -170,7 +175,7 @@ function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
       <Item data-add="ext" onSelect={() => addItem('ext')}>External dependency</Item>
       <Item data-add="rel" onSelect={addRel}>Release</Item>
     </Menu>
-    <button className="btn quiet icon" id="undo" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!canUndo()} onClick={undo}><Ico n="undo" /></button>
+    <IconButton icon="undo" className="quiet" id="undo" label="Undo" title="Undo (Ctrl Z)" disabled={!canUndo()} onClick={undo} />
     <div className="zm">
       <div className="seg" role="group" aria-label="Map zoom" hidden={!map}>
         <button id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch." disabled={v.mapZ <= ZMIN + 1e-3} onClick={() => zoomBy(-1)}><Ico n="zoom-out" /></button>

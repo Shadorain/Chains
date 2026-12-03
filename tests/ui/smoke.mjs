@@ -76,7 +76,7 @@ try {
     const got = Object.getOwnPropertyNames(w).filter(k => !own.has(k) && !d.getElementById(k) && !k.startsWith('__REACT'));
     ok(!got.length, 'the page adds no globals' + (got.length ? ': ' + got.join(' ') : ''))}
   ok($$('#plans [data-plan]').length === 1 && $('#ttl').value === 'Sample plan', 'an empty server gets the sample plan, which opens');
-  ok(/^6 of 22 tasks done · \d+%$/.test($('#tal .ptx').textContent) && $$('#tal .pbs').length >= 4 && $$('#tal .pbs').every(b => /^[1-9]\d* /.test(b.getAttribute('aria-label'))), 'the summary shows task progress and a bar split by status, labelled with counts');
+  ok(/^6 of 22 done · \d+%$/.test($('#tal .ptx').textContent) && $$('#tal .pbs').length >= 4 && $$('#tal .pbs').every(b => /^[1-9]\d* /.test(b.getAttribute('aria-label'))), 'the summary shows task progress and a bar split by status, labelled with counts');
   ok(!$('#note').hidden, 'the sample note shows on the sample plan');
 
   // More holds only this plan; app-scoped actions sit in Settings > Plans (decision 36)
@@ -96,6 +96,33 @@ try {
     ok(pressed() === 'chip alert a-red,pbs blocked', 'clicking a chip presses the chip and its bar part');
     chip('blocked').click(); await sleep(30);
     ok(pressed() === '', 'clicking it again clears the highlight');
+    ok($$('#tal .chip.alert').every(b => ['blocked', 'late', 'risk'].includes(b.dataset.focus)), 'the line shows at most blocked, late and at risk');
+    $('#smd-btn').click(); await sleep(30);
+    ok($('#smd .chip.alert[data-focus=warn]') && $('#smd .chip.alert[data-focus=bklink]') && /held up/.test($('#smd [data-focus=blocked]').textContent) && /milestones/.test($('#smd').textContent), 'Details lists every problem at full count, and milestones and externals');
+    $('#smd [data-focus=warn]').click(); await sleep(30);
+    ok($('#smd [data-focus=warn]').getAttribute('aria-pressed') === 'true', 'a problem in Details highlights like a chip');
+    $('#smd [data-focus=warn]').click(); key('Escape'); await sleep(30);
+    ok(!$('#smd'), 'Esc closes Details');
+    // A plan whose only blocked item is an external still flags the work held up behind it (no blocked task of its own).
+    {const id0 = w.localStorage.getItem('planner.last'), src = (await api('plans/' + id0)).data, h = {'Content-Type': 'application/json', 'X-User': 'Visual'};
+      src.items.forEach(i => { if (i.type === 'task' && i.status === 'blocked') i.status = 'doing'; if (i.type === 'task') { i.blocker = ''; (i.deps || []).forEach(l => { l.st = 'auto' }) } });
+      const np = await (await fetch(origin + 'api/plans', {method: 'POST', headers: h, body: JSON.stringify({name: 'Held up only'})})).json();
+      const cur = await api('plans/' + np.id);
+      await fetch(origin + 'api/plans/' + np.id, {method: 'PUT', headers: h, body: JSON.stringify({data: {...src, title: 'Held up only'}, base_rev: cur.rev})});
+      d.dispatchEvent(new w.Event('visibilitychange')); await sleep(600);
+      $(`#plans [data-plan="${np.id}"]`).click(); await sleep(600);
+      const b = $('#tal .chip.alert[data-focus=blocked]');
+      ok(b && /^0 blocked · \d+ held up$/.test(b.textContent) && !$('#tal .aok'), 'with no blocked task but work held up by a blocked external, the blocked chip still shows what is held up');
+      $(`#plans [data-plan="${id0}"]`).click(); await sleep(600);
+      await fetch(origin + 'api/plans/' + np.id, {method: 'PATCH', headers: h, body: JSON.stringify({archived: true})});
+      await fetch(origin + 'api/plans/' + np.id, {method: 'DELETE', headers: h}); d.dispatchEvent(new w.Event('visibilitychange')); await sleep(600);
+      ok(!$(`#plans [data-plan="${np.id}"]`), 'the test plan is gone again')}
+    ok($('#save [role=status]') && $('#save').tabIndex === 0 && /^Saved \w+ \d+ /.test($('#save').getAttribute('aria-label')) && $('#save').nextElementSibling === $('#hist-btn'), 'the save state is a focusable dot with a live status, left of History, its date and time in its label');
+    $('#save').click(); for (let k = 0; k < 40 && (!$('#savep') || /Loading/.test($('#savep').textContent)); k++) await sleep(50);
+    ok($('#savep') && $('#savep').getAttribute('role') === 'dialog' && $('#savep').getAttribute('aria-label') && /Last change/.test($('#savep').textContent) && !/Loading/.test($('#savep').textContent) && $('#savep [data-act=open-hist]'), 'clicking the dot shows when it was saved and the last change');
+    $('#savep [data-act=open-hist]').click(); await sleep(60);
+    ok($('#hp').classList.contains('open'), 'and opens History');
+    $('#hp [data-hp=close]').click(); await sleep(30);
     ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent), 'the app bar shows the status date');
     $('#asof-btn').click(); await sleep(60);
     ok(isOpen() && $('#c-asof') && $('#dr .panel-hd h2').textContent === 'Plan settings', 'As of in the header opens the status date in Plan settings');

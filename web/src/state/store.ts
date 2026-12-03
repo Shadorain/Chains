@@ -20,7 +20,6 @@ export interface ViewState extends ViewCtx {
   /** Plan settings open in the drawer; History panel open. */
   calOpen: boolean; histOpen: boolean;
   /** The summary's "need attention" list open on phones. */
-  smryOpen: boolean;
   /** Map zoom, 0.5 to 2 (planner.mapzoom). */
   mapZ: number;
   /** Full screen map (#app.fullmap); the rail shown over the page on phones (#app.railopen). */
@@ -31,7 +30,7 @@ export interface ViewState extends ViewCtx {
   importOpen: boolean;
 }
 interface Cur { id: string; rev: number; name: string; archived?: boolean; updated?: number }
-export interface SaveLine { text: string; cls: '' | 'pend' | 'ok' | 'err'; tip: string }
+export interface SaveLine { text: string; cls: '' | 'saving' | 'pend' | 'ok' | 'err' | 'conflict'; tip: string }
 export interface AppState {
   /** S and C together, replaced on every commit so hooks see a new object. S itself is edited in place by mutate(). */
   plan: { S: Plan; C: Computed };
@@ -56,7 +55,7 @@ export interface AppState {
 const initView = (): ViewState => ({
   sel: null, selRel: null, focus: null, flt: { hide: [], compact: true }, view: 'map', relHide: null, relPage: null,
   prioRows: false, critOn: false, linesOn: LS.get(K.lines) !== '0', tagsOn: LS.get(K.tags) === '1',
-  calOpen: false, histOpen: false, smryOpen: false, mapZ: zClamp(parseFloat(LS.get(K.mapzoom) || '')), full: false, railOpen: false, findOpen: false, importOpen: false,
+  calOpen: false, histOpen: false, mapZ: zClamp(parseFloat(LS.get(K.mapzoom) || '')), full: false, railOpen: false, findOpen: false, importOpen: false,
 });
 export const ZMIN = .5, ZMAX = 2, ZSTEPS = [.5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 export const zClamp = (v: number) => Number.isFinite(v) ? Math.min(ZMAX, Math.max(ZMIN, v)) : 1;
@@ -170,7 +169,7 @@ export async function flush(force?: boolean) {
   try { await savingP } finally { savingP = null }
 }
 async function saveNow(s: string, force: boolean) {
-  setSave('Saving…'); const id = state.cur!.id; let again = true;
+  setSave('Saving…', 'saving'); const id = state.cur!.id; let again = true;
   try {
     const r = await db.save(id, JSON.parse(s) as Plan, state.cur!.rev, force), ts = r.updated || Date.now() / 1000;
     let plans = state.plans.map(p => p.id === id ? { ...p, updated: ts, updated_by: user() } : p);
@@ -178,7 +177,7 @@ async function saveNow(s: string, force: boolean) {
       lastSaved = s; plans = plans.map(p => p.id === id ? { ...p, name: state.plan.S.title } : p);
       // A save with nothing new gets back the time of the last real change, which may be another day.
       const when = new Date(ts * 1000).toDateString() === new Date().toDateString() ? tmFmt(ts) : dtFmt(ts);
-      set({ cur: { ...state.cur, rev: r.rev, updated: ts }, conflict: null, save: { text: 'Saved ' + when, cls: 'ok', tip: '' } });
+      set({ cur: { ...state.cur, rev: r.rev, updated: ts }, conflict: null, save: { text: 'Saved ' + when, cls: 'ok', tip: 'Saved ' + dtFmt(ts) } });
     }
     set({ plans: plans.sort((a, b) => b.updated - a.updated) });
   } catch (err) {
@@ -195,7 +194,7 @@ async function saveNow(s: string, force: boolean) {
 export function conflict(b: Record<string, unknown>) {
   conflicted = true;
   const by = typeof b.updated_by === 'string' && b.updated_by ? b.updated_by : 'Someone', at = typeof b.updated === 'number' ? ' at ' + dtFmt(b.updated) : '';
-  set({ conflict: `${by} saved this plan${at} after you opened it.`, save: { text: 'Not saved: changed elsewhere', cls: 'err', tip: '' } });
+  set({ conflict: `${by} saved this plan${at} after you opened it.`, save: { text: 'Not saved: changed elsewhere', cls: 'conflict', tip: '' } });
 }
 /** Conflict dialog: Load saved copy (drops local edits) or Keep mine (saves over it). */
 export async function conflictLoad() { set({ conflict: null }); if (!await openPlan(state.cur!.id)) conflict({}) }
@@ -233,7 +232,7 @@ export async function openPlan(id: string) {
 /** The save line for a version loaded from the server: when it was saved, and by whom in its tooltip. */
 function savedSay(p: PlanMeta): SaveLine {
   const today = (ts: number) => new Date(ts * 1000).toDateString() === new Date().toDateString();
-  return { text: p.updated ? 'Saved ' + (today(p.updated) ? tmFmt(p.updated) : new Date(p.updated * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' })) : '', cls: '', tip: 'Last saved ' + (p.updated ? dtFmt(p.updated) : '') + (p.updated_by ? ' by ' + p.updated_by : '') };
+  return { text: p.updated ? 'Saved ' + (today(p.updated) ? tmFmt(p.updated) : new Date(p.updated * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' })) : '', cls: 'ok', tip: 'Saved ' + (p.updated ? dtFmt(p.updated) : '') + (p.updated_by ? ' by ' + p.updated_by : '') };
 }
 
 // ------------------------------------------------------------------ other people's saves (#56, store.js poll)

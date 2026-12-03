@@ -1,6 +1,5 @@
 // The page: the classic index.html's body as components, with the same ids and classes. Surfaces not yet ported render
 // their empty container (web/ARCHITECTURE.md, Port checklist).
-import * as Dialog from '@radix-ui/react-dialog';
 import { useState } from 'react';
 import { useStore, useView } from './state/hooks';
 import { conflictKeep, conflictLoad, setView } from './state/store';
@@ -14,21 +13,16 @@ import { History, SaveVersion } from './surfaces/History';
 import { Import } from './surfaces/Import';
 import { Keys } from './surfaces/Keys';
 import { SyncRunner } from './surfaces/Sync';
+import { DialogShell } from './ui/Dialog';
 
 /** "This plan changed somewhere else": a 409 on save. Load drops local edits; Keep saves over theirs. */
 function Conflict() {
   const msg = useStore(s => s.conflict);
-  return <Dialog.Root open={msg !== null}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="ov" id="cfd">
-        <Dialog.Content className="dlg" aria-modal="true" aria-labelledby="cfh" aria-describedby={undefined} onEscapeKeyDown={e => e.preventDefault()} onPointerDownOutside={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}>
+  return <DialogShell open={msg !== null} ovId="cfd" labelledBy="cfh" dismiss="none">
           <h2 id="cfh">This plan changed somewhere else</h2><p id="cft">{msg}</p>
           <p>Load the saved copy to see their changes (your unsaved edits are dropped), or keep yours and save over it. Either way, both copies stay in the version history.</p>
           <div className="btns"><button className="btn pri" id="cf-load" onClick={conflictLoad}>Load saved copy</button><button className="btn" id="cf-keep" onClick={conflictKeep}>Keep mine and save</button></div>
-        </Dialog.Content>
-      </Dialog.Overlay>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  </DialogShell>;
 }
 
 function Toast() {
