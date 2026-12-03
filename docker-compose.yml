@@ -10,8 +10,11 @@ services:
     # Inside the container the server doesn't know the host machine's name, so it refuses
     # requests addressed to it (403). For a team server, list the names people type:
     #   PLANNER_ALLOWED_HOSTS=planner.corp docker compose up -d
+    # Behind a sign-in proxy that alone can reach port 8080, name the header it sets
+    # (README, Sign-in through a proxy): PLANNER_USER_HEADER=Remote-User
     environment:
       - PLANNER_ALLOWED_HOSTS=${PLANNER_ALLOWED_HOSTS:-}
+      - PLANNER_USER_HEADER=${PLANNER_USER_HEADER:-}
     volumes:
       # planner-data is the name from before the rename; keep it so existing data stays attached.
       - planner-data:/data

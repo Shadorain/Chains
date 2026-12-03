@@ -61,8 +61,14 @@ Dockerfile, docker-compose.yml, start.sh, start.bat
 - **Backups**: `backup_now()` copies the database with SQLite's backup API to
   `<data>/backups/planner-YYYY-MM-DD.db` at startup and then hourly if today's
   copy is missing, keeping the newest `--backups` (default 14; 0 = off).
-- **Attribution**: the `X-User` header (URL-encoded) from the account menu's
-  name.
+- **Attribution**: `Api.user()`, from the `X-User` header (URL-encoded) the
+  page fills from the account menu's name. With `--trust-user-header`
+  (`CFG["user_header"]`) it is that header's value instead, set by a sign-in
+  proxy and renamed through the `--users` file (`CFG["users"]`, keys
+  lower-case); `handle_any()` answers 401 to every `/api` request but
+  `health` that lacks exactly one copy, and `/api/health` adds `signin` and
+  `user`, which `Store.db.init()` reads so `Wiring.meLoad()` shows the name
+  read only.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG["integrations"]`; `_http()` checks it on every
   call). `INT_KINDS` maps a kind (`jira`, `github`, `gitlab`) to a provider
@@ -161,7 +167,7 @@ page's `querySelector` habits need no casts.
 | `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing (including Jira exports), `buildImport`, `impMatch`/`impApply` (re-import updates matched items). The Jira download, `jiraCsv`, sits next to `csv` in `actions.js` |
 | `js/sync.js` | Integrations: Settings cards (`intLoad`, `intRender`, `intCard`) and a plan's live sync (`syncSet`, `syncCheck`, `syncRun`, `syncApply`, `syncPending`, *Send changes* `#syd`); see *Live sync* below |
 | `js/find.js` | Quick find (`qfOpen`; Ctrl/Cmd+K or `/`) and the keyboard shortcuts dialog (`?`) |
-| `js/wiring.js` | menus (`menuSet`, `placeMenu`, `menuOn`), filter menu (`renderFlt`), account menu (`meBtn`, `setTheme`), `addState`, Save version (`verOpen`), click-outside closing (`panelSig`), rail and tabs; ends with `boot()` |
+| `js/wiring.js` | menus (`menuSet`, `placeMenu`, `menuOn`), filter menu (`renderFlt`), account menu (`meLoad`, `meBtn`, `setTheme`), `addState`, Save version (`verOpen`), click-outside closing (`panelSig`), rail and tabs; ends with `boot()` |
 
 ### Data model (plan JSON, `S`)
 

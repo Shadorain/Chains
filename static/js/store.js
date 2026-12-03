@@ -6,8 +6,10 @@ var Store=(()=>{
 const LS={get:k=>{try{return localStorage.getItem(k)}catch(e){return null}},set:(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}}};
 const db={
  mode:'local',
- async init(){if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api/health',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ok){this.mode='server';this.ver=j.version||''}}}catch(e){}}},
- user(){return (LS.get('planner.user')||'').trim()||'me'},
+ // signin: the server takes names from a sign-in proxy (--trust-user-header); who is the name it has for this browser.
+ signin:false,who:'',
+ async init(){if(/^https?:$/.test(location.protocol)){try{const r=await fetch('api/health',{cache:'no-store'});if(r.ok){const j=await r.json();if(j.ok){this.mode='server';this.ver=j.version||'';this.signin=j.signin===true;this.who=String(j.user||'')}}}catch(e){}}},
+ user(){return this.signin?this.who:(LS.get('planner.user')||'').trim()||'me'},
  async api(method,url,body,hdr){
   const r=await fetch(url,{method,headers:{'Content-Type':'application/json','X-User':encodeURIComponent(this.user()),...hdr},body:body===undefined?undefined:JSON.stringify(body),cache:'no-store'});
   let j={};try{j=await r.json()}catch(e){}
@@ -126,8 +128,8 @@ async function newPlan(data,name){
 }
 async function boot(){
  await db.init();
- if(!LS.get('planner.user')&&!LS.get('planner.namehint')&&db.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');Actions.toast('Add your name at the foot of the sidebar so history shows who changed what.')},600);
- $('#me').value=LS.get('planner.user')||'';Wiring.meBtn();
+ if(!db.signin&&!LS.get('planner.user')&&!LS.get('planner.namehint')&&db.mode==='server')setTimeout(()=>{LS.set('planner.namehint','1');Actions.toast('Add your name at the foot of the sidebar so history shows who changed what.')},600);
+ Wiring.meLoad();
  // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.
  let listed=true;try{plans=await db.list(false)}catch(e){plans=[];listed=false;Actions.toast('Could not load the plan list: '+e.message)}
  if(listed&&!plans.length){

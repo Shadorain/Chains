@@ -737,6 +737,14 @@ try {
   // Rail footer and the Settings split (decision 34)
   ok($('.rail-ft #acct-btn') && $('.rail-ft #app-set') && !$('.appbar #acct-btn') && !$('#set-btn'), 'the account button and Settings sit in the rail footer, not the app bar');
   ok($('#me-n').textContent === 'Smoke test', 'the rail footer shows your name');
+  // Behind a sign-in proxy (--trust-user-header) the server's name replaces the typed one, read only
+  {const f0 = w.fetch;
+    w.fetch = (u, o) => String(u).endsWith('api/health') ? Promise.resolve(new Response(JSON.stringify({ok: true, version: 'x', signin: true, user: 'Alex Kim'}), {status: 200})) : f0(u, o);
+    await w.Store.db.init(); w.Wiring.meLoad(); w.fetch = f0;
+    $('#me').focus(); $('#me').dispatchEvent(new w.Event('change', {bubbles: true}));
+    ok($('#me').readOnly && $('#ap-me').readOnly && $('#me').value === 'Alex Kim' && $('#me-n').textContent === 'Alex Kim' && $('#avi').textContent === 'AK' && $('#acct-btn').title.startsWith('Signed in as Alex Kim') && $('#me-h').textContent.includes('sign-in') && w.Store.db.user() === 'Alex Kim' && w.localStorage.getItem('planner.user') === 'Smoke test', 'signed in through a proxy, Your name shows the sign-in name read only and leaves the typed one alone');
+    w.Store.db.signin = false; w.Store.db.who = ''; w.Wiring.meLoad();
+    ok(!$('#me').readOnly && $('#me').value === 'Smoke test' && !$('#me-h').textContent.includes('sign-in'), 'without a sign-in proxy Your name is typed as before')}
   ok($('#plans .rli.on[data-plan] .pdot + .rln') && $('#rail-rel-l .rli[data-rp=""] .rln').textContent === 'All releases' && $$('#rail-rel-l .rli .rail-rel-d + .rln + .rlt').length === $$('#rail-rel-l .rli').length - 1, 'plans and releases in the sidebar share one row anatomy: dot, name, trailing note');
   $('#acct-set').click(); await sleep(20);
   ok($('#acct').hidden && !$('#apd').hidden && $('#ap-me').value === 'Smoke test' && $('#ap-conn').textContent.includes('local server'), 'All settings opens app Settings with your name and the connection');
