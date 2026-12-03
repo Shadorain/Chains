@@ -9,6 +9,7 @@ import * as core from '../src/model/core';
 import * as cm from '../src/model/compute';
 import * as links from '../src/model/links';
 import * as ex from '../src/model/export';
+import * as it2 from '../src/model/items';
 import type { Computed, Flt, Plan, View, ViewCtx } from '../src/model/types';
 
 const JS = join(import.meta.dir, '..', '..', 'static', 'js');
@@ -289,6 +290,32 @@ describe('links match links.js', () => {
       // xings() is private in links.js; laneOut()'s crossing counts above depend on it.
       const kinds = ['obj', 'feat', 'task', 'task', 'ms', 'task'], free = (row: number, x: number) => (row + Math.round(x)) % 3 !== 0, hit = (x: number, y: number) => (Math.round(x) + Math.round(y)) % 5 === 0 ? 1 : 0;
       for (const t of la.keys()) expect(links.tagAt(lb[t]!.R.p, 28, 30, kinds, free, hit)).toEqual(O.tagAt(la[t].R.p, 28, 30, kinds, free, hit));
+    }
+  });
+});
+
+// ------------------------------------------------------------------ item edits (editor footer, Move, Delete)
+/** del, placeItem, move and prioMove as written in actions.js, with mut() running its edit in place. */
+function classicItems() {
+  const ctx = classic(), src = readFileSync(join(JS, 'actions.js'), 'utf8');
+  const part = src.slice(src.indexOf('function del('), src.indexOf('function go('));
+  vm.runInContext('var sel=null,view="map";function mut(f){f();Core.recalc()};function toast(){};' + part + ';this.__i={del,placeItem,move,prioMove};', ctx);
+  return ctx;
+}
+describe('item edits match actions.js', () => {
+  for (const [name, mkPlan] of plans) test(name, () => {
+    const plan = mkPlan(), m = idMap(plan);
+    const run = (oldFn: (o: any) => void, newFn: (S: Plan, C: Computed) => void) => {
+      const old = classicItems(); put(old, 'S', clone(plan)); old.Core.recalc(); oldFn(old);
+      const S = clone(plan), C = cm.recalc(S, { ...base, relPage: null }).C; newFn(S, C);
+      expect(canon(S, m)).toEqual(canon(get(old, 'S'), m));
+    };
+    for (const it of plan.items) {
+      run(o => o.__i.del(it.id), S => { const p = it2.delPlan(S, it.id); it2.delApply(S, p.gone, p.back) });
+      for (const dir of [-1, 1]) {
+        run(o => o.__i.move(it.id, dir), (S, C) => { const o = it2.moveSib(S, C, it.id, dir); if (o) it2.placeItem(S, C, it.id, C.map[it.id]!.parent, o.id, dir > 0) });
+        if (it.type === 'task') run(o => o.__i.prioMove(it.id, dir), (S, C) => { const at = it2.prioAt(S, C, it.id, dir); if (at !== undefined) it2.prioPut(S, C, it.id, at) });
+      }
     }
   });
 });
