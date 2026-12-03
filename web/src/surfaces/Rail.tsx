@@ -60,10 +60,10 @@ function Releases() {
 /** The account button: initials and name, or a person icon and "Add your name" (with a nudge dot) while none is set. */
 function Account({ openSettings }: { openSettings: () => void }) {
   const me = useStore(s => s.me), si = useStore(s => s.signin) !== null, theme = useStore(s => s.theme), [open, setOpen] = useState(false);
-  const n = me.trim(), ini = n.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(), tip = n ? (si ? `Signed in as ${n}: theme and connection` : `${n}: your name, theme and connection`) : 'Add your name, and choose a theme';
-  return <Pop id="acct" className="menu acct" label="You, in this browser" open={open} onOpenChange={setOpen}
+  const n = me.trim(), ini = n.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(), tip = n ? (si ? `Signed in as ${n}. Change your theme or connection` : `${n}. Change your name, theme or connection`) : 'Add your name and choose a theme';
+  return <Pop id="acct" className="menu acct" label="Your name and theme" open={open} onOpenChange={setOpen}
     trigger={<button className={'rail-me' + (n ? '' : ' nudge')} id="acct-btn" aria-haspopup="true" aria-label={tip} title={tip}><span className="avi" id="avi">{ini || <Ico n="user" />}</span><span className="rail-mn" id="me-n">{n || 'Add your name'}</span><Ico n="chev-up" c="cv" /></button>}>
-    <label className="field">Your name<NameInput id="me" placeholder="Shown in history" /></label>
+    <label className="field">Your name<NameInput id="me" placeholder="Shown next to your changes in History" /></label>
     <MeHint id="me-h" />
     <p className="fh" id="thm-l">Theme</p>
     <ThemeSeg labelledBy="thm-l" theme={theme} onPick={setTheme} />
@@ -84,7 +84,7 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
     {/* Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. */}
     <div className="rail-ft">
       <Account openSettings={openSettings} />
-      <IconButton icon="settings" className="sm" id="app-set" label="Settings" title="Settings: you, this browser and the server" onClick={openSettings} />
+      <IconButton icon="settings" className="sm" id="app-set" label="Settings" title="Settings for you, this browser and the server" onClick={openSettings} />
     </div>
   </aside>;
 }

@@ -82,7 +82,7 @@ function DepCard({ C, n, l, bump }: { C: Computed; n: Item; l: Link; bump: () =>
         <label>Link status<select id={'ls-' + id} data-lk={id} data-lf="st" value={bk ? 'blocked' : 'auto'} onChange={e => setL('st', e.target.value)}><option value="auto">Automatic</option><option value="blocked">Blocked</option></select></label></div>
       <p className="dsay">{sayLink(C, n, l)}</p>
       <label className="field">Note<input id={'ln-' + id} data-lk={id} data-lf="note" value={l.note} placeholder={bk ? 'What is blocking this handoff?' : 'Handoff details, ticket link'} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { const x = linkOf(S, n.id, id); if (x) x.note = v }) }} /></label>
-      {l.nudge ? <p className="hint">{'Line position: adjusted · '}<button className="lnk inl" data-unnudge={id} aria-label={`Reset the line position of the link to ${name}`} onClick={() => mutate(S => { const x = linkOf(S, n.id, id); if (x) delete x.nudge })}>Reset</button></p> : null}
+      {l.nudge ? <p className="hint">{'Line moved by hand · '}<button className="lnk inl" data-unnudge={id} aria-label={`Reset the line position of the link to ${name}`} onClick={() => mutate(S => { const x = linkOf(S, n.id, id); if (x) delete x.nudge })}>Reset</button></p> : null}
     </div>
   </div>;
 }
@@ -94,7 +94,7 @@ function PickList({ C, it, q }: { C: Computed; it: Item; q: string }) {
     const loop = down.has(t.id);
     return <CheckRow key={t.id} cls={`pk${loop ? ' off' : ''}`} data-dep={t.id} checked={it.deps.some(l => l.id === t.id)} disabled={loop}
       onChange={e => { const on = e.target.checked; mutate(S => { const o = itm(S, it.id)!; o.deps = on ? [...o.deps, link(t.id)] : o.deps.filter(x => x.id !== t.id) }) }}
-      inner={<><span className="cd">{C.lbl[t.id]}</span><span className="nm">{t.name}</span>{loop ? <em>would loop</em> : null}</>} />;
+      inner={<><span className="cd">{C.lbl[t.id]}</span><span className="nm">{t.name}</span>{loop ? <em>would create a loop</em> : null}</>} />;
   })}</>;
 }
 /** The item whose Add link picker is open (editor.js edPick). */
@@ -107,17 +107,17 @@ function DepBlock({ C, it, title, say }: { C: Computed; it: Item; title: string;
   return <>
     <h3>{title + ' '}<span>{ls.length}</span></h3>{say && ls.length ? <p className="hint">{say}</p> : null}
     <div className="ilist">{ls.map(l => <DepCard key={l.id} C={C} n={it} l={l} bump={bump} />)}{!ls.length && !inh.length ? <p className="muted">None yet.</p> : null}</div>
-    {inh.length ? <><p className="hint">{`From feature ${C.lbl[it.parent!]} (edit there):`}</p><div className="ilist">{inh.map(l => <ItemChip key={l.id} C={C} d={l.id} all l={l} />)}</div></> : null}
+    {inh.length ? <><p className="hint">{`Set on feature ${C.lbl[it.parent!]}. Change them there:`}</p><div className="ilist">{inh.map(l => <ItemChip key={l.id} C={C} d={l.id} all l={l} />)}</div></> : null}
     <div className="btns"><button className="btn sm" id="f-pick" data-act="pick" ref={pickRef} aria-expanded={on} aria-controls={on ? 'pickw' : undefined} onClick={() => { edPick = on ? null : it.id; setQ(''); focusQ.current = !on; bump() }}><Ico n={on ? 'chev-up' : 'plus'} />{on ? 'Close link search' : 'Add link'}</button></div>
-    {on ? <div id="pickw" className="pickw"><span className="srch"><Ico n="search" /><input id="f-q" ref={qRef} type="search" aria-label="Find a task, milestone or external item to link" placeholder="Search tasks, milestones, external" value={q} autoComplete="off" onChange={e => setQ(e.target.value)} /></span><div id="pick" className="pick"><PickList C={C} it={it} q={q} /></div><p className="hint">Tick to link, untick to remove. New links start as FS.</p></div> : null}
-    {it.type === 'feat' ? null : <><h3>{'Unlocks '}<span>{out.length}</span></h3><div className="ilist">{out.length ? out.map(({ n, l }) => <ItemChip key={n.id} C={C} d={n.id} all l={l} />) : <p className="muted">Nothing waits on this yet.</p>}</div></>}
+    {on ? <div id="pickw" className="pickw"><span className="srch"><Ico n="search" /><input id="f-q" ref={qRef} type="search" aria-label="Find a task, milestone or external item to link" placeholder="Search tasks, milestones and external items" value={q} autoComplete="off" onChange={e => setQ(e.target.value)} /></span><div id="pick" className="pick"><PickList C={C} it={it} q={q} /></div><p className="hint">Check an item to link it; uncheck it to remove the link. New links start as finish to start.</p></div> : null}
+    {it.type === 'feat' ? null : <><h3>{'Waiting on this '}<span>{out.length}</span></h3><div className="ilist">{out.length ? out.map(({ n, l }) => <ItemChip key={n.id} C={C} d={n.id} all l={l} />) : <p className="muted">Nothing waits on this yet.</p>}</div></>}
   </>;
 }
 
 // ------------------------------------------------------------------ step and gate rows (actions.js)
 function MoveRow({ C, it }: { C: Computed; it: Item }) {
   const s = C.step[it.id]!, mn = C.minOf(it.id), pin = !!it.earliest && it.earliest > mn;
-  return <div className="btns"><button className="btn" data-act="mvl" disabled={s <= mn} onClick={act('mvl', () => moveTo(it.id, s - 1))}>Earlier step</button><button className="btn" data-act="mvr" onClick={act('mvr', () => moveTo(it.id, s + 1))}>Later step</button>{pin ? <button className="btn" data-act="unpin" onClick={() => moveTo(it.id, mn)}>Unpin</button> : null}<span className="muted">{pin ? `Pinned. Its links allow step ${mn}.` : s <= mn && mn > 1 ? `Earliest its links allow: step ${mn}.` : 'Or drag its bar on the board.'}</span></div>;
+  return <div className="btns"><button className="btn" data-act="mvl" disabled={s <= mn} onClick={act('mvl', () => moveTo(it.id, s - 1))}>Earlier step</button><button className="btn" data-act="mvr" onClick={act('mvr', () => moveTo(it.id, s + 1))}>Later step</button>{pin ? <button className="btn" data-act="unpin" onClick={() => moveTo(it.id, mn)}>Unpin</button> : null}<span className="muted">{pin ? `Pinned. Its links would allow step ${mn}.` : s <= mn && mn > 1 ? `This is the earliest step its links allow (step ${mn}).` : 'You can also drag its bar on the map.'}</span></div>;
 }
 function GateRow({ C, it }: { C: Computed; it: Item }) {
   const g = C.step[it.id]!, mn = C.minOf(it.id), p = it.gate;
@@ -127,7 +127,7 @@ function GateRow({ C, it }: { C: Computed; it: Item }) {
 function UnderRow({ C, it }: { C: Computed; it: Item }) {
   const o = (n: Item, pad: string) => <option key={n.id} value={n.id}>{`${pad}${C.lbl[n.id]} ${n.name}`}</option>;
   const set = (v: string) => mutate((S, C) => { const x = itm(S, it.id)!, p = C.map[v]; x.parent = p && (p.type === 'obj' || p.type === 'feat') ? p.id : null; if (!x.parent) { if (x.type === 'ms') S.msCollapsed = false; else S.extCollapsed = false } for (let a = p; a; a = C.map[a.parent!]) a.collapsed = false });
-  return <><label className="field">Show under<select id="f-parent" data-f="parent" value={it.parent || ''} onChange={e => set(e.target.value)}><option value="">{`${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section (top)`}</option>{(C.kids.root || []).filter(n => n.type === 'obj').flatMap(ob => [o(ob, ''), ...featsOf(C, ob).map(f => o(f, '\u00a0\u00a0\u00a0'))])}</select></label><p className="hint">Only where its row is shown. It doesn't add links.</p></>;
+  return <><label className="field">Show under<select id="f-parent" data-f="parent" value={it.parent || ''} onChange={e => set(e.target.value)}><option value="">{`${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section (top)`}</option>{(C.kids.root || []).filter(n => n.type === 'obj').flatMap(ob => [o(ob, ''), ...featsOf(C, ob).map(f => o(f, '\u00a0\u00a0\u00a0'))])}</select></label><p className="hint">This only changes where its row appears. It doesn't add links.</p></>;
 }
 
 // ------------------------------------------------------------------ ticket link
@@ -135,7 +135,7 @@ const urlBad = (it: Item) => { const v = String(it.url || '').trim(); return !!v
 function TkSay({ S, it }: { S: Plan; it: Item }) {
   const u = tkUrl(S, it), k = tkKey(it);
   return urlBad(it) ? <span className="ferr">Only http:// and https:// links work.</span> : u ? <a className="tkl" href={u} target="_blank" rel="noopener noreferrer">{`Open ${k || 'ticket'} in a new tab`}</a>
-    : k ? <>{'Set a ticket link address in '}<button className="lnk inl" data-cal="0" onClick={() => openCal(null)}>plan settings</button>{', or a link override here, to open this ticket from the plan.'}</> : <>{'Leave it blank to use the plan\'s ticket link address.'}</>;
+    : k ? <>{'Set a ticket link address in '}<button className="lnk inl" data-cal="0" onClick={() => openCal(null)}>plan settings</button>{', or a custom ticket link here, to open this ticket from the plan.'}</> : <>{'Leave it blank to use the plan\'s ticket link address.'}</>;
 }
 
 // ------------------------------------------------------------------ item editor
@@ -188,7 +188,7 @@ function msParts({ C, it, id, owner, status, due, crit }: Parts): [ReactNode, Re
     const ls = C.links(it), dd = ls.filter(C.sat).length, ef = C.eff[id];
     const body = <>
       <div className="two">{status('Reached', [['todo', 'When links are met'], ['done', 'Mark as reached']], it.status === 'done' ? 'done' : 'todo')}{owner}</div>
-      <div className={'info' + (held(C, id) ? ' blocked' : '')}>{J(<b>{`Gate after step ${C.step[id]}`}</b>, '. ' + (ef === 'reached' ? (it.status === 'done' ? 'Marked as reached' : 'Reached: every link is satisfied') : ls.length ? `Open: ${dd} of ${ls.length} links satisfied` : 'Open: add what it requires, or mark it reached') + '.', ef === 'reached' ? null : [heldTxt(C, heldBy(C, id)), lateTxt(C, id)], crit)}</div>
+      <div className={'info' + (held(C, id) ? ' blocked' : '')}>{J(<b>{`Gate after step ${C.step[id]}`}</b>, '. ' + (ef === 'reached' ? (it.status === 'done' ? 'Marked as reached' : 'Reached: every link is satisfied') : ls.length ? `Not reached yet: ${dd} of ${ls.length} links satisfied` : 'Not reached yet. Link the work it needs, or mark it reached') + '.', ef === 'reached' ? null : [heldTxt(C, heldBy(C, id)), lateTxt(C, id)], crit)}</div>
       <div className="two"><label className="field">Target<F it={it} f="target" id="f-target" placeholder="e.g. sprint 3" /></label>{due('Due date')}</div><DateSay C={C} it={it} />
       <DepBlock C={C} it={it} title="Requires" />
     </>;
@@ -222,9 +222,9 @@ function featParts({ S, C, it, id, owner, key, kk }: Parts): [ReactNode, ReactNo
       <div className="btns"><button className="btn sm" data-act="add-task" onClick={() => addItem('task', id)}><Ico n="plus" />Add task</button></div>
       <DepBlock C={C} it={it} title="Feature depends on" say="Every task in it waits on these." />
     </>;
-    side.push(<EdBox key="flow" k="flow" title="Waits on and feeds" say={`waits on ${waits.length}, feeds ${feeds.length}`}>
-      <h3>{'Waits on, all tasks '}<span>{waits.length}</span></h3><div className="ilist">{waits.length ? waits.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">No outside dependencies.</p>}</div>
-      <h3>{'Feeds '}<span>{feeds.length}</span></h3><div className="ilist">{feeds.length ? feeds.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">Nothing outside this feature waits on it.</p>}</div></EdBox>);
+    side.push(<EdBox key="flow" k="flow" title="Waits on and waiting on this" say={`waits on ${waits.length}, ${feeds.length} waiting on this`}>
+      <h3>{'Every task waits on '}<span>{waits.length}</span></h3><div className="ilist">{waits.length ? waits.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">No outside dependencies.</p>}</div>
+      <h3>{'Waiting on this '}<span>{feeds.length}</span></h3><div className="ilist">{feeds.length ? feeds.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">Nothing outside this feature waits on it.</p>}</div></EdBox>);
     side.push(<EdBox key="det" k="det" title="Details" say={[kk, it.color && 'color'].filter(Boolean).join(', ')}>{key}<div className="field">Color<div className="sws" role="group" aria-label="Feature color">
       {PAL.map(c => <button key={c} className={'sw2' + (pc === c ? ' on' : '')} data-col={c} style={{ background: c }} aria-label={'Color ' + c} aria-pressed={pc === c} onClick={() => mutate(S => { itm(S, id)!.color = c })}></button>)}
       <label className={'sw2 cust' + (it.color && !PAL.includes(pc) ? ' on' : '')} title="Pick any color"><input type="color" id="f-color" data-f="color" value={palNow(okc(it.color)) || PAL[0]} aria-label="Custom color" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.color = v }) }} /></label>
@@ -246,7 +246,7 @@ function objParts({ C, it, id, owner, key, kk }: Parts): [ReactNode, ReactNode[]
 export function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState; it: Item }) {
   const kind = KIND[it.type], pm = v.view === 'map' && v.prioRows && it.type === 'task', ext = it.type === 'ext', id = it.id;
   const hasTk = ['task', 'feat', 'obj', 'ext'].includes(it.type), mo: string[] = [], more: ReactNode[] = [];
-  if (hasTk) { more.push(<Frag key="url"><label className="field">Link override<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></Frag>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('link override') }
+  if (hasTk) { more.push(<Frag key="url"><label className="field">Custom ticket link<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></Frag>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('custom ticket link') }
   if (it.type === 'task') { more.push(<Frag key="pin"><label className="field">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputMode="numeric" value={it.earliest || ''} placeholder="Auto" onFocus={beginEdit} onChange={e => { const n = +e.target.value; soft(S => { itm(S, id)!.earliest = n > 0 ? Math.floor(n) : null }) }} /></label><p className="hint">Keeps it at this step or later.</p></Frag>); if (it.earliest) mo.push('pinned to step ' + it.earliest) }
   if (it.type === 'ms' || ext) { more.push(<UnderRow key="under" C={C} it={it} />); if (it.parent) mo.push('shown under ' + (C.lbl[it.parent] || '')) }
   const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="f-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;

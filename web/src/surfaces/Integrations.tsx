@@ -21,7 +21,7 @@ export interface Intg { enabled: boolean; admin: boolean; admin_ok: boolean; adm
 /** The line under a card's buttons: a message (bad: an error), or with no message the last test's result. */
 interface Say { text: string; bad?: boolean }
 
-const INTIV: [number, string][] = [[0, 'Off: Sync now only'], [5, 'Every 5 minutes'], [15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'], [240, 'Every 4 hours'], [1440, 'Once a day']];
+const INTIV: [number, string][] = [[0, 'Off (only when you click Sync now)'], [5, 'Every 5 minutes'], [15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'], [240, 'Every 4 hours'], [1440, 'Once a day']];
 const tok = () => SS.get(K.intAdmin);
 const intApi = <T,>(m: string, u: string, b?: unknown) => api<T>(m, u, b, tok() ? { 'X-Admin-Token': tok() } : undefined);
 
@@ -79,7 +79,7 @@ function fieldMakers(p: IntItem, locked: boolean) {
   // eslint-disable-next-line @typescript-eslint/no-base-to-string
   const val = (k: string) => String(p[k] ?? '');
   const tf = (k: string, l: string, ph: string, ty = 'text', hint = '') => <div><label className="field">{l}<input data-ik={k} type={ty} defaultValue={val(k)} placeholder={ph} autoComplete="off" disabled={locked} /></label>{hint ? <p className="hint">{hint}</p> : null}</div>;
-  const token = (l: string, sayT: string) => <div><label className="field">{l}<input data-ik="token" type="password" defaultValue="" placeholder={p.has_token ? 'Saved. Type to replace it' : 'Paste a token'} autoComplete="new-password" disabled={locked} /></label><p className="hint">{p.has_token ? <><Ico n="check" /> A token is saved on the server. </> : null}{sayT}</p></div>;
+  const token = (l: string, sayT: string) => <div><label className="field">{l}<input data-ik="token" type="password" defaultValue="" placeholder={p.has_token ? 'Saved. Type a new token to replace it' : 'Paste a token'} autoComplete="new-password" disabled={locked} /></label><p className="hint">{p.has_token ? <><Ico n="check" /> A token is saved on the server. </> : null}{sayT}</p></div>;
   const ck = (k: string, l: React.ReactNode, sayT: React.ReactNode, extra?: { disabled?: boolean; checked?: boolean; onChange?: (v: boolean) => void }) => <div className="ifw"><CheckRow cls="ckf" data-ik={k} {...(extra?.checked !== undefined ? { checked: extra.checked } : { defaultChecked: !!p[k] })} onChange={extra?.onChange && (e => extra.onChange!(e.target.checked))} disabled={extra?.disabled ?? locked} inner={<span>{l}<span className="hint">{sayT}</span></span>} /></div>;
   return { tf, token, ck };
 }
@@ -128,10 +128,10 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
       {tf('ca_file', 'CA bundle on the server', '/etc/pki/tls/certs/agency-ca.pem', 'text', 'A PEM file, for an in-house certificate authority.')}<div></div>
       {ck('insecure', 'Allow self-signed certificates', 'Skips certificate checks. Test setups only.')}
       {ck('allow_http', 'Allow plain http:// addresses', 'Sends the token unencrypted. Test setups only.')}</>)}
-    <div className="icard-f">{tf('allow', h.allow_label || '', h.allow || '', 'text', `${h.allow_say} Empty: nothing syncs.`)}
+    <div className="icard-f">{tf('allow', h.allow_label || '', h.allow || '', 'text', `${h.allow_say} If you leave it empty, nothing syncs.`)}
       <div><label className="field">Check for changes<select data-ik="interval" defaultValue={String(p.interval)} disabled={locked}>{INTIV.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select></label></div></div>
     <details className="more"><summary><Ico n="chev-right" c="cv" />{jira ? 'Fields and new issues' : 'New issues'}</summary>
-      <div className="icard-f">{jira ? <>{tf('start_field', 'Start date field', 'customfield_10015')}{tf('epic_field', 'Epic link field (Data Center)', 'customfield_10014')}<p className="hint ifw">Custom fields for start dates and old-style epic links; leave blank to skip.</p>
+      <div className="icard-f">{jira ? <>{tf('start_field', 'Start date field', 'customfield_10015')}{tf('epic_field', 'Epic link field (Data Center)', 'customfield_10014')}<p className="hint ifw">Custom fields for start dates and older epic links. Leave them blank if you don't use them.</p>
         {tf('project', 'Project key for new issues', h.project || '')}{tf('issue_type', 'Issue type for new issues', 'Task')}</> : tf('project', 'Where new issues go', h.project || '')}</div>
     </details>
     <h5>Permissions</h5>
@@ -169,11 +169,11 @@ export function Integrations({ api: a }: { api: IntApi }) {
   if (!up) body = <p className="hint">Integrations need the Relyk Chains server, and it cannot be reached.</p>;
   else if (a.err) body = <p className="hint" role="alert">{'Could not load the integrations: ' + a.err}</p>;
   else if (!g) body = <p className="hint">Loading…</p>;
-  else if (!g.enabled) body = <p className="hint">Off on this server, so it calls no other system. To use Jira, GitHub or GitLab, an administrator starts the server with <code>--integrations</code> (or <code>PLANNER_INTEGRATIONS=1</code>) and an admin token.</p>;
+  else if (!g.enabled) body = <p className="hint">Integrations are off on this server, so it doesn't contact any other system. To use Jira, GitHub or GitLab, an administrator starts the server with <code>--integrations</code> (or <code>PLANNER_INTEGRATIONS=1</code>) and an admin token.</p>;
   else {
     const locked = g.admin && !g.admin_ok;
     body = <>{g.admin ? <Lock locked={locked} a={a} /> : null}
-      <p className="hint">The server makes every call and keeps the tokens. Trackers start read only; one that is off gets no calls.</p>
+      <p className="hint">The server makes every call to the trackers and keeps the tokens. Each tracker starts as read only, and one that is turned off is never contacted.</p>
       {g.items.map(p => <Card key={p.kind + ':' + (a.gen[p.kind] || 0)} p={p} locked={locked} a={a} />)}</>;
   }
   return <div id="ap-intb">{body}</div>;

@@ -49,7 +49,7 @@ try {
     w.localStorage.setItem('planner.user', 'Smoke test');
     w.sessionStorage.setItem('planner.intadmin', 'smoke-admin-token');
     w.localStorage.setItem('planner.theme', 'dark');
-    // A click opens quick edit by default; the older checks expect the drawer, so they run with Settings > Map > Click opens
+    // A click opens quick edit by default; the older checks expect the drawer, so they run with Settings > Map > Clicking an item opens
     // set to Full panel. The quick edit checks switch it back.
     w.localStorage.setItem('planner.clickopens', 'panel');
     w.addEventListener('error', e => errors.push(e.message));
@@ -397,7 +397,7 @@ try {
     ok(num(L, 'x', 'x1') === x0 && pathOf(L).getAttribute('d') !== d0 && pathOf(L).getAttribute('d') !== d2, 'double-clicking a moved piece puts only that piece back');
     click(barOf(T)); await sleep(40);
     ok($$('#grid .lnh').length > 0 && $$('#grid .lnh').every(h => !$(`#grid path.e[data-li="${h.dataset.li}"]`).classList.contains('hid')), 'with an item selected, only lines on its chain can be grabbed');
-    ok($('#dr [data-unnudge]')?.parentNode.textContent.startsWith('Line position: adjusted'), 'the link in the editor says its line position is adjusted');
+    ok($('#dr [data-unnudge]')?.parentNode.textContent.startsWith('Line moved by hand'), 'the link in the editor says its line was moved by hand');
     $('#dr [data-unnudge]').click(); await sleep(40);
     ok(pathOf(L).getAttribute('d') === d0 && !$('#dr [data-unnudge]'), 'Reset in the editor puts the line back on automatic routing');
     $('#dr [data-act=close]').click(); await sleep(40);
@@ -421,7 +421,7 @@ try {
     ok(hint === 'Move to after 1.2.1' && name('1.2.2') === n1 && name('1.1.1') === n2, 'a task row dropped among another feature\'s tasks moves into that feature');
     $('#undo').click(); await sleep(40);
     hint = dragRow('1.1.1', yOf('1') + 10); await sleep(40);
-    ok(hint.startsWith('Not here') && name('1.1.1') === n1, 'a task row dropped at objective level is refused');
+    ok(hint.startsWith("Can't drop here") && name('1.1.1') === n1, 'a task row dropped at objective level is refused');
     hint = dragRow('1.1.1', yOf('1.1.2') + 40, true); await sleep(40);
     ok(name('1.1.1') === n1 && !$('#grid .rdl') && !sel(), 'Esc cancels a row drag');
     row('1.1.2').click(); await sleep(30); $('#dr [data-act=up]').click(); await sleep(30);
@@ -446,7 +446,7 @@ try {
     $('#undo').click(); await sleep(40);
     ok(name('1.1.1') === n1 && bar().style.left === left0, 'one undo restores both');
     r = dragEl(bar(), cw, -(rows().indexOf(row('1.1.1')) - rows().indexOf(row('1'))) * 42); await sleep(40);
-    ok(/^Move to step \d+ · Not here: tasks go inside a feature/.test(r.hint) && r.lines === 1 && name('1.1.1') === n1 && bar().style.left !== left0, 'a row spot that is not allowed is refused (no drop line across the chart), without losing the step change');
+    ok(/^Move to step \d+ · Can't drop here\. Tasks go inside a feature/.test(r.hint) && r.lines === 1 && name('1.1.1') === n1 && bar().style.left !== left0, 'a row spot that is not allowed is refused (no drop line across the chart), without losing the step change');
     $('#undo').click(); await sleep(40);
     r = dragEl(bar(), cw, 52, true); await sleep(40);
     ok(name('1.1.1') === n1 && bar().style.left === left0 && !$('#grid .ghost') && !$('#grid .rdl') && !$('#grid .b.on'), 'Esc cancels the whole drag');
@@ -706,9 +706,9 @@ try {
     ok(!qe() && d.activeElement === $(`#ganttv .tll[data-id="${k.dataset.id}"]`), 'Esc in the Gantt returns focus to its row');
     $('[data-view=map]').click(); await sleep(60);
     $('#app-set').click(); await sleep(300); $('#ap-tab-map').click(); await sleep(60);
-    ok($('#ap-click [data-click=quick]').getAttribute('aria-pressed') === 'true', 'Settings > Map shows Click opens: Quick edit');
+    ok($('#ap-click [data-click=quick]').getAttribute('aria-pressed') === 'true', 'Settings > Map shows Clicking an item opens: Quick edit');
     $('#ap-click [data-click=panel]').click(); await sleep(30);
-    ok(w.localStorage.getItem('planner.clickopens') === 'panel' && $('#ap-click [data-click=panel]').getAttribute('aria-pressed') === 'true', 'Click opens: Full panel is kept in this browser');
+    ok(w.localStorage.getItem('planner.clickopens') === 'panel' && $('#ap-click [data-click=panel]').getAttribute('aria-pressed') === 'true', 'Clicking an item opens: Full panel is kept in this browser');
     $('#ap-done').click(); await sleep(300);
     pc(barOf('2.1.3')); await sleep(60);
     ok(!qe() && isOpen(), 'with Full panel, a click opens the drawer');
@@ -842,7 +842,7 @@ try {
     cm($$('[data-rp]').find(b => b.dataset.rp)); await sleep(60);
     ok(['r-page', 'r-edit', 'r-map'].every(k => $(`#cm [data-cm=${k}]`)) && $('#cm [data-sub=del]'), 'right-click on a release offers its page, edit and delete');
     await pick('#cm [data-cm=r-page]');
-    ok(!$('#relv').hidden && $('#relv .relp'), 'Open its page shows the release page');
+    ok(!$('#relv').hidden && $('#relv .relp'), 'Open release page shows the release page');
     $('[data-view=map]').click(); await sleep(60);
     const r = rowOf('2.1.3'); r.focus(); press('F10', r, {shiftKey: true}); await sleep(60);
     ok(hd() === 'Task 2.1.3', 'Shift+F10 on a focused row opens its menu');
@@ -1264,9 +1264,9 @@ try {
     $('#more-btn').click(); await sleep(30); $('#more [data-m=plan]').click(); await sleep(80);
     ok(open() && h2() === 'Plan settings' && $('#dr .dsay.scope') && d.activeElement === $('#c-ids'), 'More > Plan settings opens the plan-scoped panel, which says it is for everyone, on Item IDs');
     change($('#c-asof'), '2026-11-20'); await sleep(30);
-    ok($('#asof-btn').textContent.endsWith('(set)') && $('#dr [data-act=asof-today]'), 'setting the status date shows it in the app bar and offers Use today');
+    ok($('#asof-btn').textContent.endsWith('(fixed)') && $('#dr [data-act=asof-today]'), 'setting the status date shows it in the app bar and offers Use today');
     $('#dr [data-act=asof-today]').click(); await sleep(30);
-    ok(!$('#asof-btn').textContent.includes('(set)') && $('#c-asof').value === '' && d.activeElement === $('#c-asof') && /blank, so today/.test($('#dr').textContent), 'Use today instead clears it and keeps focus on the field');
+    ok(!$('#asof-btn').textContent.includes('(fixed)') && $('#c-asof').value === '' && d.activeElement === $('#c-asof') && /blank, so it uses today/.test($('#dr').textContent), 'Use today instead clears it and keeps focus on the field');
     {const f = $('#c-tku'); f.focus(); change(f, 'javascript:alert(1)'); await sleep(30);
       ok(f.getAttribute('aria-invalid') === 'true' && $('#dr .ferr')?.textContent.startsWith('Only http'), 'a ticket link address that is not http(s) is marked and explained');
       change(f, ''); f.blur(); await sleep(30)}
