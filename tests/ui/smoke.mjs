@@ -649,7 +649,8 @@ try {
     ok($('#q-status').value === 'blocked' && barOf('2.1.3').classList.contains('blocked'), 'changing the status in quick edit updates the bar');
     $('#undo').click(); await sleep(60); $('#undo').click(); await sleep(60);
     ok(rowOf('2.1.3').querySelector('.nm').textContent === n0 && !barOf('2.1.3').classList.contains('blocked') && qe(), 'undo takes back each quick edit change in one step, leaving quick edit open');
-    press('Escape', $('#q-name')); await sleep(60);
+    // The autosave after the two Undos re-renders the map; let it land before reading focus.
+    await sleep(1300); press('Escape', $('#q-name')); await sleep(100);
     ok(!qe() && !$('#grid .b.on') && d.activeElement === rowOf('2.1.3'), 'Esc closes quick edit and focus goes back to the item');
     pc(barOf('2.1.3')); await sleep(60); pc(barOf('2.1.3')); await sleep(60);
     ok(!qe() && !isOpen(), 'clicking the open item again closes quick edit');
