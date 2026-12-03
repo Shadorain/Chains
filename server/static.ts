@@ -17,7 +17,7 @@ declare global {
   var __RELYK_EMBED: Record<string, string> | undefined;
 }
 
-const isFile = (p: string) => {
+export const isFile = (p: string) => {
   try {
     return statSync(p).isFile();
   } catch {

@@ -152,7 +152,8 @@ export async function http(cfg: IntCfg, method: string, url: string, headers: Re
   const errBody = async (r: Response) => new TextDecoder("utf-8").decode((await readCapped(r, ERR_BODY, left, host)).slice(0, ERR_BODY));
   let raw: Uint8Array;
   try {
-    let cur = url, m = method, seen = new Map<string, number>(), hops = 0;
+    let cur = url, m = method, hops = 0;
+    const seen = new Map<string, number>();
     let r: Response;
     for (;;) {
       r = await fetchBy(cur, { method: m, headers: h, body: data, redirect: "manual", tls, keepalive: false, decompress: false } as RequestInit,

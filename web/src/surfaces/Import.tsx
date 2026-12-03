@@ -15,15 +15,21 @@ interface File_ { head: string[]; rows: Rows; name: string }
 const close = () => setView({ importOpen: false });
 const sample = (rows: Rows, i: number) => i < 0 ? '' : String(rows.map(r => r[i]).find(v => String(v ?? '').trim()) ?? '').slice(0, 60);
 
-/** A plan file or a full backup, chosen as a file or pasted. */
-async function impJson(j: { plans?: { name?: string; data?: unknown }[] }) {
-  if (Array.isArray(j.plans)) {
-    close(); let n = 0;
-    for (const p of j.plans) { const d = norm(p.data || p); if (d) { delete d.sample; await db.create(p.name || d.title, d); n++ } }
-    await reloadPlans(); toast(`Restored ${n} ${n === 1 ? 'plan' : 'plans'} from the backup.`); return;
+/** A plan file or a full backup, chosen as a file or pasted. The dialog closes once everything is in; a restore that
+ * fails partway says how far it got (say) and leaves the dialog open. */
+async function impJson(j: unknown, say: (m: string) => void) {
+  const o = j as { plans?: { name?: string; data?: unknown }[] };
+  if (Array.isArray(o.plans)) {
+    let n = 0;
+    for (const p of o.plans) {
+      const d = norm(p.data || p); if (!d) continue; delete d.sample;
+      try { await db.create(p.name || d.title, d) } catch (e) { await reloadPlans(); say(`Restored ${n} of ${o.plans.length} plans, then the server refused one: ${(e as Error).message}`); return }
+      n++;
+    }
+    await reloadPlans(); close(); toast(`Restored ${n} ${n === 1 ? 'plan' : 'plans'} from the backup.`); return;
   }
-  const d = norm(j); if (!d) throw new Error('it is not a plan file from Relyk Chains');
-  close(); delete d.sample; await newPlan(d, d.title); toast('Plan file imported as a new plan.');
+  const d = norm(o); if (!d) throw new Error('it is not a plan file from Relyk Chains');
+  delete d.sample; if (await newPlan(d, d.title)) { close(); toast('Plan file imported as a new plan.') }
 }
 
 function Mapping({ f, m, setM, obj, setObj, dest, setDest }: { f: File_; m: FieldMap; setM: (m: FieldMap) => void; obj: string; setObj: (s: string) => void; dest: string; setDest: (s: string) => void }) {
@@ -33,6 +39,8 @@ function Mapping({ f, m, setM, obj, setObj, dest, setDest }: { f: File_; m: Fiel
     <div className="imt">{IFIELDS.map(([k, l, req]) => <Fragment key={k}>
       <label htmlFor={'im-' + k}>{l + (req ? ' *' : '')}</label>
       <select id={'im-' + k} data-imf={k} value={m[k]} onChange={e => setM({ ...m, [k]: +e.target.value })}>
+        {/* Columns are positional and their headings may repeat or be blank. */}
+        {/* eslint-disable-next-line @eslint-react/no-array-index-key */}
         <option value="-1">Not in file</option>{f.head.map((h, i) => <option key={i} value={i}>{h || 'Column ' + (i + 1)}</option>)}
       </select>
       <span className="muted imex" id={'ix-' + k}>{sample(f.rows, m[k]!)}</span>
@@ -47,8 +55,11 @@ function Mapping({ f, m, setM, obj, setObj, dest, setDest }: { f: File_; m: Fiel
 function Body() {
   const { S } = usePlan(), [msg, setMsg] = useState(''), [f, setF] = useState<File_ | null>(null), [m, setM] = useState<FieldMap>({});
   const [obj, setObj] = useState(''), [dest, setDest] = useState('new'), px = useRef<HTMLTextAreaElement>(null);
-  const src = f && { head: f.head, rows: f.rows, m, objName: (obj || 'Imported work').trim() };
-  const prev = useMemo(() => { if (!src) return null; const b = buildImport(src); return { b, sum: impSummary(b, dest === 'cur' ? S : null), notes: impNotes(b) } }, [f, m, obj, dest, S]);
+  const prev = useMemo(() => {
+    if (!f) return null;
+    const b = buildImport({ head: f.head, rows: f.rows, m, objName: (obj || 'Imported work').trim() });
+    return { b, sum: impSummary(b, dest === 'cur' ? S : null), notes: impNotes(b) };
+  }, [f, m, obj, dest, S]);
   const show = (rows: Rows, name: string) => {
     if (rows.length < 2) { setMsg('That file has no data rows.'); return }
     const head = rows[0]!.map(h => String(h).trim());
@@ -57,25 +68,25 @@ function Body() {
   const file = async (fl: File) => {
     setMsg('Reading ' + fl.name + '…');
     try {
-      if (/\.json$/i.test(fl.name)) { await impJson(JSON.parse(await fl.text())); return }
+      if (/\.json$/i.test(fl.name)) { await impJson(JSON.parse(await fl.text()), setMsg); return }
       const rows = /\.xlsx$/i.test(fl.name) ? await readXlsx(await fl.arrayBuffer()) : parseCSV(await fl.text()); setMsg(''); show(rows, fl.name);
     } catch (e) { setMsg('Could not read that file: ' + (e as Error).message) }
   };
   const paste = async () => {
     const t = px.current!.value.trim(); if (!t) { setMsg('Paste CSV text or a plan file first.'); return }
-    if (t[0] === '{') { try { await impJson(JSON.parse(t)) } catch (e) { setMsg('Could not read that plan file: ' + (e as Error).message) } return }
+    if (t[0] === '{') { try { await impJson(JSON.parse(t), setMsg) } catch (e) { setMsg('Could not read that plan file: ' + (e as Error).message) } return }
     show(parseCSV(t), 'pasted text');
   };
   const go = async () => {
-    const b = buildImport(src!); close();
-    if (dest === 'cur') { const x = mutate(S => impApply(S, b)); toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`) }
-    else { const d = blank(); d.items = []; impApply(d, b); d.title = f!.name.replace(/\.[^.]+$/, '') || 'Imported plan'; await newPlan(d, d.title); toast(`Imported ${b.counts.task} tasks into a new plan.`) }
+    const b = buildImport({ head: f!.head, rows: f!.rows, m, objName: (obj || 'Imported work').trim() });
+    if (dest === 'cur') { const x = mutate(S => impApply(S, b)); close(); toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`) }
+    else { const d = blank(); d.items = []; impApply(d, b); d.title = f!.name.replace(/\.[^.]+$/, '') || 'Imported plan'; if (await newPlan(d, d.title)) { close(); toast(`Imported ${b.counts.task} tasks into a new plan.`) } }
   };
   const c = prev?.b.counts;
   return <>
     <h2 id="impt">Import from CSV or Excel</h2>
     <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from Relyk Chains also works. Choose a file, check which column feeds each field, then import.</p>
-    <div className="btns"><input type="file" id="impf" accept=".csv,.tsv,.txt,.xlsx,.json" aria-label="Choose a CSV, Excel or plan file" onChange={e => { const fl = e.target.files?.[0]; if (fl) file(fl) }} /><span id="impmsg" className="muted" role="status">{msg}</span></div>
+    <div className="btns"><input type="file" id="impf" accept=".csv,.tsv,.txt,.xlsx,.json" aria-label="Choose a CSV, Excel or plan file" onChange={e => { const fl = e.target.files?.[0]; if (fl) void file(fl) }} /><span id="impmsg" className="muted" role="status">{msg}</span></div>
     <details className="impp"><summary><Ico n="chev-right" c="cv" />Or paste CSV text or a plan file</summary><textarea id="impx" ref={px} spellCheck={false} aria-label="CSV text or plan file" style={{ height: '140px' }}></textarea><div className="btns"><button className="btn" id="impparse" onClick={paste}>Read pasted text</button></div></details>
     <div id="impmap">{f && prev ? <>
       <Mapping f={f} m={m} setM={setM} obj={obj} setObj={setObj} dest={dest} setDest={setDest} />

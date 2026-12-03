@@ -3,8 +3,8 @@
 // handlers.js, actions.js (moveRow, gateRow, relGateRow, underRow) and the outside click in wiring.js.
 import { useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { clampLag, days, fd, dn, KIND, LBL, lagTxt, link, okd, okUrl, RST, tkKey, tkUrl, todayIso, TWMAX, TWMIN, TYPES, XS } from '../model/core';
-import { downOf, held, linkState, prioPut, rkTxt, tasksUnder } from '../model/compute';
-import type { Computed, Item, Link, Plan, Release, RelStat } from '../model/types';
+import { downOf, featsOf, held, linkState, prioPut, rkTxt, tasksUnder } from '../model/compute';
+import type { Computed, Item, Link, Plan, Release, RelStat, RelStatus } from '../model/types';
 import { api } from '../state/api';
 import { usePlan, useStore, useView } from '../state/hooks';
 import { del, edLk, go, move, moveGate, moveRelGate, moveTo, placeItem, prioMove, gateTxt, allowTxt } from '../state/items';
@@ -13,8 +13,9 @@ import { beginEdit, dtFmt, mutate, setView, soft, store, type ViewState } from '
 import { addItem } from '../state/actions';
 import { Ico } from '../ui/Icon';
 import { LiveSync } from './Sync';
-import { CheckRow, CommitInput, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf, PanelHd, RelSay, relLeft } from './edparts';
-import { featDone, featLate, featRisk, featsOf, KindGlyph, okc, PAL, palNow } from './rowbits';
+import { CheckRow, CommitInput, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf, PanelHd, RelSay } from './edparts';
+import { relLeft } from '../state/releases';
+import { featDone, featLate, featRisk, KindGlyph, okc, PAL, palNow } from './rowbits';
 
 // ------------------------------------------------------------------ open, close, focus return
 /** Opens Plan settings; k scrolls a Live sync row into view. */
@@ -51,21 +52,22 @@ function useOutsideClose() {
     const inPanel = (t: Element) => !t.isConnected || !!t.closest('#dr,#hp,.drh,.gnw,.ov,.lnh,.hsb,[role=dialog]');
     const sig = () => { const v = store.get().v; return [v.sel, v.selRel, v.calOpen, v.histOpen].join() };
     const down = (e: PointerEvent) => { press = e.button === 0 && e.isPrimary !== false && !inPanel(e.target as Element) ? { x: e.clientX, y: e.clientY } : null };
-    const up = () => setTimeout(() => { press = null }, 0), cancel = () => { press = null };
+    let tUp: number | undefined, tClose: number | undefined;
+    const up = () => { clearTimeout(tUp); tUp = window.setTimeout(() => { press = null }, 0) }, cancel = () => { press = null };
     const click = (e: MouseEvent) => {
       const p = press; press = null; const v = store.get().v;
       if (!p || !(v.sel || v.selRel || v.calOpen || v.histOpen) || inPanel(e.target as Element) || Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 6) return;
       const k = sig();
-      setTimeout(() => { if (sig() !== k) return; const v = store.get().v; if (v.sel || v.selRel || v.calOpen) closeEditor(); if (store.get().v.histOpen) setView({ histOpen: false }) }, 0);
+      clearTimeout(tClose); tClose = window.setTimeout(() => { if (sig() !== k) return; const v = store.get().v; if (v.sel || v.selRel || v.calOpen) closeEditor(); if (store.get().v.histOpen) setView({ histOpen: false }) }, 0);
     };
     document.addEventListener('pointerdown', down, true); addEventListener('pointerup', up, true); addEventListener('pointercancel', cancel, true); document.addEventListener('click', click, true);
-    return () => { document.removeEventListener('pointerdown', down, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); document.removeEventListener('click', click, true) };
+    return () => { clearTimeout(tUp); clearTimeout(tClose); document.removeEventListener('pointerdown', down, true); removeEventListener('pointerup', up, true); removeEventListener('pointercancel', cancel, true); document.removeEventListener('click', click, true) };
   }, []);
 }
 
 // ------------------------------------------------------------------ sections (decision 40)
 let edSec: Record<string, boolean> | null = null;
-const edSecs = () => { if (!edSec) { try { edSec = JSON.parse(LS.get(K.edsec) || '{}') || {} } catch { edSec = {} } } return edSec! };
+const edSecs = () => { if (!edSec) { try { edSec = JSON.parse(LS.get(K.edsec) || '{}') as Record<string, boolean> || {} } catch { edSec = {} } } return edSec };
 const edOpen = (k: string) => k === 'more' ? LS.get(K.edmore) === '1' : !!edSecs()[k];
 /** A collapsed section, open or closed per viewer; its summary names what is set inside. */
 function EdBox({ k, title, say, children }: { k: string; title: string; say?: string | false | 0; children: ReactNode }) {
@@ -86,6 +88,8 @@ function ItemHistory({ id }: { id: string }) {
     if (!e.currentTarget.open || !cur) return;
     try {
       const cs = await api<{ user?: string; ts: number; field: string; old?: string; new?: string }[]>('GET', `/api/plans/${encodeURIComponent(cur.id)}/changes?item=${encodeURIComponent(id)}&limit=100`);
+      // A read-only snapshot, replaced whole on each load.
+      // eslint-disable-next-line @eslint-react/no-array-index-key
       setBody(cs.length ? cs.map((c, i) => <div key={i} className="hc"><div className="hcm"><b>{c.user || ''}</b>{' '}<span className="muted">{dtFmt(c.ts)}</span></div>
         <div>{(c.old || c.new) && !['Created', 'Deleted', 'Plan created'].includes(c.field) ? <>{c.field + ' '}<span className="hold">{c.old || 'empty'}</span>{' '}<Ico n="chev-right" c="harr" />{' '}<span className="hnew">{c.new || 'empty'}</span></> : c.field}</div></div>) : <p className="muted">No changes recorded yet.</p>);
     } catch (err) { setBody(<p className="muted">{(err as Error).message}</p>) }
@@ -121,7 +125,8 @@ const linkOf = (S: Plan, n: string, d: string) => itm(S, n)?.deps.find(x => x.id
 /** A link as one row (its item, type tag, state, edit and remove); type, lag, status and note open under it on Edit. */
 function DepCard({ C, n, l, bump }: { C: Computed; n: Item; l: Link; bump: () => void }) {
   const s = linkState(C, l), bk = l.st === 'blocked', id = l.id, on = edLk.has(n.id + '>' + id), name = C.lbl[id];
-  const setL = (f: 'type' | 'st' | 'lag', v: string) => mutate(S => { const x = linkOf(S, n.id, id); if (!x) return; if (f === 'lag') x.lag = clampLag(v); else x[f] = v });
+  // The selects offer only LinkType and Link['st'] values.
+  const setL = (f: 'type' | 'st' | 'lag', v: string) => mutate(S => { const x = linkOf(S, n.id, id); if (!x) return; if (f === 'lag') x.lag = clampLag(v); else if (f === 'type') x.type = v as Link['type']; else x.st = v === 'blocked' ? 'blocked' : 'auto' });
   return <div className={`dep ${l.type}${bk ? ' bk' : ''}`} id={'dep-' + id}>
     <div className="dtop"><KindGlyph C={C} n={C.map[id]!} /><button className="lnk" data-go={id} onClick={() => go(id)}>{nameOf(C, id)}</button><i className={`tp ${l.type}${bk ? ' bk' : ''}`}>{l.type + lagTxt(l)}</i><span className={'dst ' + s.toLowerCase()}>{s}</span>
       <button className="btn icon sm dlk" id={'dlo-' + id} data-lko={id} aria-expanded={on} aria-controls={'dlk-' + id} aria-label={`Edit the link to ${name}`} title="Type, lag, status and note" onClick={e => { const k = n.id + '>' + id; if (!edLk.delete(k)) edLk.add(k); e.currentTarget.focus(); bump() }}><Ico n="chev-down" c="cv" /></button>
@@ -214,16 +219,16 @@ function RelOpts({ S }: { S: Plan }) { return <>{S.releases.map(r => <option key
 function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState; it: Item }) {
   const kind = KIND[it.type], pm = v.view === 'map' && v.prioRows && it.type === 'task', ext = it.type === 'ext', id = it.id;
   const hasTk = ['task', 'feat', 'obj', 'ext'].includes(it.type), mo: string[] = [], more: ReactNode[] = [];
-  if (hasTk) { more.push(<><label className="field">Link override<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('link override') }
-  if (it.type === 'task') { more.push(<><label className="field">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputMode="numeric" value={it.earliest || ''} placeholder="Auto" onFocus={beginEdit} onChange={e => { const n = +e.target.value; soft(S => { itm(S, id)!.earliest = n > 0 ? Math.floor(n) : null }) }} /></label><p className="hint">Keeps it at this step or later.</p></>); if (it.earliest) mo.push('pinned to step ' + it.earliest) }
-  if (it.type === 'ms' || ext) { more.push(<UnderRow C={C} it={it} />); if (it.parent) mo.push('shown under ' + (C.lbl[it.parent] || '')) }
+  if (hasTk) { more.push(<Frag key="url"><label className="field">Link override<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></Frag>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('link override') }
+  if (it.type === 'task') { more.push(<Frag key="pin"><label className="field">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputMode="numeric" value={it.earliest || ''} placeholder="Auto" onFocus={beginEdit} onChange={e => { const n = +e.target.value; soft(S => { itm(S, id)!.earliest = n > 0 ? Math.floor(n) : null }) }} /></label><p className="hint">Keeps it at this step or later.</p></Frag>); if (it.earliest) mo.push('pinned to step ' + it.earliest) }
+  if (it.type === 'ms' || ext) { more.push(<UnderRow key="under" C={C} it={it} />); if (it.parent) mo.push('shown under ' + (C.lbl[it.parent] || '')) }
   const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="f-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;
   const key = <label className="field">Ticket key<F it={it} f="key" id="f-key" placeholder="e.g. UDM-1031" /></label>, kk = String(it.key || '').trim();
   const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<select id="f-status" data-f="status" value={val} onChange={e => setStatus(id, e.target.value)}>{opts.map(([v, l]) => opt(v, l))}</select></label>;
   const due = (label: string) => <label className="field">{label}<DateIn id="f-due" data-f="due" value={it.due} set={(S, v) => { itm(S, id)!.due = v }} /></label>;
   const date = (f: 'startBy' | 'startedOn' | 'doneOn', label: string) => <label className="field">{label}<DateIn id={'f-' + f} data-f={f} value={it[f]} set={(S, v) => { itm(S, id)![f] = v }} /></label>;
   const crit = C.crit.has(id) ? [<br />, 'On the critical path.'] : [];
-  let body: ReactNode = null; const side: ReactNode[] = [];
+  let body: ReactNode; const side: ReactNode[] = [];
   if (it.type === 'task') {
     const s = C.step[id], ef = C.eff[id]!, ls = C.links(it), lt = (l: Link) => C.lbl[l.id] + ' ' + (C.isX(l.id) ? 'is delivered' : l.type[0] === 'S' ? 'starts' : 'finishes');
     const sw = ls.filter(l => l.type[1] === 'S' && !C.sat(l)), fw = ls.filter(l => l.type[1] === 'F' && !C.sat(l)), bl = ls.filter(l => l.st === 'blocked');
@@ -306,7 +311,7 @@ function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState; it: I
     {body}
     <div className="edsecs">{side}
       <EdBox k="notes" title="Notes" say={nt && (nt.length > 40 ? nt.slice(0, 40).trimEnd() + '…' : nt)}><textarea id="f-notes" data-f="notes" aria-label="Notes" placeholder="Acceptance criteria, links, ticket numbers" value={it.notes} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.notes = v }) }} /></EdBox>
-      {more.length ? <EdBox k="more" title="More options" say={mo.join(', ')}>{more.map((m, i) => <Frag key={i}>{m}</Frag>)}</EdBox> : null}
+      {more.length ? <EdBox k="more" title="More options" say={mo.join(', ')}>{more}</EdBox> : null}
       <ItemHistory key={id} id={id} /></div>
     <div className="acts">{pm ? <><button className="btn" data-act="up" title="Move up the priority order" disabled={C.rank[id] === 1} onClick={up('up')}>Move up</button><button className="btn" data-act="down" title="Move down the priority order" disabled={!C.rank[id]} onClick={up('down')}>Move down</button></>
       : <><button className="btn" data-act="up" onClick={up('up')}>Move up</button><button className="btn" data-act="down" onClick={up('down')}>Move down</button></>}
@@ -316,7 +321,7 @@ function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState; it: I
 function Frag({ children }: { children: ReactNode }) { return <>{children}</> }
 
 // ------------------------------------------------------------------ release editor
-function ReleaseEditor({ S, C, v, rx }: { S: Plan; C: Computed; v: ViewState; rx: RelStat }) {
+function ReleaseEditor({ C, v, rx }: { C: Computed; v: ViewState; rx: RelStat }) {
   const r = rx.r, rid = r.id, pct = rx.ts.length ? Math.round(rx.done / rx.ts.length * 100) : 0, lp = relLeft(rx);
   const [lst, setLst] = useState<string | null>(null), lk = lst && lp.some(p => p.k === lst) ? lst : '';
   const setR = (f: 'name' | 'target' | 'notes' | 'due', val: string) => soft(S => { const x = S.releases.find(x => x.id === rid); if (x) x[f] = val });
@@ -330,7 +335,7 @@ function ReleaseEditor({ S, C, v, rx }: { S: Plan; C: Computed; v: ViewState; rx
     {lk ? <div className="ilist">{chips(rx[lk as 'todo' | 'up' | 'ms' | 'xt'])}</div> : null}
     {v.view === 'map' && rx.ts.length ? <><CheckRow cls="pk rhd" id="f-rhide" checked={v.relHide === rid} onChange={e => setView({ relHide: e.target.checked ? rid : null })} inner={<span className="nm">Hide the rest</span>} /><p className="hint">Shows only the rows with this release's work and what it waits on, until you close the release.</p></> : null}
     <label className="field">Name{rf('name', 'f-name')}</label>
-    <div className="two"><label className="field">Target{rf('target', 'f-target', { placeholder: 'e.g. end of PI or a date' })}</label><label className="field">Status<select id="f-rstatus" data-rf="status" value={r.status} onChange={e => { const val = e.target.value; mutate(S => { const x = S.releases.find(x => x.id === rid); if (x) x.status = val }) }}>{Object.entries(RST).map(([k, l]) => opt(k, l))}</select></label></div>
+    <div className="two"><label className="field">Target{rf('target', 'f-target', { placeholder: 'e.g. end of PI or a date' })}</label><label className="field">Status<select id="f-rstatus" data-rf="status" value={r.status} onChange={e => { const val = e.target.value as RelStatus; mutate(S => { const x = S.releases.find(x => x.id === rid); if (x) x.status = val }) }}>{Object.entries(RST).map(([k, l]) => opt(k, l))}</select></label></div>
     <label className="field">Due date<DateIn id="f-rdue" data-rf="due" value={r.due || ''} set={(S, val) => { const x = S.releases.find(x => x.id === rid); if (x) x.due = val }} /></label>{rx.land ? <RelGateRow C={C} x={rx} /> : null}<RelSay C={C} x={rx} />
     <div className="info">{J(<b>{`${rx.done} of ${rx.ts.length} tasks done (${pct}%)`}</b>, rx.land ? [<br />, `Last task lands after step ${rx.land}.`] : null, rx.blk ? [<br />, `${rx.blk} blocked or held up by a blocker.`] : null)}</div>
     <h3>{'Features '}<span>{rx.feats.length}</span></h3><div className="ilist">{rx.feats.length ? rx.feats.map(d => <ItemChip key={d} C={C} d={d} pre={<FeatDot C={C} f={C.map[d]!} />} />) : <p className="muted">Assign a feature from its editor.</p>}</div>
@@ -375,18 +380,22 @@ export function Editor({ openSettings }: { openSettings: () => void }) {
   const it = v.sel ? C.map[v.sel] : undefined, rx = v.selRel ? C.rel.find(x => x.r.id === v.selRel) : undefined, open = !!(it || rx || v.calOpen);
   useOutsideClose();
   // Focus return: when the editor closes with focus inside it, focus goes back to where it was opened from.
-  const was = useRef<[string | null, string | null, boolean]>([null, null, false]), ref = useRef<HTMLElement>(null);
-  // Read before the commit removes the drawer's fields: whether focus is in the editor that is closing.
-  const inside = !open && (backNext || !!ref.current?.contains(document.activeElement));
+  const was = useRef<[string | null, string | null, boolean]>([null, null, false]), ref = useRef<HTMLElement>(null), gone = useRef(false);
   useLayoutEffect(() => {
-    const [id, rid, cal] = was.current;
+    const [id, rid, cal] = was.current, inside = !open && (backNext || gone.current);
+    gone.current = false;
     if (!open) backNext = false;
     if (!open && (id || rid || cal) && inside) edBack(v, id, rid, cal);
     was.current = [it ? it.id : null, rx ? rx.r.id : null, v.calOpen && !it && !rx];
   });
   let body: ReactNode = null;
   if (v.calOpen && !it && !rx) body = <PlanSettings S={S} openSettings={openSettings} />;
-  else if (rx) body = <ReleaseEditor key={rx.r.id} S={S} C={C} v={v} rx={rx} />;
+  else if (rx) body = <ReleaseEditor key={rx.r.id} C={C} v={v} rx={rx} />;
   else if (it) body = <ItemEditor key={it.id} S={S} C={C} v={v} it={it} />;
-  return <aside id="dr" ref={ref} className={'panel' + (open ? ' open' : '')} aria-label="Edit item">{body}</aside>;
+  return <aside id="dr" ref={ref} className={'panel' + (open ? ' open' : '')} aria-label="Edit item">{body}{open ? <FocusProbe box={ref} onGone={x => { gone.current = x }} /> : null}</aside>;
+}
+/** Records, as the drawer's fields unmount and before the commit removes them, whether focus was in them. */
+function FocusProbe({ box, onGone }: { box: React.RefObject<HTMLElement | null>; onGone: (inside: boolean) => void }) {
+  useLayoutEffect(() => () => onGone(!!box.current?.contains(document.activeElement)), [box, onGone]);
+  return null;
 }

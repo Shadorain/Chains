@@ -1,5 +1,5 @@
 // Small pieces of the editor drawer (editor.js, actions.js, map.js, views.js and core.js helpers it draws with).
-import { Children, useEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { days, fd, TYPES, tag } from '../model/core';
 import { lateHeld, rkTxt, tasksUnder, upOf } from '../model/compute';
 import type { Computed, Item, Link, RelStat } from '../model/types';
@@ -17,7 +17,9 @@ export function J(...p: ReactNode[]): ReactNode[] {
     out.push(x);
   };
   p.forEach(walk);
-  return Children.toArray(out);
+  // J's pieces are a fixed sequence for each call, so a piece's place is its identity.
+  // eslint-disable-next-line @eslint-react/no-array-index-key
+  return out.map((x, i) => typeof x === 'string' ? x : <Fragment key={i}>{x}</Fragment>);
 }
 
 
@@ -54,9 +56,6 @@ export function DateSay({ C, it }: { C: Computed; it: Item }) {
   if (f.fl) l.push([`Finished ${days(f.fl)} after its due date.`]);
   return l.length ? <p className="dsay">{J(l.map((x, i) => [i ? <br /> : null, x]))}</p> : null;
 }
-/** What's left to release it (views.js relLeft). */
-export const relLeft = (x: RelStat) => ([['todo', 'task', 'tasks', 'left in the release'], ['up', 'prerequisite', 'prerequisites', 'outside it'], ['ms', 'milestone', 'milestones', 'not reached'], ['xt', 'external', 'externals', 'not delivered']] as const)
-  .filter(([k]) => x[k].length).map(([k, a, b, w]) => ({ k, t: `${x[k].length} ${x[k].length === 1 ? a : b} ${w}` }));
 /** A release's overdue and at-risk lines (views.js relSay). */
 export function RelSay({ C, x }: { C: Computed; x: RelStat }) {
   const after = x.after || [], xl = x.xlate || [];
@@ -68,11 +67,13 @@ export function RelSay({ C, x }: { C: Computed; x: RelStat }) {
  * It keeps what's typed until then and shows the plan's value again when it changes or a change is refused. */
 export function CommitInput({ value, onCommit, ...rest }: { value: string; onCommit: (v: string, el: HTMLInputElement) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue'> & Record<`data-${string}`, string>) {
   const ref = useRef<HTMLInputElement>(null), cur = useRef(value), cb = useRef(onCommit);
-  cur.current = value; cb.current = onCommit;
+  useLayoutEffect(() => { cur.current = value; cb.current = onCommit });
   useEffect(() => { const el = ref.current!; if (el.value !== value) el.value = value }, [value]);
   useEffect(() => {
     const el = ref.current!;
-    el.onchange = () => { cb.current(el.value, el); setTimeout(() => { if (el.isConnected && document.activeElement !== el && el.value !== cur.current) el.value = cur.current }) };
+    let t: number | undefined;
+    el.onchange = () => { cb.current(el.value, el); clearTimeout(t); t = window.setTimeout(() => { if (el.isConnected && document.activeElement !== el && el.value !== cur.current) el.value = cur.current }) };
+    return () => { clearTimeout(t); el.onchange = null };
   }, []);
   return <input ref={ref} defaultValue={value} {...rest} />;
 }

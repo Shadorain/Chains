@@ -61,20 +61,28 @@ function Changes({ cs, more, older }: { cs: Change[]; more: boolean; older: () =
 
 type List = { k: 'loading' } | { k: 'err'; msg: string } | { k: 'versions'; vs: Version[] } | { k: 'changes'; cs: Change[]; more: boolean };
 function HistList() {
-  const t = tab.use(), n = reloads.use(), cur = useStore(s => s.cur), [list, setList] = useState<List>({ k: 'loading' });
+  const t = tab.use(), n = reloads.use(), cur = useStore(s => s.cur), [list, setList] = useState<List>({ k: 'loading' }), seq = useRef(0);
   const id = cur?.id, rev = cur?.rev, upd = cur?.updated;
   const load = async (before?: number) => {
     if (!store.get().cur) return;
+    // Only the latest request may land: a slow reply for another plan or tab is dropped.
+    const my = ++seq.current;
     try {
-      if (tab.get() === 'versions') setList({ k: 'versions', vs: await api<Version[]>('GET', planUrl('versions?limit=300')) });
+      if (tab.get() === 'versions') { const vs = await api<Version[]>('GET', planUrl('versions?limit=300')); if (my === seq.current) setList({ k: 'versions', vs }) }
       else {
         const cs = await api<Change[]>('GET', planUrl(`changes?limit=150${before ? `&before=${before}` : ''}`));
-        setList(l => ({ k: 'changes', cs: before && l.k === 'changes' ? [...l.cs, ...cs] : cs, more: cs.length === 150 }));
+        if (my === seq.current) setList(l => ({ k: 'changes', cs: before && l.k === 'changes' ? [...l.cs, ...cs] : cs, more: cs.length === 150 }));
       }
-    } catch (e) { setList({ k: 'err', msg: (e as Error).message }) }
+    } catch (e) { if (my === seq.current) setList({ k: 'err', msg: (e as Error).message }) }
   };
   // Every save that changed something, a plan opened and a restore reload it, as store.js called loadHist().
-  useEffect(() => { load() }, [t, n, id, rev, upd]);
+  useEffect(() => {
+    // Fetching: the list lands when the reply does, not synchronously.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    void load();
+    const s = seq;
+    return () => { s.current++ };
+  }, [t, n, id, rev, upd]);
   return <div id="hpl">{list.k === 'loading' || list.k !== 'err' && list.k !== t ? <p className="muted">Loading…</p>
     : list.k === 'err' ? <p className="muted">{'Could not load history: ' + list.msg}</p>
     : list.k === 'versions' ? <Versions vs={list.vs} reload={() => load()} />
@@ -101,16 +109,16 @@ const inPanel = (t: Element) => !t.isConnected || !!t.closest('#dr,#hp,.drh,.ov,
 function useOutsideClose(open: boolean) {
   useEffect(() => {
     if (!open) return;
-    let press: { x: number; y: number } | null = null;
+    let press: { x: number; y: number } | null = null, timer: number | undefined;
     const sig = () => { const v = store.get().v; return [v.sel, v.selRel, v.calOpen, v.histOpen].join() };
     const down = (e: PointerEvent) => { press = e.button === 0 && e.isPrimary !== false && !inPanel(e.target as Element) ? { x: e.clientX, y: e.clientY } : null };
     const click = (e: MouseEvent) => {
       const p = press; press = null;
       if (!p || inPanel(e.target as Element) || Math.abs(e.clientX - p.x) + Math.abs(e.clientY - p.y) > 6) return;
-      const k = sig(); setTimeout(() => { if (sig() === k && store.get().v.histOpen) setView({ histOpen: false }) }, 0);
+      const k = sig(); clearTimeout(timer); timer = window.setTimeout(() => { if (sig() === k && store.get().v.histOpen) setView({ histOpen: false }) }, 0);
     };
     document.addEventListener('pointerdown', down, true); document.addEventListener('click', click, true);
-    return () => { document.removeEventListener('pointerdown', down, true); document.removeEventListener('click', click, true) };
+    return () => { clearTimeout(timer); document.removeEventListener('pointerdown', down, true); document.removeEventListener('click', click, true) };
   }, [open]);
 }
 
@@ -131,7 +139,7 @@ export function SaveVersion() {
         <Dialog.Content className="dlg" aria-modal="true" aria-labelledby="vdh" aria-describedby={undefined} onPointerDownOutside={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}
           onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
           <h2 id="vdh">Save a named version</h2><p>Name this point so you can find it in History and restore it later.</p>
-          <label className="field">Version name<input id="vdn" ref={ref} placeholder="e.g. Baseline after PI planning" onKeyDown={e => { if (e.key === 'Enter') save() }} /></label>
+          <label className="field">Version name<input id="vdn" ref={ref} placeholder="e.g. Baseline after PI planning" onKeyDown={e => { if (e.key === 'Enter') void save() }} /></label>
           <div className="btns"><button className="btn pri" id="vd-save" onClick={save}>Save version</button><button className="btn" id="vd-close" onClick={() => vdl.set(false)}>Cancel</button></div>
         </Dialog.Content>
       </Dialog.Overlay>

@@ -45,8 +45,8 @@ function PlansPrefs({ close }: { close: () => void }) {
 /** open/onClose come from App; closing asks the Integrations cards first (unsaved edits hold the dialog once). */
 export function Settings({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [tab, setTab] = useState(() => LS.get(K.apsec) || 'gen'), list = useRef<HTMLDivElement>(null);
-  const int = useIntegrations(open, () => pick('int'));
   const pick = (k: string) => { setTab(k); LS.set(K.apsec, k) };
+  const int = useIntegrations(open, () => pick('int'));
   const close = () => { if (int.canClose()) onClose() };
   const secs: Sec[] = [
     { k: 'gen', label: 'General', icon: 'user', body: <General /> },

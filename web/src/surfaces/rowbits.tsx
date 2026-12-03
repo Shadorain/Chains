@@ -7,6 +7,8 @@ import type { Computed, Item, Plan } from '../model/types';
 export const PAL = ['#3673cb', '#038586', '#725abd', '#b64466', '#cd9130', '#3b874a', '#708c34', '#93499e', '#4391b1', '#535c66'];
 const PAL0 = ['#2f6fdb', '#0c8599', '#7048e8', '#c2255c', '#f59f00', '#2b8a3e', '#5c940d', '#9c36b5', '#1098ad', '#495057'];
 export const palNow = (c: string) => { const i = PAL0.indexOf(c); return i < 0 ? c : PAL[i]! };
+// A stored colour is any value from a plan file.
+// eslint-disable-next-line @typescript-eslint/no-base-to-string
 export const okc = (v: unknown) => /^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : '';
 
 /** The feature colour of a row: its own (feature) or its parent feature's. */
@@ -18,14 +20,13 @@ export function Fcs({ C, n }: { C: Computed; n: Item }) {
   const c = fcol(C, n);
   return c ? <i className={'fcs ' + n.type} style={{ background: c }}></i> : null;
 }
-export const featsOf = (C: Computed, o: Item) => (C.kids[o.id] || []).filter(f => f.type === 'feat');
 export const featDone = (C: Computed, f: Item) => { const ts = tasksUnder(C, f); return ts.length > 0 && ts.every(t => t.status === 'done') };
 export const featLate = (C: Computed, f: Item) => tasksUnder(C, f).some(t => C.df[t.id]?.od || C.df[t.id]?.ls);
 export const featRisk = (C: Computed, f: Item) => !featLate(C, f) && tasksUnder(C, f).some(t => C.df[t.id]?.rk);
 
 /** A row's accessible name: kind, ID, name and state, which the map and Gantt otherwise show only by colour and shape. */
 export function rowLbl(C: Computed, n: Item) {
-  const ts = n.type === 'obj' || n.type === 'feat' ? tasksUnder(C, n) : null, f = C.df[n.id] || {} as Computed['df'][string];
+  const ts = n.type === 'obj' || n.type === 'feat' ? tasksUnder(C, n) : null, f = C.df[n.id] || {};
   return `${KIND[n.type]} ${C.lbl[n.id]} ${n.name || 'Untitled'}: ${ts ? `${ts.filter(t => t.status === 'done').length} of ${ts.length} tasks done` : LBL[C.eff[n.id]!]}${f.od ? `, overdue ${days(f.od)}` : f.ls ? `, late start ${days(f.ls)}` : ''}${f.rk && !f.od ? ', at risk' : ''}${!ts && held(C, n.id) ? ', held up by blocked work' : ''}`;
 }
 

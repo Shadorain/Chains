@@ -3,7 +3,7 @@
 // Keys are group/project#iid; epics are group&iid.
 import { get, isDict, or, quote, str, strip, truthy, urlencode, urlparse, type PyVal } from "../py";
 import {
-  at, day, gitAllowed, gitCat, gitKeyOk, INT_MAX, INT_PAGES, iter, num, og, rec, refKey, refScope, step,
+  at, day, gitAllowed, gitCat, gitKeyOk, INT_MAX, iter, num, og, pages, rec, refKey, refScope, step,
   type Provider, type Rec, type StepResult,
 } from "./common";
 import { http, IntError, type IntCfg } from "./http";
@@ -61,13 +61,8 @@ export const GitLab: Provider = {
     const pq = quote(proj, "");
     const q: [string, unknown][] = [["scope", "all"], ["per_page", 100]];
     if (ms) q.push(["milestone", ms]);
-    const issues: PyVal[] = [];
-    for (let page = 1; page <= INT_PAGES; page++) {
-      const got = or(await call(cfg, "GET", `projects/${pq}/issues?${urlencode([...q, ["page", page]])}`), []);
-      if (!Array.isArray(got)) throw new IntError("GitLab answered with something other than a list of issues");
-      issues.push(...got.filter(i => isDict(i)));
-      if (got.length < 100 || issues.length >= INT_MAX) break;
-    }
+    const issues = await pages(page => call(cfg, "GET", `projects/${pq}/issues?${urlencode([...q, ["page", page]])}`),
+      "GitLab answered with something other than a list of issues", isDict);
     const recs: Rec[] = [];
     const epics = new Map<string, PyVal>();
     for (const i of issues.slice(0, INT_MAX)) {

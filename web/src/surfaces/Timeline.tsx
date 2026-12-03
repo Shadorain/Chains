@@ -1,20 +1,20 @@
 // The timeline (map.js renderTimeline): the Gantt view, and the map's pinned timeline. It owns everything inside its
 // .tl root: the header buttons ([data-tl]), selecting a row or bar (click, Enter, Space) and dragging bar dates
 // (drag.js tdMove/tdEnd, including drawing a bar for an undated task).
-import { Fragment } from 'react';
+import { Fragment, useLayoutEffect } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent as RPointerEvent, ReactNode } from 'react';
 import { days, dn, dObj, fd, fr, iso, LBL, MON, uLabel, uNext, uStart, ZO } from '../model/core';
-import { idk, lvlOf, tasksUnder } from '../model/compute';
+import { featsOf, idk, lvlOf, tasksUnder } from '../model/compute';
 import type { Computed, Item, Plan, Release, Row } from '../model/types';
 import { usePlan } from '../state/hooks';
 import { editView, mutate, setView, store, toast, toastClear } from '../state/store';
 import { Ico } from '../ui/Icon';
-import { Fcs, fcol, featDone, featLate, featRisk, featsOf, KindGlyph, rowLbl, tipA, tlDates } from './rowbits';
+import { Fcs, fcol, featDone, featLate, featRisk, KindGlyph, rowLbl, tipA, tlDates } from './rowbits';
 
 /** Set when the next draw should put today in the middle (a view opened, the scale changed). Whoever draws clears it. */
 export const tl = { reset: true };
 /** The drawn geometry the date drag reads (classic Core.tlGeo); null while the timeline is collapsed. */
-export let tlGeo: { lo: number; ppd: number; RH2: number; ids: string[] } | null = null;
+const drawn: { geo: { lo: number; ppd: number; RH2: number; ids: string[] } | null } = { geo: null };
 
 export interface TlBody { h: number; max: boolean }
 const isHead = (r: Row) => r.type === 'msh' || r.type === 'exth' || r.type === 'nph';
@@ -48,16 +48,16 @@ interface Td { id: string; mode: string; el: HTMLElement; x0: number; s0: number
 let td: Td | null = null, noClick = false;
 export const tdActive = () => td !== null;
 function tdRange(t: Td): [number, number, number] {
-  const D = Math.round(t.dx / tlGeo!.ppd); let s = t.s0, en = t.e0;
+  const D = Math.round(t.dx / drawn.geo!.ppd); let s = t.s0, en = t.e0;
   if (t.mode === 'm') { s += D; en += D } else if (t.mode === 's') s = Math.min(t.s0 + D, t.e0); else if (t.mode === 'e') en = Math.max(t.e0 + D, t.s0);
   else if (t.mode === 'n') { const x = t.s0 + D; s = Math.min(t.s0, x); en = Math.max(t.s0, x) } else { s = en = t.s0 + D }
   return [s, en, D];
 }
 function tdMove(e: PointerEvent) {
-  if (!td || !tlGeo) return; td.dx = e.clientX - td.x0;
-  if (!td.on) { if (Math.abs(td.dx) < 4) return; td.on = true; try { td.el.setPointerCapture(td.pid) } catch { } td.el.classList.add('tdrag') }
+  if (!td || !drawn.geo) return; td.dx = e.clientX - td.x0;
+  if (!td.on) { if (Math.abs(td.dx) < 4) return; td.on = true; try { td.el.setPointerCapture(td.pid) } catch { /* the pointer is already gone */ } td.el.classList.add('tdrag') }
   e.preventDefault();
-  const g = tlGeo, [s, en] = tdRange(td), X = (d: number) => (d - g.lo) * g.ppd, C = store.get().plan.C, n = C.map[td.id]!, c = C.lbl[n.id];
+  const g = drawn.geo, [s, en] = tdRange(td), X = (d: number) => (d - g.lo) * g.ppd, C = store.get().plan.C, n = C.map[td.id]!, c = C.lbl[n.id];
   if (td.mode === 'd') td.el.style.left = px(X(s) + g.ppd / 2 - 7); else { td.el.style.left = px(X(s)); td.el.style.width = px(Math.max(6, (en - s + 1) * g.ppd)) }
   toast(td.mode === 'd' ? `${c} ${n.type === 'ext' ? 'expected' : 'due'} ${fd(s)}` : td.mode === 's' ? `${c} start by ${fd(s)} (due ${fd(en)})` : td.mode === 'e' ? `${c} due ${fd(en)} (start by ${fd(s)})` : `${c} start by ${fd(s)}, due ${fd(en)}`);
 }
@@ -83,7 +83,7 @@ function tdWire() {
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && td) { e.preventDefault(); e.stopImmediatePropagation(); tdEnd(true) } }, { capture: true });
 }
 function tdStart(e: RPointerEvent) {
-  if (e.button !== 0 || !tlGeo) return;
+  if (e.button !== 0 || !drawn.geo) return;
   const tg = e.target as HTMLElement, C = store.get().plan.C, h = tg.closest<HTMLElement>('[data-tdrag]');
   const at = (el: HTMLElement, o: Omit<Td, 'el' | 'x0' | 'dx' | 'on' | 'pid' | 'l0' | 'w0'>) => { tdWire(); td = { ...o, el, x0: e.clientX, dx: 0, on: false, pid: e.pointerId, l0: el.style.left, w0: el.style.width } };
   if (h) {
@@ -93,7 +93,7 @@ function tdStart(e: RPointerEvent) {
     return;
   }
   const p = tg.closest<HTMLElement>('.tlp'); if (!p || tg.closest('.sg,.tsum,.tln,.tko')) return;
-  const g = tlGeo, r = p.getBoundingClientRect(), i = Math.floor((e.clientY - r.top) / g.RH2), n = C.map[g.ids[i]!];
+  const g = drawn.geo, r = p.getBoundingClientRect(), i = Math.floor((e.clientY - r.top) / g.RH2), n = C.map[g.ids[i]!];
   if (!n || n.type !== 'task' || n.startBy || n.due) return;
   const d0 = g.lo + Math.floor((e.clientX - r.left) / g.ppd), el = document.createElement('div');
   el.className = 'tk draw'; el.style.cssText = `left:${(d0 - g.lo) * g.ppd}px;width:${Math.max(6, g.ppd)}px;top:${i * g.RH2 + 3}px`; p.appendChild(el);
@@ -115,7 +115,7 @@ function onKey(e: KeyboardEvent) {
   const el = (e.target as HTMLElement).closest<HTMLElement>('.tll,.tk,.tmk,.tsum'); if (!el || e.target !== el) return;
   e.preventDefault(); e.stopPropagation();
   setView({ sel: el.dataset.id!, selRel: null });
-  setTimeout(() => (document.getElementById('f-name') as HTMLElement | null)?.focus());
+  setTimeout(() => (document.getElementById('f-name'))?.focus());
 }
 
 // ---------------------------------------------------------------- drawing
@@ -129,7 +129,7 @@ function Head({ S, full, range, open }: { S: Plan; full: boolean; range: string;
 }
 
 function TaskBar({ C, n, y, X, ppd, T }: { C: Computed; n: Item; y: number; X: (d: number) => number; ppd: number; T: number }) {
-  const f = C.df[n.id] || {} as Computed['df'][string];
+  const f = C.df[n.id] || {};
   const sb = dn(n.startBy), du = dn(n.due), st = dn(n.startedOn), dd = dn(n.doneOn), done = n.status === 'done', started = done || n.status === 'doing' || st !== null;
   let s0 = sb ?? du, e0 = du ?? sb; if (s0 !== null && s0 > e0!) [s0, e0] = [e0, s0];
   const a0 = st ?? (done ? dd : n.status === 'doing' ? (s0 ?? T) : null), a1 = done ? (dd ?? a0) : (started ? T : null), segs: [number, number, string][] = [];
@@ -137,14 +137,14 @@ function TaskBar({ C, n, y, X, ppd, T }: { C: Computed; n: Item; y: number; X: (
   if (!started && s0 !== null && T > s0) segs.push([s0, T, 'ls']);
   const what = done ? 'Done' : n.status === 'doing' ? 'In progress' : n.status === 'blocked' ? 'Blocked' : 'Not started';
   const tip = `${C.lbl[n.id]} ${n.name}. ${what}. ` + [tipD('Start by', n.startBy), tipD('due', n.due), tipD('started', n.startedOn), tipD('done', n.doneOn)].filter(Boolean).join(', ') + (f.od ? `. ${days(f.od)} past due` : '') + (f.ls ? `. Should have started ${days(f.ls)} ago` : '');
-  const seg = (base: number) => segs.map(([a, b, c], i) => <i key={i} className={'sg ' + c} style={{ left: px(X(a) - base), width: px(Math.max(4, (b - a + 1) * ppd)) }}></i>);
+  const seg = (base: number) => segs.map(([a, b, c]) => <i key={a + c} className={'sg ' + c} style={{ left: px(X(a) - base), width: px(Math.max(4, (b - a + 1) * ppd)) }}></i>);
   if (s0 !== null) return <div className={'tk' + (n.status === 'blocked' || C.eff[n.id] === 'blocked' ? ' blk' : '')} data-id={n.id} data-tdrag={n.id} role="button" tabIndex={0} {...tipA(tip)} style={{ left: px(X(s0)), width: px(Math.max(6, (e0! - s0 + 1) * ppd)), top: px(y + 6) }}>{seg(X(s0))}<i className="th l" data-h="s"></i><i className="th r" data-h="e"></i></div>;
   if (segs.length) return <div className="tko" data-id={n.id} title={tip} style={{ left: 0, top: px(y + 6) }}>{seg(0)}</div>;
   return null;
 }
 
 function Marks({ C, n, y, X, ppd }: { C: Computed; n: Item; y: number; X: (d: number) => number; ppd: number }) {
-  const f = C.df[n.id] || {} as Computed['df'][string];
+  const f = C.df[n.id] || {};
   const d = dn(n.due), dd = n.type === 'ext' && n.status === 'delivered' ? dn(n.doneOn) : null, cls = n.type === 'ms' ? 'dia' : 'xq';
   const tip = `${C.lbl[n.id]} ${n.name}. ${LBL[C.eff[n.id]!]}. ${[tipD(n.type === 'ms' ? 'Due' : 'Expected', n.due), tipD('delivered', dd !== null ? n.doneOn : '')].filter(Boolean).join(', ')}${f.od ? `. ${days(f.od)} past due` : ''}`;
   return <>
@@ -168,7 +168,7 @@ function Summary({ S, C, n, y, X, ppd }: { S: Plan; C: Computed; n: Item; y: num
     <span className="tsl" style={{ left: px(x + wd + 10), top: px(y + 6) }}><b>{`${nd} of ${tot} ${unit} done`}</b>{` · ${fr(a, b)}`}
       {late ? <>{' · '}<span className="ltc">{`${late}${ob ? (late === 1 ? ' feature' : ' features') + ' with late work' : ' late'}`}</span></> : null}
       {risk ? <>{' · '}<span className="ltc">{`${risk}${ob ? (risk === 1 ? ' feature' : ' features') : ''} at risk`}</span></> : null}
-      {past ? <>{' · '}<span className="ltc">{ob ? `${past} ${past === 1 ? 'feature ends' : 'features end'} after release due` : `ends after ${(past as Release).name} due ${fd(dn((past as Release).due)!)}`}</span></> : null}
+      {past ? <>{' · '}<span className="ltc">{typeof past === 'number' ? `${past} ${past === 1 ? 'feature ends' : 'features end'} after release due` : `ends after ${past.name} due ${fd(dn(past.due)!)}`}</span></> : null}
     </span>
   </>;
 }
@@ -180,8 +180,9 @@ export function Timeline({ rows, W, LW, full, flat, body, rz }: { rows: Row[]; W
   const L = tlLayout(S, C, rows, W, LW, full, body), { list, lo, hi, ppd, z, T } = L;
   const rangeTxt = list.length ? `${mY(L.lo0)} to ${mY(L.hi0)}` : 'No dates yet';
   const props = { className: 'tl', style: { width: px(W) } as CSSProperties, onClick, onKeyDown: onKey, onPointerDown: tdStart };
-  if (!L.open) { tlGeo = null; return <div {...props}><Head S={S} full={full} range={rangeTxt} open={false} /></div> }
-  tlGeo = { lo, ppd, RH2: L.RH2, ids: L.ids };
+  // eslint-disable-next-line react-hooks/immutability -- the date drag's module-level handlers read the last drawn geometry
+  useLayoutEffect(() => { drawn.geo = L.open ? { lo, ppd, RH2: L.RH2, ids: L.ids } : null });
+  if (!L.open) return <div {...props}><Head S={S} full={full} range={rangeTxt} open={false} /></div>;
   const X = (d: number) => (d - lo) * ppd, ax: ReactNode[] = [], gl: ReactNode[] = [];
   for (const [u, cls] of [[z.top, 'up'], [z.bot, 'lo']] as const) for (let n = uStart(lo, u); n < hi; n = uNext(n, u)) {
     const a = Math.max(n, lo), b = Math.min(uNext(n, u), hi), now = cls === 'lo' && T >= n && T < uNext(n, u);

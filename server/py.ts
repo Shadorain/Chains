@@ -29,7 +29,7 @@ export function hkey(v: unknown): unknown {
 export function truthy(v: unknown): boolean {
   if (v === null || v === undefined || v === false || v === 0 || v === "") return false;
   if (Array.isArray(v)) return v.length > 0;
-  if (typeof v === "object") return Object.keys(v as object).length > 0;
+  if (typeof v === "object") return Object.keys(v).length > 0;
   return true;
 }
 

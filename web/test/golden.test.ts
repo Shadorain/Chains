@@ -10,7 +10,7 @@ import * as cm from '../src/model/compute';
 import * as links from '../src/model/links';
 import * as ex from '../src/model/export';
 import * as it2 from '../src/model/items';
-import type { Computed, Flt, Plan, View, ViewCtx } from '../src/model/types';
+import type { Computed, Flt, Link, Plan, View, ViewCtx } from '../src/model/types';
 
 // The classic page's model, kept as the reference the port must match (it no longer ships).
 const JS = join(import.meta.dir, 'classic');
@@ -95,7 +95,7 @@ const ASOF = '2026-12-03';
 
 // ------------------------------------------------------------------ plans
 const samplePlan = (): Plan => { const s = classic().Core.sample(); s.cal.asof = ASOF; return s };
-const L = (id: string, type = 'FS', lag = 0, st = 'auto') => ({ id, type, lag, st, note: '' });
+const L = (id: string, type: Link['type'] = 'FS', lag = 0, st: Link['st'] = 'auto') => ({ id, type, lag, st, note: '' });
 /** Old-format plan: string deps, missing fields, bad values, odd ids that norm() renames. */
 const oldFormat = {
   title: '', items: [

@@ -115,7 +115,7 @@ async function main(): Promise<void> {
       names = loads(readFileSync(a.users, "utf8"));
     } catch (e) {
       const code = (e as NodeJS.ErrnoException).code;
-      const why = code && ERRNO[code] ? `[Errno ${ERRNO[code]![0]}] ${ERRNO[code]![1]}: '${a.users}'` : (e as Error).message;
+      const why = code && ERRNO[code] ? `[Errno ${ERRNO[code][0]}] ${ERRNO[code][1]}: '${a.users}'` : (e as Error).message;
       exit(`Can't read the users file ${a.users}: ${why}`);
     }
     if (!isDict(names) || !Object.values(names).every(v => typeof v === "string")) {

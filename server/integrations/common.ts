@@ -1,9 +1,22 @@
 // Pieces every provider shares: the admin's allow-list, normalized issue records, git paths and keys.
-import { D, get, isDict, lower, str, strip, stripChars, truthy, W, WS, type Dict, type PyVal } from "../py";
+import { D, get, isDict, lower, or, str, strip, stripChars, truthy, W, WS, type Dict, type PyVal } from "../py";
 import { IntError, type IntCfg } from "./http";
 
 export const INT_MAX = 2000;   // issues per pull, so one huge scope can't fill the database
 export const INT_PAGES = 40;   // pages per provider loop, whatever the replies say
+
+/** Every page of a git provider's list (100 a page, page=1…), up to INT_PAGES pages: stops at a short page or once
+ * INT_MAX kept entries are in. fetch(page) makes the call; bad is the error when a reply isn't a list. */
+export async function pages(fetch: (page: number) => Promise<PyVal>, bad: string, keep: (x: PyVal) => boolean = () => true): Promise<PyVal[]> {
+  const out: PyVal[] = [];
+  for (let page = 1; page <= INT_PAGES; page++) {
+    const got = or(await fetch(page), []);
+    if (!Array.isArray(got)) throw new IntError(bad);
+    out.push(...got.filter(keep));
+    if (got.length < 100 || out.length >= INT_MAX) break;
+  }
+  return out;
+}
 
 /** The admin's allow-list for this integration: project keys (Jira) or owner/repo and group prefixes. */
 export function allow(cfg: Dict): string[] {

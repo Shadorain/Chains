@@ -1,13 +1,12 @@
 // Plan actions shared by several surfaces (actions.js and handlers.js). Each goes through mutate() or editView().
 // Surfaces that are only one control's handler keep it in the component instead.
 import { mk, nid } from '../model/core';
-import { FST } from '../model/compute';
-import type { Computed, Item, ItemType } from '../model/types';
+import { FST, featsOf } from '../model/compute';
+import type { Computed, Item, ItemType, Release } from '../model/types';
 import { editView, mutate, setView, store, toast, ZMAX, ZMIN, ZSTEPS } from './store';
 import { K, LS } from './prefs';
 import { reveal } from './items';
 
-const featsOf = (C: Computed, o: Item) => (C.kids[o.id] || []).filter(f => f.type === 'feat');
 /** Where Add > Feature or Task puts the new item: under the selection's objective or feature, else the last one. */
 export function addHome(C: Computed, sel: string | null, type: 'feat' | 'task'): Item | null {
   const objs = (C.kids.root || []).filter(o => o.type === 'obj'), last = <T>(a: T[]) => a[a.length - 1] || null;
@@ -32,7 +31,7 @@ export function addItem(type: ItemType, parent?: string | null) {
 // After the Add menu's own focus return (Radix restores its trigger in a timeout when the menu unmounts).
 const nameFocus = () => setTimeout(() => { const n = document.getElementById('f-name') as HTMLInputElement | null; if (n) { n.focus(); n.select() } });
 export function addRel() {
-  const r = { id: nid(), name: 'R' + (store.get().plan.S.releases.length + 1), target: '', status: 'planned', notes: '' };
+  const r: Release = { id: nid(), name: 'R' + (store.get().plan.S.releases.length + 1), target: '', status: 'planned', notes: '' };
   mutate(S => { S.releases.push(r) });
   setView({ view: 'rel', relPage: r.id, selRel: r.id, sel: null });
   requestAnimationFrame(nameFocus);

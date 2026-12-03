@@ -2,11 +2,11 @@
 // (CFG.integrations); http() checks it again on every call. Each provider has one row in `integrations` (its kind
 // is its id). Tokens live in the secrets file (secretToken()), never in that table: intPublic() never returns them,
 // only has_token. Pulls are cached per (provider, scope) in int_pulls so every browser sees the same result.
-import { statSync } from "node:fs";
 import type { Database } from "bun:sqlite";
 import { secretToken } from "../db";
 import { text } from "../plans";
 import { hostname, loads, strip, truthy, urlparse, ValueErr, type Dict } from "../py";
+import { isFile } from "../static";
 import { allow, type Provider } from "./common";
 import { GitHub } from "./github";
 import { GitLab } from "./gitlab";
@@ -71,14 +71,6 @@ export function intPublic(kind: string, r: IntRow | null): Dict {
   out.deployment = intDeployment(kind, c);
   return out;
 }
-
-const isFile = (p: string) => {
-  try {
-    return statSync(p).isFile();
-  } catch {
-    return false;
-  }
-};
 
 /** Validated settings from a PUT body, on top of the stored ones. Returns [cfg, new token or null, moved], where
  * moved says the address calls go to changed scheme or host, so a stored token must not follow it there. */

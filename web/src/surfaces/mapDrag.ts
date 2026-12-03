@@ -6,7 +6,7 @@
 import { TOGK, TYPES, link } from '../model/core';
 import { downOf, lvlOf, prioPut, rowsVisible } from '../model/compute';
 import { gateTxt } from '../model/items';
-import type { Computed, Item, Nudge, Plan, Row } from '../model/types';
+import type { Computed, Item, LinkType, Nudge, Plan, Row } from '../model/types';
 import { addItem } from '../state/actions';
 import { hsBusyWhen, hsGet, hsSet } from '../state/hscroll';
 import { edLk, go, moveGate, moveRelGate, moveTo, placeItem } from '../state/items';
@@ -91,7 +91,7 @@ const rowPut = (id: string, s: Slot) => (S: Plan, C: Computed) => {
 const slotTxt = (C: Computed, s: Slot) => s.txt || (s.ref ? `Move to ${s.after ? 'after' : 'before'} ${C.lbl[s.ref]}` : `Move into ${C.lbl[s.p!]}`);
 
 // ------------------------------------------------------------------ link handles, hovers
-type Hit = { id: string; side: string; type: string; x: number; y: number; h: number; why: { tag: string; msg: string } | null };
+type Hit = { id: string; side: string; type: LinkType; x: number; y: number; h: number; why: { tag: string; msg: string } | null };
 let lkHov: { id: string; els: HTMLElement[] } | null = null, tgHov: { li: string; el: HTMLElement } | null = null;
 function lkHide() { if (lkHov) { lkHov.els.forEach(h => h.remove()); lkHov = null } }
 function tgHide() { if (tgHov) { tgHov.el.remove(); tgHov = null } }
@@ -136,7 +136,7 @@ export function installMap(x: MapCtx): () => void {
     d.gh!.firstChild!.textContent = stx;
     if (R) {
       const [lw, lc] = d.ln as [HTMLElement, HTMLElement], sp = s && !s.same && ('at' in s && s.at !== undefined ? (s.at === null ? 'off the priority list' : `priority ${s.at + 1}`) : s.ref ? `${s.after ? 'after' : 'before'} ${C.lbl[s.ref]}` : `into ${C.lbl[s.p!]}`);
-      const rw = s === false ? (R.pr ? 'Not here: drop it between tasks, or under Not prioritized' : rowNo(C, C.map[d.id]!)) : sp && !(bad || moved) ? s!.txt || (s!.ref ? 'Move to ' + sp : 'Move ' + sp) : sp;
+      const rw = s === false ? (R.pr ? 'Not here: drop it between tasks, or under Not prioritized' : rowNo(C, C.map[d.id]!)) : sp && !(bad || moved) ? s.txt || (s.ref ? 'Move to ' + sp : 'Move ' + sp) : sp;
       lw.hidden = s === null; lc.hidden = !s; lw.className = 'rdl' + (s ? '' : ' bad'); lw.style.cssText = `top:${s ? s.y : (R.i + .5) * G.RH + dy}px;left:${R.x}px`; if (s) lc.style.cssText = `top:${s.y}px;left:0`;
       lw.firstChild!.textContent = bad || moved ? stx + (rw ? ' · ' + rw : '') : rw || 'No change';
     }
@@ -209,7 +209,7 @@ export function installMap(x: MapCtx): () => void {
     const G = geo(), row = Math.floor(y / G.RH); let id: string | null = null, bd = 1e9;
     for (const k in G.pt) { const p = G.pt[k]!; if (p.row !== row || k === ld!.id || xx < p.l - 8 || xx > p.r + 8) continue; const d = Math.abs(xx - (p.l + p.r) / 2); if (d < bd) { bd = d; id = k } }
     if (!id) return null; const p = G.pt[id]!, side = xx < (p.l + p.r) / 2 ? 'S' : 'F';
-    return { id, side, type: ld!.side + side, x: side === 'S' ? p.l : p.r, y: p.y, h: p.h, why: lkWhy(st().C, ld!.id, id) };
+    return { id, side, type: (ld!.side + side) as LinkType, x: side === 'S' ? p.l : p.r, y: p.y, h: p.h, why: lkWhy(st().C, ld!.id, id) };
   }
   on(board, 'pointerdown', (e: PointerEvent) => {
     const h = (e.target as Element).closest<HTMLElement>('.lkh'); if (!h || e.button !== 0 || !lkHov) return; const p = geo().pt[lkHov.id], s = h.dataset.side!; if (!p) return;

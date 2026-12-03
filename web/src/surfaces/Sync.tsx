@@ -2,9 +2,10 @@
 // dialog (#syd), and SyncRunner (mounted by App), which takes a newer cached pull on opening a plan and every minute.
 // The server pulls and caches issues; the page runs them through the import's matcher (model/sync.ts). Never deletes.
 import * as Dialog from '@radix-ui/react-dialog';
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { okUrl, tkUrl } from '../model/core';
 import { syncApply, syncGone, syncPending, type Change, type SyncState } from '../model/sync';
+import type { Plan } from '../model/types';
 import { api, ApiError } from '../state/api';
 import { cell } from '../state/cell';
 import { usePlan, useStore } from '../state/hooks';
@@ -37,7 +38,7 @@ const busy = () => { const a = document.activeElement; return !!a && a.matches('
 
 function syncRun(st: SyncState, manual: boolean) {
   last.set(st); if (!st.records) return;
-  const p = st as Pulled, S = store.get().plan.S, before = JSON.stringify(S), T = JSON.parse(before);
+  const p = st as Pulled, S = store.get().plan.S, before = JSON.stringify(S), T = JSON.parse(before) as Plan;
   syncApply(T, p);
   const gone = syncGone(T, p), gs = gone.length ? ` ${gone.length} ${gone.length === 1 ? 'item\'s ticket was' : 'items\' tickets were'} not in the pull (${gone.slice(0, 4).map(i => i.key).join(', ')}${gone.length > 4 ? '…' : ''}); ${gone.length === 1 ? 'it stays' : 'they stay'} in the plan.` : '';
   LS.set(K.syncseen(store.get().cur!.id), String(st.ts));
@@ -97,6 +98,8 @@ function SendChanges() {
         <Dialog.Content className="dlg" aria-modal="true" aria-labelledby="sydh" aria-describedby={undefined} onPointerDownOutside={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}
           onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
           {o ? <><h2 id="sydh">{'Send changes to ' + o.label}</h2><p id="syd-say">{`${o.say.length} ${o.say.length === 1 ? 'change goes' : 'changes go'} to ${o.label}, as you. Each one is added to History.`}</p>
+            {/* A read-only summary of the changes to send, built once per opening. */}
+            {/* eslint-disable-next-line @eslint-react/no-array-index-key */}
             <ul id="syd-l" className="hint">{o.say.map((s, i) => <li key={i}>{s}</li>)}</ul></> : null}
           <div className="btns"><button className="btn pri" id="syd-go" onClick={send}>Send</button><button className="btn" id="syd-x" onClick={() => out.set(null)}>Cancel</button></div>
         </Dialog.Content>
@@ -110,17 +113,17 @@ const Appset = () => <button className="lnk inl" data-appset="" onClick={() => o
 export function LiveSync() {
   const { S } = usePlan(), i = intg.use(), lst = last.use(), up = useStore(s => s.server.up), scope = useRef<HTMLInputElement>(null);
   // Plan settings opening reads the server's list, so a change made in Settings shows.
-  useEffect(() => { intLoad() }, []);
+  useEffect(() => { void intLoad() }, []);
   const ln = S.sync || {};
   // Typed but not committed scope stays; a scope changed elsewhere (Undo, another tab) shows when the field is idle.
   useEffect(() => { const f = scope.current; if (f && document.activeElement !== f) f.value = ln.scope || '' }, [ln.scope]);
   const setScope = (el: HTMLInputElement | null) => {
     scope.current = el; if (!el) return;
-    el.onchange = () => { const v = el.value.trim(), s = store.get().plan.S.sync; if (s && v !== s.scope) { last.set(null); mutate(S => { S.sync!.scope = v }) } if (syncOn()) flush().then(syncCheck) };
+    el.onchange = () => { const v = el.value.trim(), s = store.get().plan.S.sync; if (s && v !== s.scope) { last.set(null); mutate(S => { S.sync!.scope = v }) } if (syncOn()) void flush().then(syncCheck) };
   };
   const setInt = (v: string) => {
     mutate(S => { S.sync = v ? { int: v, scope: S.sync?.scope || '' } : null }); if (v) setTimeout(() => scope.current?.focus()); last.set(null);
-    if (syncOn()) flush().then(syncCheck);
+    if (syncOn()) void flush().then(syncCheck);
   };
   const h = <h3>Live sync</h3>;
   if (!up) return <>{h}<p className="hint">Following issues from a tracker needs the Relyk Chains server. This page is open from disk, so the plan stays as it is.</p></>;
@@ -147,11 +150,11 @@ export function LiveSync() {
 /** Mounted once by App: a plan opened, the minute tick, and Settings closing (integrations may have changed). */
 export function SyncRunner({ settingsOpen, showSettings }: { settingsOpen: boolean; showSettings: () => void }) {
   const id = useStore(s => s.cur?.id), pulled = useStore(s => s.pulled);
-  openSettings = showSettings;
+  useLayoutEffect(() => { openSettings = showSettings }, [showSettings]);
   // A plan opened, or someone else's version changed its Live sync link (store.js Sync.syncOpen()).
-  useEffect(() => { if (id) { last.set(null); syncCheck() } }, [id, pulled]);
-  useEffect(() => { const t = setInterval(() => { if (document.visibilityState !== 'hidden') syncCheck() }, 60000); return () => clearInterval(t) }, []);
+  useEffect(() => { if (id) { last.set(null); void syncCheck() } }, [id, pulled]);
+  useEffect(() => { const t = setInterval(() => { if (document.visibilityState !== 'hidden') void syncCheck() }, 60000); return () => clearInterval(t) }, []);
   const was = useRef(settingsOpen);
-  useEffect(() => { if (was.current && !settingsOpen) intLoad(); was.current = settingsOpen }, [settingsOpen]);
+  useEffect(() => { if (was.current && !settingsOpen) void intLoad(); was.current = settingsOpen }, [settingsOpen]);
   return null;
 }

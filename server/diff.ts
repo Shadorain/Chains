@@ -21,7 +21,7 @@ export const STATUS: Record<string, string> = {
 export const KIND: Record<string, string> = { obj: "objective", feat: "feature", task: "task", ms: "milestone", ext: "external" };
 
 /** dict.get on a plain lookup table: the key must be hashable, and only own string keys match. */
-export function lookup<T>(table: Record<string, T>, k: unknown, def: T | unknown): T | PyVal {
+export function lookup<T>(table: Record<string, T>, k: unknown, def: unknown): PyVal {
   hkey(k);
   return typeof k === "string" && Object.hasOwn(table, k) ? table[k] : def;
 }

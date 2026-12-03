@@ -1,6 +1,6 @@
 // The Releases view (views.js renderRelv): the list of releases, or one release's page (v.relPage).
 import type { MouseEvent } from 'react';
-import { days, dn, fd, RST } from '../model/core';
+import { dn, fd, RST } from '../model/core';
 import type { Computed, RelStat } from '../model/types';
 import { addRel, openRel } from '../state/actions';
 import { usePlan, useView } from '../state/hooks';
@@ -9,21 +9,12 @@ import { relShow } from '../state/releases';
 import { setView, store } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Flags, StatusCell } from './Grid';
-import { FeatDot, ItemChip } from './edparts';
+import { FeatDot, ItemChip, RelSay } from './edparts';
 import { tl } from './Timeline';
 
 /** Overdue or at-risk chip of a release. */
 export function RelFlag({ x }: { x: RelStat }) {
   return x.od ? <i className="chip late">{`Overdue ${x.od}d`}</i> : x.rk ? <i className="chip late rk" title="Work due after the release date">At risk</i> : null;
-}
-/** Why a release is overdue or at risk. */
-export function RelSay({ C, x }: { C: Computed; x: RelStat }) {
-  const after = x.after || [], xl = x.xlate || [];
-  const why = [after.length ? `${after.map(t => C.lbl[t.id]).join(', ')} ${after.length === 1 ? 'is' : 'are'} due after the release date` : '', xl.length ? `it waits on ${xl.map(d => C.lbl[d]).join(', ')}, expected after the release date` : ''].filter(Boolean).join('; ');
-  return <>
-    {x.od ? <p className="dsay"><b className="ltc">{`Overdue by ${days(x.od)}`}</b>.</p> : null}
-    {x.rk ? <p className="dsay"><b className="ltc">At risk:</b>{` ${why}.`}</p> : null}
-  </>;
 }
 const when = (x: RelStat) => `${x.r.target || 'No target set'}${x.due != null ? ` · due ${fd(x.due)}` : ''}`;
 const pctOf = (x: RelStat) => x.ts.length ? Math.round(x.done / x.ts.length * 100) : 0;
@@ -76,7 +67,7 @@ function onClick(e: MouseEvent) {
   if (b?.dataset.rel) { openRel(b.dataset.rel); return }
   if (a === 'add-rel') { addRel(); return }
   if (a === 'rel-back') { openRel(null); return }
-  if (a === 'rel-edit') { setView({ selRel: v.relPage, sel: null }); setTimeout(() => (document.getElementById('f-name') as HTMLElement | null)?.focus()); return }
+  if (a === 'rel-edit') { setView({ selRel: v.relPage, sel: null }); setTimeout(() => (document.getElementById('f-name'))?.focus()); return }
   if (a === 'rel-map') { const id = v.relPage!; tl.reset = true; relShow(id); setView({ view: 'map', selRel: id, sel: null }); return }
   if (v.sel || v.selRel || v.calOpen) setView({ sel: null, selRel: null, calOpen: false });
 }

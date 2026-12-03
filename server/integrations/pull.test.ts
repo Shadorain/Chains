@@ -31,7 +31,7 @@ beforeAll(() => {
   setSecretToken("jira", "T");
 });
 afterAll(() => {
-  tracker.stop(true);
+  void tracker.stop(true);
   rmSync(data, { recursive: true, force: true });
 });
 

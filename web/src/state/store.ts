@@ -7,7 +7,7 @@
 // holds autosave, the server keeps view-only saves without a new rev and writes the field-level change log.
 import { blank, norm, sample } from '../model/core';
 import { FST, recalc } from '../model/compute';
-import type { Computed, Flt, Plan, View, ViewCtx } from '../model/types';
+import type { Computed, Flt, Plan, ViewCtx } from '../model/types';
 import { ApiError, db, setSignin, user, type PlanDoc, type PlanMeta } from './api';
 import { applyTheme, K, LS, type Theme } from './prefs';
 
@@ -102,7 +102,7 @@ export function mutate<T>(fn: (S: Plan, C: Computed) => T): T {
   commit(S);
   return r;
 }
-export function undo() { const h = hist.pop(); if (!h) return; commit(JSON.parse(h)) }
+export function undo() { const h = hist.pop(); if (!h) return; commit(JSON.parse(h) as Plan) }
 export const canUndo = () => hist.length > 0;
 
 // Typing: beginEdit() on a field's focus remembers the plan; the first soft() edit pushes it to Undo, so one visit to a
@@ -140,8 +140,8 @@ export function setFlt(flt: Flt) { if (state.cur) LS.set(K.flt(state.cur.id), JS
 export function setPrioRows(on: boolean) { if (state.cur) LS.set(K.rows(state.cur.id), on ? 'prio' : 'tree'); setView({ prioRows: on }) }
 export function dismissNote() { if (state.cur) LS.set(K.notex(state.cur.id), '1'); set({ noteX: true }) }
 function fltLoad(id: string): Flt {
-  let v: Partial<Flt> | null = null; try { v = JSON.parse(LS.get(K.flt(id)) || 'null') } catch { /* corrupt: defaults */ }
-  return { hide: Array.isArray(v?.hide) ? FST.map(f => f[0]).filter(k => v!.hide!.includes(k)) : [], compact: !(v && v.compact === false) };
+  let v: Partial<Flt> | null = null; try { v = JSON.parse(LS.get(K.flt(id)) || 'null') as Partial<Flt> | null } catch { /* corrupt: defaults */ }
+  return { hide: Array.isArray(v?.hide) ? FST.map(f => f[0]).filter(k => v.hide!.includes(k)) : [], compact: !(v && v.compact === false) };
 }
 
 // ------------------------------------------------------------------ saving (store.js save/flush/saveNow)
@@ -172,7 +172,7 @@ export async function flush(force?: boolean) {
 async function saveNow(s: string, force: boolean) {
   setSave('Saving…'); const id = state.cur!.id; let again = true;
   try {
-    const r = await db.save(id, JSON.parse(s), state.cur!.rev, force), ts = r.updated || Date.now() / 1000;
+    const r = await db.save(id, JSON.parse(s) as Plan, state.cur!.rev, force), ts = r.updated || Date.now() / 1000;
     let plans = state.plans.map(p => p.id === id ? { ...p, updated: ts, updated_by: user() } : p);
     if (state.cur && state.cur.id === id) {
       lastSaved = s; plans = plans.map(p => p.id === id ? { ...p, name: state.plan.S.title } : p);
@@ -200,7 +200,7 @@ export function conflict(b: Record<string, unknown>) {
 /** Conflict dialog: Load saved copy (drops local edits) or Keep mine (saves over it). */
 export async function conflictLoad() { set({ conflict: null }); if (!await openPlan(state.cur!.id)) conflict({}) }
 export async function conflictKeep() { set({ conflict: null }); await flush(true) }
-addEventListener('beforeunload', e => { if (state.cur && JSON.stringify(state.plan.S) !== lastSaved) { flush(); e.preventDefault() } });
+addEventListener('beforeunload', e => { if (state.cur && JSON.stringify(state.plan.S) !== lastSaved) { void flush(); e.preventDefault() } });
 /** Import restoring a backup: the plan list again from the server. */
 export async function reloadPlans() { set({ plans: await db.list(false) }) }
 /** History > Restore: the server's restored plan replaces S, and the plan before it stays in Undo. */
@@ -222,7 +222,7 @@ export async function openPlan(id: string) {
   conflicted = false; hist = []; behind = false;
   const S = norm(p.data) || blank(); if (!S.title) S.title = p.name;
   lastSaved = JSON.stringify(S); LS.set(K.last, p.id);
-  const v: ViewState = { ...state.v, view: (S.view || 'map') as View, flt: fltLoad(p.id), prioRows: LS.get(K.rows(p.id)) === 'prio', sel: null, selRel: null, relPage: null, calOpen: false, focus: null };
+  const v: ViewState = { ...state.v, view: (S.view || 'map'), flt: fltLoad(p.id), prioRows: LS.get(K.rows(p.id)) === 'prio', sel: null, selRel: null, relPage: null, calOpen: false, focus: null };
   set({
     cur: { id: p.id, rev: p.rev, name: p.name, archived: p.archived, updated: p.updated }, conflict: null, noteX: LS.get(K.notex(p.id)) === '1',
     save: savedSay(p),
@@ -256,7 +256,7 @@ const typing = () => { const a = document.activeElement; return !!a && !!a.close
 // The plan as the server compares saves, without view state (_view_strip in the server).
 const unview = (s: Plan) => { const o: Record<string, unknown> = { ...s }; for (const k of VIEW_KEYS) delete o[k]; o.items = s.items.map(({ collapsed: _, ...i }) => i); return JSON.stringify(o) };
 /** Unsaved edits beyond view state. */
-const edited = () => { const s = JSON.stringify(state.plan.S); return s !== lastSaved && unview(state.plan.S) !== unview(JSON.parse(lastSaved)) };
+const edited = () => { const s = JSON.stringify(state.plan.S); return s !== lastSaved && unview(state.plan.S) !== unview(JSON.parse(lastSaved) as Plan) };
 // Drags in progress (map, sizes) register here, so a version never loads under one.
 const dragging: (() => boolean)[] = [];
 export const pollBusyWhen = (f: () => boolean) => { dragging.push(f) };
@@ -295,14 +295,14 @@ function pullIn(p: PlanDoc) {
   const who = p.updated_by && p.updated_by !== 'me' ? p.updated_by + "'s" : "someone else's";
   toast(`Updated with ${who} changes · ${tmFmt(p.updated || Date.now() / 1000)}`);
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') clearTimeout(pollT); else poll() });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') clearTimeout(pollT); else void poll() });
 // Leaving a plan field loads a version that waited for it.
 document.addEventListener('focusout', e => { if (behind && e.target instanceof Element && e.target.closest('#dr,#gridv,#ttl')) setTimeout(poll) });
 
 export async function newPlan(data: Plan | null, name?: string) {
   await flush();
   try { const p = await db.create(name || data?.title || 'Untitled plan', data || blank()); set({ plans: [p, ...state.plans] }); await openPlan(p.id); return p }
-  catch (e) { toast('Could not create the plan: ' + (e as Error).message) }
+  catch (e) { toast('Could not create the plan: ' + (e as Error).message); return null }
 }
 export async function duplicatePlan() {
   await flush();
