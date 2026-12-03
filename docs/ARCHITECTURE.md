@@ -161,7 +161,7 @@ page's `querySelector` habits need no casts.
 | `js/handlers.js` | click and key handlers for the views, releases and drawer fields; toolbar toggles |
 | `js/sizes.js` | map zoom, resizable Work breakdown column, steps, timeline and side panels; `fullScreen` |
 | `js/views.js` | `renderView`, `renderGantt`, Releases tab (`openRel`, `renderRelv`, `renderRailRels`, `relSay`) |
-| `js/store.js` | `LS` (safe localStorage), `db` (server or local mode: `Store.db.mode`), `save`/`flush`, conflict dialog, `openPlan`, `renderPlans`, `newPlan`, downloads, `boot` |
+| `js/store.js` | `LS` (safe localStorage), `db` (server or local mode: `Store.db.mode`), `save`/`flush`, conflict dialog, `openPlan`, `poll` (other people's saves), `renderPlans`, `newPlan`, downloads, `boot` |
 | `js/grid.js` | `GCOLS`, `GEDIT`, `cellHtml`, `renderGrid`, keyboard moves, `setCell`, `findRef`, `parseDeps` |
 | `js/history.js` | History panel: change log and versions (`loadHist`, `renderHist`) |
 | `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing (including Jira exports), `buildImport`, `impMatch`/`impApply` (re-import updates matched items). The Jira download, `jiraCsv`, sits next to `csv` in `actions.js` |
@@ -491,6 +491,18 @@ selectors) and rewrites every reference to it.
   sets `conflicted` (autosave pauses) and opens the conflict dialog: *load
   theirs* or *keep mine* (forced save). A 404 marks the plan gone (`goneId`)
   and stops saving it.
+- Other people's saves (#56): in server mode `poll()` runs every 10 s
+  (`setTimeout`, so slow replies don't stack) while the tab is visible, and
+  on `visibilitychange` back to visible. It fetches the plan list (no plan
+  data; also refreshes the sidebar) and fetches the open plan only when its
+  `rev` is newer than `cur.rev`. `pullIn()` loads it keeping this page's
+  view state (`VIEW_KEYS` and each item's `collapsed`; selection, editor,
+  filters, zoom and scroll live outside the plan), sets `cur.rev` and
+  `lastSaved` so nothing is saved back, clears Undo so it can't revert their
+  change, and toasts whose changes loaded. It waits (`behind`) while the page
+  has unsaved edits or a save in flight (autosave then meets the 409 and the
+  conflict dialog, until #55 merges), a plan field (`#dr`, `#gridv`, `#ttl`)
+  has focus, or a drag is on; leaving the field checks again.
 - Undo keeps the last 80 snapshots (`histPush`).
 - CSV: downloads start with a BOM and prefix cells starting `= + - @` with
   `'`; import strips that quote. Import dates are M/D/Y unless the first part
