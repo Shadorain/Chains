@@ -3,27 +3,29 @@
 ## Repository layout
 
 ```
-server/                The server in TypeScript on Bun (below); `scripts/build.ts` compiles it into dist/
-server.py              The Python 3.8+ stdlib server it replaces, kept until the cutover (R3)
-static/index.html      Page markup and the icon sprite; loads app.css and js/*.js
-static/app.css         All styles (tokens first; see DESIGN.md)
-static/js/             The app script as classic scripts, loaded in order (below)
+server/                The server in TypeScript on Bun (below)
+web/                   The page: React 19 + TypeScript, Radix primitives (web/ARCHITECTURE.md)
+  src/app.css          All styles (tokens first; see DESIGN.md)
+  dist/                The build the server serves and embeds (gitignored)
+scripts/build.ts       Builds web/dist, then the five binaries and SHA256SUMS into dist/ (gitignored)
 data/                  Live data (planner.db, backups/). Gitignored. Never touch.
-tests/test_*.py        Black-box API tests (unittest, stdlib); PLANNER_SERVER_CMD picks the server
-server/**/*.test.ts    Unit tests for the Bun server's internals (bun test)
-tests/ui/              jsdom smoke test and the type check (dev-only, npm)
-tests/types/           tsconfig.json and globals.d.ts for the type check (dev-only)
+tests/test_*.py        The API contract suite: black-box HTTP tests (unittest, stdlib; dev-only)
+server/**/*.test.ts    Unit tests for the server's internals (bun test)
+web/test/              Golden tests: the TS model against the classic model frozen in web/test/classic/
+tests/ui/smoke.mjs     jsdom smoke test of the page against a real server (dev-only, npm)
+tests/visual/shoot.ts  Screenshot comparison between two servers (dev-only)
+deploy/                systemd unit, launchd plist, Windows logon task
 docs/                  This file, DECISIONS.md, BACKLOG.md, DESIGN.md, design-gallery.html
-Dockerfile, docker-compose.yml, start.sh, start.bat
+Dockerfile, docker-compose.yml
 ```
 
-## Server (`server/`, ported from `server.py`)
+## Server (`server/`)
 
-The server is being moved from Python to TypeScript on Bun (decision 46). Both
-give the same API, files and flags, and the Python tests run against either
-(`PLANNER_SERVER_CMD="bun run server/main.ts"` or a built binary). The
-description below names `server.py`'s functions; the Bun modules keep the same
-names in camelCase:
+TypeScript on Bun, using only Bun's built-ins (decision 46). It was ported
+from the Python server it replaced, and keeps its API, files and flags byte
+for byte: the Python tests pin them (`PLANNER_SERVER_CMD` runs them against a
+built binary). Where a reply must match what Python produced (JSON
+formatting, key order, error texts), `py.ts` supplies the Python semantics.
 
 | Module | What's there |
 |---|---|
@@ -34,26 +36,21 @@ names in camelCase:
 | `backups.ts` | daily copy (`VACUUM INTO`) and pruning |
 | `plans.ts`, `diff.ts` | validation, saving, version coalescing, view-only saves; the change log |
 | `routes.ts` | the plan endpoints |
-| `http.ts`, `security.ts`, `static.ts` | the request handler, Host/Origin/CSP/limits and the admin lockout, the page's files (from disk, or embedded in the binary) |
+| `http.ts`, `security.ts`, `static.ts` | the request handler, Host/Origin/CSP/limits and the admin lockout, the page's files (web/dist from disk, or embedded in the binary) |
 | `integrations/` | `http.ts` (every outside call), `common.ts`, `jira.ts`, `github.ts`, `gitlab.ts`, `registry.ts` (settings), `sync.ts` (pulls, scopes, polling), `routes.ts` |
 
-Bun runs requests on one thread and `bun:sqlite` is synchronous, so each
-request's statements run in one transaction without interleaving, which is what
-`server.py`'s `LOCK` gave it; tracker calls are awaited between transactions. Transactions start
-with `BEGIN IMMEDIATE`, as `server.py`'s `txn()` does, so a second server on
-the same folder can't slip a save between the rev check and the update. Bun
-joins repeated request headers with ", ", so with `--trust-user-header` a
-sign-in header holding ", " is refused (401) like two copies of it are.
+### How the server works
 
-### How `server.py` works
-
-- `ThreadingHTTPServer`. Each API request reads its body first, then runs
-  in `txn()`: one global `LOCK` with its own SQLite connection (WAL) and one
-  `BEGIN IMMEDIATE` transaction, and is answered after the lock is released,
-  so a slow client can't stall others. `LOCK` covers one process; `BEGIN
-  IMMEDIATE` takes SQLite's write lock before the first read, so the `rev`
-  a save checks is still current when it writes, even with a second server
-  on the same data folder.
+- Bun runs requests on one thread and `bun:sqlite` is synchronous: each API
+  request reads its body first, then runs its statements in one transaction
+  (`tx()`) on the one connection (WAL), without interleaving. Tracker calls
+  are awaited between transactions, so a slow tracker or client stalls no one.
+- Transactions start with `BEGIN IMMEDIATE`, which takes SQLite's write lock
+  before the first read, so the `rev` a save checks is still current when it
+  writes, even with a second server on the same data folder.
+- With `--trust-user-header`, each request's name comes from the sign-in
+  proxy's header (decision 45). Bun joins repeated request headers with ", ",
+  so a header holding ", " is refused (401) like two copies of it are.
 - Tables:
   - `plans(id, name, created, updated, updated_by, rev, archived, data)`:
     `data` is the plan JSON, stored whole.
@@ -147,60 +144,24 @@ sign-in header holding ", " is refused (401) like two copies of it are.
   allow-list (`key_ok()`), and
   refuses keys or Blocks targets the plan's last pull didn't return, checking
   everything before the first call.
-- **Static files** come from `static/` with a path-traversal guard; `.js` and
-  `.css` types are pinned in `main()`; extensionless unknown paths fall back
-  to `index.html`. Routes and options are listed in README.md.
+- **Static files** are the page build (`web/dist`, or the copies embedded
+  in the binary) with a path-traversal guard; `.js` and `.css` types are
+  pinned; extensionless unknown paths fall back to `index.html`. The CSP
+  allows scripts from the server only, plus `index.html`'s inline theme
+  script by a hash computed at start-up. Routes and options are listed in
+  README.md.
 
-## Client (`static/`)
+## Page (`web/`)
 
-`index.html` is markup only, plus the SVG icon sprite (`<symbol id="i-…">`,
-drawn with `icn()`). The script is classic `<script src>` files (no modules,
-no bundler). Each file is wrapped as `var Ns=(()=>{ … const ns={…}; return ns })();` (the return carries a `Closed` cast, below): its
-names are private, and it returns one namespace object holding only what other
-files use (state they read or set is a getter/setter pair). Other files call
-`Ns.fn()`. The only globals are those namespaces (`Core`, `Scroll`, `Links`,
-`MapV`, `Editor`, `Actions`, `Drag`, `Handlers`, `Sizes`, `Views`, `Store`,
-`Grid`, `HistV`, `Import`, `Sync`, `Find`, `Wiring`) and core.js's shared
-surface: `$`, `esc`, `icn`, `S`, `C`, `map`, `kids`, `sel`, `selRel`, `view`,
-`mut()` and `render()`. The smoke test fails on any other. Code that runs at
-load time can only use its own file and earlier namespaces.
-
-Type checking is dev-only: `npm run typecheck` in `tests/ui` runs `tsc` with
-`checkJs` over `static/js/*.js` in load order, as scripts sharing one global
-scope, exactly as the page loads them. The model's shapes (`Plan`, `Item`,
-`Link`, `Release`, `Computed`, `DateFlags`) live in `tests/types/globals.d.ts`,
-not under `static/`, so nothing extra is served; the scripts refer to them in
-JSDoc (`/** @type {Plan} */ var S`). Strictness is `strict: false`, so `null`
-passes anywhere and unannotated parameters are `any`; the check catches wrong
-names, missing namespace members and fields the model doesn't have. Each
-namespace is returned cast to `Closed<typeof ns>`, a mapped copy of its type:
-tsc leaves a JS object literal's type open, so reading a misspelt member would
-otherwise pass. `tests/types/probe.js` reads a bogus member of every namespace
-under `@ts-expect-error`, so if one goes open again the check fails. Element
-lookups are typed as `El` (any HTML element or field) in that file so the
-page's `querySelector` habits need no casts.
-
-### Files
-
-| File | What's there |
-|---|---|
-| `js/core.js` | the global surface (`$`, `esc`, `icn`, `S`, `C`, `map`, `kids`, `sel`, `selRel`, `view`, `mut`, `render`), then `Core`: constants (`TYPES`, `LBL`, `KIND`, `XS`, `ZO`), `icn()`, `panelHd()`, `redraw()`, date helpers (`dn`, `fd`, `iso`), `mk()`, `sample()`, `blank()`, `norm()`, `histPush`/`undo`, `compute()` (including `C.rank`, each ranked task's priority from 1), `relStats()`, `calc()`, `recalc()`, filter (`FST`, `flt`, `fltSet`, `stepsShown`), `rowsVisible()`, the map's row mode (`prioRows`) and `prioPut()`, `selChain()`, `focusSet()`, ticket links (`tkUrl`, `okUrl`, `tkHtml`, `tkSay`) |
-| `js/scroll.js` | sideways scrolling of Map, Grid and Gantt (`HSV`, `hsGet`/`hsSet`, `hsFit`, `hsReveal`, `.hsb` scrollbar), wheel/touch handling, `stickTops()` |
-| `js/links.js` | link routing (`poly`, `route`, `fanOut`, `laneOut`, `xings`, `tagAt`) |
-| `js/map.js` | summary (`renderStats`), feature colours (`PAL`), row helpers, timeline, map (`renderBoard`) |
-| `js/editor.js` | editor drawer (`renderDrawer`, `closeEditor`), `soft` |
-| `js/actions.js` | actions (`moveTo`, `moveGate`, `addItem`, `addRel`, `del`, `move`, `placeItem`, `go`, `reveal`), CSV and Jira downloads (`csv`, `jiraCsv`) |
-| `js/drag.js` | map drags: bars, row reordering, drawing and nudging links, timeline bars, panning |
-| `js/handlers.js` | click and key handlers for the views, releases and drawer fields; toolbar toggles |
-| `js/sizes.js` | map zoom, resizable Work breakdown column, steps, timeline and side panels; `fullScreen` |
-| `js/views.js` | `renderView`, `renderGantt`, Releases tab (`openRel`, `renderRelv`, `renderRailRels`, `relSay`) |
-| `js/store.js` | `LS` (safe localStorage), `db` (server or local mode: `Store.db.mode`), `save`/`flush`, conflict dialog, `openPlan`, `poll` (other people's saves), `renderPlans`, `newPlan`, downloads, `boot` |
-| `js/grid.js` | `GCOLS`, `GEDIT`, `cellHtml`, `renderGrid`, keyboard moves, `setCell`, `findRef`, `parseDeps` |
-| `js/history.js` | History panel: change log and versions (`loadHist`, `renderHist`) |
-| `js/import.js` (`// ===== import`) | CSV parser, `.xlsx` reader (zip + `DecompressionStream`), column guessing (including Jira exports), `buildImport`, `impMatch`/`impApply` (re-import updates matched items). The Jira download, `jiraCsv`, sits next to `csv` in `actions.js` |
-| `js/sync.js` | Integrations: Settings cards (`intLoad`, `intRender`, `intCard`) and a plan's live sync (`syncSet`, `syncCheck`, `syncRun`, `syncApply`, `syncPending`, *Send changes* `#syd`); see *Live sync* below |
-| `js/find.js` | Quick find (`qfOpen`; Ctrl/Cmd+K or `/`) and the keyboard shortcuts dialog (`?`) |
-| `js/wiring.js` | menus (`menuSet`, `placeMenu`, `menuOn`), filter menu (`renderFlt`), account menu (`meLoad`, `meBtn`, `setTheme`), `addState`, Save version (`verOpen`), click-outside closing (`panelSig`), rail and tabs; ends with `boot()` |
+React 19 in TypeScript, built by `web/scripts/build.ts` into three plain files
+(`index.html` with the icon sprite inline, `app.js` as one classic script,
+`app.css`). `web/ARCHITECTURE.md` has the layout, how state is read and
+changed, the Radix patterns and where each surface lives. In short:
+`src/model/` is pure TypeScript (the plan model, `compute`/`recalc`, link
+routing, imports, exports), `src/state/store.ts` holds the plan `S`, the
+computed results `C` and the view state, and `src/surfaces/` has one component
+per surface. The model kept the classic function names (`norm`, `compute`,
+`calc`, `recalc`, `rowsVisible`, `syncApply`…), which the sections below use.
 
 ### Data model (plan JSON, `S`)
 
@@ -286,7 +247,7 @@ selectors) and rewrites every reference to it.
 
 ### Views
 
-- **Scrolling** (`scroll.js`, decision 23): the page scrolls vertically for
+- **Scrolling** (`state/hscroll.ts`, decision 23): the page scrolls vertically for
   all three views. Each view box (`#board`, `#gridv`, `#ganttv`) is
   `overflow: clip`, so its header (`.hdr`, Grid `th`, Gantt `.tla`) is
   `position: sticky` at `top: var(--stk)` under the app bar and toolbar
@@ -376,7 +337,7 @@ selectors) and rewrites every reference to it.
   side by side with stacked `.rml` labels. The row label (`.lr.rlh`) toggles
   `S.relCollapsed`. Clicking sets `selRel`. `.rgl` is the gate line down the
   chart (dashed; solid when released; full strength when `on`/`hov`).
-- **Drags** (`drag.js`: `dragStart`/`dragAt`/`dragEnd`, starting 6px from
+- **Drags** (`surfaces/mapDrag.ts`: `dragStart`/`dragAt`/`dragEnd`, starting 6px from
   the press in any direction): a bar sideways pins the task to the step under its middle
   (`moveTo`); a marker pins to the nearest gate (`moveGate`), snapping to the
   earliest valid one; a triangle pins the release `gate`, never before `land`
@@ -429,7 +390,7 @@ selectors) and rewrites every reference to it.
 - **Row reorder** (`rowMvStart`/`rowMvAt`/`rowMvEnd`): dragging a `.labels`
   row 6px vertically; `rowSlots` lists legal drops (same type before/after,
   or into a parent with none of that type; markers only among siblings).
-  Drops call `rowPut` (`drag.js`) → `placeItem` (or `prioPut` with Priority rows);
+  Drops call `rowPut` (`mapDrag.ts`) → `placeItem` (or `prioPut` with Priority rows);
   `placeItem` is also used by *Move up/down* and the task *Feature* field.
   Bar drags (above) reuse the same spots and drop.
 - Objective and feature rows end in a "+" (`.lra`, `data-addto`) that adds a
@@ -479,31 +440,26 @@ selectors) and rewrites every reference to it.
   unless `panelSig()` changed. Drags, presses that moved > 6px and keyboard
   clicks keep it open. Every editor close goes through `closeEditor()`, which
   blurs the focused field first so its change commits.
-- **Re-rendering panels**: the drawer, filter menu, summary, History, Releases
-  page and Settings > Integrations cards rebuild with `redraw(el, html,
-  opts)` (core.js), not `innerHTML`. It puts back focus (by id, else the
-  element's `data-*` attribute path, else its position under the nearest keyed
-  ancestor), the caret and selection, a value typed but not yet committed
-  (from `input` until `change`; `opts.keepDirty` keeps every such field, not
-  only the focused one), `scrollTop` of `el` and its descendants with an id,
-  and open `<details>` with an id or `data-*` key. It returns the refocused
-  element, or null. The map, Grid and Gantt canvases keep their own scroll
-  handling.
+- **Re-rendering panels**: React updates the drawer, menus, summary, History,
+  Releases and the Integrations cards in place, so focus, the caret, a value
+  being typed, scroll and open `<details>` survive a re-render. Give list
+  items stable keys (the item or release id) so they keep their state. The
+  map, Grid and Gantt canvases keep their own scroll handling.
 - Editor: primary fields first; link override, pinned step and *Show under* in
   `details#ed-more` (open state `planner.edmore`; decision 32).
-- **Quick find** (`find.js`): a modal `.ov.top` dialog searching items and
+- **Quick find** (`surfaces/Find.tsx`): a modal `.ov.top` dialog searching items and
   releases by name, ID, key or owner (first `QF_MAX` hits); `?` opens the
   shortcuts list. While open, a capture-phase keydown handler keeps keys from
   the page.
 
-### Live sync (`sync.js`)
+### Live sync (`model/sync.ts`, `surfaces/Sync.tsx`)
 
 - The plan's optional `sync: {int, scope}` (in `norm()`, logged as "Live
   sync") says which integration and scope it follows. Kept in the plan rather
   than server-side so it travels with backups and versions and is the same for
   everyone; integration settings and tokens stay server-side.
 - `syncRows()` turns records into Jira-CSV rows with a fixed field map, then
-  `buildImport(src)` and `impApply()` (import.js) match and add exactly as a
+  `buildImport(src)` and `impApply()` (`model/import.ts`) match and add exactly as a
   Jira CSV import does; `syncApply()` then sets the `owns` fields even when
   blank and fills a missing `url`. `syncRun()` applies on a copy first and
   calls `mut()` only when something changed; `syncGone()` lists keyed items
@@ -515,11 +471,10 @@ selectors) and rewrites every reference to it.
   (`#syd`). Settings cards: `intRender()`/`intCard()` in `#ap-intb`; the admin
   token lives in `sessionStorage` (`planner.intadmin`).
 
-### Storage (`Store.db`)
+### Saving (`state/store.ts`)
 
-- **`server` mode** (when `api/health` answers) saves to the API; **`local`**
-  (`file://` or no server) to localStorage, without history; a full or
-  private-mode store fails the save rather than reporting it saved.
+- Plans live on the server only (no `file://` or localStorage mode;
+  decision 49).
 - `save()` debounces; `flush()` saves and returns a promise (`savingP`). A 409
   sets `conflicted` (autosave pauses) and opens the conflict dialog: *load
   theirs* or *keep mine* (forced save). A 404 marks the plan gone (`goneId`)

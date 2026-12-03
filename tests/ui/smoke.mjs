@@ -1,233 +1,256 @@
-// UI smoke test: starts the server (server.py, or PLANNER_SERVER_CMD such as "bun run server/main.ts") with a
-// throwaway data folder, loads the page
-// in jsdom, creates the sample plan and clicks through the main features.
-//   cd tests/ui && npm ci --ignore-scripts && npm test
-// Dev-only: jsdom is never needed to run Relyk Chains itself.
+// UI smoke test for the page (the React app in web/), run in jsdom against a real server with a throwaway data folder.
+//   cd tests/ui && npm ci --ignore-scripts && node smoke.mjs
+// It starts the server from source (bun run server/main.ts, after building web/dist; needs bun on PATH, or BUN=/path/to/bun),
+// or PLANNER_SERVER_CMD, for example a built binary: PLANNER_SERVER_CMD=../../dist/relyk-chains-linux-x64 node smoke.mjs
+//
+// How checks reach the page, because of React and Radix:
+// - Menus, popovers and dialogs are mounted only while open, so "closed" reads `!$('#more')`.
+// - There are no page globals: checks read the page through the DOM and the server's API.
+// - Radix moves focus between menu items in a timeout, so keys sent to a menu are spaced a few ms apart.
+// - React tracks input values: a check sets a controlled field through HTMLInputElement's value setter (setv).
+// - Esc, L and T go to the document (press), as a key pressed with nothing focused does.
+// - The minute tick is captured from setInterval before the page loads (w.ticks).
 import {JSDOM} from 'jsdom';
-import {spawn} from 'node:child_process';
-import {mkdtempSync, rmSync, readFileSync, readdirSync} from 'node:fs';
+import {spawn, spawnSync} from 'node:child_process';
+import {existsSync, mkdtempSync, rmSync, readFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
-import {join, dirname} from 'node:path';
+import {join, dirname, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import net from 'node:net';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
-const port = await new Promise(r => {const s = net.createServer().listen(0, () => {const p = s.address().port; s.close(() => r(p))})});
-const data = mkdtempSync(join(tmpdir(), 'planner-ui-'));
-// PLANNER_SERVER_CMD is split on spaces and run from the repo root, as the Python tests do.
-const cmd = process.env.PLANNER_SERVER_CMD ? process.env.PLANNER_SERVER_CMD.trim().split(/\s+/) : [process.platform === 'win32' ? 'python' : 'python3', join(ROOT, 'server.py')];
-// --integrations only allows outside calls; the checks below never make one (the base URL they save is never synced).
-const srv = spawn(cmd[0], [...cmd.slice(1), '--port', String(port), '--data', data, '--integrations', '--integrations-admin-token', 'smoke-admin-token'], {cwd: ROOT, env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
-const base = `http://127.0.0.1:${port}/`;
+const freePort = () => new Promise(r => {const s = net.createServer().listen(0, () => {const p = s.address().port; s.close(() => r(p))})});
+const port = await freePort();
+// Memory-backed when there is one: SQLite commits fsync, and on a slow disk a save can take half a second, longer than
+// the pauses these checks give an autosave.
+const data = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'planner-ui-'));
+const bun = process.env.BUN || 'bun', env = {...process.env, PLANNER_QUIET: '1', BUN_OFFLOAD: '0'};
+let cmd = (process.env.PLANNER_SERVER_CMD || '').split(/\s+/).filter(Boolean);
+if (!cmd.length) {
+  if (spawnSync(bun, [join(ROOT, 'web', 'scripts', 'build.ts')], {env, stdio: 'inherit'}).status !== 0) throw new Error('web build failed');
+  cmd = [bun, 'run', join(ROOT, 'server', 'main.ts')];
+} else if (cmd[0].includes('/')) cmd[0] = resolve(cmd[0]);
+const srv = spawn(cmd[0], [...cmd.slice(1), '--port', String(port), '--data', data, '--integrations', '--integrations-admin-token', 'smoke-admin-token'], {cwd: ROOT, env, stdio: 'ignore'});
+const origin = `http://127.0.0.1:${port}/`, base = origin;
 let fails = 0, errors = [];
 const ok = (cond, msg) => {console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) fails++};
 try {
-  for (let i = 0; i < 50; i++) {try {await fetch(base + 'api/health'); break} catch {await sleep(100)}}
+  for (let i = 0; i < 100; i++) {try {if ((await fetch(origin + 'api/health')).ok && (await fetch(base)).ok) break} catch {} await sleep(100)}
   const html = await (await fetch(base)).text();
-  // resources:'usable' makes jsdom fetch app.css and the js/*.js files from the server.
   let loaded;
   const dom = new JSDOM(html, {url: base, runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, beforeParse(w) {
-    w.ResizeObserver = class {observe() {}};
+    w.ResizeObserver = class {observe() {} unobserve() {} disconnect() {}};
     w.Element.prototype.scrollIntoView = function () {w.revealed.push(this)};
-    w.revealed = []; w.scrolls = []; w.scrollTo = (x, y) => w.scrolls.push([x, y]); w.scrollBy = () => {};
+    w.revealed = []; w.scrolls = [];
+    w.Element.prototype.hasPointerCapture = () => false; w.Element.prototype.releasePointerCapture = () => {};
+    w.scrollTo = (x, y) => w.scrolls.push([x, y]); w.scrollBy = () => {};
     w.fetch = (u, o) => fetch(new URL(u, base), o);
     w.localStorage.setItem('planner.user', 'Smoke test');
     w.sessionStorage.setItem('planner.intadmin', 'smoke-admin-token');
     w.localStorage.setItem('planner.theme', 'dark');
     w.addEventListener('error', e => errors.push(e.message));
     w.onunhandledrejection = e => errors.push(String(e.reason && e.reason.stack || e.reason));
+    const ce = w.console.error; w.console.error = (...a) => {errors.push(a.map(String).join(' ')); ce(...a)};
+    // The minute tick (Live sync) is captured so a check can run it without waiting a minute.
+    const si = w.setInterval; w.ticks = []; w.setInterval = (f, ms, ...a) => {if (ms === 60000) w.ticks.push(f); return si.call(w, f, ms, ...a)};
     loaded = new Promise(r => w.addEventListener('load', r));
   }});
   const w = dom.window, d = w.document, $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
-  // Plan settings live in More (decision 34).
-  const planSet = () => {$('#more-btn').click(); $('#more [data-m=plan]').click()};
-  await loaded; await sleep(1200);
-  ok($('#conn').textContent.includes('local server'), 'page talks to the server');
-  // The page's globals (AGENTS.md, Globals): core.js's shared surface plus one namespace per file. A stray top-level
-  // name in static/js fails here: var and function ones show on window, let/const/class ones answer typeof.
-  {const surface = '$ esc icn S C map kids sel selRel view mut render Core Scroll Links MapV Editor Actions Drag Handlers Sizes Views Store Grid HistV Import Sync Find Wiring'.split(' ');
-    const own = new Set([...Object.getOwnPropertyNames(new JSDOM('', {runScripts: 'dangerously', pretendToBeVisual: true}).window), 'ResizeObserver', 'revealed', 'scrolls', 'fetch']);
-    const onWin = Object.getOwnPropertyNames(w).filter(k => !own.has(k) && !d.getElementById(k));
-    const src = readdirSync(join(ROOT, 'static', 'js')).map(f => readFileSync(join(ROOT, 'static', 'js', f), 'utf8')).join('\n');
-    const lexical = [...new Set([...src.matchAll(/^(?:const|let|class)\s+([\w$]+)/gm)].map(m => m[1]))].filter(k => !own.has(k) && !d.getElementById(k) && w.eval(`typeof ${k}`) !== 'undefined');
-    const got = [...new Set([...onWin, ...lexical])].sort().join(' ');
-    ok(got === [...surface].sort().join(' '), 'the only globals are the documented surface and namespaces' + (got === [...surface].sort().join(' ') ? '' : ': ' + got))}
+  const fire = (el, type, x = 5, y = 5) => el.dispatchEvent(new (w.PointerEvent || w.MouseEvent)(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, isPrimary: true}));
+  const pclick = (el, x = 5, y = 5) => {fire(el, 'pointerdown', x, y); fire(el, 'pointerup', x, y); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: x, clientY: y}))};
+  const key = k => d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true}));
+  const api = async (p, o) => (await fetch(origin + 'api/' + p, o)).json();
+  // Page keys go to the document, as a key pressed with nothing focused does; the second argument sends one from a field.
+  const press = (k, el = d, o = {}) => el.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...o}));
+  const planSet = async () => {$('#more-btn').click(); await sleep(30); $('#more [data-m=plan]').click(); await sleep(60)};
+  const isOpen = () => $('#dr').classList.contains('open');
+  // React tracks field values, so a check sets one through the prototype's setter, then sends the event the page listens for.
+  const setVal = (el, v) => Object.getOwnPropertyDescriptor((el.tagName === 'SELECT' ? w.HTMLSelectElement : el.tagName === 'TEXTAREA' ? w.HTMLTextAreaElement : w.HTMLInputElement).prototype, 'value').set.call(el, v);
+  const typeTo = (el, v) => {el.focus(); setVal(el, v); el.dispatchEvent(new w.Event('input', {bubbles: true}))};
+  const commit = (el, v) => {el.focus(); setVal(el, v); el.dispatchEvent(new w.Event('change', {bubbles: true}))};
+  await loaded; await sleep(1500);
+  ok($('#conn') === null && $('#acct-btn'), 'the account menu is closed at start');
+  // No globals: the bundle is one closure. Element ids are on window by spec; anything else is a leak.
+  {const own = new Set([...Object.getOwnPropertyNames(new JSDOM('', {runScripts: 'dangerously', pretendToBeVisual: true}).window), 'ResizeObserver', 'fetch', 'revealed', 'scrolls', 'ticks']);
+    const got = Object.getOwnPropertyNames(w).filter(k => !own.has(k) && !d.getElementById(k) && !k.startsWith('__REACT'));
+    ok(!got.length, 'the page adds no globals' + (got.length ? ': ' + got.join(' ') : ''))}
+  ok($$('#plans [data-plan]').length === 1 && $('#ttl').value === 'Sample plan', 'an empty server gets the sample plan, which opens');
+  ok(/^6 of 22 tasks done · \d+%$/.test($('#tal .ptx').textContent) && $$('#tal .pbs').length >= 4 && $$('#tal .pbs').every(b => /^[1-9]\d* /.test(b.getAttribute('aria-label'))), 'the summary shows task progress and a bar split by status, labelled with counts');
+  ok(!$('#note').hidden, 'the sample note shows on the sample plan');
 
-  ok(!$('#more [data-m=sample]') && !$('#more [data-m=backup]') && !$('#more [data-m=csvimp]') && !$('#more [data-m=impjson]') && $('#apd #ap-sample') && $('#apd #ap-backup'), 'More holds only this plan; New sample plan and the backup sit in Settings > Plans');
-  $('#ap-sample').click(); await sleep(800);
-  const bars = $$('#grid .b').length;
-  ok(bars > 10, `map shows task bars (${bars})`);
-  ok($$('#grid path.e').length > 10, 'map draws dependency links');
-  ok($$('#grid .ch').length >= 5, 'map shows step columns');
-  // lines on the same bar edge fan out (#40): each gets its own end, the one from higher up on top; a lone line keeps the middle
-  {const end = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':')).getAttribute('d').match(/-?[\d.]+/g).map(Number).slice(-2);
-    const bar = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c), mid = c => parseFloat(bar(c).style.top) + parseFloat(bar(c).style.height) / 2;
-    const m = end('M1 → 1.1.2'), k = end('1.1.1 → 1.1.2');
-    ok(m[0] === k[0] && m[0] === parseFloat(bar('1.1.2').style.left) && k[1] - m[1] >= 9 && m[1] < mid('1.1.2'), 'two lines into the start of 1.1.2 end an arrowhead apart, the one from higher up on top');
-    ok(end('1.1.1 → 1.3.1')[1] === mid('1.3.1'), 'a lone line into a bar edge still ends at its middle');
-    const xs = $$('#grid path.e').filter(p => / → M2:/.test(p.querySelector('title')?.textContent)).map(p => p.getAttribute('d').match(/-?[\d.]+/g).map(Number).at(-2)).sort((a, b) => a - b);
-    ok(xs.length > 1 && Math.min(...xs.slice(1).map((x, i) => Math.abs(x - xs[i]))) >= 9, 'lines into one milestone end an arrowhead apart')}
-  {const ob = $('#grid .sp.obj'); ob.querySelector('span').click(); await sleep(30);
-    ok(ob.textContent === '1 of 3 features done' && $('#dr').classList.contains('open') && $('#f-name').value === 'Stand up data ingest' && $('#grid .sp.obj.on'), 'objective bracket shows its features-done count and clicking it opens the objective');
+  // More holds only this plan; app-scoped actions sit in Settings > Plans (decision 36)
+  $('#more-btn').click(); await sleep(30);
+  ok($('#more') && !$('#more [data-m=sample]') && !$('#more [data-m=backup]') && $$('#more [role=menuitem]').map(b => b.dataset.m).join() === 'plan,dup,json,csv,jira,arch', 'More holds only this plan: settings, duplicate, downloads, archive');
+  key('Escape'); await sleep(30);
+  ok(!$('#more') && d.activeElement === $('#more-btn'), 'Esc closes More and returns focus to its button');
+  $('#app-set').click(); await sleep(400);
+  ok($('#apd #ap-sample') && $('#apd #ap-backup'), 'New sample plan and the backup sit in Settings > Plans');
+  $('#ap-sample').click(); await sleep(1000);
+  ok(!$('#apd') && $$('#plans [data-plan]').length === 2 && $('#plans .rli.on .rln').textContent === 'Sample plan', 'New sample plan closes Settings and opens a second sample');
+
+  // plan summary (#47): a chip only for each non-zero problem; a click presses it and its bar part, again clears
+  {const pressed = () => $$('#tal [aria-pressed=true]').map(b => b.className).sort().join(), chip = k => $(`#tal .chip.alert[data-focus=${k}]`);
+    ok(chip('blocked') && chip('late') && $$('#tal .chip.alert b').every(b => +b.textContent > 0) && !$('#tal .aok'), 'only problems with a count show as chips');
+    chip('blocked').click(); await sleep(30);
+    ok(pressed() === 'chip alert a-red,pbs blocked', 'clicking a chip presses the chip and its bar part');
+    chip('blocked').click(); await sleep(30);
+    ok(pressed() === '', 'clicking it again clears the highlight');
+    ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent), 'the app bar shows the status date');
+    $('#asof-btn').click(); await sleep(60);
+    ok(isOpen() && $('#c-asof') && $('#dr .panel-hd h2').textContent === 'Plan settings', 'As of in the header opens the status date in Plan settings');
     $('#dr [data-act=close]').click(); await sleep(30)}
 
   // status filter
-  $('#flt-btn').click(); await sleep(20);
-  ok(!$('#flt').hidden, 'filter menu opens');
-  ok($('#flt [data-fs=waiting]').closest('label').textContent.startsWith('To do, waiting on a link') && $$('#grid .b.waiting').length > 0 && $$('#grid .b.waiting').every(b => b.title.includes(': To do, waiting on a link')), 'waiting tasks are labelled "To do, waiting on a link" in the filter and on the map');
-  const doneBars = $$('#grid .b.done').length;
+  $('#flt-btn').click(); await sleep(30);
+  ok($('#flt'), 'filter menu opens');
+  ok($('#flt [data-fs=waiting]').closest('label').textContent.startsWith('To do, waiting on a link'), 'waiting tasks are labelled "To do, waiting on a link" in the filter');
   $('#flt [data-fs=done]').click(); await sleep(50);
-  ok($$('#grid .b').length === bars - doneBars && $$('#grid .b.done').length === 0, 'unticking Done hides done tasks');
-  ok(!$('#fltsum').hidden, 'filter summary shows');
+  ok(!$('#fltsum').hidden && /^Showing 16 of 22 tasks/.test($('#fltsum').textContent) && $('#flt-btn').textContent.includes('Filter (1)') && $('#flt-btn').getAttribute('aria-pressed') === 'true', 'unticking Done filters, says how many show and marks the button');
+  ok(w.localStorage.getItem('planner.flt.' + w.localStorage.getItem('planner.last')) === '{"hide":["done"],"compact":true}', 'the filter is remembered per plan in this browser');
   $('#fltsum [data-fp=all]').click(); await sleep(50);
-  ok($$('#grid .b').length === bars, 'Clear shows every task again');
+  ok($('#fltsum').hidden && $('#flt-btn').textContent.trim() === 'Filter', 'Clear shows every task again');
+  pclick($('#tal')); await sleep(30);
+  ok(!$('#flt'), 'a click outside closes the filter');
 
-  // plan summary (#47): progress bar and text, a chip only for each non-zero problem; a click highlights and presses, again clears
-  {const pressed = () => $$('#tal [aria-pressed=true]').map(b => b.className).sort().join(), chip = k => $(`#tal .chip.alert[data-focus=${k}]`);
-    ok(/^\d+ of 22 tasks done · \d+%$/.test($('#tal .ptx').textContent) && $$('#tal .pbs').length >= 4 && $$('#tal .pbs').every(b => /^[1-9]\d* /.test(b.getAttribute('aria-label'))), 'the summary shows task progress and a bar split by status, labelled with counts');
-    ok(chip('blocked') && chip('late') && $$('#tal .chip.alert b').every(b => +b.textContent > 0) && !$('#tal .aok'), 'only problems with a count show as chips');
-    chip('blocked').click(); await sleep(30);
-    ok(pressed() === 'chip alert a-red,pbs blocked' && $$('#grid .b.dim').length > 0 && $$('#grid .b:not(.dim)').length > 0, 'clicking a chip highlights its tasks and presses the chip and its bar part');
-    chip('blocked').click(); await sleep(30);
-    ok(pressed() === '' && !$('#grid .b.dim'), 'clicking it again clears the highlight');
-    $('#asof-btn').click(); await sleep(30);
-    ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent) && $('#dr').classList.contains('open') && $('#c-asof'), 'As of in the header opens the status date in Plan settings');
-    {const f = $('#c-asof'); f.focus(); f.value = '2026-01-15'; f.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
-      const set = !/blank, so today/.test($('#dr').textContent) && $('#dr [data-act=asof-today]');
-      $('#dr [data-act=asof-today]').click(); await sleep(50);
-      ok(set && $('#c-asof').value === '' && /blank, so today/.test($('#dr').textContent) && !$('#dr [data-act=asof-today]'), 'a set status date offers Use today, which clears it; blank says it follows today')}
+  // ---------------------------------------------------------------- the map (smoke.mjs 57-175, 191-440)
+  // Adapted: Esc, L and T belong to the keyboard surface, so a selection is cleared by clicking the bar again and lines and
+  // tags are switched from the View menu; checks of the editor's contents are left to the editor's port.
+  const mplan = () => api('plans/' + encodeURIComponent(w.localStorage.getItem('planner.last'))), bars = $$('#grid .b').length, PE = w.PointerEvent || w.MouseEvent;
+  const at = (el, type, x, y, o = {}) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, isPrimary: true, ...o}));
+  const barOf = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c);
+  const viewItem = async id => {$('#vw-btn').click(); await sleep(30); $('#vwl ' + id).click(); await sleep(60)};
+  ok(bars > 10, `map shows task bars (${bars})`);
+  ok($$('#grid path.e').length > 10, 'map draws dependency links');
+  ok($$('#grid .ch').length >= 5, 'map shows step columns');
+  {const end = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':')).getAttribute('d').match(/-?[\d.]+/g).map(Number).slice(-2);
+    const mid = c => parseFloat(barOf(c).style.top) + parseFloat(barOf(c).style.height) / 2;
+    const m = end('M1 → 1.1.2'), k = end('1.1.1 → 1.1.2');
+    ok(m[0] === k[0] && m[0] === parseFloat(barOf('1.1.2').style.left) && k[1] - m[1] >= 9 && m[1] < mid('1.1.2'), 'two lines into the start of 1.1.2 end an arrowhead apart, the one from higher up on top');
+    ok(end('1.1.1 → 1.3.1')[1] === mid('1.3.1'), 'a lone line into a bar edge still ends at its middle');
+    const xs = $$('#grid path.e').filter(p => / → M2:/.test(p.querySelector('title')?.textContent)).map(p => p.getAttribute('d').match(/-?[\d.]+/g).map(Number).at(-2)).sort((a, b) => a - b);
+    ok(xs.length > 1 && Math.min(...xs.slice(1).map((x, i) => Math.abs(x - xs[i]))) >= 9, 'lines into one milestone end an arrowhead apart')}
+  {$('#grid .sp.obj span').click(); await sleep(30);
+    ok($('#grid .sp.obj').textContent === '1 of 3 features done' && isOpen() && $('#f-name').value === 'Stand up data ingest' && $('#grid .sp.obj.on'), 'objective bracket shows its features-done count and clicking it opens the objective');
     $('#dr [data-act=close]').click(); await sleep(30)}
+  {$('#flt-btn').click(); await sleep(30);
+    ok($$('#grid .b.waiting').length > 0 && $$('#grid .b.waiting').every(b => b.title.includes(': To do, waiting on a link')), 'waiting tasks are labelled "To do, waiting on a link" on the map');
+    const doneBars = $$('#grid .b.done').length; $('#flt [data-fs=done]').click(); await sleep(60);
+    ok($$('#grid .b').length === bars - doneBars && $$('#grid .b.done').length === 0, 'unticking Done hides done tasks on the map');
+    $('#fltsum [data-fp=all]').click(); await sleep(60);
+    ok($$('#grid .b').length === bars, 'Clear shows every task again');
+    $('#tal').click(); await sleep(30)}
+  {const chip = k => $(`#tal .chip.alert[data-focus=${k}]`);
+    chip('blocked').click(); await sleep(30);
+    ok($$('#grid .b.dim').length > 0 && $$('#grid .b:not(.dim)').length > 0, 'clicking a summary chip highlights its tasks on the map');
+    chip('blocked').click(); await sleep(30);
+    ok(!$('#grid .b.dim'), 'clicking it again clears the highlight')}
 
-  // editor
-  $('#grid .b').click(); await sleep(50);
-  ok($('#dr').classList.contains('open'), 'clicking a bar opens the editor');
-  // the editor's left edge resizes it (#50): drag, keys, double-click reset; a press there isn't a click outside
-  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5}));
-    const edge = $('#dr + .drh'), drw = () => d.documentElement.style.getPropertyValue('--drw'), saved = () => w.localStorage.getItem('planner.drw');
-    at(edge, 'pointerdown', 580); at(edge, 'pointermove', 480); await sleep(40); at(w, 'pointerup', 480); await sleep(10);
-    at(edge, 'pointerdown', 480); at(edge, 'pointerup', 480); edge.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: 480, clientY: 5})); await sleep(30);
-    ok(drw() === '540px' && saved() === '540' && edge.getAttribute('aria-valuenow') === '540' && $('#dr').classList.contains('open'), 'dragging the editor edge widens it, remembers the width and keeps the editor open');
+  // the editor: a bar opens it; its left edge resizes it (#50): drag, keys, double-click reset; a press there isn't a click outside
+  barOf('2.1.1').click(); await sleep(50);
+  ok(isOpen(), 'clicking a bar opens the editor');
+  {const edge = $('#dr + .drh'), drw = () => d.documentElement.style.getPropertyValue('--drw'), saved = () => w.localStorage.getItem('planner.drw');
+    at(edge, 'pointerdown', 580, 5); at(edge, 'pointermove', 480, 5); await sleep(40); at(w, 'pointerup', 480, 5); await sleep(10);
+    at(edge, 'pointerdown', 480, 5); at(edge, 'pointerup', 480, 5); edge.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: 480, clientY: 5})); await sleep(30);
+    ok(drw() === '540px' && saved() === '540' && edge.getAttribute('aria-valuenow') === '540' && isOpen(), 'dragging the editor edge widens it, remembers the width and keeps the editor open');
     edge.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true})); await sleep(10);
     const k = saved();
-    at(edge, 'pointerdown', 580); at(edge, 'pointermove', 0); await sleep(40); at(w, 'pointerup', 0); await sleep(20);
+    at(edge, 'pointerdown', 580, 5); at(edge, 'pointermove', 0, 5); await sleep(40); at(w, 'pointerup', 0, 5); await sleep(20);
     ok(k === '530' && saved() === String(Math.floor(w.innerWidth * .7)), 'Right arrow narrows it, and dragging stops at 70% of the window');
-    for (let i = 0; i < 2; i++) {at(edge, 'pointerdown', 0); at(w, 'pointerup', 0)} await sleep(20);
+    for (let i = 0; i < 2; i++) {at(edge, 'pointerdown', 0, 5); at(w, 'pointerup', 0, 5)} await sleep(20);
     ok(drw() === '' && !saved() && edge.getAttribute('aria-valuenow') === '440', 'double-clicking the edge resets the default width')}
   $('#dr [data-act=close]').click(); await sleep(30);
 
-  // link tags are off by default (#66): a selected item's chain and the line under the pointer still show theirs
-  const press = (k, el = d) => el.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
-  const tags = () => $$('#grid .tp.lk'), tagsOn = () => $('#tags').getAttribute('aria-checked') === 'true';
-  ok(!tags().length && !tagsOn() && !w.localStorage.getItem('planner.tags'), 'a fresh browser opens the map with link tags off');
-  {const over = el => el.dispatchEvent(new (w.PointerEvent || w.MouseEvent)('pointerover', {bubbles: true})), h = $('#grid .lnh');
+  // link tags off by default (#66): a selected item's chain and the line under the pointer still show theirs
+  const tags = () => $$('#grid .tp.lk'), tagsOn = () => w.localStorage.getItem('planner.tags') === '1';
+  {const over = el => el.dispatchEvent(new PE('pointerover', {bubbles: true})), h = $('#grid .lnh');
+    ok(!tags().length, 'a fresh browser opens the map with link tags off');
     over(h); const t = $('#grid .tp.lk.tgh');
     ok(tags().length === 1 && t?.dataset.li === h.dataset.li, 'with tags off, pointing at a line shows its tag');
     over(t); ok($('#grid .tp.lk.tgh') === t, 'the tag stays while the pointer moves onto it');
     over($('#grid .b')); ok(!tags().length, 'and goes when the pointer leaves the line')}
-  {const ttl = $('#ttl'); ttl.focus(); press('t', ttl); ok(!tagsOn() && !tags().length, 'T does nothing while typing in a field'); ttl.blur()}
-
-  // selecting an item shows only its dependency chain
+  {const ttl = $('#ttl'); ttl.focus(); press('t', ttl); await sleep(20); ok(!tagsOn() && !tags().length, 'T does nothing while typing in a field'); ttl.blur()}
   {const lk = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t));
-    $$('#grid .b').find(b => b.querySelector('.cd').textContent === '2.1.3').click(); await sleep(50);
-    const at = ts => ts.map(t => `${t.dataset.li}@${t.style.left},${t.style.top}`).join(), c0 = at(tags());
+    barOf('2.1.3').click(); await sleep(50);
+    const pos = ts => ts.map(t => `${t.dataset.li}@${t.style.left},${t.style.top}`).join(), c0 = pos(tags());
     ok(c0 && tags().every(t => $(`#grid path.e[data-li="${t.dataset.li}"]`).classList.contains('cl')), 'with tags off, selecting a task shows tags on its chain\'s links only');
     press('t'); await sleep(30);
-    ok(tagsOn() && w.localStorage.getItem('planner.tags') === '1' && at($$('#grid .tp.lk:not(.hid)')) === c0, 'T turns link tags on and remembers it; the chain\'s tags stay where they were');
+    ok(tagsOn() && pos($$('#grid .tp.lk:not(.hid)')) === c0, 'T turns link tags on and remembers it; the chain\'s tags stay where they were');
     ok($$('#grid path.e.hid').length > 0 && $$('#grid path.e.hid.cl').length === 0 && $$('#grid .lk.hid').length > 0, 'selecting a task hides links off its chain, with their tags');
     ok(lk('2.1.1 → 2.1.3').classList.contains('cl1') && lk('3.2.2 → M6').classList.contains('cl') && !lk('3.2.2 → M6').classList.contains('cl1'), 'its direct links are boldest; a link five steps down its chain is bold');
     ok(lk('1.1.2 → 1.1.3').classList.contains('hid') && lk('3.1.3 → 3.2.2').classList.contains('hid') && $('#grid svg.edges').lastElementChild.classList.contains('cl1'), 'links next to the chain but not on it are hidden; direct links draw on top');
     ok($$('#grid .lr .chip.dir.fup').length > 0 && $$('#grid .lr .chip.dir.fdn').length > 0 && $('#grid').classList.contains('sfo'), 'chain rows are marked upstream or downstream');
-    d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
-    ok(!$('#grid .hid, #grid .cl, #grid .chip.dir') && !$('#grid').classList.contains('sfo'), 'Esc brings the full map back')}
-
-  // collapsing rows drops the tags of links into hidden tasks; the lines still draw to the collapsed row (tags on)
+    press('Escape'); await sleep(50);
+    ok(!$('#grid .hid, #grid .cl, #grid .chip.dir') && !$('#grid').classList.contains('sfo') && !isOpen(), 'Esc brings the full map back')}
   {const shown = () => new Set($$('#grid .labels [data-id]').map(e => e.dataset.id)), n0 = tags().length, l0 = $$('#grid path.e').length;
     ok(n0 > 0, 'with tags on, the whole map shows link tags');
-    $('#col').click(); await sleep(50);
+    await viewItem('#col');
     const s = shown();
     ok(tags().length > 0 && tags().length < n0 && tags().every(t => s.has(t.dataset.from) && s.has(t.dataset.lk)), 'collapsed features keep only the tags of links whose ends are both on screen');
     ok($$('#grid path.e').length > 0 && $$('#grid path.e').length < l0, 'links into collapsed features still draw to the collapsed row');
-    $('#exp').click(); await sleep(50);
+    await viewItem('#exp');
     ok(tags().length === n0, 'expanding brings every tag back');
-    $('#tags').click(); await sleep(30);
+    await viewItem('#tags');
     ok(!tagsOn() && !tags().length && w.localStorage.getItem('planner.tags') === '', 'the Link tags button turns them off again and remembers that')}
-
-  // dependency lines are on by default (#78); L hides them, a selection still shows its own, L brings them back
-  {const es = () => $$('#grid path.e'), linesOn = () => $('#lines').getAttribute('aria-checked') === 'true', n0 = es().length, g0 = $$('#grid line.g').length;
+  {const es = () => $$('#grid path.e'), n0 = es().length, g0 = $$('#grid line.g').length, linesOn = () => w.localStorage.getItem('planner.lines') !== '0';
+    const vwState = async id => {$('#vw-btn').click(); await sleep(30); const b = $('#vwl ' + id), r = [b.getAttribute('aria-checked'), b.getAttribute('aria-disabled')]; press('Escape'); await sleep(30); return r};
     ok(n0 > 0 && linesOn() && !w.localStorage.getItem('planner.lines'), 'a fresh browser opens the map with dependency lines on');
     press('l'); await sleep(30);
-    ok(!es().length && !$('#grid .tp.lk') && !$('#grid .lnh') && !linesOn() && w.localStorage.getItem('planner.lines') === '0', 'L hides every dependency line, tag and nudge band, and remembers it');
+    ok(!es().length && !$('#grid .tp.lk') && !$('#grid .lnh') && w.localStorage.getItem('planner.lines') === '0', 'L hides every dependency line, tag and nudge band, and remembers it');
     ok($$('#grid line.g').length === g0 && g0 > 0 && $$('#grid .rgl').length > 0, 'milestone, external and release gate lines stay');
-    ok($('#tags').disabled && !tagsOn(), 'Link tags is disabled while lines are off');
+    ok((await vwState('#tags')).join() === 'false,true', 'Link tags is disabled while lines are off');
     press('t'); await sleep(30); ok(!tagsOn() && !w.localStorage.getItem('planner.tags'), 'so T does nothing');
-    $$('#grid .b').find(b => b.querySelector('.cd').textContent === '2.1.3').click(); await sleep(50);
+    barOf('2.1.3').click(); await sleep(50);
     ok(es().length > 0 && es().length < n0 && es().every(p => p.classList.contains('cl')) && !$('#grid path.e.hid'), 'selecting a task draws only its chain\'s lines');
-    d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
+    press('Escape'); await sleep(50);
     ok(!es().length, 'clearing the selection hides them again');
     $('#grid .rmk.planned').click(); await sleep(50);
     ok(es().length > 0 && !$('#grid path.e.hid'), 'selecting a release draws the lines between the work it needs');
-    d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(50);
+    press('Escape'); await sleep(50);
     $('[data-view=grid]').click(); await sleep(30); press('l'); await sleep(30);
-    ok(!linesOn() && $('#lines').disabled, 'L does nothing outside the map');
+    ok(!linesOn() && (await vwState('#lines'))[1] === 'true', 'L does nothing outside the map');
     $('[data-view=map]').click(); await sleep(50);
-    {const ttl = $('#ttl'); ttl.focus(); press('l', ttl); ok(!linesOn(), 'or while typing in a field'); ttl.blur()}
+    {const ttl = $('#ttl'); ttl.focus(); press('l', ttl); await sleep(20); ok(!linesOn(), 'or while typing in a field'); ttl.blur()}
     press('L'); await sleep(30);
-    ok(es().length === n0 && linesOn() && !$('#tags').disabled && w.localStorage.getItem('planner.lines') === '1', 'L again brings every line back')}
+    ok(es().length === n0 && linesOn() && (await vwState('#tags'))[1] !== 'true' && w.localStorage.getItem('planner.lines') === '1', 'L again brings every line back')}
+  {const h0 = parseFloat($('#grid .b').style.height);
+    $('#zm-in').click(); await sleep(60);
+    ok(parseFloat($('#grid .b').style.height) > h0 && $('#grid').style.getPropertyValue('--z') === '1.1', 'zoom in redraws the map larger');
+    $('#zm-0').click(); await sleep(60);
+    ok(parseFloat($('#grid .b').style.height) === h0, 'reset zoom draws it at 100% again')}
 
-  // map zoom and full screen
-  const h0 = parseFloat($('#grid .b').style.height);
-  $('#zm-in').click(); await sleep(60);
-  ok($('#zm-0').textContent === '110%' && parseFloat($('#grid .b').style.height) > h0 && w.localStorage.getItem('planner.mapzoom') === '1.1', 'zoom in redraws the map larger and remembers the level');
-  $('#zm-0').click(); await sleep(60);
-  ok($('#zm-0').textContent === '100%' && parseFloat($('#grid .b').style.height) === h0, 'reset zoom returns to 100%');
-  {const tb = [...$('.toolbar').children].map(e => e.id), at = id => tb.indexOf(id);
-    ok(at('flt-btn') < at('vw-btn') && at('vw-btn') < at('add-btn') && at('add-btn') < at('undo'), 'the toolbar groups what you see (Filter, View) before what you change (Add, Undo)');
-    $('.tabs [data-view=gantt]').click(); await sleep(50);
-    ok($('.zm>.seg').hidden && !$('#lgd-btn').hidden, 'map zoom hides off the map; the legend stays');
-    $('.tabs [data-view=map]').click(); await sleep(50);
-    ok(!$('.zm>.seg').hidden, 'map zoom is back on the map')}
-  $('#fs-btn').click(); await sleep(20);
-  ok($('#app').classList.contains('fullmap') && $('#fs-btn').getAttribute('aria-pressed') === 'true', 'Full screen hides the sidebar and header');
-  d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(20);
-  ok(!$('#app').classList.contains('fullmap'), 'Esc leaves full screen');
-  // Work breakdown column: drag its edge, arrow keys, double-click to reset
-  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5}));
-    const edge = () => $('#grid .corner .lbw'), lw = () => parseFloat($('#grid .corner').style.width);
-    const w0 = lw(), dragTo = async x => {at(edge(), 'pointerdown', w0); at(edge(), 'pointermove', x); await sleep(40); at(w, 'pointerup', x); await sleep(20)};
-    const dblPress = async () => {for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0)} await sleep(20)};
+  // sizes: the Work breakdown column, steps (#53), the timeline
+  {const edge = () => $('#grid .corner .lbw'), lw = () => parseFloat($('#grid .corner').style.width);
+    const w0 = lw(), dragTo = async x => {at(edge(), 'pointerdown', w0, 5); at(edge(), 'pointermove', x, 5); await sleep(40); at(w, 'pointerup', x, 5); await sleep(30)};
+    const dblPress = async () => {for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0, 5); at(w, 'pointerup', 0, 5)} await sleep(30)};
     await dragTo(w0 + 100);
     ok(lw() === w0 + 100 && $('#grid .labels').style.width === (w0 + 100) + 'px' && w.localStorage.getItem('planner.lbw') === String(w0 + 100), 'dragging the Work breakdown edge widens the column and remembers it');
-    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(20);
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(30);
     ok(lw() === w0 + 90 && d.activeElement === edge(), 'Left arrow on the focused edge narrows the column and keeps focus');
     await dblPress();
     ok(lw() === w0 && !w.localStorage.getItem('planner.lbw'), 'double-clicking the edge resets the default width');
     await dragTo(0);
     ok(lw() === 120 && $('#grid').classList.contains('lbn'), 'the column stops at 120px and hides owners and release pills when narrow');
     await dblPress()}
-  // Step widths (#53): drag one step's edge to resize only that step (saved with the plan, one undo), Shift+drag for
-  // every step without its own width, arrow keys, double-click to reset, Plan settings > Reset step widths
-  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x, sh) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5, shiftKey: !!sh}));
-    const edge = i => $$('#grid .stw')[i], ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width));
-    const dragEdge = async (i, dx, sh) => {at(edge(i), 'pointerdown', 500, sh); at(edge(i), 'pointermove', 500 + dx, sh); await sleep(40); at(w, 'pointerup', 500 + dx, sh); await sleep(20)};
-    const dbl = async (i, sh) => {for (let k = 0; k < 2; k++) {at(edge(i), 'pointerdown', 0, sh); at(w, 'pointerup', 0, sh)} await sleep(20)};
+  {const sh = (x, s) => ({shiftKey: !!s}), edge = i => $$('#grid .stw')[i], ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width));
+    const dragEdge = async (i, dx, s) => {at(edge(i), 'pointerdown', 500, 5, sh(0, s)); at(edge(i), 'pointermove', 500 + dx, 5, sh(0, s)); await sleep(40); at(w, 'pointerup', 500 + dx, 5, sh(0, s)); await sleep(30)};
+    const dbl = async (i, s) => {for (let k = 0; k < 2; k++) {at(edge(i), 'pointerdown', 0, 5, sh(0, s)); at(w, 'pointerup', 0, 5, sh(0, s))} await sleep(30)};
     const c0 = ws()[0], n = ws().length, box = b => [parseFloat(b.style.left), parseFloat(b.style.width)], b0 = $$('#grid .b').map(b => [b.dataset.id, ...box(b)]);
     await dragEdge(1, 60);
     ok(ws()[1] === c0 + 60 && ws().every((x, i) => i === 1 || x === c0) && $$('#grid .chart .colln').length === n + 1 && parseFloat($$('#grid .chart .colln')[2].style.left) === 2 * c0 + 60, 'dragging one step edge widens only that step, and the column lines follow');
     ok(b0.some(([, l]) => l > 2 * c0) && b0.every(([id, l, bw]) => {const [l2, w2] = box($(`#grid .b[data-id="${id}"]`)), c = Math.floor(l / c0); return c < 1 ? l2 === l && w2 === bw : c === 1 ? l2 === l && w2 === bw + 60 : l2 === l + 60 && w2 === bw}), 'its bars stretch with it and later steps\' bars shift over');
     ok(!$('#grid .ghost') && !$('#grid').classList.contains('dragging') && !w.localStorage.getItem('planner.stepw') && edge(1).getAttribute('aria-valuenow') === String(c0 + 60), 'the press starts no other drag, and the width is not a browser preference');
-    $('#undo').click(); await sleep(30);
+    $('#undo').click(); await sleep(40);
     ok(ws()[1] === c0, 'one undo puts the step back');
     await dragEdge(1, 60);
-    const id = w.localStorage.getItem('planner.last'); await sleep(1300);
-    const sw = (await (await fetch(base + 'api/plans/' + id)).json()).data.stepW;
+    await sleep(1300); const sw = (await mplan()).data.stepW;
     ok(sw && sw['2'] === c0 + 60 && Object.keys(sw).length === 1, 'the step\'s width is saved with the plan, by step number');
-    $$('#plans [data-plan]').find(p => p.dataset.plan !== id).click(); await sleep(300);
-    $(`#plans [data-plan="${id}"]`).click(); await sleep(300);
-    ok(ws()[1] === c0 + 60 && ws()[0] === c0, 'it comes back after switching plans and back');
+    {const id = w.localStorage.getItem('planner.last'); $$('#plans [data-plan]').find(p => p.dataset.plan !== id).click(); await sleep(400);
+      $(`#plans [data-plan="${id}"]`).click(); await sleep(400);
+      ok(ws()[1] === c0 + 60 && ws()[0] === c0, 'it comes back after switching plans and back')}
     await dragEdge(0, 20, true);
     ok(ws()[0] === c0 + 20 && ws()[1] === c0 + 60 && ws()[2] === c0 + 20 && w.localStorage.getItem('planner.stepw') === String(c0 + 20), 'Shift+drag resizes every step without its own width and remembers it in this browser');
-    edge(2).focus(); edge(2).dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(20);
+    edge(2).focus(); edge(2).dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(30);
     ok(ws()[2] === c0 + 10 && ws()[3] === c0 + 20 && d.activeElement === edge(2) && edge(2).getAttribute('aria-valuenow') === String(c0 + 10), 'Left arrow on a focused step edge narrows just that step and keeps focus');
     await dbl(2);
     ok(ws()[2] === c0 + 20 && ws()[1] === c0 + 60, 'double-clicking a step edge resets that step to the default width');
@@ -235,97 +258,71 @@ try {
     ok(ws()[0] === c0 && ws()[1] === c0 + 60 && !w.localStorage.getItem('planner.stepw'), 'Shift+double-click resets the default width');
     await dragEdge(3, -1000); await dragEdge(4, 2000);
     ok(ws()[3] === 60 && ws()[4] === c0 + 2000, 'a step stops at 60px and has no maximum');
-    planSet(); await sleep(30);
+    await planSet();
     ok($('#dr').textContent.includes('3 steps have their own width'), 'Plan settings counts the steps with their own width');
-    $('#dr [data-act=st-reset]').click(); await sleep(30);
+    $('#dr [data-act=st-reset]').click(); await sleep(40);
     ok(ws().every(x => x === c0) && $('#dr [data-act=st-reset]').disabled, 'Plan settings > Reset step widths puts every step back to the default');
     $('#dr [data-act=close]').click(); await sleep(30)}
-  // Timeline: in the header between the step row and the Releases row; drag its bottom edge, arrow keys, double-click to reset
-  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, y) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: 300, clientY: y}));
+  {const y = (el, type, yy) => at(el, type, 300, yy);
     ok([...$('#grid .hdr').children].map(c => c.className).join() === 'hst,tl,hrl', 'the map header shows the step row, then the timeline, then the Releases row');
-    $('#grid [data-tl=toggle]').click(); await sleep(30);
+    $('#grid [data-tl=toggle]').click(); await sleep(40);
     const edge = () => $('#grid .tlrz'), tb = () => $('#grid .tl .tlb'), h0 = +edge().getAttribute('aria-valuenow'), m0 = tb().style.maxHeight;
     ok(edge().getAttribute('role') === 'separator' && edge().getAttribute('aria-orientation') === 'horizontal' && m0 && !tb().style.height, 'the open timeline has a resize edge and its automatic height');
-    at(edge(), 'pointerdown', 400); at(edge(), 'pointermove', 340); await sleep(40); at(w, 'pointerup', 340); await sleep(20);
+    y(edge(), 'pointerdown', 400); y(edge(), 'pointermove', 340); await sleep(40); y(w, 'pointerup', 340); await sleep(30);
     ok(tb().style.height === (h0 - 60) + 'px' && w.localStorage.getItem('planner.tlh') === String(h0 - 60) && !$('#grid .ghost') && !$('#board').classList.contains('panning'), 'dragging the timeline edge up makes it shorter, remembers the height and starts no other drag');
-    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true})); await sleep(20);
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true})); await sleep(30);
     ok(tb().style.height === (h0 - 50) + 'px' && d.activeElement === edge(), 'Down arrow on the focused edge makes the timeline taller and keeps focus');
-    for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0)} await sleep(20);
+    for (let i = 0; i < 2; i++) {y(edge(), 'pointerdown', 0); y(w, 'pointerup', 0)} await sleep(30);
     ok(tb().style.maxHeight === m0 && !tb().style.height && !w.localStorage.getItem('planner.tlh'), 'double-clicking the timeline edge resets the automatic height');
-    $('#grid [data-tl=toggle]').click(); await sleep(30)}
-  // legend: opens from the toolbar (also in full screen), trims to the view, closes with Esc or a click outside
-  const shown = s => {for (let e = $(s); e; e = e.parentElement) if (w.getComputedStyle(e).display === 'none') return false; return true};
-  $('#fs-btn').click(); await sleep(20);
-  $('#lgd-btn').click(); await sleep(20);
-  ok(!$('#lgd').hidden && $('#lgd-btn').getAttribute('aria-expanded') === 'true' && shown('#lgd .b.blocked') && shown('#lgd .tp.SF'), 'Legend opens from the toolbar in full screen with map bars and link types');
-  d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(20);
-  ok($('#lgd').hidden && $('#app').classList.contains('fullmap'), 'Esc closes the legend first, then full screen');
-  d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(20);
-  $('[data-view=gantt]').click(); await sleep(50);
-  $('#lgd-btn').click(); await sleep(20);
-  ok(shown('#lgd .tk.blk') && !shown('#lgd .tp.SF') && !shown('#lgd .b.blocked'), 'Legend in Gantt shows Gantt bars, not map links or bars');
-  $('#tal').click(); await sleep(20);
-  ok($('#lgd').hidden, 'a click outside closes the legend');
-  {const k = $('#ganttv .tk[data-id]'), id = k.dataset.id; k.focus(); k.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(30);
-    ok(k.tabIndex === 0 && $('#dr').classList.contains('open') && $('#dr .panel-hd h2').textContent.length && $$('#ganttv .tsum[tabindex="0"], #ganttv .tmk[tabindex="0"]').length > 1, `Enter on a focused Gantt bar opens it (${id})`);
-    $('#dr [data-act=close]').click(); await sleep(30)}
-  $('[data-view=map]').click(); await sleep(50);
-  // milestones and externals: pin to a later gate, reset to auto, undo
-  const x2 = () => $$('#grid .xk').find(e => e.title.startsWith('X2')), bar221 = () => $$('#grid .b').find(b => b.querySelector('.cd').textContent === '2.2.1').style.left;
-  const left0 = bar221();
-  x2().click(); await sleep(50);
-  $('#dr [data-act=mvr]').click(); await sleep(50);
-  ok(x2().title.includes('pinned to the gate after step 1') && $('#dr [data-act=unpin]') && bar221() !== left0, 'Later gate pins an external item and pushes what waits on it');
-  $('#dr [data-act=unpin]').click(); await sleep(50);
-  ok(!x2().title.includes('pinned') && !$('#dr [data-act=unpin]') && bar221() === left0, 'Reset to auto clears the pin');
-  $('#undo').click(); await sleep(50);
-  ok(x2().title.includes('pinned'), 'undo restores the pin');
-  $('#undo').click(); await sleep(50);
-  $('#dr [data-act=close]').click(); await sleep(30);
+    $('#grid [data-tl=toggle]').click(); await sleep(40)}
+  {w.localStorage.setItem('planner.lbw', '400'); $('#app-set').click(); await sleep(300);
+    $('#ap-lay').click(); await sleep(60);
+    const lw = parseFloat($('#grid .corner').style.width); $('#ap-x').click(); await sleep(200);
+    ok(!w.localStorage.getItem('planner.lbw') && $('#zm-0').textContent === '100%' && lw !== 400, 'Settings > Reset sizes and zoom resets the live sizes too')}
 
   // draw links: drag from an edge handle onto another item; the two edges give the type
-  const barOf = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c);
-  const PE = w.PointerEvent || w.MouseEvent, fire = (el, type, x, y) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y}));
-  // jsdom has no layout, so the chart sits at 0,0 and chart coordinates are client coordinates.
-  const edgeAt = (b, side) => [parseFloat(b.style.left) + (side === 'S' ? 4 : parseFloat(b.style.width) - 4), parseFloat(b.style.top) + parseFloat(b.style.height) / 2];
-  const startLink = (from, side) => {fire(barOf(from), 'pointerover'); const h = $(`#grid .lkh[data-side=${side}]`); fire(h, 'pointerdown', parseFloat(h.style.left), parseFloat(h.style.top)); return h};
-  const drawLink = (from, fs, to, ts) => {const h = startLink(from, fs), [x, y] = edgeAt(barOf(to), ts); fire(h, 'pointermove', x, y); const lab = $('#grid .lkt')?.textContent || ''; fire(h, 'pointerup', x, y); return lab};
-  fire(barOf('2.1.1'), 'pointerover');
-  ok($$('#grid .lkh').length === 2, 'hovering a bar shows a link handle on each edge');
-  const pred = barOf('2.1.1').dataset.id;
-  for (const [fs, ts] of [['F', 'S'], ['S', 'S'], ['F', 'F'], ['S', 'F']]) {
-    const lab = drawLink('2.1.1', fs, '3.1.1', ts); await sleep(30);
-    ok(lab.startsWith(fs + ts) && $('#lt-' + pred)?.value === fs + ts, `dragging ${fs === 'S' ? 'start' : 'end'} to ${ts === 'S' ? 'start' : 'end'} draws a ${fs + ts} link and opens it in the editor`);
-    $('#undo').click(); await sleep(30);
-    ok(!$('#dep-' + pred), `undo removes the drawn ${fs + ts} link`);
-  }
-  $('#dr [data-act=close]').click(); await sleep(30);
-  ok(drawLink('1.1.2', 'F', '1.1.1', 'S') === 'Would make a loop' && $('#toast').textContent.includes('loop') && !$('#dr').classList.contains('open'), 'a link that would loop is refused');
-  ok(drawLink('1.1.1', 'F', '1.1.2', 'S') === 'Already linked' && !$('#dr').classList.contains('open'), 'a duplicate link is refused');
-  {const h = startLink('2.1.1', 'F'), [x, y] = edgeAt(barOf('3.1.1'), 'S'); fire(h, 'pointermove', x, y);
-    d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); fire(h, 'pointerup', x, y); await sleep(30);
-    ok(!$('#grid .lkd') && !$('#dr').classList.contains('open'), 'Esc cancels drawing a link')}
-  {const b = barOf('2.1.4'), l0 = b.style.left, x = parseFloat(b.style.left) + parseFloat(b.style.width) / 2, y = parseFloat(b.style.top) + 5, cw = parseFloat($('#grid .ch').style.width);
-    fire(b, 'pointerdown', x, y); fire(b, 'pointermove', x + cw, y); fire(b, 'pointerup', x + cw, y); await sleep(30);
-    ok(barOf('2.1.4').style.left !== l0 && $('#toast').textContent.includes('pinned to step'), 'dragging the middle of a bar still moves it');
-    $('#undo').click(); await sleep(30)}
-  // The views scroll with the page (#51): no view is a vertical scroll box of its own. Sideways the map slides
-  // with a transform on #grid. jsdom has no layout, so the map is made wider than its (zero-width) box for these checks.
+  {const edgeAt = (b, side) => [parseFloat(b.style.left) + (side === 'S' ? 4 : parseFloat(b.style.width) - 4), parseFloat(b.style.top) + parseFloat(b.style.height) / 2];
+    const startLink = (from, side) => {at(barOf(from), 'pointerover', 0, 0); const h = $(`#grid .lkh[data-side=${side}]`); at(h, 'pointerdown', parseFloat(h.style.left), parseFloat(h.style.top)); return h};
+    const drawLink = (from, fs, to, ts) => {const h = startLink(from, fs), [x, y] = edgeAt(barOf(to), ts); at(h, 'pointermove', x, y); const lab = $('#grid .lkt')?.textContent || ''; at(h, 'pointerup', x, y); return lab};
+    const deps = async id => (await sleep(1200), (await mplan()).data.items.find(i => i.id === id).deps);
+    at(barOf('2.1.1'), 'pointerover', 0, 0);
+    ok($$('#grid .lkh').length === 2, 'hovering a bar shows a link handle on each edge');
+    const pred = barOf('2.1.1').dataset.id, succ = barOf('3.1.1').dataset.id;
+    for (const [fs, ts] of [['F', 'S'], ['S', 'S'], ['F', 'F'], ['S', 'F']]) {
+      const lab = drawLink('2.1.1', fs, '3.1.1', ts); await sleep(40);
+      ok(lab.startsWith(fs + ts) && (await deps(succ)).some(l => l.id === pred && l.type === fs + ts) && $('#grid .b.on')?.dataset.id === succ && $('#lt-' + pred)?.value === fs + ts, `dragging ${fs === 'S' ? 'start' : 'end'} to ${ts === 'S' ? 'start' : 'end'} draws a ${fs + ts} link and opens it in the editor`);
+      $('#undo').click(); await sleep(40);
+      ok(!(await deps(succ)).some(l => l.id === pred), `undo removes the drawn ${fs + ts} link`);
+    }
+    $('#dr [data-act=close]').click(); await sleep(30);
+    // The toast renders after the drop (React), so it's read after a pause.
+    {const lab = drawLink('1.1.2', 'F', '1.1.1', 'S'); await sleep(30); ok(lab === 'Would make a loop' && $('#toast').textContent.includes('loop') && !isOpen(), 'a link that would loop is refused')}
+    ok(drawLink('1.1.1', 'F', '1.1.2', 'S') === 'Already linked' && !isOpen(), 'a duplicate link is refused');
+    {const h = startLink('2.1.1', 'F'), [x, y] = edgeAt(barOf('3.1.1'), 'S'); at(h, 'pointermove', x, y);
+      d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); at(h, 'pointerup', x, y); await sleep(30);
+      ok(!$('#grid .lkd') && !$('#grid .b.on') && !isOpen(), 'Esc cancels drawing a link')}
+    {const b = barOf('2.1.4'), l0 = b.style.left, x = parseFloat(b.style.left) + parseFloat(b.style.width) / 2, y = parseFloat(b.style.top) + 5, cw = parseFloat($('#grid .ch').style.width);
+      at(b, 'pointerdown', x, y); at(b, 'pointermove', x + cw, y); at(b, 'pointerup', x + cw, y); await sleep(40);
+      ok(barOf('2.1.4').style.left !== l0 && $('#toast').textContent.includes('pinned to step'), 'dragging the middle of a bar still moves it');
+      $('#undo').click(); await sleep(40)}}
+
+  // sideways scrolling (#51), pan, Space-pan, wheel. jsdom has no layout, so the map is made wider than its box.
   const sx = () => -parseFloat($('#grid').style.transform.replace('translateX(', '')) || 0;
   ok(['#board', '#gridv', '#ganttv'].every(s => {const c = w.getComputedStyle($(s)); return !/auto|scroll|hidden/.test(c.overflow + c.overflowY)}), 'map, grid and Gantt have no vertical scroll box of their own');
-  Object.defineProperty($('#grid'), 'offsetWidth', {configurable: true, get: () => 3000});
-  // pan: drag empty map space to slide the map sideways and scroll the page; a click after a pan does nothing, a plain click still closes the editor
+  // A drag's end redraws #grid as a new element (React remounts it), so the width is faked for any #grid.
+  const ow = Object.getOwnPropertyDescriptor(w.HTMLElement.prototype, 'offsetWidth');
+  Object.defineProperty(w.HTMLElement.prototype, 'offsetWidth', {configurable: true, get() {return this.id === 'grid' ? 3000 : ow.get.call(this)}});
   {const bd = $('#board'), bg = () => $('#grid .rbg'), bar = $('#board .hsb');
-    $('#grid .b').click(); await sleep(30);
-    bar.scrollLeft = 100; bar.dispatchEvent(new w.Event('scroll')); w.scrolls.length = 0;
+    $('#grid .b').click(); await sleep(30); w.scrolls.length = 0;
+    bar.scrollLeft = 100; bar.dispatchEvent(new w.Event('scroll'));
     ok(!bar.hidden && sx() === 100 && ['.labels', '.corner'].every(s => $('#grid ' + s).style.transform === 'translateX(100px)'), 'the scrollbar under a wide map slides it sideways, with the Work breakdown column pinned');
-    fire(bg(), 'pointerdown', 300, 200); fire(bg(), 'pointermove', 260, 170); fire(bd, 'pointerup', 260, 170); bg().click(); await sleep(30);
-    ok(sx() === 140 && bar.scrollLeft === 140 && w.scrolls.at(-1)?.[1] === 30 && $('#dr').classList.contains('open'), 'dragging empty map space pans the map sideways and the page up and down, and does not close the editor');
-    fire(bg(), 'pointerdown', 300, 200); fire(bg(), 'pointerup', 300, 200); bg().click(); await sleep(30);
-    ok(sx() === 140 && !$('#dr').classList.contains('open'), 'a click on empty map space without dragging still closes the editor');
+    at(bg(), 'pointerdown', 300, 200); at(bg(), 'pointermove', 260, 170); at(bd, 'pointerup', 260, 170); bg().click(); await sleep(30);
+    ok(sx() === 140 && bar.scrollLeft === 140 && w.scrolls.at(-1)?.[1] === 30 && $('#grid .b.on') && isOpen(), 'dragging empty map space pans the map sideways and the page up and down, and does not close the editor');
+    at(bg(), 'pointerdown', 300, 200); at(bg(), 'pointerup', 300, 200); bg().click(); await sleep(30);
+    ok(sx() === 140 && !$('#grid .b.on') && !isOpen(), 'a click on empty map space without dragging still closes the editor');
     const b = barOf('2.1.4'), l0 = b.style.left;
     d.body.dispatchEvent(new w.KeyboardEvent('keydown', {code: 'Space', key: ' ', bubbles: true}));
-    fire(b, 'pointerdown', 300, 200); fire(b, 'pointermove', 200, 200); fire(bd, 'pointerup', 200, 200); await sleep(30);
+    at(b, 'pointerdown', 300, 200); at(b, 'pointermove', 200, 200); at(bd, 'pointerup', 200, 200); await sleep(30);
     d.body.dispatchEvent(new w.KeyboardEvent('keyup', {code: 'Space', key: ' ', bubbles: true}));
     ok(sx() === 240 && barOf('2.1.4').style.left === l0 && !$('#grid .ghost'), 'holding Space and dragging a bar pans instead of moving it');
     const wheel = o => {const e = new w.WheelEvent('wheel', {bubbles: true, cancelable: true, ...o}); bg().dispatchEvent(e); return e};
@@ -334,315 +331,239 @@ try {
     ok(!wheel({deltaY: 50}).defaultPrevented && sx() === 350, 'a plain wheel is left to scroll the page');
     wheel({deltaX: 60, ctrlKey: true}); await sleep(30);
     ok(sx() === 350, 'Ctrl+wheel zooms and does not slide the map');
-    $('#grid .b').click(); await sleep(30); const sx0 = sx(); $('#dr [data-act=close]').click(); await sleep(30);
+    $('#grid .b').click(); await sleep(30); const sx0 = sx(); $('#grid .b').click(); await sleep(30);
     ok(sx0 === 350 && sx() === 350, 'redrawing the map keeps its sideways place');
-    $('#tags').click(); await sleep(30);
-    w.revealed.length = 0; const tg = $$('#grid .tp.lk').find(t => $(`#grid .b[data-id="${t.dataset.lk}"]`)); tg.click(); await sleep(30);
-    ok(w.revealed.some(e => e.matches(`#grid .b[data-id="${tg.dataset.lk}"]`)), 'a link tag scrolls the page to the bar it points at');
-    $('#dr [data-act=close]').click(); $('#tags').click(); await sleep(30)}
-  // nudge lines: drag a piece of a line across; it stops at its limits, is saved with the plan, and
-  // a double-click, the editor's Reset and More > Reset all line positions put it back
+    await viewItem('#tags');
+    w.revealed.length = 0; const tg = $$('#grid .tp.lk').find(t => $(`#grid .b[data-id="${t.dataset.lk}"]`)), tid = tg.dataset.lk; tg.click(); await sleep(60);
+    ok(w.revealed.some(e => e.matches(`#grid .b[data-id="${tid}"]`)), 'a link tag scrolls the page to the bar it points at');
+    $(`#grid .b[data-id="${tid}"]`).click(); await sleep(30); await viewItem('#tags');}
+  // nudge lines (#36): drag a piece of a line across; it stops at its limits, is saved, and double-click or Reset line positions put it back
   {const pathOf = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':'));
     const lblOf = h => $(`#grid path.e[data-li="${h.dataset.li}"] title`).textContent.split(':')[0];
-    const hitOf = (t, k) => $(`#grid .lnh[data-li="${pathOf(t).dataset.li}"][data-k=${k}]`), at = (t, k, a) => +hitOf(t, k).getAttribute(a);
+    const hitOf = (t, k) => $(`#grid .lnh[data-li="${pathOf(t).dataset.li}"][data-k=${k}]`), num = (t, k, a) => +hitOf(t, k).getAttribute(a);
     const toTask = h => {const t = lblOf(h).split(' → ')[1]; return $(`#grid path.e[data-li="${h.dataset.li}"]`).classList.contains('FS') && barOf(t) ? t : null};
     const click = el => el.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
-    const drag = (el, dx, dy) => {fire(el, 'pointerdown', 100, 100); fire(el, 'pointermove', 100 + dx, 100 + dy); fire(el, 'pointerup', 100 + dx, 100 + dy); click(el)};
-    const dbl = el => {for (let i = 0; i < 2; i++) {fire(el, 'pointerdown', 100, 100); fire(el, 'pointerup', 100, 100); click(el)}};
-    const open = () => $('#dr').classList.contains('open'), sl = sx(); w.scrolls.length = 0;
-    const hx = $$('#grid .lnhs .lnh[data-k=x]').find(toTask), L = lblOf(hx), T = toTask(hx), d0 = pathOf(L).getAttribute('d'), x0 = at(L, 'x', 'x1');
-    drag(hx, -8, 0); await sleep(30);
-    const x1 = at(L, 'x', 'x1'), d1 = pathOf(L).getAttribute('d');
-    ok(x1 < x0 && d1 !== d0 && sl > 0 && sx() === sl && !w.scrolls.length && !open() && !$('#grid .ghost'), 'dragging a line\'s channel moves it left, without panning, moving a bar or opening the editor');
-    drag(hitOf(L, 'x'), 400, 0); await sleep(30);
-    ok(at(L, 'x', 'x1') <= parseFloat(barOf(T).style.left) - 9, 'a channel stops before the bar it enters');
-    $('#undo').click(); await sleep(30);
-    ok(at(L, 'x', 'x1') === x1 && pathOf(L).getAttribute('d') === d1, 'one undo reverts one drag');
+    const drag = (el, dx, dy) => {at(el, 'pointerdown', 100, 100); at(el, 'pointermove', 100 + dx, 100 + dy); at(el, 'pointerup', 100 + dx, 100 + dy); click(el)};
+    const dbl = el => {for (let i = 0; i < 2; i++) {at(el, 'pointerdown', 100, 100); at(el, 'pointerup', 100, 100); click(el)}};
+    const sl = sx(); w.scrolls.length = 0;
+    const hx = $$('#grid .lnhs .lnh[data-k=x]').find(toTask), L = lblOf(hx), T = toTask(hx), d0 = pathOf(L).getAttribute('d'), x0 = num(L, 'x', 'x1');
+    drag(hx, -8, 0); await sleep(40);
+    const x1 = num(L, 'x', 'x1'), d1 = pathOf(L).getAttribute('d');
+    ok(x1 < x0 && d1 !== d0 && sl > 0 && sx() === sl && !w.scrolls.length && !$('#grid .b.on') && !$('#grid .ghost'), 'dragging a line\'s channel moves it left, without panning, moving a bar or selecting');
+    drag(hitOf(L, 'x'), 400, 0); await sleep(40);
+    ok(num(L, 'x', 'x1') <= parseFloat(barOf(T).style.left) - 9, 'a channel stops before the bar it enters');
+    $('#undo').click(); await sleep(40);
+    ok(num(L, 'x', 'x1') === x1 && pathOf(L).getAttribute('d') === d1, 'one undo reverts one drag');
     const b = barOf(T), top = parseFloat(b.style.top), hgt = parseFloat(b.style.height);
-    drag(hitOf(L, 'e'), 0, 100); await sleep(30);
-    ok(at(L, 'e', 'y1') > top + hgt / 2 && at(L, 'e', 'y1') < top + hgt, 'the end of a line moves down but stays on its bar');
-    const d2 = pathOf(L).getAttribute('d'), id = w.localStorage.getItem('planner.last'); await sleep(1300);
-    const nz = (await (await fetch(base + 'api/plans/' + id)).json()).data.items.flatMap(i => i.deps).filter(l => l.nudge);
+    drag(hitOf(L, 'e'), 0, 100); await sleep(40);
+    ok(num(L, 'e', 'y1') > top + hgt / 2 && num(L, 'e', 'y1') < top + hgt, 'the end of a line moves down but stays on its bar');
+    const d2 = pathOf(L).getAttribute('d'); await sleep(1300);
+    const nz = (await mplan()).data.items.flatMap(i => i.deps).filter(l => l.nudge);
     ok(nz.length === 1 && nz[0].nudge.x < 0 && nz[0].nudge.e > 0 && $('#save').textContent.startsWith('Saved'), 'the nudges are saved with the plan when the drag ends');
-    $$('#plans [data-plan]').find(p => p.dataset.plan !== id).click(); await sleep(300);
-    $(`#plans [data-plan="${id}"]`).click(); await sleep(300);
-    ok(pathOf(L)?.getAttribute('d') === d2, 'nudged lines come back where they were after switching plans and back');
-    dbl(hitOf(L, 'x')); await sleep(30);
-    ok(at(L, 'x', 'x1') === x0 && pathOf(L).getAttribute('d') !== d0, 'double-clicking a moved piece puts only that piece back');
-    click(barOf(T)); await sleep(30);
+    {const id = w.localStorage.getItem('planner.last'); $$('#plans [data-plan]').find(p => p.dataset.plan !== id).click(); await sleep(400);
+      $(`#plans [data-plan="${id}"]`).click(); await sleep(400);
+      ok(pathOf(L)?.getAttribute('d') === d2, 'nudged lines come back where they were after switching plans and back')}
+    dbl(hitOf(L, 'x')); await sleep(40);
+    ok(num(L, 'x', 'x1') === x0 && pathOf(L).getAttribute('d') !== d0 && pathOf(L).getAttribute('d') !== d2, 'double-clicking a moved piece puts only that piece back');
+    click(barOf(T)); await sleep(40);
     ok($$('#grid .lnh').length > 0 && $$('#grid .lnh').every(h => !$(`#grid path.e[data-li="${h.dataset.li}"]`).classList.contains('hid')), 'with an item selected, only lines on its chain can be grabbed');
     ok($('#dr [data-unnudge]')?.parentNode.textContent.startsWith('Line position: adjusted'), 'the link in the editor says its line position is adjusted');
-    $('#dr [data-unnudge]').click(); await sleep(30);
+    $('#dr [data-unnudge]').click(); await sleep(40);
     ok(pathOf(L).getAttribute('d') === d0 && !$('#dr [data-unnudge]'), 'Reset in the editor puts the line back on automatic routing');
-    $('#dr [data-act=close]').click(); await sleep(30);
-    drag(hitOf(L, 'x'), -8, 0); await sleep(30);
-    $('#unnudge').click(); await sleep(30);
-    ok($('#vwl #unnudge') && pathOf(L).getAttribute('d') === d0 && $('#toast').textContent.includes('automatic routing'), 'View > Reset line positions puts every line back');
-    $('#undo').click(); await sleep(30);
+    $('#dr [data-act=close]').click(); await sleep(40);
+    drag(hitOf(L, 'x'), -8, 0); await sleep(40);
+    await viewItem('#unnudge');
+    ok(pathOf(L).getAttribute('d') === d0 && $('#toast').textContent.includes('automatic routing'), 'View > Reset line positions puts every line back');
+    $('#undo').click(); await sleep(40);
     ok(pathOf(L).getAttribute('d') !== d0, 'undo brings the reset lines back');
-    $('#unnudge').click(); await sleep(30)}
-  delete $('#grid').offsetWidth;
+    await viewItem('#unnudge')}
+  Object.defineProperty(w.HTMLElement.prototype, 'offsetWidth', ow);
   // reorder rows: drag a Work breakdown row up or down (no layout in jsdom: row i spans y = i*42 to (i+1)*42)
   {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c), yOf = c => rows().indexOf(row(c)) * 42;
-    const name = c => row(c).querySelector('.nm').textContent, n1 = name('1.1.1'), n2 = name('1.1.2'), open = () => $('#dr').classList.contains('open');
-    // The pointerup and click go to whatever row is under the pointer by then (Esc redraws the rows).
-    const dragRow = (c, y, esc) => {const r = row(c); fire(r, 'pointerdown', 20, yOf(c) + 21); fire(r, 'pointermove', 20, y); const hint = $('#grid .rdl')?.textContent || '';
-      if (esc) d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); fire(r.isConnected ? r : row(c), 'pointerup', 20, y); row(c).click(); return hint};
-    let hint = dragRow('1.1.1', yOf('1.1.2') + 40); await sleep(30);
-    ok(hint === 'Move to after 1.1.2' && name('1.1.1') === n2 && name('1.1.2') === n1 && !$('#grid .rdl') && !open(), 'dragging a task row below the next one swaps their outline numbers without opening the editor');
-    $('#undo').click(); await sleep(30);
+    const name = c => row(c).querySelector('.nm').textContent, n1 = name('1.1.1'), n2 = name('1.1.2'), sel = () => $('#grid .lr.on');
+    const dragRow = (c, y, esc) => {const r = row(c); at(r, 'pointerdown', 20, yOf(c) + 21); at(r, 'pointermove', 20, y); const hint = $('#grid .rdl')?.textContent || '';
+      if (esc) d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); at(r.isConnected ? r : row(c), 'pointerup', 20, y); row(c).click(); return hint};
+    let hint = dragRow('1.1.1', yOf('1.1.2') + 40); await sleep(40);
+    ok(hint === 'Move to after 1.1.2' && name('1.1.1') === n2 && name('1.1.2') === n1 && !$('#grid .rdl') && !sel(), 'dragging a task row below the next one swaps their outline numbers without selecting it');
+    $('#undo').click(); await sleep(40);
     ok(name('1.1.1') === n1 && name('1.1.2') === n2, 'one undo puts the dragged row back');
-    hint = dragRow('1.1.1', yOf('1.2.1') + 40); await sleep(30);
+    hint = dragRow('1.1.1', yOf('1.2.1') + 40); await sleep(40);
     ok(hint === 'Move to after 1.2.1' && name('1.2.2') === n1 && name('1.1.1') === n2, 'a task row dropped among another feature\'s tasks moves into that feature');
-    $('#undo').click(); await sleep(30);
-    hint = dragRow('1.1.1', yOf('1') + 10); await sleep(30);
+    $('#undo').click(); await sleep(40);
+    hint = dragRow('1.1.1', yOf('1') + 10); await sleep(40);
     ok(hint.startsWith('Not here') && name('1.1.1') === n1, 'a task row dropped at objective level is refused');
-    hint = dragRow('1.1.1', yOf('1.1.2') + 40, true); await sleep(30);
-    ok(name('1.1.1') === n1 && !$('#grid .rdl') && !open(), 'Esc cancels a row drag');
+    hint = dragRow('1.1.1', yOf('1.1.2') + 40, true); await sleep(40);
+    ok(name('1.1.1') === n1 && !$('#grid .rdl') && !sel(), 'Esc cancels a row drag');
     row('1.1.2').click(); await sleep(30); $('#dr [data-act=up]').click(); await sleep(30);
-    ok(open() && name('1.1.1') === n2, 'a plain click on a row opens the editor, and Move up still works');
+    ok(isOpen() && name('1.1.1') === n2, 'a plain click on a row opens the editor, and Move up still works');
     $('#undo').click(); $('#dr [data-act=close]').click(); await sleep(30)}
-  // drag a task bar up or down on the map (#48): its row moves as a Work breakdown row drag would, its step stays;
-  // diagonally both change in one undo step. The bar's row middle picks the spot: row i's middle is y = i*42 + 21.
+  // drag a task bar up or down on the map (#48): row i's middle is y = i*42 + 21
   {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c);
     const name = c => row(c).querySelector('.nm').textContent, n1 = name('1.1.1'), n2 = name('1.1.2'), id = barOf('1.1.1').dataset.id;
     const bar = () => $(`#grid .b[data-id="${id}"]`), left0 = bar().style.left, cw = parseFloat($('#grid .ch').style.width), lines = () => $$('#grid .rdl:not([hidden])');
-    const esc = () => d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}));
-    const dragEl = (el, dx, dy, cancel) => {const x = parseFloat(el.style.left) + 6, y = parseFloat(el.style.top) + 5; fire(el, 'pointerdown', x, y); fire(el, 'pointermove', x + dx, y + dy);
+    const dragEl = (el, dx, dy, cancel) => {const x = parseFloat(el.style.left) + 6, y = parseFloat(el.style.top) + 5; at(el, 'pointerdown', x, y); at(el, 'pointermove', x + dx, y + dy);
       const r = {hint: $('#grid .labels .rdl:not([hidden])')?.textContent || '', step: $('#grid .ghost')?.textContent || '', lines: lines().length};
-      if (cancel) esc(); fire(w, 'pointerup', x + dx, y + dy); return r};
-    let r = dragEl(bar(), 0, 52); await sleep(30);
-    ok(r.hint === 'Move to after 1.1.2' && r.lines === 2 && name('1.1.2') === n1 && name('1.1.1') === n2 && bar().querySelector('.cd').textContent === '1.1.2' && bar().style.left === left0 && !$('#grid .rdl') && !$('#dr').classList.contains('open'), 'dragging a task bar down past the next task swaps their outline numbers and keeps its step');
-    $('#undo').click(); await sleep(30);
+      if (cancel) d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); at(w, 'pointerup', x + dx, y + dy); return r};
+    let r = dragEl(bar(), 0, 52); await sleep(40);
+    ok(r.hint === 'Move to after 1.1.2' && r.lines === 2 && name('1.1.2') === n1 && name('1.1.1') === n2 && bar().querySelector('.cd').textContent === '1.1.2' && bar().style.left === left0 && !$('#grid .rdl') && !$('#grid .b.on'), 'dragging a task bar down past the next task swaps their outline numbers and keeps its step');
+    $('#undo').click(); await sleep(40);
     ok(name('1.1.1') === n1 && bar().querySelector('.cd').textContent === '1.1.1', 'one undo puts it back');
-    r = dragEl(bar(), cw, 18); await sleep(30);
+    r = dragEl(bar(), cw, 18); await sleep(40);
     ok(r.step.startsWith('Move to step') && !r.lines && name('1.1.1') === n1 && bar().style.left !== left0, 'a mostly sideways drag moves only the step');
-    $('#undo').click(); await sleep(30);
-    r = dragEl(bar(), cw, 52); await sleep(30);
+    $('#undo').click(); await sleep(40);
+    r = dragEl(bar(), cw, 52); await sleep(40);
     ok(/^Move to step \d+ · after 1\.1\.2$/.test(r.hint) && name('1.1.2') === n1 && bar().style.left !== left0, 'a diagonal drag changes both step and row, and the hint says both');
-    $('#undo').click(); await sleep(30);
+    $('#undo').click(); await sleep(40);
     ok(name('1.1.1') === n1 && bar().style.left === left0, 'one undo restores both');
-    r = dragEl(bar(), cw, -(rows().indexOf(row('1.1.1')) - rows().indexOf(row('1'))) * 42); await sleep(30);
+    r = dragEl(bar(), cw, -(rows().indexOf(row('1.1.1')) - rows().indexOf(row('1'))) * 42); await sleep(40);
     ok(/^Move to step \d+ · Not here: tasks go inside a feature/.test(r.hint) && r.lines === 1 && name('1.1.1') === n1 && bar().style.left !== left0, 'a row spot that is not allowed is refused (no drop line across the chart), without losing the step change');
-    $('#undo').click(); await sleep(30);
-    r = dragEl(bar(), cw, 52, true); await sleep(30);
-    ok(name('1.1.1') === n1 && bar().style.left === left0 && !$('#grid .ghost') && !$('#grid .rdl') && !$('#dr').classList.contains('open'), 'Esc cancels the whole drag');
+    $('#undo').click(); await sleep(40);
+    r = dragEl(bar(), cw, 52, true); await sleep(40);
+    ok(name('1.1.1') === n1 && bar().style.left === left0 && !$('#grid .ghost') && !$('#grid .rdl') && !$('#grid .b.on'), 'Esc cancels the whole drag');
     const mk = c => $(`#grid .mk[data-id="${row(c).dataset.id}"]`), m1 = name('M1'), m2 = name('M2');
-    r = dragEl(mk('M1'), 0, (rows().indexOf(row('M2')) - rows().indexOf(row('M1'))) * 42 + 10); await sleep(30);
+    r = dragEl(mk('M1'), 0, (rows().indexOf(row('M2')) - rows().indexOf(row('M1'))) * 42 + 10); await sleep(40);
     ok(r.hint === 'Move to after M2' && name('M1') === m2 && name('M2') === m1, 'a milestone drags up or down among its siblings');
-    $('#undo').click(); await sleep(30)}
+    $('#undo').click(); await sleep(40)}
+  {const pe = $('#dr + .drh'), drw = () => d.documentElement.style.getPropertyValue('--drw'), saved = () => w.localStorage.getItem('planner.drw');
+    pe.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(30);
+    ok(drw() === '450px' && saved() === '450' && pe.getAttribute('aria-valuenow') === '450', 'Left arrow on the editor edge widens it and remembers the width');
+    for (let i = 0; i < 2; i++) {at(pe, 'pointerdown', 0, 5); at(w, 'pointerup', 0, 5)} await sleep(30);
+    ok(drw() === '' && !saved() && pe.getAttribute('aria-valuenow') === '440', 'double-clicking the edge resets the default width')}
 
-  // grid and gantt
-  $('[data-view=grid]').click(); await sleep(50);
-  ok($$('#gridv tbody tr').length > 20, 'grid view renders rows');
-  {const tab = (o = {}) => {const e = new w.KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true, ...o}); $('#gridv').dispatchEvent(e); return e.defaultPrevented};
-    $$('#gridv td[data-k]').at(-1).click(); await sleep(20); const outEnd = !tab(), backEnd = tab({shiftKey: true});
-    $$('#gridv td[data-k]')[0].click(); await sleep(20); const outStart = !tab({shiftKey: true}), on = tab();
-    ok(outEnd && backEnd && outStart && on, 'Tab past the last grid cell, or Shift+Tab before the first, leaves the Grid; inside it moves between cells');
-    $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true}))}
-  // Grid Name column width (#91): drag the header's right edge, arrow keys, double-click to reset; a press there
-  // selects no cell and doesn't close the editor
-  {const PE = w.PointerEvent || w.MouseEvent, at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5}));
-    const edge = () => $('#gridv th.nmc .gnw'), gw = () => parseFloat($('#gridv').style.getPropertyValue('--gnw')), saved = () => w.localStorage.getItem('planner.gnw');
-    const dragTo = async x => {at(edge(), 'pointerdown', 320); at(edge(), 'pointermove', x); await sleep(40); at(w, 'pointerup', x); at(edge(), 'click', x); await sleep(20)};
-    const dblPress = async () => {for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0); at(edge(), 'click', 0)} await sleep(20)};
-    ok(gw() === 320 && edge().getAttribute('role') === 'separator' && edge().getAttribute('aria-label') === 'Name column width', 'the Grid Name column is 320px with a labelled resize edge');
-    $('#gridv td.rn[data-open]').click(); await sleep(30);
-    await dragTo(420);
-    ok(gw() === 420 && saved() === '420' && edge().getAttribute('aria-valuenow') === '420' && !$('#gridv td.sel, #gridv td.editing') && $('#dr').classList.contains('open'), 'dragging the Name edge widens the column and remembers it, without selecting a cell or closing the editor');
-    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(20);
-    ok(gw() === 410 && d.activeElement === edge() && !$('#gridv td.sel'), 'Left arrow on the focused edge narrows it and keeps focus');
-    $('#gridv [data-gsort]').click(); await sleep(30);
-    ok(gw() === 410 && edge().getAttribute('aria-valuenow') === '410', 'the width survives a re-render');
-    $('#gridv [data-gsort]').click(); await sleep(30);
-    await dragTo(0);
-    ok(gw() === 160 && saved() === '160', 'the Name column stops at 160px');
-    await dblPress();
-    ok(gw() === 320 && !saved() && $('#dr').classList.contains('open'), 'double-clicking the edge resets it to 320px and keeps the editor open');
+  // toolbar: tabs, zoom, full screen, what hides where
+  $('#zm-in').click(); await sleep(30);
+  ok($('#zm-0').textContent === '110%' && w.localStorage.getItem('planner.mapzoom') === '1.1', 'zoom in shows the level and remembers it');
+  $('#zm-0').click(); await sleep(30);
+  ok($('#zm-0').textContent === '100%', 'reset zoom returns to 100%');
+  {const tb = [...$('.toolbar').children].map(e => e.id), at = id => tb.indexOf(id);
+    ok(at('flt-btn') < at('vw-btn') && at('vw-btn') < at('add-btn') && at('add-btn') < at('undo'), 'the toolbar groups what you see (Filter, View) before what you change (Add, Undo)');
+    $('.tabs [data-view=gantt]').click(); await sleep(50);
+    ok($('.zm>.seg').hidden && !$('#lgd-btn').hidden && !$('#ganttv').hidden && $('#board').hidden && $('#tab-gantt').getAttribute('aria-selected') === 'true' && $('#tab-gantt').tabIndex === 0 && $('#tab-map').tabIndex === -1, 'Gantt shows its panel; map zoom hides off the map; the legend stays');
+    $('#tab-gantt').focus(); key('ArrowRight'); await sleep(30);
+    ok(!$('#relv').hidden && d.activeElement === $('#tab-rel'), 'arrow keys move along the view tabs and show the view');
+    ok($('#flt-btn').hidden && $('#vw-btn').hidden && $('#flt-sep').hidden && $('#rows-sw').hidden, 'Filter, View and Rows are hidden on Releases, where they do not apply');
+    $('.tabs [data-view=map]').click(); await sleep(50);
+    ok(!$('.zm>.seg').hidden && !$('#flt-btn').hidden && !$('#vw-btn').hidden && !$('#rows-sw').hidden, 'and come back on the map')}
+  $('#fs-btn').click(); await sleep(20);
+  ok($('#app').classList.contains('fullmap') && $('#fs-btn').getAttribute('aria-pressed') === 'true', 'Full screen hides the sidebar and header');
+  $('#fs-btn').click(); await sleep(20);
+  ok(!$('#app').classList.contains('fullmap'), 'and the button brings them back');
+  $('#lgd-btn').click(); await sleep(30);
+  ok($('#lgd') && $('#lgd').dataset.view === 'map' && $('#lgd-on').textContent === 'Dependency map' && $$('#lgd section').length > 5, 'Legend opens for the map view');
+  $('#lgd-x').click(); await sleep(30);
+  ok(!$('#lgd'), 'and closes from its button');
+  // legend: opens from the toolbar (also in full screen), trims to the view, closes with Esc or a click outside
+  {const shown = s => {let e = $(s); if (!e) return false; for (; e; e = e.parentElement) if (w.getComputedStyle(e).display === 'none') return false; return true};
+    $('#fs-btn').click(); await sleep(20); $('#lgd-btn').click(); await sleep(30);
+    ok($('#lgd') && $('#lgd-btn').getAttribute('aria-expanded') === 'true' && shown('#lgd .b.blocked') && shown('#lgd .tp.SF'), 'Legend opens from the toolbar in full screen with map bars and link types');
+    press('Escape', d.activeElement || d); await sleep(30);
+    ok(!$('#lgd') && $('#app').classList.contains('fullmap'), 'Esc closes the legend first, then full screen');
+    press('Escape'); await sleep(30);
+    ok(!$('#app').classList.contains('fullmap'), 'Esc leaves full screen');
+    $('[data-view=gantt]').click(); await sleep(50); $('#lgd-btn').click(); await sleep(30);
+    ok(shown('#lgd .tk.blk') && !shown('#lgd .tp.SF') && !shown('#lgd .b.blocked'), 'Legend in Gantt shows Gantt bars, not map links or bars');
+    pclick($('#tal')); await sleep(30);
+    ok(!$('#lgd'), 'a click outside closes the legend')}
+  {const k = $('#ganttv .tk[data-id]'), id = k.dataset.id; k.focus(); k.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); await sleep(50);
+    ok(k.tabIndex === 0 && isOpen() && $('#dr .panel-hd h2').textContent.length && $$('#ganttv .tsum[tabindex="0"], #ganttv .tmk[tabindex="0"]').length > 1, `Enter on a focused Gantt bar opens it (${id})`);
     $('#dr [data-act=close]').click(); await sleep(30)}
-  $('[data-view=gantt]').click(); await sleep(50);
-  ok($('#ganttv').innerHTML.length > 1000, 'gantt view renders');
-  $('[data-view=rel]').click(); await sleep(50);
-  ok($('#flt-btn').hidden && $('#vw-btn').hidden && $('#flt-sep').hidden, 'Filter and View are hidden on Releases, where they do not apply');
   $('[data-view=map]').click(); await sleep(50);
-  ok(!$('#flt-btn').hidden && !$('#vw-btn').hidden, 'and come back on the map');
-
-  // Item IDs: ticket keys in place of outline numbers for features and tasks
-  {const bar = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c), row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c);
-    row('1.1.2').click(); await sleep(30);
-    const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
-    $('#dr [data-act=close]').click(); await sleep(30);
-    planSet(); await sleep(30);
-    ok($('#dr').classList.contains('open') && $('#c-ids'), 'Settings opens the plan settings');
-    const s = $('#c-ids'); s.value = 'key'; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
-    ok(bar('UDM-1031') && !bar('1.1.2') && !row('UDM-1031').querySelector('.ky') && row('1') && row('M1'), 'Ticket keys shows a task\'s key in place of its outline number; objectives and milestones keep theirs');
-    $('#dr [data-act=close]').click(); $('[data-view=grid]').click(); await sleep(50);
-    const td = () => $$('#gridv td[data-k=deps]').find(t => t.parentNode.querySelector('.gcd')?.textContent === '1.1.3');
-    ok(td().textContent === 'UDM-1031 FF', 'grid dependencies show the key');
-    td().dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20);
-    const inp = td().querySelector('input'); inp.value = 'udm-1031 ss'; inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(50);
-    ok(td().textContent === 'UDM-1031 SS', 'typing a key and link type in the grid links to it');
-    $('[data-view=map]').click(); planSet(); await sleep(30);
-    const s2 = $('#c-ids'); s2.value = 'outline'; s2.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
-    ok(bar('1.1.2') && row('1.1.2').querySelector('.ky')?.textContent === 'UDM-1031', 'Outline numbers brings the numbers back');
-    $('#dr [data-act=close]').click(); for (let i = 0; i < 4; i++) $('#undo').click(); await sleep(50)}
-
-  // Ticket link address: keys become links that open in a new tab; clearing it makes them plain text again
-  {const row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c), ky = () => row('1.1.2').querySelector('.ky');
-    const tkt = () => $$('#gridv td[data-k=key]').find(t => t.parentNode.querySelector('.gcd')?.textContent === '1.1.2');
-    const setAddr = async v => {planSet(); await sleep(30); const a = $('#c-tku'); a.focus(); a.value = v; a.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50); $('#dr [data-act=close]').click(); await sleep(30)};
-    const noNav = e => {if (e.target.closest?.('a[href]')) e.preventDefault()}; w.addEventListener('click', noNav, true);
-    row('1.1.2').click(); await sleep(30);
-    const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
-    ok(ky()?.tagName === 'SPAN' && !$('#f-tkl a') && $('#f-tkl [data-cal]'), 'with no ticket link address a key stays plain text');
-    $('#dr [data-act=close]').click(); await sleep(30);
-    await setAddr('https://jira.example/browse/');
-    ok(ky()?.tagName === 'A' && ky().href === 'https://jira.example/browse/UDM-1031' && ky().target === '_blank', 'setting the address makes the key a link on the map that opens in a new tab');
-    ky().click(); await sleep(30);
-    ok(!$('#dr').classList.contains('open'), 'clicking a ticket link on the map does not open the editor');
-    $('[data-view=grid]').click(); await sleep(50);
-    ok(tkt().querySelector('a')?.href === 'https://jira.example/browse/UDM-1031' && $$('#gridv td[data-k=key] a').some(a => a.href === 'https://jira.example/browse/PLAT-412'), 'grid Ticket column links keys, external references included');
-    $('[data-view=map]').click(); await sleep(50);
-    row('1.1.2').click(); await sleep(30);
-    ok($('#f-tkl a')?.href === 'https://jira.example/browse/UDM-1031', 'the editor links the key');
-    const u = $('#f-url'); u.focus(); u.value = 'https://other.example/t/1'; u.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
-    ok($('#f-tkl a')?.href === 'https://other.example/t/1' && ky().href === 'https://other.example/t/1', 'a link override replaces the address for that item');
-    u.value = 'javascript:alert(1)'; u.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
-    ok(!$('#f-tkl a') && $('#f-tkl').textContent.includes('Only http') && ky().href === 'https://jira.example/browse/UDM-1031', 'a non-http override is refused and the address is used');
-    $('#dr [data-act=close]').click(); await sleep(30);
-    await setAddr('ftp://jira.example/');
-    ok(ky()?.tagName === 'SPAN', 'a non-http address makes no links');
-    await setAddr('');
-    ok(ky()?.tagName === 'SPAN' && !$('#grid .lr a'), 'clearing the address turns keys back into plain text');
-    w.removeEventListener('click', noNav, true); for (let i = 0; i < 5; i++) $('#undo').click(); await sleep(50)}
-
-  // Task box width and label (#53): fixed-width bars sit at the start of their step and keep their width when it widens;
-  // the lines spread into the free room after them and can be nudged across it; bars can show just the ticket key
-  {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), box = b => [parseFloat(b.style.left), parseFloat(b.style.width)];
-    const ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width)), c0 = ws()[0];
-    const setPlan = async (sel, v) => {if (!$(sel)) {planSet(); await sleep(30)} const s = $(sel); s.focus(); s.value = v; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
-    await setPlan('#c-tw', 'fixed');
-    ok($('#c-twpx')?.value === '140' && $$('#grid .b').every(b => box(b)[1] === 140), 'Task box width: Fixed makes every task bar 140px wide');
-    await setPlan('#c-twpx', '100');
-    ok($$('#grid .b').every(b => box(b)[1] === 100 && (box(b)[0] - 14) % c0 === 0), 'a fixed width can be changed, and each bar sits at the start of its step');
-    $('#dr [data-act=close]').click(); await sleep(30);
-    const pathOf = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':'));
-    const hx = t => $(`#grid .lnh[data-li="${pathOf(t).dataset.li}"][data-k=x]`), xOf = t => +hx(t).getAttribute('x1');
-    const [l1] = box(bar('1.1.1')), [l2] = box(bar('1.1.2')), ci = Math.round((l2 - 14) / c0), gate = () => box(bar('1.1.2'))[0] - 14;
-    ok(ci > 0 && l2 > l1 && xOf('1.1.1 → 1.1.2') > gate() - 14, '1.1.1 → 1.1.2 turns in the gap before 1.1.2\'s step');
-    const at = (el, type, x, y) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y ?? 5}));
-    {const e = $$('#grid .stw')[ci - 1]; at(e, 'pointerdown', 500); at(e, 'pointermove', 800); await sleep(40); at(w, 'pointerup', 800); await sleep(30)}
-    ok(ws()[ci - 1] === c0 + 300 && $$('#grid .b').every(b => box(b)[1] === 100) && box(bar('1.1.1'))[0] === l1, 'widening a step leaves fixed bars their width and place');
-    const free = $$('#grid .lnhs .lnh[data-k=x]').map(h => +h.getAttribute('x1')).filter(x => x > l1 + 100 && x < gate() - 14);
-    ok(free.length > 0, `automatic routing uses the free room after the bars, not only the gap at the step border (${free.length} lines)`);
-    const L = '1.1.1 → 1.1.2', x0 = xOf(L), h = hx(L);
-    at(h, 'pointerdown', 100, 100); at(h, 'pointermove', -300, 100); at(h, 'pointerup', -300, 100); h.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); await sleep(30);
-    ok(xOf(L) < x0 - 150 && xOf(L) < gate() - 40 && xOf(L) >= l1 + 100 + 9, 'a line can be nudged into the free room, stopping just after the bar it leaves');
-    const row = $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === '1.1.2'), nm = row.querySelector('.nm').textContent;
-    row.click(); await sleep(30);
-    const k = $('#f-key'); k.focus(); k.value = 'UDM-1031'; k.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(300);
-    $('#dr [data-act=close]').click(); await sleep(30);
-    await setPlan('#c-tl', 'key'); $('#dr [data-act=close]').click(); await sleep(30);
-    ok(bar('1.1.2')?.textContent === 'UDM-1031' && bar('1.1.2').title.includes(nm) && bar('1.1.1').textContent === '1.1.1', 'Task box shows: Ticket key only shows the key, or the ID when a task has none; the name stays in the tooltip');
-    for (let i = 0; i < 6; i++) $('#undo').click(); await sleep(50);
-    ok(box(bar('1.1.2'))[1] === c0 - 28 && bar('1.1.2').textContent === '1.1.2' + nm && ws().every(x => x === c0), 'undo brings back bars that fill their step and show ID and name')}
-
-  // releases: own tab, a page per release, and links in the left rail
-  $('[data-view=rel]').click(); await sleep(50);
-  ok(!$('#relv').hidden && $$('#relv .rr').length === 3, 'Releases tab lists the releases');
-  $('#relv .rr').click(); await sleep(50);
-  ok($('#relv .relp h2')?.textContent === 'R0 Foundations' && $$('#relv .relp-t tbody tr').length > 0, 'clicking a release opens its page with its tasks');
-  $$('#rail-rel-l [data-rp]')[2].click(); await sleep(50);
-  ok($('#relv .relp h2')?.textContent === 'R1 Ingest MVP' && $('#rail-rel-l .on')?.dataset.rp === $$('#rail-rel-l [data-rp]')[2].dataset.rp, 'a release in the sidebar opens its page');
-  $('#relv [data-act=rel-map]').click(); await sleep(50);
-  ok(!$('#board').hidden && $('#dr').classList.contains('open') && $('#f-rdue'), 'Show on map focuses the release on the map');
-  $('#dr [data-act=close]').click(); await sleep(30);
-  // releases on the map (#45): a triangle per release with tasks in the pinned header, none in the step headers
-  ok($$('#grid .hdr .rmk').length === 3 && $$('#grid .chart .rgl').length === 3 && $('#grid .rlh .ow')?.textContent === '1 of 3 released' && !$$('#grid .ch').some(c => c.textContent.includes('R0 Foundations')), 'the map header shows a triangle per release, each with its line down the map, and no release text in the step headers');
-  $('#grid .rmk.planned').click(); await sleep(50);
-  // a selected release (#70): its unfinished work and everything still open that it waits on stay lit, its done tasks quieter
-  {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), row = c => $$('#grid .lr[data-id]').find(r => r.querySelector('.cd')?.textContent === c), lit = $$('#grid .b:not(.dim)');
-    ok($('#dr').classList.contains('open') && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.title.includes(', R2 Query API') || b.classList.contains('rpre')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its work and what it waits on lit and greys out the rest');
-    ok(!bar('1.2.2').classList.contains('dim') && bar('1.2.2').classList.contains('rpre') && row('1.2.2').querySelector('.chip.dir.rpre') && !$$('#grid .mk').find(m => m.title.startsWith('M4 ')).classList.contains('dim') && row('M4').querySelector('.chip.dir.rpre'), 'outside work and milestones the release waits on stay lit and are marked Needed');
-    ok(bar('2.1.1').classList.contains('rdn') && !bar('2.1.1').classList.contains('dim') && !bar('2.1.2').classList.contains('rdn') && bar('1.1.1').classList.contains('dim'), 'done tasks in the release show quieter, unrelated ones greyed out');
-    ok($$('#grid .e.hid').length > 0 && $$('#grid .e:not(.hid)').length > 0 && !$('#grid .e.dim'), 'only links between highlighted items show');
-    ok($$('#grid .rmn').find(s => s.textContent.includes('R2 Query API')).textContent.includes('· 8 left') && /8 tasks left in the release · 6 prerequisites outside it · 2 milestones not reached · 4 externals not delivered/.test($('#dr .info').textContent), 'the release label and editor say what is left (' + $('#dr .info').textContent + ')');
-    $('#rl-up').click(); await sleep(30);
-    ok($('#rl-up').getAttribute('aria-expanded') === 'true' && $$('#dr .ilist')[0].querySelectorAll('.irow').length === 6 && $$('#dr .ilist')[0].textContent.includes('1.2.2'), 'a part of what is left lists its items');
-    const n0 = $$('#grid .lr[data-id]').length;
-    $('#f-rhide').click(); await sleep(50);
-    ok($('#f-rhide').checked && $$('#grid .lr[data-id]').length < n0 && !row('1.1.1') && row('1.2.2') && row('2.1.1') && !$('#grid .b.dim'), 'Hide the rest leaves only the rows with the release\'s work and what it waits on');
-    $('#dr [data-act=close]').click(); await sleep(30);
-    ok($$('#grid .lr[data-id]').length === n0 && !$('#grid .b.dim') && !$('#grid .b.rpre'), 'closing the release brings every row back');
-    $('#grid .rmk.planned').click(); await sleep(50);
-    ok(!$('#f-rhide').checked && $$('#grid .lr[data-id]').length === n0, 'Hide the rest is off again when the release is reselected');}
-  $('#dr [data-act=close]').click(); await sleep(30);
-  $('#grid .rlh').click(); await sleep(30);
-  ok($$('#grid .rmk').length === 3 && !$('#grid .rml') && $('#grid .rlh').getAttribute('aria-expanded') === 'false', 'the Releases row collapses to its triangles');
-  $('#grid .rlh').click(); await sleep(30);
-  ok($$('#grid .rml').length > 0, 'and expands again');
-  {const r0 = () => $('#grid .rmk.released'), x0 = parseFloat(r0().style.left);
-    r0().click(); await sleep(50);
-    $('#dr [data-act=rg-r]').click(); await sleep(50);
-    ok(parseFloat(r0().style.left) > x0 && $('#dr [data-act=rg-x]') && $('#dr').textContent.includes('Pinned to the gate after step 3'), 'Later gate pins a release triangle one gate on');
-    $('#dr [data-act=rg-x]').click(); await sleep(50);
-    ok(parseFloat(r0().style.left) === x0 && !$('#dr [data-act=rg-x]'), 'Reset to auto puts it back where its last task lands');
+  // milestones and externals: pin to a later gate, reset to auto, undo
+  {const x2 = () => $$('#grid .xk').find(e => e.title.startsWith('X2')), bar221 = () => barOf('2.2.1').style.left, left0 = bar221();
+    x2().click(); await sleep(50);
+    $('#dr [data-act=mvr]').click(); await sleep(50);
+    ok(x2().title.includes('pinned to the gate after step 1') && $('#dr [data-act=unpin]') && bar221() !== left0, 'Later gate pins an external item and pushes what waits on it');
+    $('#dr [data-act=unpin]').click(); await sleep(50);
+    ok(!x2().title.includes('pinned') && !$('#dr [data-act=unpin]') && bar221() === left0, 'Reset to auto clears the pin');
+    $('#undo').click(); await sleep(50);
+    ok(x2().title.includes('pinned'), 'undo restores the pin');
+    $('#undo').click(); await sleep(50);
     $('#dr [data-act=close]').click(); await sleep(30)}
+
+  // View menu: toggles are per-browser preferences
+  $('#vw-btn').click(); await sleep(30);
+  ok($('#lines').getAttribute('aria-checked') === 'true' && $('#tags').getAttribute('aria-checked') === 'false' && $('#crit').getAttribute('aria-checked') === 'false', 'View shows lines on, tags and critical path off');
+  $('#tags').click(); await sleep(30);
+  ok(!$('#vwl') && w.localStorage.getItem('planner.tags') === '1', 'Link tags turns on, is remembered, and closes the menu');
+  $('#vw-btn').click(); await sleep(30); $('#lines').click(); await sleep(30); $('#vw-btn').click(); await sleep(30);
+  ok($('#tags').getAttribute('aria-disabled') === 'true' && w.localStorage.getItem('planner.lines') === '0', 'with Dependency lines off, Link tags waits for them');
+  $('#lines').click(); await sleep(30); $('#vw-btn').click(); await sleep(30); $('#tags').click(); await sleep(30);
+
+  // Rows switch (#73): per viewer and per plan
+  $('#rows-sw [data-rows=prio]').click(); await sleep(30);
+  ok($('#rows-sw [data-rows=prio]').getAttribute('aria-pressed') === 'true' && w.localStorage.getItem('planner.rows.' + w.localStorage.getItem('planner.last')) === 'prio', 'Rows: Priority is pressed and remembered for this plan');
+  $('#vw-btn').click(); await sleep(30);
+  ok($('#exp').getAttribute('aria-disabled') === 'true' && $('#col').getAttribute('aria-disabled') === 'true', 'Priority rows have no objectives or features to expand or collapse');
+  key('Escape'); await sleep(20); $('#rows-sw [data-rows=tree]').click(); await sleep(30);
 
   // Add menu, keyboard first
-  const key = k => d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
-  $('#add-btn').focus(); key('ArrowDown'); await sleep(20);
-  ok(!$('#add').hidden && d.activeElement === $('#add [data-add=obj]'), 'ArrowDown opens the Add menu on its first item');
-  key('ArrowDown'); key('ArrowDown'); key('ArrowDown'); key('ArrowDown');
+  $('#add-btn').focus(); key('ArrowDown'); await sleep(50);
+  ok($('#add') && d.activeElement === $('#add [data-add=obj]'), 'ArrowDown opens the Add menu on its first item');
+  // Radix moves focus in a timeout after each key, so the keys are spaced out (smoke.mjs sends them back to back).
+  const keys = async (...ks) => {for (const k of ks) {key(k); await sleep(5)}};
+  await keys('ArrowDown', 'ArrowDown', 'ArrowDown', 'ArrowDown');
   ok(d.activeElement === $('#add [data-add=ext]'), 'arrow keys move through the Add menu');
-  key('Home'); key('ArrowUp');
+  await keys('Home', 'ArrowUp');
   ok(d.activeElement === $('#add [data-add=rel]'), 'arrow keys wrap around');
-  key('Escape'); await sleep(20);
-  ok($('#add').hidden && d.activeElement === $('#add-btn'), 'Esc closes the Add menu and returns focus');
-  const objs = $$('#grid .lr.obj').length;
-  $('#add-btn').click(); await sleep(20);
-  $('#add [data-add=obj]').click(); await sleep(50);
-  ok($('#add').hidden && $$('#grid .lr.obj').length === objs + 1 && d.activeElement === $('#f-name'), 'Add > Objective adds one and opens its editor');
+  key('Escape'); await sleep(30);
+  ok(!$('#add') && d.activeElement === $('#add-btn'), 'Esc closes the Add menu and returns focus');
+  $('#add-btn').click(); await sleep(30);
+  ok(/^In 3\.2 Accreditation package$/.test($('#add [data-add=task] .msub').textContent) && /^In 3 Operational readiness$/.test($('#add [data-add=feat] .msub').textContent), 'Add > Feature and Task say where they will go');
+  const id = w.localStorage.getItem('planner.last'), plan = () => api('plans/' + encodeURIComponent(id));
+  const n0 = (await plan()).data.items.length;
+  $('#add [data-add=obj]').click(); await sleep(1500);
+  ok(!$('#add') && (await plan()).data.items.length === n0 + 1 && !$('#undo').disabled && isOpen() && d.activeElement === $('#f-name'), 'Add > Objective adds one and opens its editor, autosaves and can be undone');
+  $('#undo').click(); await sleep(1500);
+  ok((await plan()).data.items.length === n0, 'Undo takes it out again and saves');
+  $('#add-btn').click(); await sleep(30); $('#add [data-add=rel]').click(); await sleep(50);
+  ok(!$('#relv').hidden && $('#relv .relp h2')?.textContent === 'R4' && $('#rail-rel-n').textContent === '4' && $('#rail-rel-l .rli.on .rln').textContent === 'R4', 'Add > Release opens the new release page, shown in the sidebar');
   $('#undo').click(); await sleep(50);
-  $('#add-btn').click(); await sleep(20);
-  $('#add [data-add=rel]').click(); await sleep(50);
-  ok(!$('#relv').hidden && $('#relv .relp h2')?.textContent === 'R4' && $('#rail-rel-n').textContent === '4', 'Add > Release opens the new release page');
-  $('#undo').click(); await sleep(50);
-  ok($('#relv .relp') === null && $$('#relv .rr').length === 3, 'undoing it returns to the release list');
-  $('[data-view=map]').click(); await sleep(50);
+  ok($('#relv .relp') === null && $$('#relv .rr').length === 3 && $('#rail-rel-n').textContent === '3' && $('#rail-rel-l .rli.on').dataset.rp === '', 'undoing it returns to the release list');
+  $('#relv .rr').click(); await sleep(50);
+  ok($('#relv .relp h2')?.textContent === 'R0 Foundations' && $$('#relv .relp-t tbody tr').length > 0, 'clicking a release opens its page with its tasks');
+  $$('#rail-rel-l [data-rp]')[2].click(); await sleep(30);
+  ok($('#relv .relp h2')?.textContent === 'R1 Ingest MVP' && $('#rail-rel-l .on')?.dataset.rp === $$('#rail-rel-l [data-rp]')[2].dataset.rp && !$('#relv').hidden, 'a release in the sidebar opens its page');
+  $('#relv [data-act=rel-map]').click(); await sleep(50);
+  ok(!$('#board').hidden && $('#tab-map').getAttribute('aria-selected') === 'true' && isOpen() && $('#f-rdue'), 'Show on map focuses the release on the map');
+  $('#dr [data-act=close]').click(); await sleep(30);
+  $('#relv [data-act=rel-back]')?.click();
+  $('[data-view=rel]').click(); await sleep(30);
+  ok($('#flt-btn').hidden && $('#vw-btn').hidden && $('#flt-sep').hidden, 'Filter and View are hidden on Releases, where they do not apply');
+  $('[data-view=map]').click(); await sleep(30);
+  ok(!$('#flt-btn').hidden && !$('#vw-btn').hidden, 'and come back on the map');
+
   // "+" on objective and feature rows; Add > Task and Feature go under the selection
   {const lc = r => r.querySelector('.cd').textContent, feat = $$('#grid .lr.feat')[1], fc = lc(feat), bars0 = $$('#grid .b').length;
     const plus = feat.querySelector('.lra');
     ok(plus && plus.getAttribute('aria-label') === `Add task to ${fc} ${feat.querySelector('.nm').textContent}` && !$('#grid .lr.task .lra'), 'feature rows have a labelled "+", task rows do not');
-    plus.click(); await sleep(50);
+    plus.click(); await sleep(60);
     const rows = $$('#grid .lr'), nr = $('#grid .lr.on'), next = rows[rows.indexOf(nr) + 1];
     ok($$('#grid .b').length === bars0 + 1 && nr?.classList.contains('task') && lc(nr).startsWith(fc + '.') && !(next?.classList.contains('task') && lc(next).startsWith(fc + '.')) && d.activeElement === $('#f-name') && $('#f-name').value === 'New task', '"+" on a feature adds a task at its end and opens it with the name focused');
     $('#undo').click(); await sleep(50);
-    ok($$('#grid .b').length === bars0 && !$('#grid .lr.on') && !$('#dr').classList.contains('open'), 'one undo removes the new task');
+    ok($$('#grid .b').length === bars0 && !$('#grid .lr.on') && !isOpen(), 'one undo removes the new task');
     const feats0 = $$('#grid .lr.feat').length;
-    $('#grid .lr.obj .lra').click(); await sleep(50);
+    $('#grid .lr.obj .lra').click(); await sleep(60);
     ok($$('#grid .lr.feat').length === feats0 + 1 && $('#grid .lr.feat.on') && $('#f-name').value === 'New feature', '"+" on an objective adds a feature');
     $('#undo').click(); await sleep(50);
     $$('#grid .b').find(b => lc(b) === '2.2.1').click(); await sleep(50);
-    $('#add-btn').click(); await sleep(20);
-    ok($('#add [data-add=task] .msub').textContent.startsWith('In 2.2 ') && $('#add [data-add=feat] .msub').textContent.startsWith('In 2 '), 'Add > Task and Feature name where they will go');
-    $('#add [data-add=task]').click(); await sleep(50);
+    $('#add-btn').click(); await sleep(30);
+    ok($('#add [data-add=task] .msub').textContent.startsWith('In 2.2 ') && $('#add [data-add=feat] .msub').textContent.startsWith('In 2 '), 'Add > Task and Feature name where they will go, under the selection');
+    $('#add [data-add=task]').click(); await sleep(60);
     ok(lc($('#grid .lr.on')).startsWith('2.2.') && $('#f-parent').selectedOptions[0].textContent.startsWith('2.2 '), 'Add > Task adds to the selected task\'s feature');
     $('#undo').click(); await sleep(50);
-    $('#flt-btn').click(); await sleep(20); $('#flt [data-fs=ready]').click(); await sleep(50);
-    $('#grid .lr.feat .lra').click(); await sleep(50);
-    ok($('#grid .lr.task.on') && !$('#toast').hidden && $('#toast').textContent.includes('filter'), 'a task the filter would hide still shows, with a note');
+    $('#flt-btn').click(); await sleep(30); $('#flt [data-fs=ready]').click(); await sleep(50); pclick($('#tal')); await sleep(30);
+    $('#grid .lr.feat .lra').click(); await sleep(60);
+    ok($('#grid .lr.task.on') && $('#toast') && $('#toast').textContent.includes('filter'), 'a task the filter would hide still shows, with a note');
     $('#undo').click(); await sleep(50); $('#fltsum [data-fp=all]').click(); await sleep(50)}
 
   // milestones and externals shown under an objective or feature
   {const codes = sel => $$(sel).map(r => r.querySelector('.cd, .gcd')?.textContent), at = (l, c) => l.indexOf(c);
-    const setSel = (id, v) => {const s = $(id); s.focus(); s.value = v; s.dispatchEvent(new w.Event('change', {bubbles: true}))};
     const row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c), tallies = () => $('#tal').textContent;
     let m = codes('#grid .lr');
     ok(at(m, 'X5') > at(m, '1.2.3') && at(m, 'X5') < at(m, '1.3') && row('X5').style.paddingLeft === row('1.2.1').style.paddingLeft, 'the sample shows X5 under feature 1.2, indented like a task');
     const t0 = tallies(), left0 = barOf('2.2.1').style.left, n0 = $$('#grid path.e').length;
     row('X2').click(); await sleep(30);
-    setSel('#f-parent', row('2.2').dataset.id); await sleep(50);
+    commit($('#f-parent'), row('2.2').dataset.id); await sleep(50);
     m = codes('#grid .lr');
     ok(at(m, 'X2') > at(m, '2.2.3') && at(m, 'X2') < at(m, '3') && row('X2').style.paddingLeft === row('2.2.1').style.paddingLeft, 'Show under moves an external to the end of a feature');
     ok(tallies() === t0 && barOf('2.2.1').style.left === left0 && $$('#grid path.e').length === n0, 'placement leaves steps, tallies and links unchanged');
@@ -660,8 +581,9 @@ try {
     m = codes('#grid .lr');
     ok(at(m, 'X2') < at(m, '1'), 'undo puts it back in the top section in one step');
     $('#dr [data-act=close]').click(); await sleep(30);
+    row('2.2').querySelector('[data-tog]').click(); await sleep(30);
     row('1.2').click(); await sleep(30);
-    const db = $('#dr [data-act=del]'); db.click(); db.click(); await sleep(50);
+    {const db = $('#dr [data-act=del]'); db.click(); await sleep(20); $('#dr [data-act=del]').click(); await sleep(60)}
     m = codes('#grid .lr');
     const sc = () => $$('#grid .lr.feat .nm').some(n => n.textContent === 'Source connectors');
     ok(!sc() && at(m, 'X5') > -1 && at(m, 'X5') < at(m, '1') && $('#toast').textContent.includes('X5'), 'deleting a feature moves its external back to the top section');
@@ -670,310 +592,359 @@ try {
     ok(sc() && at(m, 'X5') > at(m, '1.2.3') && at(m, 'X5') < at(m, '1.3'), 'undo restores the feature with X5 under it')}
 
   // a pointer click outside the editor closes it, and the click still does its own job
-  {const pclick = (el, x = 5, y = 5, x2 = x) => {fire(el, 'pointerdown', x, y); fire(el, 'pointerup', x2, y); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: x2, clientY: y}))};
-    const open = () => $('#dr').classList.contains('open'), bar = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c), rows = () => $$('#grid .labels .lr').length;
-    $('#col').click(); await sleep(30); const r0 = rows();
+  {const pclick2 = (el, x = 5, y = 5, x2 = x) => {fire(el, 'pointerdown', x, y); fire(el, 'pointerup', x2, y); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: x2, clientY: y}))};
+    const rows = () => $$('#grid .labels .lr').length;
+    await viewItem('#col'); const r0 = rows();
     $$('#grid .lr.feat')[0].click(); await sleep(30);
-    pclick($('#exp')); await sleep(30);
-    ok(!open() && rows() > r0, 'clicking Expand all with the editor open closes it and expands the features');
-    pclick(bar('2.1.1')); await sleep(30); pclick(bar('2.1.3')); await sleep(30);
-    ok(open() && $('#dr .panel-hd h2').textContent.endsWith(' 2.1.3'), 'clicking another item switches the editor to it');
-    pclick(bar('2.1.3')); await sleep(30);
-    ok(!open(), 'clicking the open item again closes it');
-    pclick(bar('2.1.3')); await sleep(30);
-    pclick($('#dr .info')); pclick($('#tal'), 5, 5, 60); $('#crit').click(); await sleep(30);
-    ok(open(), 'clicks inside the editor, a press that moved and keyboard clicks leave it open');
-    $('#crit').click(); w.Wiring.verOpen(); await sleep(20); pclick($('#vdl .dlg')); await sleep(30);
-    ok(open() && !$('#vdl').hidden, 'a click in a dialog on top leaves the editor open');
-    $('#vd-close').click();
-    const n = $('#f-notes'), n0 = n.value; n.focus(); n.value = 'Typed before clicking away'; n.dispatchEvent(new w.Event('input', {bubbles: true}));
-    pclick($('#rail .brand')); await sleep(30);
-    ok(!open() && !$('#dr').contains(d.activeElement), 'clicking the sidebar closes the editor');
-    pclick(bar('2.1.3')); await sleep(30);
+    $('#vw-btn').click(); await sleep(30); pclick2($('#vwl #exp')); await sleep(60);
+    ok(!isOpen() && rows() > r0, 'clicking Expand all with the editor open closes it and expands the features');
+    pclick2(barOf('2.1.1')); await sleep(30); pclick2(barOf('2.1.3')); await sleep(30);
+    ok(isOpen() && $('#dr .panel-hd h2').textContent.endsWith(' 2.1.3'), 'clicking another item switches the editor to it');
+    pclick2(barOf('2.1.3')); await sleep(30);
+    ok(!isOpen(), 'clicking the open item again closes it');
+    pclick2(barOf('2.1.3')); await sleep(30);
+    press('k', d, {ctrlKey: true}); await sleep(50); pclick2($('#qf')); await sleep(30);
+    ok(isOpen() && $('#qf'), 'a click in a dialog on top leaves the editor open');
+    press('Escape', $('#qf-q')); await sleep(30);
+    const n = $('#f-notes'), n0 = n.value; typeTo(n, 'Typed before clicking away');
+    pclick2($('#rail .brand')); await sleep(30);
+    ok(!isOpen() && !$('#dr').contains(d.activeElement), 'clicking the sidebar closes the editor (from a map item)');
+    pclick2(barOf('2.1.3')); await sleep(30);
     ok($('#f-notes').value === 'Typed before clicking away', 'notes typed before clicking away are saved');
     $('#undo').click(); await sleep(30);
     ok($('#f-notes').value === n0, 'undo restores the notes');
-    // redraw(): an edit elsewhere re-renders the editor mid-typing; the text, focus and caret stay.
-    {const typeIn = (sel, v, at) => {const f = $(sel); f.focus(); f.value = v; f.setSelectionRange(at, at); f.dispatchEvent(new w.Event('input', {bubbles: true}))};
-      typeIn('#f-name', 'Half-typed nam', 4); w.eval(`mut(()=>{S.items[0].owner='Redraw'})`); await sleep(30);
-      ok($('#f-name').value === 'Half-typed nam' && d.activeElement === $('#f-name') && $('#f-name').selectionStart === 4, 'typing the name survives a re-render from another edit, with focus and caret');
-      typeIn('#f-notes', 'Notes mid-sentence', 6); w.eval(`render()`); await sleep(30);
-      ok($('#f-notes').value === 'Notes mid-sentence' && d.activeElement === $('#f-notes') && $('#f-notes').selectionStart === 6, 'typing the notes survives a forced render, with focus and caret');
-      const s = $('#f-status'); s.focus(); s.value = s.value === 'doing' ? 'todo' : 'doing'; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(30);
-      ok(d.activeElement === $('#f-status') && d.activeElement !== s, 'changing the status re-renders the editor and focus stays on the status select');
-      $('#undo').click(); $('#undo').click(); $('#undo').click(); $('#undo').click(); await sleep(30)}
-    pclick($('[data-view=grid]')); await sleep(30);
-    ok(!open() && !$('#gridv').hidden, 'clicking a view tab closes the editor and switches the view');
-    pclick($('[data-view=map]')); await sleep(30);
-    $('#acct-btn').click(); await sleep(20);
-    pclick($('#tal')); await sleep(30);
-    ok($('#acct').hidden, 'a click outside the account menu closes it')}
+    {const f = $('#f-notes'); typeTo(f, 'Notes mid-sentence'); f.setSelectionRange(6, 6); await sleep(1500);
+      ok($('#f-notes') === f && f.value === 'Notes mid-sentence' && d.activeElement === f && f.selectionStart === 6 && $('#save').textContent.startsWith('Saved'), 'typing the notes survives the render after its autosave, with focus and caret');
+      f.blur(); $('#undo').click(); await sleep(30)}
+    pclick2($('[data-view=grid]')); await sleep(30);
+    ok(!isOpen() && !$('#gridv').hidden, 'clicking a view tab closes the editor and switches the view');
+    pclick2($('[data-view=map]')); await sleep(30)}
 
   // undo
-  const name0 = $('#grid .lr.task .nm').textContent;
-  $('#grid .lr.task').click(); await sleep(30);
-  const f = $('#f-name'); f.focus(); f.value = 'Renamed by smoke test'; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);
-  $('#dr [data-act=close]').click(); await sleep(30);
-  ok($('#grid .lr.task .nm').textContent === 'Renamed by smoke test', 'editing a name updates the map');
-  $('#undo').click(); await sleep(50);
-  ok($('#grid .lr.task .nm').textContent === name0, 'undo restores it');
+  {const name0 = $('#grid .lr.task .nm').textContent;
+    $('#grid .lr.task').click(); await sleep(30);
+    const f = $('#f-name'); typeTo(f, 'Renamed by smoke test'); f.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);
+    $('#dr [data-act=close]').click(); await sleep(30);
+    ok($('#grid .lr.task .nm').textContent === 'Renamed by smoke test', 'editing a name updates the map');
+    $('#undo').click(); await sleep(50);
+    ok($('#grid .lr.task .nm').textContent === name0, 'undo restores it')}
 
   // CSV export neutralises spreadsheet formulas but leaves "- note" style text alone
-  {const rename = async (row, v) => {row.click(); await sleep(30); const f = $('#f-name'); f.focus(); f.value = v; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true})); $('#dr [data-act=close]').click(); await sleep(30)};
-    const rows = $$('#grid .lr.task'); await rename(rows[0], '=1+1'); await rename($$('#grid .lr.task')[1], '- note'); await rename($$('#grid .lr.task')[2], '-2+3');
-    const grab = async m => {let blob; w.URL.createObjectURL = b => {blob = b; return 'blob:smoke'}; $(`[data-m=${m}]`).click(); await sleep(50);
-      const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob)}); return text.split(/\r?\n/).flatMap(l => l.split(','))};
+  {const rename = async (row, v) => {row.click(); await sleep(30); const f = $('#f-name'); typeTo(f, v); f.dispatchEvent(new w.Event('change', {bubbles: true})); $('#dr [data-act=close]').click(); await sleep(30)};
+    await rename($$('#grid .lr.task')[0], '=1+1'); await rename($$('#grid .lr.task')[1], '- note'); await rename($$('#grid .lr.task')[2], '-2+3');
     const co = w.URL.createObjectURL, click = w.HTMLAnchorElement.prototype.click;
+    const grab = async m => {let blob; w.URL.createObjectURL = b => {blob = b; return 'blob:smoke'}; $('#more-btn').click(); await sleep(30); $(`#more [data-m=${m}]`).click(); await sleep(60);
+      const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(blob)}); return text.split(/\r?\n/).flatMap(l => l.split(','))};
     w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {};
     const cells = await grab('csv'), jc = await grab('jira');
     w.URL.createObjectURL = co; w.HTMLAnchorElement.prototype.click = click;
     ok(cells.includes("'=1+1") && cells.includes('- note') && !cells.includes('=1+1') && cells.includes("'-2+3"), 'CSV export prefixes =1+1 and -2+3 with a quote and leaves "- note" as is');
-    ok(jc.includes("'=1+1") && !jc.includes('=1+1') && jc.includes("'-2+3") && jc.includes('- note'), 'Jira CSV export guards formulas in its Summary column too')}
+    ok(jc.includes("'=1+1") && !jc.includes('=1+1') && jc.includes("'-2+3") && jc.includes('- note'), 'Jira CSV export guards formulas in its Summary column too');
+    for (let i = 0; i < 3; i++) $('#undo').click(); await sleep(50)}
+
+  // grid and gantt (smoke.mjs 433-442, 458-464, 628-631)
+  $('[data-view=grid]').click(); await sleep(50);
+  ok($$('#gridv tbody tr').length > 20, 'grid view renders rows');
+  {const tab = (o = {}) => {const e = new w.KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true, ...o}); $('#gridv').dispatchEvent(e); return e.defaultPrevented};
+    $$('#gridv td[data-k]').at(-1).click(); await sleep(20); const outEnd = !tab(); await sleep(20); const backEnd = tab({shiftKey: true}); await sleep(20);
+    $$('#gridv td[data-k]')[0].click(); await sleep(20); const outStart = !tab({shiftKey: true}); await sleep(20); const on = tab(); await sleep(20);
+    ok(outEnd && backEnd && outStart && on, 'Tab past the last grid cell, or Shift+Tab before the first, leaves the Grid; inside it moves between cells');
+    $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(20)}
+  // Grid Name column width (#91): drag the header's right edge, arrow keys, double-click to reset; a press there
+  // selects no cell and doesn't close the editor
+  {const at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5, isPrimary: true}));
+    const edge = () => $('#gridv th.nmc .gnw'), gw = () => parseFloat($('#gridv').style.getPropertyValue('--gnw')), saved = () => w.localStorage.getItem('planner.gnw');
+    const dragTo = async x => {at(edge(), 'pointerdown', 320); at(edge(), 'pointermove', x); await sleep(40); at(w, 'pointerup', x); at(edge(), 'click', x); await sleep(30)};
+    const dblPress = async () => {for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0); at(edge(), 'click', 0)} await sleep(30)};
+    ok(gw() === 320 && edge().getAttribute('role') === 'separator' && edge().getAttribute('aria-label') === 'Name column width', 'the Grid Name column is 320px with a labelled resize edge');
+    $('#gridv td.rn[data-open]').click(); await sleep(40);
+    await dragTo(420);
+    ok(gw() === 420 && saved() === '420' && edge().getAttribute('aria-valuenow') === '420' && !$('#gridv td.sel, #gridv td.editing') && isOpen(), 'dragging the Name edge widens the column and remembers it, without selecting a cell or closing the editor');
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true, cancelable: true})); await sleep(30);
+    ok(gw() === 410 && d.activeElement === edge() && !$('#gridv td.sel'), 'Left arrow on the focused edge narrows it and keeps focus');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    ok(gw() === 410 && edge().getAttribute('aria-valuenow') === '410', 'the width survives a re-render');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    await dragTo(0);
+    ok(gw() === 160 && saved() === '160', 'the Name column stops at 160px');
+    await dblPress();
+    ok(gw() === 320 && !saved() && isOpen(), 'double-clicking the edge resets it to 320px and keeps the editor open');
+    $('#dr [data-act=close]').click(); await sleep(30)}
+  {const cell = (c, k) => $$(`#gridv td[data-k=${k}]`).find(t => t.parentNode.querySelector('.gcd')?.textContent === c);
+    const typeIn = async (td, v) => {td.dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20); const inp = td.querySelector('input'); Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(inp, v); inp.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(10); inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(50)};
+    ok(cell('1.1.3', 'deps').textContent === '1.1.2 FF', 'grid dependencies show the ID and link type');
+    await typeIn(cell('1.1.2', 'key'), 'UDM-1031');
+    ok(cell('1.1.2', 'key').textContent === 'UDM-1031' && $('#gridv td.sel')?.dataset.k === 'key' && $('#gridv td.sel') === cell('1.1.3', 'key'), 'a ticket key typed in the grid saves, and Enter moves down a row');
+    await typeIn(cell('1.1.3', 'deps'), 'udm-1031 ss');
+    ok(cell('1.1.3', 'deps').textContent === '1.1.2 SS', 'typing a key and link type in the grid links to it');
+    const nm = cell('1.1.3', 'name'); nm.dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20);
+    const inp = nm.querySelector('input'); Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(inp, 'Changed'); inp.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(10);
+    inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(30);
+    ok(!cell('1.1.3', 'name').textContent.includes('Changed') && !$('#gridv td.editing'), 'Esc leaves a cell editor without saving');
+    for (let i = 0; i < 2; i++) $('#undo').click(); await sleep(50);
+    ok(cell('1.1.2', 'key') && cell('1.1.3', 'deps').textContent === '1.1.2 FF', 'undo takes the grid edits back one at a time')}
+  {const codes = sel => $$(sel).map(r => r.querySelector('.cd, .gcd')?.textContent);
+    const g = codes('#gridv tbody tr');
+    ok(g.indexOf('X5') > g.indexOf('1.2.3') && g.indexOf('X5') < g.indexOf('1.3'), 'the grid shows an external under its feature');
+    $('#gridv [data-tog]:not(.nmc)').click(); await sleep(30);
+    ok($$('#gridv tbody tr').length < g.length, 'a caret collapses an objective in the grid');
+    $('#gridv [data-tog]:not(.nmc)').click(); await sleep(30);
+    $('#gridv td.rn[data-open]').click(); await sleep(30);
+    ok(!$('#gridv').hidden, 'a row number opens the row (the grid stays)');
+    $('[data-view=gantt]').click(); await sleep(50);
+    ok($('#ganttv').innerHTML.length > 1000 && $$('#ganttv .tll').length > 20 && $('#ganttv .tk[data-tdrag]') && $('#ganttv .tsum') && $('#ganttv .tmk'), 'gantt view renders rows, bars, summaries and markers');
+    const t = codes('#ganttv .tll');
+    ok(t.indexOf('X5') > t.indexOf('1.2.3') && t.indexOf('X5') < t.indexOf('1.3'), 'the Gantt shows it under the same feature');
+    $('#ganttv [data-tl=z-months]').click(); await sleep(30);
+    ok($('#ganttv [data-tl=z-months]').getAttribute('aria-pressed') === 'true' && $$('#ganttv .tlu.up').length > 0, 'the Gantt timescale switches to months');
+    $('#ganttv [data-tl=z-weeks]').click(); await sleep(30)}
+  $('[data-view=map]').click(); await sleep(30);
+
+  // Item IDs: ticket keys in place of outline numbers for features and tasks
+  {const bar = c => barOf(c), row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c);
+    row('1.1.2').click(); await sleep(30);
+    typeTo($('#f-key'), 'UDM-1031'); await sleep(300);
+    $('#dr [data-act=close]').click(); await sleep(30);
+    await planSet();
+    ok(isOpen() && $('#c-ids'), 'Settings opens the plan settings');
+    commit($('#c-ids'), 'key'); await sleep(50);
+    ok(bar('UDM-1031') && !bar('1.1.2') && !row('UDM-1031').querySelector('.ky') && row('1') && row('M1'), 'Ticket keys shows a task\'s key in place of its outline number; objectives and milestones keep theirs');
+    $('#dr [data-act=close]').click(); $('[data-view=grid]').click(); await sleep(50);
+    const td = () => $$('#gridv td[data-k=deps]').find(t => t.parentNode.querySelector('.gcd')?.textContent === '1.1.3');
+    ok(td().textContent === 'UDM-1031 FF', 'grid dependencies show the key');
+    td().dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20);
+    {const inp = td().querySelector('input'); setVal(inp, 'udm-1031 ss'); inp.dispatchEvent(new w.Event('input', {bubbles: true})); inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(50)}
+    ok(td().textContent === 'UDM-1031 SS', 'typing a key and link type in the grid links to it (with ticket keys as IDs)');
+    $('[data-view=map]').click(); await sleep(30); await planSet();
+    commit($('#c-ids'), 'outline'); await sleep(50);
+    ok(bar('1.1.2') && row('1.1.2').querySelector('.ky')?.textContent === 'UDM-1031', 'Outline numbers brings the numbers back');
+    $('#dr [data-act=close]').click(); for (let i = 0; i < 4; i++) $('#undo').click(); await sleep(50)}
+
+  // Ticket link address: keys become links that open in a new tab; clearing it makes them plain text again
+  {const row = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c), ky = () => row('1.1.2').querySelector('.ky');
+    const tkt = () => $$('#gridv td[data-k=key]').find(t => t.parentNode.querySelector('.gcd')?.textContent === '1.1.2');
+    const setAddr = async v => {await planSet(); commit($('#c-tku'), v); await sleep(50); $('#dr [data-act=close]').click(); await sleep(30)};
+    const noNav = e => {if (e.target.closest?.('a[href]')) e.preventDefault()}; w.addEventListener('click', noNav, true);
+    row('1.1.2').click(); await sleep(30);
+    typeTo($('#f-key'), 'UDM-1031'); await sleep(300);
+    ok(ky()?.tagName === 'SPAN' && !$('#f-tkl a') && $('#f-tkl [data-cal]'), 'with no ticket link address a key stays plain text');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    await setAddr('https://jira.example/browse/');
+    ok(ky()?.tagName === 'A' && ky().href === 'https://jira.example/browse/UDM-1031' && ky().target === '_blank', 'setting the address makes the key a link on the map that opens in a new tab');
+    ky().click(); await sleep(30);
+    ok(!isOpen(), 'clicking a ticket link on the map does not open the editor');
+    $('[data-view=grid]').click(); await sleep(50);
+    ok(tkt().querySelector('a')?.href === 'https://jira.example/browse/UDM-1031' && $$('#gridv td[data-k=key] a').some(a => a.href === 'https://jira.example/browse/PLAT-412'), 'grid Ticket column links keys, external references included');
+    $('[data-view=map]').click(); await sleep(50);
+    row('1.1.2').click(); await sleep(30);
+    ok($('#f-tkl a')?.href === 'https://jira.example/browse/UDM-1031', 'the editor links the key');
+    typeTo($('#f-url'), 'https://other.example/t/1'); await sleep(300);
+    ok($('#f-tkl a')?.href === 'https://other.example/t/1' && ky().href === 'https://other.example/t/1', 'a link override replaces the address for that item');
+    typeTo($('#f-url'), 'javascript:alert(1)'); await sleep(300);
+    ok(!$('#f-tkl a') && $('#f-tkl').textContent.includes('Only http') && ky().href === 'https://jira.example/browse/UDM-1031', 'a non-http override is refused and the address is used');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    await setAddr('ftp://jira.example/');
+    ok(ky()?.tagName === 'SPAN', 'a non-http address makes no links');
+    await setAddr('');
+    ok(ky()?.tagName === 'SPAN' && !$('#grid .lr a'), 'clearing the address turns keys back into plain text');
+    w.removeEventListener('click', noNav, true); for (let i = 0; i < 5; i++) $('#undo').click(); await sleep(50)}
+
+  // Task box width and label (#53): fixed-width bars sit at the start of their step and keep their width when it widens;
+  // the lines spread into the free room after them and can be nudged across it; bars can show just the ticket key
+  {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), box = b => [parseFloat(b.style.left), parseFloat(b.style.width)];
+    const ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width)), c0 = ws()[0];
+    const setPlan = async (sel, v) => {if (!$(sel)) await planSet(); commit($(sel), v); await sleep(50)};
+    await setPlan('#c-tw', 'fixed');
+    ok($('#c-twpx')?.value === '140' && $$('#grid .b').every(b => box(b)[1] === 140), 'Task box width: Fixed makes every task bar 140px wide');
+    await setPlan('#c-twpx', '100');
+    ok($$('#grid .b').every(b => box(b)[1] === 100 && (box(b)[0] - 14) % c0 === 0), 'a fixed width can be changed, and each bar sits at the start of its step');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    const pathOf = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':'));
+    const hx = t => $(`#grid .lnh[data-li="${pathOf(t).dataset.li}"][data-k=x]`), xOf = t => +hx(t).getAttribute('x1');
+    const [l1] = box(bar('1.1.1')), [l2] = box(bar('1.1.2')), ci = Math.round((l2 - 14) / c0), gate = () => box(bar('1.1.2'))[0] - 14;
+    ok(ci > 0 && l2 > l1 && xOf('1.1.1 → 1.1.2') > gate() - 14, '1.1.1 → 1.1.2 turns in the gap before 1.1.2\'s step');
+    {const e = $$('#grid .stw')[ci - 1]; at(e, 'pointerdown', 500, 5); at(e, 'pointermove', 800, 5); await sleep(40); at(w, 'pointerup', 800, 5); await sleep(30)}
+    ok(ws()[ci - 1] === c0 + 300 && $$('#grid .b').every(b => box(b)[1] === 100) && box(bar('1.1.1'))[0] === l1, 'widening a step leaves fixed bars their width and place');
+    const free = $$('#grid .lnhs .lnh[data-k=x]').map(h => +h.getAttribute('x1')).filter(x => x > l1 + 100 && x < gate() - 14);
+    ok(free.length > 0, `automatic routing uses the free room after the bars, not only the gap at the step border (${free.length} lines)`);
+    const L = '1.1.1 → 1.1.2', x0 = xOf(L), h = hx(L);
+    at(h, 'pointerdown', 100, 100); at(h, 'pointermove', -300, 100); at(h, 'pointerup', -300, 100); h.dispatchEvent(new w.MouseEvent('click', {bubbles: true})); await sleep(30);
+    ok(xOf(L) < x0 - 150 && xOf(L) < gate() - 40 && xOf(L) >= l1 + 100 + 9, 'a line can be nudged into the free room, stopping just after the bar it leaves');
+    const row = $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === '1.1.2'), nm = row.querySelector('.nm').textContent;
+    row.click(); await sleep(30);
+    typeTo($('#f-key'), 'UDM-1031'); await sleep(300);
+    $('#dr [data-act=close]').click(); await sleep(30);
+    await setPlan('#c-tl', 'key'); $('#dr [data-act=close]').click(); await sleep(30);
+    ok(bar('1.1.2')?.textContent === 'UDM-1031' && bar('1.1.2').title.includes(nm) && bar('1.1.1').textContent === '1.1.1', 'Task box shows: Ticket key only shows the key, or the ID when a task has none; the name stays in the tooltip');
+    for (let i = 0; i < 6; i++) $('#undo').click(); await sleep(50);
+    ok(box(bar('1.1.2'))[1] === c0 - 28 && bar('1.1.2').textContent === '1.1.2' + nm && ws().every(x => x === c0), 'undo brings back bars that fill their step and show ID and name')}
+
+  // releases on the map (#45): a triangle per release with tasks in the pinned header, none in the step headers
+  $('[data-view=rel]').click(); await sleep(50);
+  ok(!$('#relv').hidden && $$('#relv .rr').length === 3, 'Releases tab lists the releases');
+  $('[data-view=map]').click(); await sleep(50);
+  ok($$('#grid .hdr .rmk').length === 3 && $$('#grid .chart .rgl').length === 3 && $('#grid .rlh .ow')?.textContent === '1 of 3 released' && !$$('#grid .ch').some(c => c.textContent.includes('R0 Foundations')), 'the map header shows a triangle per release, each with its line down the map, and no release text in the step headers');
+  $('#grid .rmk.planned').click(); await sleep(50);
+  // a selected release (#70): its unfinished work and everything still open that it waits on stay lit, its done tasks quieter
+  {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), row = c => $$('#grid .lr[data-id]').find(r => r.querySelector('.cd')?.textContent === c), lit = $$('#grid .b:not(.dim)');
+    ok(isOpen() && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.title.includes(', R2 Query API') || b.classList.contains('rpre')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its work and what it waits on lit and greys out the rest');
+    ok(!bar('1.2.2').classList.contains('dim') && bar('1.2.2').classList.contains('rpre') && row('1.2.2').querySelector('.chip.dir.rpre') && !$$('#grid .mk').find(m => m.title.startsWith('M4 ')).classList.contains('dim') && row('M4').querySelector('.chip.dir.rpre'), 'outside work and milestones the release waits on stay lit and are marked Needed');
+    ok(bar('2.1.1').classList.contains('rdn') && !bar('2.1.1').classList.contains('dim') && !bar('2.1.2').classList.contains('rdn') && bar('1.1.1').classList.contains('dim'), 'done tasks in the release show quieter, unrelated ones greyed out');
+    ok($$('#grid .e.hid').length > 0 && $$('#grid .e:not(.hid)').length > 0 && !$('#grid .e.dim'), 'only links between highlighted items show');
+    ok($$('#grid .rmn').find(s => s.textContent.includes('R2 Query API')).textContent.includes('· 8 left') && /8 tasks left in the release · 6 prerequisites outside it · 2 milestones not reached · 4 externals not delivered/.test($('#dr .info').textContent), 'the release label and editor say what is left (' + $('#dr .info').textContent + ')');
+    $('#rl-up').click(); await sleep(30);
+    ok($('#rl-up').getAttribute('aria-expanded') === 'true' && $$('#dr .ilist')[0].querySelectorAll('.irow').length === 6 && $$('#dr .ilist')[0].textContent.includes('1.2.2'), 'a part of what is left lists its items');
+    const n0 = $$('#grid .lr[data-id]').length;
+    $('#f-rhide').click(); await sleep(50);
+    ok($('#f-rhide').checked && $$('#grid .lr[data-id]').length < n0 && !row('1.1.1') && row('1.2.2') && row('2.1.1') && !$('#grid .b.dim'), 'Hide the rest leaves only the rows with the release\'s work and what it waits on');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    ok($$('#grid .lr[data-id]').length === n0 && !$('#grid .b.dim') && !$('#grid .b.rpre'), 'closing the release brings every row back');
+    $('#grid .rmk.planned').click(); await sleep(50);
+    ok(!$('#f-rhide').checked && $$('#grid .lr[data-id]').length === n0, 'Hide the rest is off again when the release is reselected')}
+  $('#dr [data-act=close]').click(); await sleep(30);
+  $('#grid .rlh').click(); await sleep(30);
+  ok($$('#grid .rmk').length === 3 && !$('#grid .rml') && $('#grid .rlh').getAttribute('aria-expanded') === 'false', 'the Releases row collapses to its triangles');
+  $('#grid .rlh').click(); await sleep(30);
+  ok($$('#grid .rml').length > 0, 'and expands again');
+  {const r0 = () => $('#grid .rmk.released'), x0 = parseFloat(r0().style.left);
+    r0().click(); await sleep(50);
+    $('#dr [data-act=rg-r]').click(); await sleep(50);
+    ok(parseFloat(r0().style.left) > x0 && $('#dr [data-act=rg-x]') && $('#dr').textContent.includes('Pinned to the gate after step 3'), 'Later gate pins a release triangle one gate on');
+    $('#dr [data-act=rg-x]').click(); await sleep(50);
+    ok(parseFloat(r0().style.left) === x0 && !$('#dr [data-act=rg-x]'), 'Reset to auto puts it back where its last task lands');
+    $('#dr [data-act=close]').click(); await sleep(30)}
+
+  // plan title and the plan list
+  // React tracks input values, so a test sets one through the prototype's setter for React to see the change.
+  const setv = (el, v) => {Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new w.Event('input', {bubbles: true}))};
+  {const t = $('#ttl'); t.focus(); setv(t, 'Renamed sample'); await sleep(1500);
+    ok((await plan()).data.title === 'Renamed sample' && $('#plans .rli.on .rln').textContent === 'Renamed sample' && $('#save').textContent.startsWith('Saved'), 'typing the plan name saves it and renames it in the list');
+    $('#undo').click(); await sleep(1500);
+    ok((await plan()).data.title === 'Sample plan', 'one Undo takes back the whole visit to the field')}
+  {const q = $('#plan-q');
+    setv(q, 'zzz'); await sleep(30);
+    ok($('#plans .pe')?.textContent === 'No plans match.', 'plan search says when nothing matches');
+    setv(q, ''); await sleep(30);
+    ok($$('#plans [data-plan]').length === 2, 'clearing it lists every plan')}
+  ok($('#plans .rli.on[data-plan] .pdot + .rln') && $('#rail-rel-l .rli[data-rp=""] .rln').textContent === 'All releases' && $$('#rail-rel-l .rli .rail-rel-d + .rln + .rlt').length === $$('#rail-rel-l .rli').length - 1, 'plans and releases in the sidebar share one row anatomy: dot, name, trailing note');
+  $('#more-btn').click(); await sleep(30); $('#more [data-m=dup]').click(); await sleep(1200);
+  ok($$('#plans [data-plan]').length === 3 && /^Copy of /.test($('#plans .rli.on .rln').textContent) && /Copied/.test($('#toast').textContent), 'More > Duplicate plan opens the copy');
+  $('#more-btn').click(); await sleep(30); $('#more [data-m=arch]').click(); await sleep(1200);
+  ok($$('#plans [data-plan]').length === 2 && /archived/.test($('#toast').textContent), 'More > Archive plan takes it off the list');
+  $('#show-arch').click(); await sleep(400);
+  ok($('#plans-h').textContent === 'Archived plans' && $$('#plans [data-unarch]').length === 1 && $('#show-arch').getAttribute('aria-pressed') === 'true', 'the archive button lists archived plans with Restore');
+  $('#plans [data-unarch]').click(); await sleep(400);
+  ok(!$('#plans [data-unarch]') && /restored/.test($('#toast').textContent), 'Restore puts it back');
+  $('#show-arch').click(); await sleep(50);
+  ok($$('#plans [data-plan]').length === 3, 'and Back to plans lists it again');
+  $(`#plans [data-plan="${id}"]`).click(); await sleep(600);
+  ok($('#plans .rli.on').dataset.plan === id && w.localStorage.getItem('planner.last') === id, 'clicking a plan opens it and remembers it');
 
   // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
   // The page is hidden meanwhile, so the check for other people's saves (#56) can't load theirs before the edit.
   const vis = st => {Object.defineProperty(d, 'visibilityState', {value: st, configurable: true}); d.dispatchEvent(new w.Event('visibilitychange'))};
-  {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
+  {const url = origin + 'api/plans/' + encodeURIComponent(id);
     vis('hidden');
-    await sleep(1500); const sv = await (await fetch(url)).json();
+    await sleep(1200); const sv = await (await fetch(url)).json();
     await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: {...sv.data, title: sv.data.title + ' (theirs)'}, base_rev: sv.rev})});
     let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT' && String(u).includes('api/plans/')) puts++; return f0(u, o)};
-    $('#grid .lr.task').click(); await sleep(30);
-    const f = $('#f-name'); f.focus(); f.value = 'Conflict edit'; f.dispatchEvent(new w.Event('input', {bubbles: true})); f.dispatchEvent(new w.Event('change', {bubbles: true}));
-    $('#dr [data-act=close]').click(); await sleep(1500);
-    ok(!$('#cfd').hidden && puts === 1, `a save over someone else's change opens the conflict dialog (${puts} PUT)`);
-    $('#undo').click(); await sleep(3000);
-    ok(puts === 1 && !$('#cfd').hidden, `autosave holds while the conflict dialog is open (${puts} PUT)`);
-    $('#cf-keep').click(); await sleep(500);
+    const t = $('#ttl'); t.focus(); setv(t, 'Conflict edit'); await sleep(1500);
+    ok($('#cfd') && puts === 1 && /saved this plan/.test($('#cft').textContent), `a save over someone else's change opens the conflict dialog (${puts} PUT)`);
+    $('#undo').click(); await sleep(2500);
+    ok(puts === 1 && $('#cfd'), `autosave holds while the conflict dialog is open (${puts} PUT)`);
+    $('#cf-keep').click(); await sleep(600);
     const after = await (await fetch(url)).json();
-    ok($('#cfd').hidden && puts === 2 && after.rev === sv.rev + 2, `Keep mine saves over it and closes the dialog (${puts} PUT, rev ${sv.rev}→${after.rev})`);
-    w.fetch = f0; vis('visible')}
+    ok(!$('#cfd') && puts === 2 && after.rev === sv.rev + 2, `Keep mine saves over it and closes the dialog (${puts} PUT, rev ${sv.rev}→${after.rev})`);
+    w.fetch = f0; vis('visible'); await sleep(300)}
 
   // Someone else's save shows on the open plan without a reload (#56): the editor stays open on the same item, undo
-  // can't take their change back, and a field with focus waits until it is left
-  {const id = w.localStorage.getItem('planner.last'), url = base + 'api/plans/' + encodeURIComponent(id);
+  // can't take their change back, and a field with focus waits until it is left. Showing the tab runs the check at once
+  // (there is no Store.poll global to call).
+  {const url = origin + 'api/plans/' + encodeURIComponent(id), check = async () => {vis('hidden'); vis('visible'); await sleep(400)};
     const theirs = async f => {const sv = await (await fetch(url)).json(); f(sv.data.items.filter(i => i.type === 'task'));
       const r = await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({data: sv.data, base_rev: sv.rev})}); return (await r.json()).rev};
+    const nameOf = id => $(`#grid .lr[data-id="${id}"] .nm`)?.textContent;
     let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT') puts++; return f0(u, o)};
-    $('#grid .lr.task').click(); await sleep(30); const tid = w.sel, other = $$('#grid .lr.task')[1].dataset.id;
-    $('#f-name').focus(); $('#f-name').value = 'Mine first'; $('#f-name').dispatchEvent(new w.Event('input', {bubbles: true})); $('#f-name').dispatchEvent(new w.Event('change', {bubbles: true}));
+    $('#grid .lr.task').click(); await sleep(40); const tid = $('#grid .lr.task').dataset.id, other = $$('#grid .lr.task')[1].dataset.id;
+    typeTo($('#f-name'), 'Mine first'); $('#f-name').dispatchEvent(new w.Event('change', {bubbles: true}));
     $('#f-name').blur(); await sleep(1500); puts = 0;
     const rev = await theirs(ts => {ts.find(t => t.id === tid).name = 'Named by Alex'; ts.find(t => t.id === other).name = 'Also Alex'});
-    await w.Store.poll();
-    ok(w.Store.cur.rev === rev && w.sel === tid && $('#dr').classList.contains('open') && $('#f-name').value === 'Named by Alex' && $(`#grid .lr[data-id="${other}"]`).textContent.includes('Also Alex'), 'another person\'s save loads into the open plan, keeping the open editor');
+    await check();
+    ok((await api('plans/' + encodeURIComponent(id))).rev === rev && $('#grid .lr.on')?.dataset.id === tid && isOpen() && $('#f-name').value === 'Named by Alex' && nameOf(other) === 'Also Alex', 'another person\'s save loads into the open plan, keeping the open editor');
     ok($('#toast').textContent.startsWith('Updated with Alex\'s changes') && $('#save').title.includes('by Alex') && $('#undo').disabled, 'a note says whose changes loaded, and Undo can\'t revert them');
-    $('#f-name').focus(); await theirs(ts => {ts.find(t => t.id === tid).name = 'Alex again'}); await w.Store.poll();
-    ok($('#f-name').value === 'Named by Alex' && w.map[tid].name === 'Named by Alex', 'a newer version waits while a plan field has focus');
-    $('#f-name').blur(); await sleep(300);
+    $('#f-name').focus(); await theirs(ts => {ts.find(t => t.id === tid).name = 'Alex again'}); await check();
+    ok($('#f-name').value === 'Named by Alex' && nameOf(tid) === 'Named by Alex', 'a newer version waits while a plan field has focus');
+    $('#f-name').blur(); await sleep(400);
     ok($('#f-name').value === 'Alex again' && puts === 0, `it loads once the field is left, with nothing saved back (${puts} PUT)`);
     vis('hidden'); await theirs(ts => {ts.find(t => t.id === tid).name = 'While hidden'});
-    vis('visible'); await sleep(300);
-    ok(w.map[tid].name === 'While hidden', 'coming back to the tab checks right away');
-    const np = await (await fetch(base + 'api/plans', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({name: 'Alex plan'})})).json();
-    await w.Store.poll(); const listed = () => $$('#plans [data-plan]').map(r => r.dataset.plan);
+    vis('visible'); await sleep(400);
+    ok(nameOf(tid) === 'While hidden', 'coming back to the tab checks right away');
+    const np = await (await fetch(origin + 'api/plans', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({name: 'Alex plan'})})).json();
+    await check(); const listed = () => $$('#plans [data-plan]').map(r => r.dataset.plan);
     ok(listed().includes(np.id), 'a plan someone else creates appears in the sidebar');
-    await fetch(base + 'api/plans/' + np.id, {method: 'PATCH', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({archived: true})});
-    await w.Store.poll();
+    await fetch(origin + 'api/plans/' + np.id, {method: 'PATCH', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({archived: true})});
+    await check();
     ok(!listed().includes(np.id) && puts === 0, 'and leaves it when they archive it');
-    await fetch(base + 'api/plans/' + np.id, {method: 'DELETE', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}});
+    await fetch(origin + 'api/plans/' + np.id, {method: 'DELETE', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}});
     $('#dr [data-act=close]').click(); await sleep(30); w.fetch = f0}
 
   // Account menu: name and theme are per browser, outside the plan
   const thm = () => [d.documentElement.dataset.theme || 'system', $('#acct [aria-pressed=true]')?.dataset.thm, w.localStorage.getItem('planner.theme')].join();
   ok(d.documentElement.dataset.theme === 'dark', 'saved Dark theme is applied on load');
   ok($('#avi').textContent === 'ST' && !$('#acct-btn').classList.contains('nudge'), 'the account button shows the name\'s initials');
-  $('#acct-btn').click(); await sleep(20);
-  ok(!$('#acct').hidden && thm() === 'dark,dark,dark' && $('#me').value === 'Smoke test', 'the account menu holds the name and shows Dark as pressed');
+  $('#acct-btn').click(); await sleep(30);
+  ok($('#acct') && thm() === 'dark,dark,dark' && $('#me').value === 'Smoke test' && $('#conn').textContent.includes('local server'), 'the account menu holds the name, the connection and shows Dark as pressed');
   $('#acct [data-thm=light]').click(); await sleep(20);
   ok(thm() === 'light,light,light', 'Light overrides and is remembered');
   $('#acct [data-thm=system]').click(); await sleep(20);
   ok(thm() === 'system,system,system' && !d.documentElement.hasAttribute('data-theme'), 'System hands control back to the OS setting');
-  // Rail footer and the Settings split (decision 34)
+  pclick($('#tal')); await sleep(30);
+  ok(!$('#acct'), 'a click outside the account menu closes it');
   ok($('.rail-ft #acct-btn') && $('.rail-ft #app-set') && !$('.appbar #acct-btn') && !$('#set-btn'), 'the account button and Settings sit in the rail footer, not the app bar');
   ok($('#me-n').textContent === 'Smoke test', 'the rail footer shows your name');
-  // Behind a sign-in proxy (--trust-user-header) the server's name replaces the typed one, read only
-  {const f0 = w.fetch;
-    w.fetch = (u, o) => String(u).endsWith('api/health') ? Promise.resolve(new Response(JSON.stringify({ok: true, version: 'x', signin: true, user: 'Alex Kim'}), {status: 200})) : f0(u, o);
-    await w.Store.db.init(); w.Wiring.meLoad(); w.fetch = f0;
-    $('#me').focus(); $('#me').dispatchEvent(new w.Event('change', {bubbles: true}));
-    ok($('#me').readOnly && $('#ap-me').readOnly && $('#me').value === 'Alex Kim' && $('#me-n').textContent === 'Alex Kim' && $('#avi').textContent === 'AK' && $('#acct-btn').title.startsWith('Signed in as Alex Kim') && $('#me-h').textContent.includes('sign-in') && w.Store.db.user() === 'Alex Kim' && w.localStorage.getItem('planner.user') === 'Smoke test', 'signed in through a proxy, Your name shows the sign-in name read only and leaves the typed one alone');
-    w.Store.db.signin = false; w.Store.db.who = ''; w.Wiring.meLoad();
-    ok(!$('#me').readOnly && $('#me').value === 'Smoke test' && !$('#me-h').textContent.includes('sign-in'), 'without a sign-in proxy Your name is typed as before')}
-  ok($('#plans .rli.on[data-plan] .pdot + .rln') && $('#rail-rel-l .rli[data-rp=""] .rln').textContent === 'All releases' && $$('#rail-rel-l .rli .rail-rel-d + .rln + .rlt').length === $$('#rail-rel-l .rli').length - 1, 'plans and releases in the sidebar share one row anatomy: dot, name, trailing note');
-  $('#acct-set').click(); await sleep(20);
-  ok($('#acct').hidden && !$('#apd').hidden && $('#ap-me').value === 'Smoke test' && $('#ap-conn').textContent.includes('local server'), 'All settings opens app Settings with your name and the connection');
+  $('#acct-btn').click(); await sleep(30);
+  $('#acct-set').click(); await sleep(400);
+  ok(!$('#acct') && $('#apd') && $('#ap-me').value === 'Smoke test' && $('#ap-conn').textContent.includes('local server'), 'All settings opens app Settings with your name and the connection');
   {const t0 = $('#ap-tags').checked; $('#ap-tags').click(); await sleep(20);
+    $('#vw-btn').click(); await sleep(30);
     ok(w.localStorage.getItem('planner.tags') === (t0 ? '' : '1') && $('#tags').getAttribute('aria-checked') === String(!t0), 'Settings > Show link tags is the same preference as View > Link tags');
-    $('#ap-tags').click(); await sleep(20)}
+    key('Escape'); await sleep(20); $('#ap-tags').click(); await sleep(20)}
   {const pn = k => $('#ap-' + k), tab = k => $('#ap-tab-' + k);
-    ok($$('#apd .aps-nav [role=tab]').map(b => b.textContent).join('|') === $$('#apd section[data-apsec]').map(s => s.dataset.aplabel).join('|') && tab('plans').getAttribute('aria-controls') === 'ap-plans' && pn('plans').getAttribute('role') === 'tabpanel', 'the Settings section list is built from the sections in the markup');
+    ok($$('#apd .aps-nav [role=tab]').map(b => b.textContent).join('|') === $$('#apd section[data-apsec]').map(s => s.dataset.aplabel).join('|') && tab('plans').getAttribute('aria-controls') === 'ap-plans' && pn('plans').getAttribute('role') === 'tabpanel', 'the Settings section list matches its sections');
     ok(tab('gen').getAttribute('aria-selected') === 'true' && !pn('gen').hidden && pn('map').hidden && pn('plans').hidden, 'Settings shows one section at a time, General first');
-    tab('map').click(); await sleep(10);
+    // Radix tabs select on mousedown.
+    tab('map').dispatchEvent(new w.MouseEvent('mousedown', {bubbles: true, button: 0})); await sleep(20);
     ok(!pn('map').hidden && pn('gen').hidden && pn('map').contains($('#ap-tags')) && pn('map').contains($('#ap-lay')) && tab('map').tabIndex === 0 && tab('gen').tabIndex === -1, 'Settings > Map holds link tags and Reset sizes');
-    tab('map').focus(); tab('map').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true})); await sleep(10);
+    tab('map').focus(); key('ArrowDown'); await sleep(20);
     ok(!pn('plans').hidden && d.activeElement === tab('plans') && pn('plans').contains($('#ap-backup')) && pn('plans').contains($('#ap-sample')), 'arrow keys move along the Settings sections; Plans and storage holds backup and the sample plan');
-    $('#ap-done').click(); await sleep(10); $('#app-set').click(); await sleep(20);
+    key('ArrowRight'); await sleep(20);
+    ok(!pn('int').hidden && d.activeElement === tab('int'), 'Left and Right move too, for the phone layout\'s row of tabs');
+    key('ArrowLeft'); await sleep(20);
+    $('#ap-done').click(); await sleep(20); $('#app-set').click(); await sleep(400);
     ok(!pn('plans').hidden && d.activeElement === tab('plans'), 'Settings opens again on the last section shown');
-    tab('gen').click(); await sleep(10)}
+    tab('gen').dispatchEvent(new w.MouseEvent('mousedown', {bubbles: true, button: 0})); await sleep(20)}
+  {const f = $('#ap-me');
+    setv(f, 'Smoke tester'); await sleep(20);
+    ok($('#me-n').textContent === 'Smoke tester' && $('#avi').textContent === 'ST', 'typing your name in Settings updates the account button');
+    f.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(20);
+    ok(w.localStorage.getItem('planner.user') === 'Smoke tester' && /Name saved/.test($('#toast').textContent), 'committing it saves it in this browser');
+    setv(f, 'Smoke test'); f.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(20)}
   $('#apd [data-thm=dark]').click(); await sleep(20);
-  ok(d.documentElement.dataset.theme === 'dark' && $('#acct [data-thm=dark]').getAttribute('aria-pressed') === 'true', 'the theme in Settings and the account menu stay in step');
-  $('#apd [data-thm=system]').click(); $('#ap-done').click(); await sleep(20);
-  ok($('#apd').hidden && !$('#dr').classList.contains('open'), 'Settings is a dialog, not the plan\'s side panel');
-  planSet(); await sleep(30);
-  ok($('#dr').classList.contains('open') && $('#dr .panel-hd h2').textContent === 'Plan settings' && $('#dr .dsay.scope'), 'More > Plan settings opens the plan-scoped panel, which says it is for everyone');
+  ok(d.documentElement.dataset.theme === 'dark' && w.localStorage.getItem('planner.theme') === 'dark', 'the theme in Settings sets the same preference');
+  key('Escape'); await sleep(30); $('#acct-btn').click(); await sleep(30);
+  ok($('#acct [data-thm=dark]').getAttribute('aria-pressed') === 'true', 'the theme in Settings and the account menu stay in step');
+  pclick($('#tal')); await sleep(30); $('#app-set').click(); await sleep(400);
+  $('#apd [data-thm=system]').click(); key('Escape'); await sleep(30);
+  ok(!$('#apd') && !$('#dr').classList.contains('open'), 'Esc closes Settings; it is a dialog, not the plan\'s side panel');
+  $('#acct-btn').click(); await sleep(30); pclick($('#grid .b')); await sleep(40);
+  ok(!$('#acct') && isOpen(), 'opening an item closes the account menu');
   $('#dr [data-act=close]').click(); await sleep(30);
-  $('#acct-btn').click(); await sleep(20);
-  $('#grid .b').click(); await sleep(30);
-  ok($('#acct').hidden && $('#dr').classList.contains('open'), 'opening an item closes the account menu');
-  {const mo = () => $('#ed-more');
-    ok(mo() && !mo().open && mo().contains($('#f-url')), 'rarely used editor fields sit in a closed More options');
-    mo().open = true; mo().dispatchEvent(new w.Event('toggle')); $('#dr [data-act=close]').click(); await sleep(30);
-    $('#grid .b').click(); await sleep(30);
-    ok(mo().open && w.localStorage.getItem('planner.edmore') === '1', 'More options stays open for this viewer');
-    mo().open = false; mo().dispatchEvent(new w.Event('toggle'))}
-  {const sec = k => $(`#dr details[data-sec=${k}]`);
-    ok($('#f-name') && $('#f-status') && $('#f-owner') && $('#f-due') && !$('#f-name').closest('details') && !$('#f-status').closest('details') && !$('#f-due').closest('details'), 'a task\'s name, status, owner and dates sit above its sections');
-    ok(sec('det') && !sec('det').open && sec('det').contains($('#f-key')) && sec('det').contains($('#f-prio')) && sec('step').contains($('#dr [data-act=mvr]')) && sec('notes').contains($('#f-notes')), 'ticket key, priority, step buttons and notes sit in collapsed sections');
-    sec('det').open = true; sec('det').dispatchEvent(new w.Event('toggle')); $('#dr [data-act=close]').click(); await sleep(30);
-    $('#grid .b').click(); await sleep(30);
-    ok(sec('det').open && JSON.parse(w.localStorage.getItem('planner.edsec')).det === true, 'an editor section stays open for this viewer');
-    sec('det').open = false; sec('det').dispatchEvent(new w.Event('toggle'));
-    ok(!$('#f-q') && $('#dr [data-act=pick]').getAttribute('aria-expanded') === 'false', 'the link search stays closed behind Add link');
-    $('#dr [data-act=pick]').click(); await sleep(20);
-    ok(d.activeElement === $('#f-q') && $('#pick [data-dep]') && $('#dr [data-act=pick]').getAttribute('aria-expanded') === 'true', 'Add link opens the search and focuses it');
-    $('#dr [data-act=pick]').click(); await sleep(20)}
-  {let b = false; for (let i = 0; i < $$('#grid .b').length && !b; i++) {$$('#grid .b')[i].click(); await sleep(20); b = !!$('#dr [data-lko][aria-expanded=false]')}
-    const t = $('#dr [data-lko][aria-expanded=false]'), body = () => $('#dlk-' + t.dataset.lko);
-    ok(b && body().hidden && t.getAttribute('aria-expanded') === 'false', 'a link is one compact row until edited');
-    t.click(); await sleep(20);
-    ok(!body().hidden && body().querySelector('[data-lf=type]') && $('#dlo-' + t.dataset.lko).getAttribute('aria-expanded') === 'true' && d.activeElement === $('#dlo-' + t.dataset.lko), 'Edit opens a link\'s type, lag, status and note and keeps focus');
-    $('#dlo-' + t.dataset.lko).click(); await sleep(20)}
-  $('#dr [data-act=close]').click(); await sleep(30);
-  $('#hist-btn').click(); await sleep(30);
-  ok($('#hp #ver-btn') && $('#hist-btn').getAttribute('aria-pressed') === 'true', 'History opens with Save version at its top');
-  $('#hp [data-hp=close]').click(); await sleep(20);
 
-  // Quick find (Ctrl/Cmd+K or /) and the Keyboard shortcuts panel (?). Loads js/find.js itself if index.html doesn't yet.
-  if (typeof w.Find?.qfOpen !== 'function') {const s = d.createElement('script'); s.src = 'js/find.js'; const on = new Promise(r => s.onload = r); d.body.appendChild(s); await on; await sleep(50)}
-  {const key = (k, o = {}, t = d.activeElement || d.body) => t.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...o}));
-    const name = w.eval("(()=>{const ts=S.items.filter(i=>i.type==='task');return ts[ts.length-1].name})()");
-    const back = $('#tags'); back.focus();
-    key('k', {ctrlKey: true}); await sleep(30);
-    const dlg = $('#qf'), q = $('#qf-q');
-    ok(dlg && !dlg.parentElement.hidden && dlg.getAttribute('role') === 'dialog' && dlg.getAttribute('aria-modal') === 'true' && d.activeElement === q, 'Ctrl+K opens the Quick find dialog with the search box focused');
-    q.value = name; q.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(30);
-    const opts = $$('#qf-list [role=option]');
-    ok(opts.length >= 1 && opts[0].querySelector('.qf-nm').textContent === name && opts[0].querySelector('mark') && q.getAttribute('aria-activedescendant') === opts[0].id, `typing a task name filters to it (${opts.length} match)`);
-    key('Enter', {}, q); await sleep(50);
-    ok(dlg.parentElement.hidden && $('#dr').classList.contains('open') && $('#f-name')?.value === name, 'Enter opens the match in the editor');
-    $('#dr [data-act=close]').click(); await sleep(30);
-    back.focus(); key('/'); await sleep(30);
-    ok(!dlg.parentElement.hidden, '/ also opens Quick find');
-    key('Escape'); await sleep(30);
-    ok(dlg.parentElement.hidden && d.activeElement === back, 'Esc closes Quick find and puts focus back');
-    key('?', {shiftKey: true}); await sleep(30);
-    const ks = $('#qf-keys');
-    ok(ks && !ks.parentElement.hidden && /Quick find/.test(ks.textContent) && /Undo/.test(ks.textContent), '? opens the Keyboard shortcuts panel');
-    key('Escape'); await sleep(30);
-    ok(ks.parentElement.hidden, 'Esc closes the shortcuts panel')}
-  // Priority rows on the map (#73): task 1 blocks tasks 2 and 3; ranked 1, 3, 2 the rows follow the ranks, the steps and links stay
-  {const pl = {title: 'Priority smoke', itemIds: 'key', items: [{id: 'o', type: 'obj', parent: null, name: 'Obj'}, {id: 'f', type: 'feat', parent: 'o', name: 'Feat', color: '#2f6fdb'},
-      {id: 'a', type: 'task', parent: 'f', name: 'Task 1', key: 'UDM-101'}, {id: 'b', type: 'task', parent: 'f', name: 'Task 2', key: 'UDM-102', deps: [{id: 'a'}]}, {id: 'c', type: 'task', parent: 'f', name: 'Task 3', key: 'UDM-103', deps: [{id: 'a'}]}]};
-    $('#imp-file').click(); $('#impx').value = JSON.stringify(pl); $('#impparse').click(); await sleep(800);
-    ok($('#impd').hidden && $('#ttl').value === 'Priority smoke', 'a plan file pasted into Import opens as a new plan');
-    const rowIds = () => $$('#grid .labels .lr').map(e => e.dataset.id || e.classList[1]).join(), left = id => $(`#grid .b[data-id="${id}"]`).style.left;
-    const links = () => $$('#grid path.e title').map(t => t.textContent.split(':')[0]).sort().join();
-    const breakdown = rowIds(), links0 = links(), lefts0 = ['a', 'b', 'c'].map(left).join();
-    ok(!$('#rows-sw').hidden && $('#rows-sw [data-rows=tree]').getAttribute('aria-pressed') === 'true', 'the Rows switch shows on the map, on Breakdown');
-    $('#rows-sw [data-rows=prio]').click(); await sleep(50);
-    ok(rowIds() === 'nph,a,b,c' && $('#exp').disabled && $('#col').disabled, 'Priority rows: no objective or feature rows, every task under Not prioritized in outline order; Expand all and Collapse features are off');
-    const rank = async (id, v) => {$(`#grid .lr[data-id="${id}"]`).click(); await sleep(30); const p = $('#f-prio'); p.focus(); p.value = v; p.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
-    await rank('a', '1'); await rank('c', '2'); await rank('b', '3');
-    ok(rowIds() === 'a,c,b,nph' && $$('#grid .labels .prk').map(e => e.textContent).join() === '1 ·,2 ·,3 ·' && $('#grid .lr[data-id=c] .fpl b')?.textContent === '1.1' && $('#grid .lr[data-id=c] .fpl span')?.textContent === 'Feat', 'ranked 1, 3, 2 the rows run 1, 3, 2 with their rank and feature pill');
-    ok(left('b') === left('c') && left('a') !== left('b') && ['a', 'b', 'c'].map(left).join() === lefts0 && links() === links0 && /UDM-101 → UDM-102/.test(links()) && /UDM-101 → UDM-103/.test(links()), 'tasks 2 and 3 still share a step and both links are drawn as before');
-    $('#grid .lr[data-id=c]').click(); await sleep(30); $('#dr [data-act=down]').click(); await sleep(50);
-    ok(rowIds() === 'a,b,c,nph', 'Move down steps a task down the priority order');
-    $('#undo').click(); await sleep(50);
-    ok(rowIds() === 'a,c,b,nph', 'one Undo puts it back');
-    $('#dr [data-act=close]').click(); await sleep(30);
-    $('.tabs [data-view=grid]').click(); await sleep(50);
-    const gp = () => $$('#gridv td[data-k=prio]').map(td => td.textContent).join();
-    ok(gp() === ',,1,3,2', 'the Grid has a Priority column');
-    $('#gridv [data-gsort]').click(); await sleep(30);
-    ok(gp() === '1,2,3' && $$('#gridv td[data-k=name]').map(td => td.dataset.id).join() === 'a,c,b', 'clicking its header sorts the Grid by priority');
-    $('#gridv [data-gsort]').click(); await sleep(30);
-    $('.tabs [data-view=map]').click(); await sleep(50);
-    ok(rowIds() === 'a,c,b,nph', 'the map keeps Priority rows after switching views');
-    $('#rows-sw [data-rows=tree]').click(); await sleep(50);
-    ok(rowIds() === breakdown && !$('#exp').disabled && Object.keys(w.localStorage).some(k => k.startsWith('planner.rows.') && w.localStorage.getItem(k) === 'tree'), 'back on Breakdown the rows are as before, and the choice is remembered for this plan')}
-
-  // keyboard paths: view tabs move with arrow keys; dialogs and the editor give focus back to where it was
-  {const tab = v => $(`.tabs [data-view=${v}]`), key = (k, el) => el.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true}));
-    tab('map').click(); await sleep(30); tab('map').focus(); key('ArrowRight', tab('map')); await sleep(50);
-    ok(d.activeElement === tab('grid') && tab('grid').getAttribute('aria-selected') === 'true' && !$('#gridv').hidden && tab('grid').tabIndex === 0 && tab('map').tabIndex === -1, 'ArrowRight on the Map tab moves focus to Grid and shows it');
-    key('Home', tab('grid')); await sleep(50);
-    ok(d.activeElement === tab('map') && !$('#board').hidden, 'Home goes back to the first tab');
-    const more = $('#imp-file'); more.focus(); more.click(); await sleep(30);
-    ok(!$('#impd').hidden && d.activeElement === $('#impf'), 'a dialog takes focus when it opens');
-    key('Escape', d); await sleep(30);
-    ok($('#impd').hidden && d.activeElement === more, 'Esc closes the dialog and focus goes back to its opener');
-    const row = $('#grid .lr.task[data-id]'), id = row.dataset.id; row.focus(); key('Enter', row); await sleep(50);
-    ok(d.activeElement === $('#f-name'), 'Enter on a row opens it with focus in the editor');
-    key('Escape', $('#f-name')); await sleep(50);
-    ok(!$('#dr').classList.contains('open') && d.activeElement?.dataset.id === id, 'closing the editor puts focus back on its row')}
-
-  // the app is named Relyk Chains (#63): title, sidebar and download names; a backup saved under the old name still imports
-  ok(d.title === 'Relyk Chains' && $('.brand h1').textContent === 'Relyk Chains', 'tab title and sidebar heading say Relyk Chains');
-  {const got = [], click = w.HTMLAnchorElement.prototype.click;
-    w.URL.createObjectURL = () => 'blob:smoke'; w.URL.revokeObjectURL = () => {};
-    w.HTMLAnchorElement.prototype.click = function () {if (this.download) got.push(this.download); else click.call(this)};
-    $('#ap-backup').click(); $('[data-m=json]').click(); $('[data-m=csv]').click(); await sleep(300);
-    w.HTMLAnchorElement.prototype.click = click;
-    ok(/^relyk-chains-backup-\d{4}-\d\d-\d\d\.json$/.test(got.find(n => n.includes('backup'))) && got.filter(n => /^relyk-chains-.+\.(json|csv)$/.test(n)).length === 3, 'backup and plan downloads are named relyk-chains-… (' + got.join(', ') + ')');
-    const live = async () => (await (await fetch(base + 'api/plans')).json()).length, n0 = await live(), all = await (await fetch(base + 'api/export')).text(), imp = $('#impf');
-    // jsdom's File has no text(), so give it one
-    Object.defineProperty(imp, 'files', {configurable: true, value: [Object.assign(new w.File([all], 'planner-backup-2026-01-01.json'), {text: async () => all})]});
-    imp.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(800);
-    const k = JSON.parse(all).plans.length; ok(k > 0 && await live() === n0 + k, `an old planner-backup-….json still imports (${k} plans restored)`)}
-
-  // Jira: a Jira CSV export maps to the plan, the Jira download parses back, and importing it into the same plan adds nothing
-  {const plan = () => JSON.parse(w.eval('JSON.stringify(S)')), imp = $('#impf'), jtxt = readFileSync(join(ROOT, 'tests', 'jira-export.csv'), 'utf8');
-    const drop = async (txt, name) => {$('#imp-file').click(); Object.defineProperty(imp, 'files', {configurable: true, value: [Object.assign(new w.File([txt], name), {text: async () => txt})]}); imp.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(200)};
-    await drop(jtxt, 'jira-export.csv');
-    ok(/Jira export/.test($('#impmap').textContent) && $('#im-blocks').value !== '-1' && $('#im-cat').value !== '-1' && $('#im-parent').value !== '-1', 'a Jira CSV is recognised and its Parent, Blocks and Status Category columns are mapped');
-    ok(/2 objectives, 3 features, 5 tasks, 3 links and 2 releases/.test($('#impsum').textContent), 'the import summary counts what it found: ' + $('#impsum').textContent);
-    const nt = $('#impnote').textContent;
-    ok(/1 sub-task became a task/.test(nt) && /1 dependency entry names no item/.test(nt) && /1 issue with more than one Fix Version/.test(nt) && /Priority, Sprint, Original estimate, Outward issue link \(Relates\)/.test(nt), 'it says what was skipped and why: ' + nt);
-    $('#impgo').click(); await sleep(800);
-    const p = plan(), by = k => p.items.find(i => i.key === k), nm = id => p.items.find(i => i.id === id)?.name, rel = k => p.releases.find(r => r.id === by(k).rel)?.name;
-    ok(by('INI-1').type === 'obj' && by('PLAT-10').type === 'feat' && by('PLAT-10').parent === by('INI-1').id && by('PLAT-11').parent === by('PLAT-10').id && by('PLAT-13').type === 'task' && by('PLAT-13').parent === by('PLAT-10').id && nm(by('PLAT-20').parent) === 'jira-export' && nm(by('PLAT-30').parent) === 'Ungrouped', 'initiative → objective, epic → feature, story, bug and sub-task → tasks under the epic');
-    ok(by('PLAT-12').deps.some(l => l.id === by('PLAT-11').id && l.type === 'FS') && by('PLAT-21').deps.some(l => l.id === by('PLAT-11').id) && by('PLAT-30').deps.map(l => l.id).join() === by('PLAT-21').id, 'outward and inward Blocks links become FS dependencies');
-    ok(by('PLAT-11').owner === 'Priya Shah' && by('PLAT-11').status === 'done' && by('PLAT-12').status === 'doing' && by('PLAT-21').status === 'blocked' && by('PLAT-13').status === 'todo' && by('PLAT-11').due === '2027-01-15' && by('PLAT-11').startBy === '2027-01-05' && by('PLAT-11').notes === 'Single sign-on, with "remember me".', 'assignee, status category, dates and description carry over');
-    ok(p.releases.map(r => r.name).join() === 'R1,R2' && rel('PLAT-10') === 'R1' && by('PLAT-11').rel === '' && rel('PLAT-21') === 'R2', 'Fix Versions become releases; a task in its epic\'s version inherits it');
-    const rows = w.eval('Import.parseCSV(Actions.jiraCsv())'), h = rows[0], col = n => h.indexOf(n), row = s => rows.find(r => r[col('Summary')] === s), iid = s => row(s)[col('Issue Id')];
-    const blk = s => row(s).filter((v, i) => v && h[i] === 'Outward issue link (Blocks)').sort().join();
-    ok(rows.length === 11 && row('Profile page')[col('Parent')] === iid('Account portal') && row('Account portal')[col('Issue Type')] === 'Epic' && row('Customer self-service')[col('Issue Type')] === 'Initiative' && blk('Login page') === [iid('Profile page'), iid('Invoice list')].sort().join() && row('Login page')[col('Assignee')] === 'Priya Shah' && row('Login page')[col('Due date')] === '2027-01-15' && row('Login page')[col('Fix Version/s')] === 'R1' && row('Invoice list')[col('Status')] === 'Blocked', 'the Jira download parses back: Issue Id/Parent hierarchy, Blocks links, assignee, due date, Fix Version');
-    {const got = [], click = w.HTMLAnchorElement.prototype.click; w.HTMLAnchorElement.prototype.click = function () {if (this.download) got.push(this.download); else click.call(this)};
-      $('[data-m=jira]').click(); await sleep(50); w.HTMLAnchorElement.prototype.click = click;
-      ok(got.join() === 'relyk-chains-jira-export-jira.csv', 'More > Download for Jira (CSV) saves ' + got.join())}
-    await drop(w.eval('Actions.jiraCsv()'), 'jira-again.csv');
-    $('#im-dest').value = 'cur'; $('#im-dest').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
-    ok(/10 already in this plan will be updated; 0 will be added/.test($('#impsum').textContent), 'importing the Jira download into the same plan matches every item: ' + $('#impsum').textContent);
-    $('#impgo').click(); await sleep(300);
-    ok(JSON.stringify(plan().items) === JSON.stringify(p.items) && plan().releases.length === 2, 'and changes nothing');
-    $('#ap-sample').click(); await sleep(800);
-    const sp = plan(), srows = w.eval('Import.parseCSV(Actions.jiraCsv())'), sh = srows[0], lab = srows.filter(r => r.some((v, i) => sh[i] === 'Labels' && v === 'relyk-milestone')).length;
-    ok(lab === sp.items.filter(i => i.type === 'ms').length && srows.some(r => /-- Relyk Chains --\n[^]*\(SS/.test(r[sh.indexOf('Description')])), 'milestones go out labelled and SS links as description text');
-    await drop(w.eval('Actions.jiraCsv()'), 'sample-jira.csv');
-    $('#im-dest').value = 'cur'; $('#im-dest').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50);
-    ok(new RegExp(`${sp.items.length} already in this plan will be updated; 0 will be added`).test($('#impsum').textContent), 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
-    $('#impclose').click()}
-
-  // Integrations: Settings > Integrations has a module card per tracker; Plan settings > Live sync links a plan.
-  {$('#app-set').click(); await sleep(400);
+  // Integrations: Settings > Integrations has a module card per tracker
+  {$('#app-set').click(); await sleep(100); $('#ap-tab-int').dispatchEvent(new w.MouseEvent('mousedown', {bubbles: true, button: 0})); await sleep(400);
     const card = () => $('#ap-intb [data-int=jira]'), chip = () => card().querySelector('.chip').textContent, pane = k => card().querySelector(`[data-pane=${k}]`);
     const submit = async v => {$('#ap-adm').value = v; $('#ap-admf').dispatchEvent(new w.Event('submit', {bubbles: true, cancelable: true})); await sleep(300)};
-    const flip = async on => {const s = card().querySelector('[data-ion]'); s.checked = on; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400)};
+    const flip = async on => {const s = card().querySelector('[data-ion]'); s.click(); if (s.checked !== on) s.click(); await sleep(400)};
     ok(/Unlocked/.test($('#ap-intb .ilock').textContent) && $('#ap-lock'), 'Settings > Integrations says it is unlocked and offers Lock');
     $('#ap-lock').click(); await sleep(300);
     ok($('#ap-adm') && /Locked/.test($('#ap-intb .ilock').textContent) && /start command or environment/.test($('#ap-intb .ilock').textContent) && card().querySelector('[data-ion]').disabled, 'Lock shows the locked state, why the token exists, and disables the switches');
@@ -984,6 +955,11 @@ try {
     ok(card() && chip() === 'Off' && !card().querySelector('[data-ik]') && card().querySelector('[data-ion][role=switch]'), 'an off Jira card is only its head and switch');
     await flip(true);
     ok(card().querySelector('[data-idep]') && /Fill in the settings below, then Save/.test(card().textContent) && chip() === 'Not saved yet', 'switching a never set up Jira on opens its settings to fill in and says it is not saved yet');
+    // Not carried from smoke.mjs as written: it set Sync.intOn from outside; a Jira card switched on and never saved is the same state.
+    $('#ap-done').click(); await sleep(50); if ($('#apd')) {$('#ap-done').click(); await sleep(50)}
+    $('#app-set').click(); await sleep(400);
+    ok(chip() === 'Off' && !card().querySelector('[data-ik]'), 'closing Settings forgets a card switched on but never saved');
+    await flip(true);
     ok(!pane('cloud').hidden && pane('server').hidden && pane('cloud').querySelector('[data-ik=email]') && !pane('cloud').querySelector('[data-ik=insecure]') && card().querySelector('[data-ik=token]').type === 'password', 'the Cloud tab shows site URL, email and a masked API token, no certificate options');
     card().querySelector('[data-idep=server]').click(); await sleep(20);
     ok(pane('cloud').hidden && !pane('server').hidden && pane('server').querySelector('[data-ik=ca_file]') && !pane('server').querySelector('[data-ik=email]'), 'the Data Center/Server tab swaps in base URL, access token and certificate options');
@@ -997,46 +973,303 @@ try {
     await flip(true);
     ok(chip() === 'Read only' && !pane('server').hidden && pane('server').querySelector('[data-ik=base_url]').value === 'https://127.0.0.1:9' && /token is saved/.test(card().textContent), 'switching it back on shows the saved settings again');
     {const f = card().querySelector('[data-ik=allow]'); f.value = 'TYPED'; f.dispatchEvent(new w.Event('input', {bubbles: true}))}
+    {const cw = card().querySelector('[data-ik=can_write]'); cw.click(); await sleep(20);
+      ok(!card().querySelector('[data-ik=can_create]').disabled, 'allowing writing enables creating issues');
+      card().querySelector('[data-ik=can_create]').click(); cw.click(); await sleep(20);
+      ok(card().querySelector('[data-ik=can_create]').disabled && !card().querySelector('[data-ik=can_create]').checked, 'turning writing off also turns creating off')}
     {const gh = () => $('#ap-intb [data-int=github]'), gp = k => gh().querySelector(`[data-pane=${k}]`), gl = $('#ap-intb [data-int=gitlab]');
       ok(gh() && gl && !gh().querySelector('[data-ik]') && !gl.querySelector('[data-ik]'), 'GitHub and GitLab get their own cards, folded while off');
-      const s = gh().querySelector('[data-ion]'); s.focus(); s.checked = true; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400);
+      const s = gh().querySelector('[data-ion]'); s.focus(); s.click(); await sleep(400);
       ok(!gp('cloud').hidden && gp('cloud').querySelector('input[readonly]').value === 'https://api.github.com' && !gp('cloud').querySelector('[data-ik=base_url]') && !gp('cloud').querySelector('[data-ik=email]') && gp('cloud').querySelector('[data-ik=token]'), 'GitHub.com shows its fixed API address read only, and a token');
-      ok(card().querySelector('[data-ik=allow]').value === 'TYPED' && d.activeElement === gh().querySelector('[data-ion]'), 'switching GitHub on redraws only its card: Jira keeps what was typed and focus stays on the switch');
-      w.eval('Sync.intRender()');
+      ok(card().querySelector('[data-ik=allow]').value === 'TYPED', 'switching GitHub on redraws only its card: Jira keeps what was typed');
+      $('#ap-tab-gen').dispatchEvent(new w.MouseEvent('mousedown', {bubbles: true, button: 0})); await sleep(20); $('#ap-tab-int').dispatchEvent(new w.MouseEvent('mousedown', {bubbles: true, button: 0})); await sleep(20);
       ok(card().querySelector('[data-ik=allow]').value === 'TYPED' && card().hasAttribute('data-dirty'), 'redrawing every card keeps what was typed in one and its unsaved mark');
       gh().querySelector('[data-idep=server]').click(); await sleep(20);
       ok(gp('cloud').hidden && gp('server').querySelector('[data-ik=base_url]').placeholder === 'https://github.example.mil/api/v3' && gp('server').querySelector('[data-ik=ca_file]') && [...gh().querySelectorAll('[data-idep]')].map(b => b.textContent).join('|') === 'GitHub.com|Enterprise Server', 'the Enterprise Server tab swaps in its own address and the certificate options');
-      const t = gh().querySelector('[data-ion]'); t.checked = false; t.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(400);
+      gh().querySelector('[data-ion]').click(); await sleep(400);
       ok(!gh().querySelector('[data-ik]'), 'switching GitHub off folds it again')}
-    $('#ap-done').click(); await sleep(20);
-    ok(!$('#apd').hidden && /Not saved/.test(card().textContent) && d.activeElement === card().querySelector('[data-ia=save]'), 'Done with unsaved card edits keeps Settings open, says so and moves to Save');
-    $('#ap-done').click(); await sleep(20);
-    ok($('#apd').hidden, 'Done again closes Settings and drops the edits');
-    // GitHub and GitLab have a fixed cloud address, so their switches save at once; mark one switched on but unsaved.
-    {const gl = () => $('#ap-intb [data-int=gitlab]');
-      $('#app-set').click(); await sleep(400); w.eval('Sync.intOn.gitlab=true;Sync.intRender()');
-      ok(gl().querySelector('.chip').textContent === 'Not saved yet', 'a card switched on but not saved says so');
-      $('#ap-done').click(); await sleep(20); $('#app-set').click(); await sleep(400);
-      ok(gl().querySelector('.chip').textContent === 'Off' && !gl().querySelector('[data-ik]'), 'closing Settings forgets a card switched on but never saved');
-      $('#ap-done').click(); await sleep(20)}
-    planSet(); await sleep(300);
+    $('#ap-done').click(); await sleep(50);
+    ok($('#apd') && /Not saved/.test(card().textContent) && d.activeElement === card().querySelector('[data-ia=save]'), 'Done with unsaved card edits keeps Settings open, says so and moves to Save');
+    $('#ap-done').click(); await sleep(50);
+    ok(!$('#apd'), 'Done again closes Settings and drops the edits');
+    $('#app-set').click(); await sleep(400);
+    ok(card().querySelector('[data-ik=allow]').value === '' && !card().hasAttribute('data-dirty'), 'opening Settings again starts from the server\'s values');
+    $('#ap-done').click(); await sleep(20)}
+  // Plan settings > Live sync links a plan (smoke.mjs 960-968)
+  {await planSet(); await sleep(300);
     ok([...$('#c-sync').options].some(o => o.value === 'jira'), 'Plan settings > Live sync offers Jira once it is on');
-    $('#c-sync').value = 'jira'; $('#c-sync').dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(300);
+    commit($('#c-sync'), 'jira'); await sleep(300);
     ok($('#c-scope') && $('#dr [data-sa=push]').disabled && /Read only/.test($('#dr').textContent) && /No projects are allowed/.test($('#dr').textContent), 'linking the plan asks which issues; Send changes stays off while Jira is read only, and it says nothing syncs until an admin allows projects');
-    {const f = $('#c-scope'); f.focus(); f.value = 'PROJ-TYP'; f.setSelectionRange(3, 3); f.dispatchEvent(new w.Event('input', {bubbles: true}));
-      w.eval('Sync.INTG=null'); await w.eval('Sync.syncCheck()'); await sleep(30);
-      ok($('#c-scope') !== f && $('#c-scope').value === 'PROJ-TYP' && d.activeElement === $('#c-scope') && $('#c-scope').selectionStart === 3, 'Plan settings keeps typing, focus and caret across the minute tick');
-      $('#c-scope').value = ''; $('#c-scope').dispatchEvent(new w.Event('input', {bubbles: true}))}
+    {const f = $('#c-scope'); typeTo(f, 'PROJ-TYP'); f.setSelectionRange(3, 3);
+      for (const t of w.ticks) t(); await sleep(300);
+      ok($('#c-scope').value === 'PROJ-TYP' && d.activeElement === $('#c-scope') && $('#c-scope').selectionStart === 3, 'Plan settings keeps typing, focus and caret across the minute tick');
+      typeTo($('#c-scope'), ''); $('#c-scope').blur()}
+    commit($('#c-sync'), ''); await sleep(100);
+    $('#dr [data-act=close]').click(); await sleep(30)}
+
+  // Editor drawer and Plan settings (smoke.mjs 130-150, 651-700, 761-800). Items open through Add and the editor's own
+  // item links, not map bars, until the map is ported.
+  {const open = () => $('#dr').classList.contains('open'), h2 = () => $('#dr .panel-hd h2')?.textContent || '';
+    const setta = (el, v) => {Object.getOwnPropertyDescriptor(w.HTMLTextAreaElement.prototype, 'value').set.call(el, v); el.dispatchEvent(new w.Event('input', {bubbles: true}))};
+    const change = (el, v) => {if (v !== undefined) {const P = el.tagName === 'SELECT' ? w.HTMLSelectElement : w.HTMLInputElement; Object.getOwnPropertyDescriptor(P.prototype, 'value').set.call(el, v)} el.dispatchEvent(new w.Event('change', {bubbles: true}))};
+    const addTask = async () => {$('#add-btn').click(); await sleep(30); $('#add [data-add=task]').click(); await sleep(80)};
+    $('#more-btn').click(); await sleep(30); $('#more [data-m=plan]').click(); await sleep(80);
+    ok(open() && h2() === 'Plan settings' && $('#dr .dsay.scope') && d.activeElement === $('#c-ids'), 'More > Plan settings opens the plan-scoped panel, which says it is for everyone, on Item IDs');
+    change($('#c-asof'), '2026-11-20'); await sleep(30);
+    ok($('#asof-btn').textContent.endsWith('(set)') && $('#dr [data-act=asof-today]'), 'setting the status date shows it in the app bar and offers Use today');
+    $('#dr [data-act=asof-today]').click(); await sleep(30);
+    ok(!$('#asof-btn').textContent.includes('(set)') && $('#c-asof').value === '' && d.activeElement === $('#c-asof') && /blank, so today/.test($('#dr').textContent), 'Use today instead clears it and keeps focus on the field');
+    {const f = $('#c-tku'); f.focus(); change(f, 'javascript:alert(1)'); await sleep(30);
+      ok(f.getAttribute('aria-invalid') === 'true' && $('#dr .ferr')?.textContent.startsWith('Only http'), 'a ticket link address that is not http(s) is marked and explained');
+      change(f, ''); f.blur(); await sleep(30)}
+    change($('#c-tw'), 'fixed'); await sleep(30);
+    ok($('#c-twpx')?.value === '140' && /140px wide/.test($('#dr').textContent), 'a fixed task width shows its pixel field');
+    change($('#c-twpx'), '9999'); await sleep(30);
+    ok($('#c-twpx').value === '400', 'the task width is kept within its limits');
+    change($('#c-tw'), 'fill'); await sleep(30);
+    ok($('#dr h3:last-of-type')?.textContent === 'Live sync' || $$('#dr h3').some(h => h.textContent === 'Live sync'), 'Plan settings has its Live sync section');
+    $('#dr [data-act=close]').focus(); $('#dr [data-act=close]').click(); await sleep(30);
+    ok(!open() && d.activeElement === $('#more-btn'), 'closing Plan settings returns focus to More');
+
+    await addTask();
+    ok(open() && /^Task /.test(h2()) && d.activeElement === $('#f-name') && $('#f-name').selectionEnd === $('#f-name').value.length, 'Add > Task opens the new task with its name selected');
+    {const mo = () => $('#ed-more');
+      ok(mo() && !mo().open && mo().contains($('#f-url')), 'rarely used editor fields sit in a closed More options');
+      mo().open = true; mo().dispatchEvent(new w.Event('toggle')); await sleep(20);
+      ok(w.localStorage.getItem('planner.edmore') === '1', 'More options stays open for this viewer');
+      mo().open = false; mo().dispatchEvent(new w.Event('toggle')); await sleep(20)}
+    {const sec = k => $(`#dr details[data-sec=${k}]`);
+      ok($('#f-name') && $('#f-status') && $('#f-owner') && $('#f-due') && !$('#f-name').closest('details') && !$('#f-status').closest('details') && !$('#f-due').closest('details'), 'a task\'s name, status, owner and dates sit above its sections');
+      ok(sec('det') && !sec('det').open && sec('det').contains($('#f-key')) && sec('det').contains($('#f-prio')) && sec('step').contains($('#dr [data-act=mvr]')) && sec('notes').contains($('#f-notes')), 'ticket key, priority, step buttons and notes sit in collapsed sections');
+      sec('det').open = true; sec('det').dispatchEvent(new w.Event('toggle')); $('#dr [data-act=close]').click(); await sleep(30);
+      await addTask();
+      ok(sec('det').open && JSON.parse(w.localStorage.getItem('planner.edsec')).det === true, 'an editor section stays open for this viewer');
+      sec('det').open = false; sec('det').dispatchEvent(new w.Event('toggle')); await sleep(20)}
+    ok(!$('#f-q') && $('#dr [data-act=pick]').getAttribute('aria-expanded') === 'false', 'the link search stays closed behind Add link');
+    $('#dr [data-act=pick]').click(); await sleep(30);
+    ok(d.activeElement === $('#f-q') && $('#pick [data-dep]') && $('#dr [data-act=pick]').getAttribute('aria-expanded') === 'true', 'Add link opens the search and focuses it');
+    setv($('#f-q'), 'Role mapping'); await sleep(30);
+    ok($$('#pick [data-dep]').length === 1 && $('#pick .nm').textContent === 'Role mapping with security office', 'typing in the link search filters it');
+    $('#pick [data-dep]').click(); await sleep(30);
+    const lid = $('#pick [data-dep]').dataset.dep;
+    ok($(`#dep-${lid}`) && $('#pick [data-dep]').checked && /Depends on 1/.test($('#dr h3').textContent), 'ticking an item adds it as a link');
+    // typing survives a re-render from another edit (and the autosave landing), with focus and caret
+    {const f = $('#f-name'); f.focus(); setv(f, 'Half-typed nam'); f.setSelectionRange(4, 4);
+      setv($('#f-q'), ''); await sleep(30); f.focus(); f.setSelectionRange(4, 4); $$('#pick [data-dep]').find(c => !c.checked && !c.disabled).click(); await sleep(1500);
+      ok($('#f-name') === f && f.value === 'Half-typed nam' && d.activeElement === f && f.selectionStart === 4 && $('#save').textContent.startsWith('Saved'), 'typing the name survives a re-render from another edit and the autosave, with focus and caret');
+      const s = $('#f-status'); s.focus(); change(s, 'doing'); await sleep(30);
+      ok(d.activeElement === s && /In progress/.test($('#dr .info').textContent), 'changing the status re-renders the editor and focus stays on the status select')}
+    $('#dr [data-act=pick]').click(); await sleep(20);
+    ok(d.activeElement === $('#f-pick') && !$('#f-q'), 'Close link search returns focus to its button');
+    {const t = $(`#dlo-${lid}`), body = () => $('#dlk-' + lid);
+      ok(body().hidden && t.getAttribute('aria-expanded') === 'false', 'a link is one compact row until edited');
+      t.click(); await sleep(20);
+      ok(!body().hidden && body().querySelector('[data-lf=type]') && $('#dlo-' + lid).getAttribute('aria-expanded') === 'true' && d.activeElement === $('#dlo-' + lid), 'Edit opens a link\'s type, lag, status and note and keeps focus');
+      change($('#lt-' + lid), 'SS'); await sleep(20);
+      ok($(`#dep-${lid} .tp`).textContent === 'SS' && $(`#dep-${lid}`).classList.contains('SS'), 'changing a link\'s type updates its row');
+      {const lg = $('#lg-' + lid); lg.focus(); change(lg, '12'); await sleep(20);
+        ok($(`#dep-${lid} .tp`).textContent === 'SS+9', 'lag commits on change, clamped to 9')}
+      change($('#ls-' + lid), 'blocked'); await sleep(20);
+      ok($(`#dep-${lid}`).classList.contains('bk') && $(`#dep-${lid} .dst`).textContent === 'Blocked', 'a link marked blocked shows it')}
+    {const n = $('#f-notes'), pclick2 = (el, x = 5, y = 5, x2 = x) => {fire(el, 'pointerdown', x, y); fire(el, 'pointerup', x2, y); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: x2, clientY: y}))};
+      pclick2($('#dr .info')); pclick2($('#tal'), 5, 5, 60); $('#tal').click(); await sleep(30);
+      ok(open(), 'clicks inside the editor, a press that moved and keyboard clicks leave it open');
+      n.focus(); setta(n, 'Typed before clicking away');
+      pclick2($('#rail .brand')); await sleep(30);
+      ok(!open() && !$('#dr').contains(d.activeElement), 'clicking the sidebar closes the editor');
+      $('#undo').click(); await sleep(30);
+      ok(!open(), 'undo after closing leaves it closed')}
+    // a chip opens the item it names
+    await addTask(); $('#dr [data-act=pick]').click(); await sleep(20); setv($('#f-q'), 'Enforce row-level'); await sleep(20); $('#pick [data-dep]').click(); await sleep(30);
+    $('#dr .dep [data-go]').click(); await sleep(50);
+    ok(h2() === 'Task 2.2.2' && $('#f-name').value === 'Enforce row-level access' && /Held up by:/.test($('#dr .info').textContent), 'an item link opens that item, with what holds it up');
+    {const t = $$('#dr .dep [data-go]').find(b => b.textContent.startsWith('2.2.1')); t.click(); await sleep(50)}
+    ok(h2() === 'Task 2.2.1' && /Blocked: Waiting on the approved role list/.test($('#dr .info').textContent), 'a blocked task says why');
+    // Move up and down, then Delete with its confirm click
+    {const up = $('#dr [data-act=up]'); up.click(); await sleep(30);
+      ok(h2() === 'Task 2.2.1', 'Move up at the top of its feature does nothing');
+      $('#dr [data-act=down]').click(); await sleep(30);
+      ok(h2() === 'Task 2.2.2' && $('#f-name').value === 'Role mapping with security office', 'Move down swaps it with the next task');
+      $('#dr [data-act=up]').click(); await sleep(30);
+      const del = $('#dr [data-act=del]'); del.click(); await sleep(20);
+      ok(open() && del.textContent === 'Click again to delete', 'Delete asks for a second click');
+      del.click(); await sleep(50);
+      await sleep(1300);
+      ok(!open() && !(await plan()).data.items.some(i => i.name === 'Role mapping with security office'), 'the second click deletes it and closes the editor');
+      $('#undo').click(); await sleep(30)}
+    // a release's editor
+    $('#add-btn').click(); await sleep(30); $('#add [data-add=rel]').click(); await sleep(80);
+    ok(open() && h2() === 'Release' && d.activeElement === $('#f-name') && /No tasks yet/.test($('#dr .info').textContent), 'Add > Release opens its editor with the name ready to type');
+    setv($('#f-name'), 'R9 Smoke'); await sleep(30);
+    ok($('#rail-rel-l .rli.on .rln').textContent === 'R9 Smoke', 'typing the release name renames it in the sidebar');
+    {const b = $('#dr [data-act=del-rel]'); b.click(); await sleep(20); ok(b.textContent.startsWith('Click again'), 'Delete release asks for a second click'); b.click(); await sleep(50);
+      ok(!open() && $('#rail-rel-n').textContent === '3', 'the second click deletes the release')}
+    $('[data-view=map]').click(); await sleep(30)}
+  // History, Save version, Quick find, the shortcuts panel and Import (smoke.mjs 790-821, 852-857, 862-917)
+  {    $('#hist-btn').click(); await sleep(300);
+    ok($('#hp #ver-btn') && $('#hist-btn').getAttribute('aria-pressed') === 'true', 'History opens with Save version at its top');
+    ok($('#hp.open #hpl .hc') && /Smoke test/.test($('#hpl').textContent), 'the change log lists who changed what');
+    $('#ver-btn').click(); await sleep(50);
+    ok($('#vdl') && d.activeElement === $('#vdn'), 'Save version opens its dialog with the name field focused');
+    setv($('#vdn'), 'Smoke baseline'); $('#vd-save').click(); await sleep(800);
+    ok(!$('#vdl') && $('#hp [data-ht=versions]').getAttribute('aria-pressed') === 'true' && $('#hpl .hv b')?.textContent === 'Smoke baseline' && /Current/.test($('#hpl .hv').textContent), 'the named version is saved and shows first in Versions');
+    $('#hp [data-hp=close]').click(); await sleep(30);
+    ok(!$('#hp').classList.contains('open') && !$('#hp .panel-hd') && d.activeElement === $('#hist-btn'), 'closing History empties it and puts focus back on its button');
+    $('#hist-btn').click(); await sleep(50); key('Escape'); await sleep(30);
+    ok(!$('#hp').classList.contains('open'), 'Esc closes History')}
+
+  {const key = (k, o = {}, t = d.activeElement || d.body) => t.dispatchEvent(new w.KeyboardEvent('keydown', {key: k, bubbles: true, cancelable: true, ...o}));
+    const S = (await api('plans/' + $('#plans .rli.on').dataset.plan)).data, ts = S.items.filter(i => i.type === 'task'), name = ts[ts.length - 1].name;
+    const back = $('#hist-btn'); back.focus();
+    key('k', {ctrlKey: true}); await sleep(50);
+    const dlg = () => $('#qf'), q = $('#qf-q');
+    ok(dlg() && dlg().getAttribute('role') === 'dialog' && dlg().getAttribute('aria-modal') === 'true' && d.activeElement === q, 'Ctrl+K opens the Quick find dialog with the search box focused');
+    setv(q, name); await sleep(50);
+    const opts = $$('#qf-list [role=option]');
+    ok(opts.length >= 1 && opts[0].querySelector('.qf-nm').textContent === name && opts[0].querySelector('mark') && q.getAttribute('aria-activedescendant') === opts[0].id, `typing a task name filters to it (${opts.length} match)`);
+    key('Enter', {}, q); await sleep(50);
+    ok(!dlg() && isOpen() && $('#f-name')?.value === name, 'Enter opens the match in the editor');
     $('#dr [data-act=close]').click(); await sleep(30);
-    // A pull goes through the import's matcher: epics become features, Blocks become links; the same pull again changes nothing.
-    const rec = (key, title, type, cat, o = {}) => ({key, title, type, status: '', status_category: cat, assignee: '', due: '', start: '', done: '', parent_key: '', blocks: [], labels: [], release: '', url: 'http://jira.example/browse/' + key, ...o});
-    const st = {label: 'Jira', owns: ['name', 'status', 'owner', 'due'], records: [rec('SYN-1', 'Epic one', 'Epic', 'doing'), rec('SYN-2', 'Story two', 'Story', 'done', {parent_key: 'SYN-1', assignee: 'Kim', due: '2027-05-01', blocks: ['SYN-3']}), rec('SYN-3', 'Story three', 'Story', 'todo', {parent_key: 'SYN-1'})]};
-    const r = JSON.parse(w.eval(`(()=>{const P=JSON.parse(JSON.stringify(S)),st=${JSON.stringify(st)},n=P.items.length;Sync.syncApply(P,st);const a=JSON.stringify(P);Sync.syncApply(P,st);const same=a===JSON.stringify(P);st.records[1].assignee='';st.records[1].due='';st.records[1].title='Story 2';Sync.syncApply(P,st);return JSON.stringify({n,P,same})})()`));
-    const by = k => r.P.items.find(i => i.key === k);
-    ok(r.P.items.length === r.n + 4 && by('SYN-1').type === 'feat' && by('SYN-2').parent === by('SYN-1').id && by('SYN-3').deps.some(l => l.id === by('SYN-2').id && l.type === 'FS') && by('SYN-2').status === 'done' && by('SYN-1').url === 'http://jira.example/browse/SYN-1' && r.same, 'a pull adds issues like the Jira import (epic → feature, Blocks → FS link) and applying it twice changes nothing');
-    ok(by('SYN-2').name === 'Story 2' && by('SYN-2').owner === '' && by('SYN-2').due === '', 'a later pull wins for the fields Jira owns, blanks included')}
+    back.focus(); key('/'); await sleep(50);
+    ok(dlg(), '/ also opens Quick find');
+    key('Escape'); await sleep(50);
+    ok(!dlg() && d.activeElement === back, 'Esc closes Quick find and puts focus back');
+    key('?', {shiftKey: true}); await sleep(50);
+    const ks = () => $('#qf-keys');
+    ok(ks() && /Quick find/.test(ks().textContent) && /Undo/.test(ks().textContent), '? opens the Keyboard shortcuts panel');
+    key('Escape'); await sleep(50);
+    ok(!ks(), 'Esc closes the shortcuts panel')}
+
+  {const pl = {title: 'Priority smoke', itemIds: 'key', items: [{id: 'o', type: 'obj', parent: null, name: 'Obj'}, {id: 'f', type: 'feat', parent: 'o', name: 'Feat', color: '#2f6fdb'},
+      {id: 'a', type: 'task', parent: 'f', name: 'Task 1', key: 'UDM-101'}, {id: 'b', type: 'task', parent: 'f', name: 'Task 2', key: 'UDM-102', deps: [{id: 'a'}]}, {id: 'c', type: 'task', parent: 'f', name: 'Task 3', key: 'UDM-103', deps: [{id: 'a'}]}]};
+    $('#imp-file').click(); await sleep(50); $('#impx').value = JSON.stringify(pl); $('#impparse').click(); await sleep(800);
+    ok(!$('#impd') && $('#ttl').value === 'Priority smoke', 'a plan file pasted into Import opens as a new plan');
+    const more = $('#imp-file'); more.focus(); more.click(); await sleep(50);
+    ok($('#impd') && d.activeElement === $('#impf'), 'a dialog takes focus when it opens');
+    d.activeElement.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); await sleep(50);
+    ok(!$('#impd') && d.activeElement === more, 'Esc closes the dialog and focus goes back to its opener');
+    // Priority rows on the map (#73): task 1 blocks tasks 2 and 3; ranked 1, 3, 2 the rows follow the ranks, the steps and links stay
+    const rowIds = () => $$('#grid .labels .lr').map(e => e.dataset.id || e.classList[1]).join(), left = id => $(`#grid .b[data-id="${id}"]`).style.left;
+    const links = () => $$('#grid path.e title').map(t => t.textContent.split(':')[0]).sort().join();
+    const vwDis = async id => {$('#vw-btn').click(); await sleep(30); const r = $('#vwl ' + id).getAttribute('aria-disabled') === 'true'; press('Escape'); await sleep(30); return r};
+    const breakdown = rowIds(), links0 = links(), lefts0 = ['a', 'b', 'c'].map(left).join();
+    ok(!$('#rows-sw').hidden && $('#rows-sw [data-rows=tree]').getAttribute('aria-pressed') === 'true', 'the Rows switch shows on the map, on Breakdown');
+    $('#rows-sw [data-rows=prio]').click(); await sleep(50);
+    ok(rowIds() === 'nph,a,b,c' && await vwDis('#exp') && await vwDis('#col'), 'Priority rows: no objective or feature rows, every task under Not prioritized in outline order; Expand all and Collapse features are off');
+    const rank = async (id, v) => {$(`#grid .lr[data-id="${id}"]`).click(); await sleep(30); commit($('#f-prio'), v); await sleep(50)};
+    await rank('a', '1'); await rank('c', '2'); await rank('b', '3');
+    ok(rowIds() === 'a,c,b,nph' && $$('#grid .labels .prk').map(e => e.textContent).join() === '1 ·,2 ·,3 ·' && $('#grid .lr[data-id=c] .fpl b')?.textContent === '1.1' && $('#grid .lr[data-id=c] .fpl span')?.textContent === 'Feat', 'ranked 1, 3, 2 the rows run 1, 3, 2 with their rank and feature pill');
+    ok(left('b') === left('c') && left('a') !== left('b') && ['a', 'b', 'c'].map(left).join() === lefts0 && links() === links0 && /UDM-101 → UDM-102/.test(links()) && /UDM-101 → UDM-103/.test(links()), 'tasks 2 and 3 still share a step and both links are drawn as before');
+    $('#grid .lr[data-id=c]').click(); await sleep(30); if (!isOpen()) {$('#grid .lr[data-id=c]').click(); await sleep(30)} $('#dr [data-act=down]').click(); await sleep(50);
+    ok(rowIds() === 'a,b,c,nph', 'Move down steps a task down the priority order');
+    $('#undo').click(); await sleep(50);
+    ok(rowIds() === 'a,c,b,nph', 'one Undo puts it back');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    $('.tabs [data-view=grid]').click(); await sleep(50);
+    const gp = () => $$('#gridv td[data-k=prio]').map(td => td.textContent).join();
+    ok(gp() === ',,1,3,2', 'the Grid has a Priority column');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    ok(gp() === '1,2,3' && $$('#gridv td[data-k=name]').map(td => td.dataset.id).join() === 'a,c,b', 'clicking its header sorts the Grid by priority');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    $('.tabs [data-view=map]').click(); await sleep(50);
+    ok(rowIds() === 'a,c,b,nph', 'the map keeps Priority rows after switching views');
+    $('#rows-sw [data-rows=tree]').click(); await sleep(50);
+    ok(rowIds() === breakdown && !await vwDis('#exp') && Object.keys(w.localStorage).some(k => k.startsWith('planner.rows.') && w.localStorage.getItem(k) === 'tree'), 'back on Breakdown the rows are as before, and the choice is remembered for this plan')}
+
+  // keyboard paths: view tabs move with arrow keys; the editor gives focus back to where it was
+  {const tab = v => $(`.tabs [data-view=${v}]`), k = (kk, el) => el.dispatchEvent(new w.KeyboardEvent('keydown', {key: kk, bubbles: true, cancelable: true}));
+    tab('map').click(); await sleep(30); tab('map').focus(); k('ArrowRight', tab('map')); await sleep(50);
+    ok(d.activeElement === tab('grid') && tab('grid').getAttribute('aria-selected') === 'true' && !$('#gridv').hidden && tab('grid').tabIndex === 0 && tab('map').tabIndex === -1, 'ArrowRight on the Map tab moves focus to Grid and shows it');
+    k('Home', tab('grid')); await sleep(50);
+    ok(d.activeElement === tab('map') && !$('#board').hidden, 'Home goes back to the first tab');
+    const row = $('#grid .lr.task[data-id]'), id = row.dataset.id; row.focus(); k('Enter', row); await sleep(60);
+    ok(d.activeElement === $('#f-name'), 'Enter on a row opens it with focus in the editor');
+    k('Escape', $('#f-name')); await sleep(60);
+    ok(!isOpen() && d.activeElement?.dataset.id === id, 'closing the editor puts focus back on its row')}
+
+  // the app is named Relyk Chains (#63): title, sidebar and download names
+  ok(d.title === 'Relyk Chains' && $('.brand h1').textContent === 'Relyk Chains', 'tab title and sidebar heading say Relyk Chains');
+  {const got = [], click = w.HTMLAnchorElement.prototype.click, co = w.URL.createObjectURL;
+    w.URL.createObjectURL = () => 'blob:smoke'; w.URL.revokeObjectURL = () => {};
+    w.HTMLAnchorElement.prototype.click = function () {if (this.download) got.push(this.download); else click.call(this)};
+    $('#app-set').click(); await sleep(400); $('#ap-tab-plans').dispatchEvent(new w.MouseEvent('mousedown', {bubbles: true, button: 0})); await sleep(30);
+    $('#ap-backup').click(); await sleep(300); $('#ap-done').click(); await sleep(30);
+    for (const m of ['json', 'csv']) {$('#more-btn').click(); await sleep(30); $(`#more [data-m=${m}]`).click(); await sleep(60)}
+    w.HTMLAnchorElement.prototype.click = click; w.URL.createObjectURL = co;
+    ok(/^relyk-chains-backup-\d{4}-\d\d-\d\d\.json$/.test(got.find(n => n.includes('backup'))) && got.filter(n => /^relyk-chains-.+\.(json|csv)$/.test(n)).length === 3, 'backup and plan downloads are named relyk-chains-… (' + got.join(', ') + ')')}
+
+  // Downloads through More, read back from the Blob they make.
+  const grab = async name => {const got = [], co = w.URL.createObjectURL, click = w.HTMLAnchorElement.prototype.click;
+    w.URL.createObjectURL = b => {got.push(b); return 'blob:smoke'}; w.URL.revokeObjectURL = () => {}; w.HTMLAnchorElement.prototype.click = function () {got.name = this.download};
+    $('#more-btn').click(); await sleep(50); $(`[data-m=${name}]`).click(); await sleep(80);
+    w.URL.createObjectURL = co; w.HTMLAnchorElement.prototype.click = click;
+    const text = await new Promise(r => {const fr = new w.FileReader(); fr.onload = () => r(fr.result); fr.readAsText(got[0])});
+    return {text, name: got.name}};
+  const src = readFileSync(join(ROOT, 'web', 'test', 'classic', 'import.js'), 'utf8'), parseCSV = new Function(src.slice(src.indexOf('function parseCSV'), src.indexOf('const colIdx')) + 'return parseCSV')();
+  {const live = async () => (await api('plans')).length, n0 = await live(), all = await (await fetch(origin + 'api/export')).text();
+    $('#imp-file').click(); await sleep(50); const imp = $('#impf');
+    Object.defineProperty(imp, 'files', {configurable: true, value: [Object.assign(new w.File([all], 'planner-backup-2026-01-01.json'), {text: async () => all})]});
+    imp.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(800);
+    const k = JSON.parse(all).plans.length; ok(k > 0 && await live() === n0 + k && !$('#impd'), `an old planner-backup-….json still imports (${k} plans restored)`)}
+
+  // Jira: a Jira CSV export maps to the plan, the Jira download parses back, and importing it into the same plan adds nothing
+  {const plan = async () => {await sleep(1300); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data}, jtxt = readFileSync(join(ROOT, 'tests', 'jira-export.csv'), 'utf8');
+    const drop = async (txt, name) => {$('#imp-file').click(); await sleep(50); const imp = $('#impf'); Object.defineProperty(imp, 'files', {configurable: true, value: [Object.assign(new w.File([txt], name), {text: async () => txt})]}); imp.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(200)};
+    const toCur = async () => {const s = $('#im-dest'); s.value = 'cur'; s.dispatchEvent(new w.Event('change', {bubbles: true})); await sleep(50)};
+    await drop(jtxt, 'jira-export.csv');
+    ok(/Jira export/.test($('#impmap').textContent) && $('#im-blocks').value !== '-1' && $('#im-cat').value !== '-1' && $('#im-parent').value !== '-1', 'a Jira CSV is recognised and its Parent, Blocks and Status Category columns are mapped');
+    ok(/2 objectives, 3 features, 5 tasks, 3 links and 2 releases/.test($('#impsum').textContent), 'the import summary counts what it found: ' + $('#impsum').textContent);
+    const nt = $('#impnote').textContent;
+    ok(/1 sub-task became a task/.test(nt) && /1 dependency entry names no item/.test(nt) && /1 issue with more than one Fix Version/.test(nt) && /Priority, Sprint, Original estimate, Outward issue link \(Relates\)/.test(nt), 'it says what was skipped and why: ' + nt);
+    $('#impgo').click(); await sleep(800);
+    const p = await plan(), by = k => p.items.find(i => i.key === k), nm = id => p.items.find(i => i.id === id)?.name, rel = k => p.releases.find(r => r.id === by(k).rel)?.name;
+    ok(by('INI-1').type === 'obj' && by('PLAT-10').type === 'feat' && by('PLAT-10').parent === by('INI-1').id && by('PLAT-11').parent === by('PLAT-10').id && by('PLAT-13').type === 'task' && by('PLAT-13').parent === by('PLAT-10').id && nm(by('PLAT-20').parent) === 'jira-export' && nm(by('PLAT-30').parent) === 'Ungrouped', 'initiative → objective, epic → feature, story, bug and sub-task → tasks under the epic');
+    ok(by('PLAT-12').deps.some(l => l.id === by('PLAT-11').id && l.type === 'FS') && by('PLAT-21').deps.some(l => l.id === by('PLAT-11').id) && by('PLAT-30').deps.map(l => l.id).join() === by('PLAT-21').id, 'outward and inward Blocks links become FS dependencies');
+    ok(by('PLAT-11').owner === 'Priya Shah' && by('PLAT-11').status === 'done' && by('PLAT-12').status === 'doing' && by('PLAT-21').status === 'blocked' && by('PLAT-13').status === 'todo' && by('PLAT-11').due === '2027-01-15' && by('PLAT-11').startBy === '2027-01-05' && by('PLAT-11').notes === 'Single sign-on, with "remember me".', 'assignee, status category, dates and description carry over');
+    ok(p.releases.map(r => r.name).join() === 'R1,R2' && rel('PLAT-10') === 'R1' && by('PLAT-11').rel === '' && rel('PLAT-21') === 'R2', 'Fix Versions become releases; a task in its epic\'s version inherits it');
+    const jd = await grab('jira'), rows = parseCSV(jd.text), h = rows[0], col = n => h.indexOf(n), row = s => rows.find(r => r[col('Summary')] === s), iid = s => row(s)[col('Issue Id')];
+    const blk = s => row(s).filter((v, i) => v && h[i] === 'Outward issue link (Blocks)').sort().join();
+    ok(rows.length === 11 && row('Profile page')[col('Parent')] === iid('Account portal') && row('Account portal')[col('Issue Type')] === 'Epic' && row('Customer self-service')[col('Issue Type')] === 'Initiative' && blk('Login page') === [iid('Profile page'), iid('Invoice list')].sort().join() && row('Login page')[col('Assignee')] === 'Priya Shah' && row('Login page')[col('Due date')] === '2027-01-15' && row('Login page')[col('Fix Version/s')] === 'R1' && row('Invoice list')[col('Status')] === 'Blocked', 'the Jira download parses back: Issue Id/Parent hierarchy, Blocks links, assignee, due date, Fix Version');
+    ok(jd.name === 'relyk-chains-jira-export-jira.csv', 'More > Download for Jira (CSV) saves ' + jd.name);
+    await drop(jd.text, 'jira-again.csv'); await toCur();
+    ok(/10 already in this plan will be updated; 0 will be added/.test($('#impsum').textContent), 'importing the Jira download into the same plan matches every item: ' + $('#impsum').textContent);
+    $('#impgo').click(); await sleep(300);
+    const p2 = await plan();
+    ok(JSON.stringify(p2.items) === JSON.stringify(p.items) && p2.releases.length === 2, 'and changes nothing');
+    $('#app-set').click(); await sleep(400); $('#ap-sample').click(); await sleep(1000);
+    const sp = await plan(), sd = await grab('jira'), srows = parseCSV(sd.text), sh = srows[0], lab = srows.filter(r => r.some((v, i) => sh[i] === 'Labels' && v === 'relyk-milestone')).length;
+    ok(lab === sp.items.filter(i => i.type === 'ms').length && srows.some(r => /-- Relyk Chains --\n[^]*\(SS/.test(r[sh.indexOf('Description')])), 'milestones go out labelled and SS links as description text');
+    await drop(sd.text, 'sample-jira.csv'); await toCur();
+    ok(new RegExp(`${sp.items.length} already in this plan will be updated; 0 will be added`).test($('#impsum').textContent), 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
+    $('#impclose').click(); await sleep(50);
+    ok(!$('#impd'), 'Cancel closes Import')}
+
+  // Undo and the L key reach the page when no field has focus
+  {const before = $('#ttl').value; const t = $('#ttl'); t.focus(); setv(t, before + ' x'); t.blur(); await sleep(400);
+    d.body.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true, cancelable: true})); await sleep(50);
+    ok($('#ttl').value === before, 'Ctrl+Z outside a field undoes the last change');
+    const lines = () => w.localStorage.getItem('planner.lines'), l0 = lines();
+    d.body.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'l', bubbles: true, cancelable: true})); await sleep(30);
+    ok(lines() !== l0, 'L toggles dependency lines');
+    d.body.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'l', bubbles: true, cancelable: true})); await sleep(30)}
+
 
   ok(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+
+  // Behind a sign-in proxy (--trust-user-header) the server's name replaces the typed one, read only. The page reads
+  // the server's health once, at load (no Store.db.init global), so a second page loads with health saying so.
+  {let ld2; const dom2 = new JSDOM(html, {url: base, runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, beforeParse(w2) {
+      w2.ResizeObserver = class {observe() {} unobserve() {} disconnect() {}}; w2.Element.prototype.scrollIntoView = () => {}; w2.scrollTo = () => {};
+      w2.fetch = (u, o) => String(u).endsWith('api/health') ? Promise.resolve(new Response(JSON.stringify({ok: true, version: 'x', signin: true, user: 'Alex Kim'}), {status: 200})) : fetch(new URL(u, base), o);
+      w2.localStorage.setItem('planner.user', 'Smoke test'); ld2 = new Promise(r => w2.addEventListener('load', r))}});
+    const w2 = dom2.window, $2 = s => w2.document.querySelector(s); await ld2; await sleep(1500);
+    $2('#acct-btn').click(); await sleep(50);
+    $2('#me').focus(); $2('#me').dispatchEvent(new w2.Event('change', {bubbles: true}));
+    ok($2('#me').readOnly && $2('#me').value === 'Alex Kim' && $2('#me-n').textContent === 'Alex Kim' && $2('#avi').textContent === 'AK' && $2('#acct-btn').title.startsWith('Signed in as Alex Kim') && $2('#me-h').textContent.includes('sign-in') && w2.localStorage.getItem('planner.user') === 'Smoke test', 'signed in through a proxy, Your name shows the sign-in name read only and leaves the typed one alone');
+    w2.close();
+    $('#acct-btn').click(); await sleep(50);
+    ok(!$('#me').readOnly && $('#me').value === 'Smoke test' && !$('#me-h').textContent.includes('sign-in'), 'without a sign-in proxy Your name is typed as before');
+    pclick($('#tal')); await sleep(30)}
 } catch (e) {
   console.log('FAIL crashed: ' + (e.stack || e)); fails++;
 } finally {

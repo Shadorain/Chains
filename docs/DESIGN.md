@@ -1,7 +1,7 @@
 # Design system
 
 How Relyk Chains looks and how to keep it consistent. Everything lives in one
-stylesheet, `static/app.css`: tokens at the top, then the components below,
+stylesheet, `web/src/app.css`: tokens at the top, then the components below,
 then the app shell and the views. To see every component in light and dark,
 open `docs/design-gallery.html` straight from disk.
 
@@ -12,7 +12,7 @@ open `docs/design-gallery.html` straight from disk.
    table below. The only exceptions: the feature colour palette `PAL` (also
    the legend's feature swatch and the custom-colour wheel), the fixed rail
    colours (also tokens), hairline borders (1-2px), the fixed sizes of status
-   glyphs and map geometry that `map.js` computes in pixels, and small
+   glyphs and map geometry that the map (`surfaces/mapLayout.tsx`) computes in pixels, and small
    optical nudges that line a glyph up with its text.
 2. **Light and dark come from the tokens.** Colours use `light-dark()`; check
    both themes (account menu > Theme) after any change.
@@ -21,7 +21,7 @@ open `docs/design-gallery.html` straight from disk.
    panel uses `panelHd()`, a new dialog is `.ov` + `.dlg`, a sidebar list row
    is `railRow()`, an item's status shape is `kindGlyph()`.
 4. **Class names are global and short names collide.** Before adding a class,
-   search `app.css` and `static/js/*.js` for it (`.ghost`, for example, is the
+   search `web/src/app.css` and `web/src` for it (`.ghost`, for example, is the
    map's drag ghost). Modifiers are short words on the same element
    (`.btn.pri`), not BEM (`btn--primary`).
 5. **Map text scales with the map zoom**: write
@@ -130,7 +130,7 @@ sets `opacity`; that is kept for focus dimming (`.dim`, `.rdn`). Body and hint t
 on the surface they sit on, raised surfaces included; field borders, focus
 rings and glyphs pass 3:1.
 
-Feature colours (`PAL` in `map.js`) keep ten slots and hue families (blue,
+Feature colours (`PAL` in `surfaces/rowbits.tsx`) keep ten slots and hue families (blue,
 teal, violet, raspberry, ochre, green, olive, purple, cyan, slate) at one
 lightness and chroma. Plans store the hex, so a colour from the old palette
 (`PAL0`) is shown as the new colour in its slot; any other hex shows as stored.
@@ -160,10 +160,9 @@ inside a sentence, `.bad`/`.late` colour it.
 ### Segmented control `.seg`
 One choice of a few: map zoom, Rows, Gantt scale, theme, History's
 Change log / Versions. The chosen button has `aria-pressed="true"`. Build one
-with `segHtml(label, key, [[value, text]…], current)` in `core.js` (each button
-gets `data-<key>`); a control written once in `index.html` keeps its pressed
-state with `syncSeg(root, key, value)`. The view tabs share the look but are a
-real tab list (`role="tablist"`, `aria-selected`, arrow keys; see wiring.js).
+with buttons in a `.seg` group as `ThemeSeg` in `surfaces/shared.tsx` does (each button
+gets `data-<key>`). The view tabs share the look but are a
+real tab list (`role="tablist"`, `aria-selected`, arrow keys; see `Main.tsx`).
 
 ```html
 <div class="seg" role="group" aria-label="Theme"><button aria-pressed="true">System</button><button>Light</button><button>Dark</button></div>
@@ -180,7 +179,7 @@ view is hidden, not disabled (Filter and View on Releases).
 
 ### Menu `.menu`
 A popover under its button. The button names it with `aria-haspopup` and
-`aria-controls`; `menuSet(id, open)` in `wiring.js` opens, places, focuses and
+`aria-controls`; `Menu`/`Pop` in `web/src/ui/menus.tsx` (Radix) open, place, focus and
 closes it, and handles arrow keys, Home/End, Tab, Esc (focus returns to the
 button) and clicks outside. Boot moves every popover to `<body>` so it stacks
 over an open side panel; Tab out of one closes it and returns to its button.
@@ -208,7 +207,7 @@ and the list to `index.html`; no new JS is needed to open or close it.**
 ### Panel `.panel`
 A side panel sliding in from the right: `#dr` (item editor, Plan settings,
 Release) and `.panel.aux` (History). Open with the `open`
-class. The header comes from `panelHd(title, closeAttr, label)` in `core.js`
+class. The header comes from `PanelHd` in `surfaces/edparts.tsx`
 and stays in view while the panel scrolls. Section headings are `h3` (a count
 in a `span`), the footer actions an `.acts` row. Esc or a click outside closes
 it, and focus goes back to the row it was opened from. Width is dragged on its
@@ -229,7 +228,7 @@ with at most one hint under them. A new preference is one `.aprow` in the
 section it belongs to; a hint only where it prevents a mistake, one short line.
 
 ### Item editor `#dr`
-`renderDrawer()` in `editor.js` (decision 40). In view: the name, then status
+`surfaces/Editor.tsx` (decision 40). In view: the name, then status
 and owner (or the item's equivalents), the state callout, its dates, and its
 links. A link is one `.dep` row (status glyph, name, type tag, state, Edit,
 Remove); Edit (`data-lko`) opens its type, lag, status and note under it
@@ -246,7 +245,7 @@ Move up and Move down on the left and Delete on the right.
 ### Resize edge `.sep`
 A 12px strip on an edge that drags to resize (panel widths, the Work breakdown
 column, the Grid's Name column, steps, the timeline height). `sepHandle(cls,
-'v'|'h', title, {label, min, max, now})` in `core.js` writes it as a focusable `role="separator"` with
+'v'|'h', title, {label, min, max, now})` (`PanelEdge.tsx` and the map's handles) writes it as a focusable `role="separator"` with
 its values; without the object it's a pointer-only twin (`aria-hidden`). Its
 own class places it; `.sep` draws the 4px accent line on hover, focus and drag.
 Arrow keys resize it (Shift for bigger steps), double-click resets it.
@@ -254,8 +253,8 @@ Arrow keys resize it (Shift for bigger steps), double-click resets it.
 ### Dialog `.ov` + `.dlg`
 `.ov` is the backdrop (`.top` puts the box high, as Quick find does), `.dlg`
 the box (`.wide`, `.flush` for no padding). Heading `h2`, text `p`, buttons in
-a `.btns` row. Open and close it only with `dlgOpen(ov, focusEl)` and
-`dlgClose(ov)` in `core.js`: they remember and restore focus, and Tab stays
+a `.btns` row. Build it on Radix `Dialog` as `Conflict` in `App.tsx` does
+(`web/ARCHITECTURE.md`): it remembers and restores focus, and Tab stays
 inside the open dialog. Esc closes the top dialog, except the conflict dialog,
 which needs an answer.
 
@@ -306,14 +305,14 @@ A state summary box: `.blocked` red, `.ready` yellow, `.warn` a red-ruled
 warning.
 
 ### Item list `.ilist` / `.irow`
-Rows naming linked items, from `itemChip(id, {all, l, pre, meta})` in
-`map.js`: a status glyph (milestones and externals always, every kind with
+Rows naming linked items, from `ItemChip` in `surfaces/edparts.tsx`: a status
+glyph (milestones and externals always, every kind with
 `all`), a `.lnk` name that opens the item, then a link tag for link `l` or a
 count in `meta`.
 
 ### Check row `.fo` / `.pk`
-A checkbox whose whole row is its label, from `checkRow(cls, inputAttrs,
-innerHtml)` in `core.js`: the Filter menu (`.fo`), the editor's link picker
+A checkbox whose whole row is its label, from `CheckRow` in
+`surfaces/edparts.tsx`: the Filter menu (`.fo`), the editor's link picker
 behind *Add link* and *Hide the rest* (`.pk`).
 
 ### Disclosure `.more`
@@ -324,7 +323,7 @@ marker is hidden. In the editor's sections the title is a `.edl` span that never
 wraps; only the muted summary after it is cut short.
 
 ### Integration card `.icard` / lock bar `.ilock`
-*Settings* > *Integrations* (`sync.js`, decision 41). The admin lock is one
+*Settings* > *Integrations* (`surfaces/Integrations.tsx`, decision 41). The admin lock is one
 `.ilock` bar: a state chip, one muted line, then the token field and Unlock
 (one `.ilock-f` group that wraps as a unit), or
 Lock. Each tracker is an `.icard` whose head row is its name, state chip (Off,
@@ -344,7 +343,7 @@ page's actions (`.relp-a`) get their own row there, Edit release first.
 One inline SVG sprite at the top of `<body>` in `index.html` (`<symbol id="i-NAME">`,
 paths adapted from Lucide, ISC). One style: 24-unit grid, `currentColor` stroke,
 no fill, round caps; `.ico` sets 1em square and `stroke-width:var(--ico-w,1.75)`.
-Draw one with `icn(name, extraClass)` from `core.js`; it is `aria-hidden`, so the
+Draw one with `<Ico n="name" c="extraClass" />` from `web/src/ui/Icon.tsx`; it is `aria-hidden`, so the
 control carries the label. Sizes: `--ico-sm` 14px (carets, inline), `--ico-md`
 16px (buttons, menu items), `--ico-lg` 20px (`.btn.icon`). Names: plus, minus,
 upload, download, search, archive, history, settings, more, user, filter, undo,

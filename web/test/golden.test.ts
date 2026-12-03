@@ -1,4 +1,4 @@
-// Golden tests: the classic static/js/core.js and links.js run in a vm context beside the TS port, on the same plans,
+// Golden tests: the classic core.js (web/test/classic/) and links.js run in a vm context beside the TS port, on the same plans,
 // and every computed result must match. Ids norm() makes up are random, so results are compared after renaming every
 // id to its position in the plan.
 import { describe, expect, test } from 'bun:test';
@@ -12,7 +12,8 @@ import * as ex from '../src/model/export';
 import * as it2 from '../src/model/items';
 import type { Computed, Flt, Plan, View, ViewCtx } from '../src/model/types';
 
-const JS = join(import.meta.dir, '..', '..', 'static', 'js');
+// The classic page's model, kept as the reference the port must match (it no longer ships).
+const JS = join(import.meta.dir, 'classic');
 /** A fresh classic page model: core.js and links.js with just enough of a document for their load-time code. */
 function classic() {
   const ctx: any = {

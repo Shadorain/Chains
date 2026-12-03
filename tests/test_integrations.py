@@ -1,4 +1,4 @@
-"""Integration tests: the server (server.py, or PLANNER_SERVER_CMD) against fake trackers on localhost. Standard library only.
+"""Integration tests: the server (bun run server/main.ts, or PLANNER_SERVER_CMD) against fake trackers on localhost. Standard library only.
 
     python3 -m unittest discover -s tests -v
 

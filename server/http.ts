@@ -1,12 +1,12 @@
 // The request handler: security headers on every reply, the Host/Origin/Content-Type gate, body limits, the page's
-// static files, and dispatch to the plan and integration endpoints (server.py's Api class).
+// files, and dispatch to the plan and integration endpoints.
 import type { Server } from "bun";
 import { CFG, MAX_BODY, VERSION, WRITE_METHODS } from "./config";
 import { tx } from "./db";
 import { routeInt } from "./integrations/routes";
 import { dumps, head, isDict, loads, lower, lstripChars, parseQs, pyInt, strftime, strip, unquote, urlparse, ValueErr, type Dict } from "./py";
 import { route, type Reply } from "./routes";
-import { blocked } from "./security";
+import { blocked, refreshCsp } from "./security";
 import { contentType, type StaticFiles } from "./static";
 
 const SERVER = "Relyk-Chains/" + VERSION;
@@ -150,6 +150,8 @@ export function makeHandler(files: StaticFiles) {
       if (method !== "GET") return fail(405, "Method not allowed", true);
       const got = files.resolve(lstripChars(url.path, "/") || "index.html");
       if (!got) return fail(404, "Not found");
+      // From disk the page can be rebuilt while the server runs (`bun run dev`), so hash the page actually served.
+      if (got.name.endsWith(".html")) refreshCsp(got.data);
       return sendBytes(200, got.data, contentType(got.name), "no-cache", clientClose);
     }
     const user = userOf(req.headers);

@@ -1,4 +1,13 @@
-# Only server.py and static/ go into the image.
+# Only what the build stage compiles goes into the context.
 *
-!server.py
-!static/
+!package.json
+!bun.lock
+!tsconfig.json
+!server/
+!scripts/
+!web/
+web/node_modules/
+web/dist/
+web/.shots/
+**/*.test.ts
+web/test/

@@ -1,5 +1,5 @@
-// The server's HTTP API, unchanged from the classic page (store.js db.api). Absolute /api paths: the app is served at /
-// by the server, or at /next by web/scripts/dev.ts, which forwards /api.
+// The server's HTTP API, unchanged from the classic page (store.js db.api). Absolute /api paths: the server serves the
+// app at /.
 import { K, LS } from './prefs';
 import type { Plan } from '../model/types';
 

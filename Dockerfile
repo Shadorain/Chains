@@ -1,26 +1,34 @@
-# Relyk Chains: Python standard library only, so the build downloads nothing
-# beyond the base image. Air-gapped? Build with an approved image instead:
-#   docker build --build-arg BASE_IMAGE=registry.example.mil/python:3.12 -t relyk-chains:1.0.0 .
-ARG BASE_IMAGE=python:3.12-alpine
-FROM ${BASE_IMAGE}
+# Relyk Chains: one compiled binary on a slim base. The first stage builds it from source; the image itself holds only
+# the binary. Air-gapped? Build the binary on a connected machine (bun run build), or build this image there and carry
+# it across with docker save / docker load (see the README).
+# Pinned by digest so a rebuild gets the same bases; update both together.
+FROM oven/bun:1.4@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
+WORKDIR /src
+COPY package.json bun.lock tsconfig.json ./
+COPY web/package.json web/bun.lock web/
+RUN bun install --frozen-lockfile
+COPY server server
+COPY scripts scripts
+COPY web web
+ARG TARGETARCH
+RUN bun scripts/build.ts "linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)" \
+ && cp dist/relyk-chains-linux-* /relyk-chains
 
-WORKDIR /app
-COPY server.py ./
-COPY static ./static
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
+COPY --from=build /relyk-chains /usr/local/bin/relyk-chains
 
 # PLANNER_* keeps its name from before the rename so existing setups still work.
 ENV PLANNER_HOST=0.0.0.0 \
     PLANNER_PORT=8080 \
-    PLANNER_DATA=/data \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1
+    PLANNER_DATA=/data
 
 RUN mkdir /data && chown 10001:0 /data && chmod 770 /data
 VOLUME ["/data"]
 EXPOSE 8080
 USER 10001
 
+# bash's /dev/tcp, so the image needs no curl or wget.
 HEALTHCHECK --interval=30s --timeout=5s --retries=3 \
-  CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/api/health' % os.environ['PLANNER_PORT'], timeout=4)"
+  CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/$PLANNER_PORT && printf 'GET /api/health HTTP/1.1\\r\\nHost: localhost\\r\\nConnection: close\\r\\n\\r\\n' >&3 && head -n1 <&3 | grep -q ' 200 '"]
 
-CMD ["python", "server.py"]
+CMD ["relyk-chains"]

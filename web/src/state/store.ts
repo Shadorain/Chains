@@ -117,7 +117,7 @@ export function soft(fn: (S: Plan) => void) {
   clearTimeout(softT); softT = setTimeout(() => commit(), 180);
 }
 
-/** Plan fields that are view state (VIEW_KEYS in server.py, each item's collapsed): saved, but not in Undo, and the
+/** Plan fields that are view state (VIEW_KEYS in server/config.ts, each item's collapsed): saved, but not in Undo, and the
  * server keeps such a save without a new rev, so browsing never causes conflicts. The classic page set them and called render(). */
 export function editView(fn: (S: Plan, C: Computed) => void) { fn(state.plan.S, state.plan.C); commit() }
 /** View-only state. Never in Undo; saved with the plan only where S keeps it (S.view). */

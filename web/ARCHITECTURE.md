@@ -1,16 +1,16 @@
 # web/ architecture
 
 How the React app is put together, the rules every surface follows, and where each classic surface landed. Read
-`docs/DESIGN.md` for the look and `docs/ARCHITECTURE.md` for the model; both still apply.
+`docs/DESIGN.md` for the look and `docs/ARCHITECTURE.md` for the model and the server.
 
 ## Layout
 
 ```
 web/
   index.html            page template: theme script, app.css, <!--sprite--> (filled from src/sprite.svg), #root, app.js
-  scripts/build.ts      Bun.build → dist/ (iife app.js, static/app.css copied verbatim)
-  scripts/dev.ts        /next/ from dist, everything else proxied to a planner server
+  scripts/build.ts      Bun.build → dist/ (iife app.js, src/app.css copied verbatim); --watch rebuilds on change
   src/
+    app.css             every style: tokens, then components (docs/DESIGN.md)
     main.tsx            createRoot + boot()
     App.tsx             the classic <body>: #app (rail, scrim, main), #dr, #hp, dialogs, #toast
     model/              pure TypeScript, no React, no DOM (golden-tested)
@@ -36,7 +36,7 @@ web/
                         Timeline, Grid, Gantt, Releases, Editor (+ edparts), PanelEdge, History, Import, Find, Keys,
                         Sync, Settings, Integrations; rowbits holds row pieces the views share
   test/                 golden.test.ts (model, links, items, exports) and import.test.ts (import, sync) against the
-                        classic static/js run in node:vm
+                        classic page's model files, frozen in test/classic/ and run in node:vm
 ```
 
 ## Where a surface goes
@@ -79,7 +79,7 @@ touch the DOM) goes in `src/model/` with a golden test, never in a component.
 |---|---|---|---|
 | A plan edit (rule 4) | `mutate((S, C) => { … })` | one step | yes, debounced |
 | Typing in a plan field | `beginEdit()` on focus, `soft(S => { … })` on input | one step per field visit | yes |
-| View fields kept in the plan (`collapsed`, `msCollapsed`…, VIEW_KEYS in server.py) | `editView((S, C) => { … })` | no | yes, no new rev |
+| View fields kept in the plan (`collapsed`, `msCollapsed`…, VIEW_KEYS in server/config.ts) | `editView((S, C) => { … })` | no | yes, no new rev |
 | View state | `setView({ … })` | no | no (except `S.view`) |
 | A per-browser preference | a setter in `store.ts` (`setLines`, `setTheme`, `setFlt`…) writing `prefs.ts` keys | no | localStorage |
 
@@ -116,9 +116,9 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 
 ## Markup parity
 
-- Same ids, classes, roles, `aria-*`, `data-*` and element types as `static/index.html` and the classic render
-  functions. The CSS and the smoke checks select on them. Where React makes one impossible, change the selector in both
-  smoke files and say so in the PR.
+- Keep ids, classes, roles, `aria-*`, `data-*` and element types stable: app.css, the smoke test and the visual
+  check select on them, and they are what the classic page had. Changing one means changing those selectors too; say so
+  in the PR.
 - Icons: `<Ico n="name" c="cls" />` (the sprite, inlined in index.html from `src/sprite.svg`). Never Unicode.
 - Text: build a run of text as one string (`` {`${n} of ${m} done`} ``), not `{n} of {m} done`. React makes one text
   node per expression, and Chrome lays out each node on its own, so split text renders a fraction of a pixel off the
@@ -135,15 +135,14 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
   - Import and Live sync key lookups by names from the file or tracker (objectives, features, releases, rows) in `Map`s.
     Classic `import.js` uses plain `{}`, so a row named `__proto__` writes onto `Object.prototype`
     (`test/import.test.ts`, "never touch Object.prototype"). Keep any lookup keyed by outside data a `Map`.
-- Behaviour: add the check to both `tests/ui/smoke.mjs` and `tests/ui/smoke-next.mjs` while the classic page lives.
-  Use `typeTo()`/`commit()` for controlled fields, `press()` for page keys, `!$('#id')` for closed popovers, and space
+- Behaviour: add the check to `tests/ui/smoke.mjs`. Use `typeTo()`/`commit()` for controlled fields, `press()` for page keys, `!$('#id')` for closed popovers, and space
   keys sent to Radix lists a few ms apart. No globals: drive the DOM, read results through the DOM or `/api`.
-- Visual: add a `State` to `STATES` in `tests/visual/shoot.ts` (steps that work on both pages, by shared ids). Run `bun run shoot -- --only <state>`; a state passes at
+- Visual: add a `State` to `STATES` in `tests/visual/shoot.ts`. Run `bun run shoot -- --old <reference> --new <this build> --only <state>`; a state passes at
   ≤0.1% differing pixels. Look at `<state>-<theme>-<width>-diff.png` (red: different, yellow: sub-pixel shift).
 
 ## Port checklist
 
-Every classic surface is ported. Where each one landed:
+Every classic surface was ported (R2) before the classic page was removed (R3). Where each one landed:
 
 | Surface | Classic sources | React |
 |---|---|---|
@@ -163,5 +162,5 @@ Every classic surface is ported. Where each one landed:
 | Toasts | `actions.js` toast | `store.ts` `toast`, `toastClear` |
 | Re-render on resize | `wiring.js` ResizeObserver | `Map.tsx`, `Gantt.tsx` |
 
-Checks: `tests/ui/smoke-next.mjs` carries every `smoke.mjs` check (its header lists the few adapted because the page
-has no globals), and `tests/visual/shoot.ts` covers each surface's states.
+Checks: `tests/ui/smoke.mjs` carries every check the classic page's smoke test had, and `tests/visual/shoot.ts`
+covers each surface's states.

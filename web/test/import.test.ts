@@ -11,7 +11,7 @@ import * as im from '../src/model/import';
 import * as sy from '../src/model/sync';
 import type { Plan } from '../src/model/types';
 
-const ROOT = join(import.meta.dir, '..', '..'), JS = join(ROOT, 'static', 'js');
+const ROOT = join(import.meta.dir, '..', '..'), JS = join(import.meta.dir, 'classic');
 const slice = (f: string, from: string, to: string) => { const s = readFileSync(join(JS, f), 'utf8'); return s.slice(s.indexOf(from), s.indexOf(to)) };
 /** core.js plus import.js's model part (and sync.js's, on request) in a fresh context. */
 function classic() {

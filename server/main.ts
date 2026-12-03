@@ -73,7 +73,7 @@ async function main(): Promise<void> {
   const host = hostname();
   CFG.allowed = new Set([...extra, host.toLowerCase(), (await getfqdn(host)).toLowerCase()]);
   CFG.backups = a.backups;
-  const files = embedded ? embeddedFiles(embedded) : diskFiles(join(ROOT, "static"));
+  const files = embedded ? embeddedFiles(embedded) : diskFiles(join(ROOT, "web", "dist"));
   CFG.csp = inlineScriptCsp(files.read("index.html"));
   CFG.integrations = a.integrations;
   CFG.admin_token = strip(a.integrations_admin_token);

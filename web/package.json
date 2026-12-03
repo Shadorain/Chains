@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "bun scripts/build.ts",
-    "dev": "bun scripts/dev.ts --watch",
+    "dev": "bun scripts/build.ts --watch",
     "test": "bun test",
     "typecheck": "tsc --noEmit -p .",
     "shoot": "bun ../tests/visual/shoot.ts"

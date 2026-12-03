@@ -1,7 +1,7 @@
 // Jira Cloud (email + API token, REST v3) or Data Center / Server (personal access token as a bearer token, v2).
 //
 // Scope: a JQL query. REST v2 search pages with startAt; v3 uses /search/jql with nextPageToken.
-// Field mapping matches the Jira CSV import (static/js/import.js, IFIELDS).
+// Field mapping matches the Jira CSV import (web/src, IFIELDS).
 import { get, isDict, lower, or, quote, str, strip, truthy, urlencode, W, WS, type Dict, type PyVal } from "../py";
 import { allow, at, day, INT_MAX, INT_PAGES, iter, needAllow, og, rec, step, type Provider, type Rec, type StepResult } from "./common";
 import { http, IntError, type IntCfg } from "./http";

@@ -1,4 +1,4 @@
-// Link routing for the map: poly, route, fanOut, laneOut, xings, tagAt. Ported from static/js/links.js with types;
+// Link routing for the map: poly, route, fanOut, laneOut, xings, tagAt. Ported from the classic links.js (kept in web/test/classic/) with types;
 // the shapes are frozen (decision 9), so the bodies stay line for line with the original. Golden-tested.
 /* eslint-disable */
 type Pt = number[];

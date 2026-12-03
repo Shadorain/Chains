@@ -1,15 +1,12 @@
 {
   "name": "planner-ui-tests",
   "private": true,
-  "description": "Dev-only UI smoke tests (classic page and the React app at /next) and type check. Not needed to run Relyk Chains.",
+  "description": "Dev-only UI smoke test of the page. Not needed to run Relyk Chains.",
   "type": "module",
   "scripts": {
-    "test": "node smoke.mjs && npm run typecheck",
-    "typecheck": "tsc -p ../types/tsconfig.json",
-    "test:next": "node smoke-next.mjs"
+    "test": "node smoke.mjs"
   },
   "devDependencies": {
-    "jsdom": "^24.0.0",
-    "typescript": "^5.6.0"
+    "jsdom": "^24.0.0"
   }
 }
