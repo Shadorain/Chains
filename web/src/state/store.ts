@@ -199,7 +199,7 @@ async function saveNow(s: string, force: boolean) {
 export function conflict(b: Record<string, unknown>) {
   conflicted = true;
   const by = typeof b.updated_by === 'string' && b.updated_by ? b.updated_by : 'Someone', at = typeof b.updated === 'number' ? ' at ' + dtFmt(b.updated) : '';
-  set({ conflict: `${by} saved this plan${at} after you opened it.`, save: { text: 'Not saved: changed elsewhere', cls: 'conflict', tip: '' } });
+  set({ conflict: `${by} saved this plan${at} after you opened it.`, save: { text: 'Not saved: someone else changed this plan', cls: 'conflict', tip: '' } });
 }
 /** Conflict dialog: Load saved copy (drops local edits) or Keep mine (saves over it). */
 export async function conflictLoad() { set({ conflict: null }); if (!await openPlan(state.cur!.id)) conflict({}) }
@@ -297,7 +297,7 @@ function pullIn(p: PlanDoc) {
   set({ cur: { ...state.cur!, rev: p.rev, name: p.name, archived: p.archived, updated: p.updated }, save: savedSay(p), ...(syncChanged ? { pulled: state.pulled + 1 } : {}) });
   commit(n);
   const who = p.updated_by && p.updated_by !== 'me' ? p.updated_by + "'s" : "someone else's";
-  toast(`Updated with ${who} changes · ${tmFmt(p.updated || Date.now() / 1000)}`);
+  toast(`Updated with ${who} changes (${tmFmt(p.updated || Date.now() / 1000)})`);
 }
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') clearTimeout(pollT); else void poll() });
 // Leaving a plan field loads a version that waited for it.

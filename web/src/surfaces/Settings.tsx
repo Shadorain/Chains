@@ -21,7 +21,7 @@ interface Sec { k: string; label: string; icon: string; body: ReactNode }
 function General() {
   const theme = useStore(s => s.theme);
   return <>
-    <div className="aprow"><label htmlFor="ap-me">Your name</label><NameInput id="ap-me" placeholder="Shown in History" /></div>
+    <div className="aprow"><label htmlFor="ap-me">Your name</label><NameInput id="ap-me" placeholder="Shown next to your changes in History" /></div>
     <div className="aprow"><span id="ap-thm-l">Theme</span><ThemeSeg labelledBy="ap-thm-l" theme={theme} onPick={setTheme} /></div>
   </>;
 }
@@ -33,17 +33,17 @@ function MapPrefs() {
     <div className="aprow"><span>Dependency lines</span><CheckRow cls="ckf" id="ap-lines" checked={lines} onChange={setLines} inner={<span>Draw every dependency line on the map<kbd className="vkb">L</kbd></span>} /></div>
     <div className="aprow"><span>Link tags</span><CheckRow cls="ckf" id="ap-tags" checked={tags} onChange={setTags} inner={<span>Label every line with its type and lag<kbd className="vkb">T</kbd></span>} /></div>
     <div className="aprow"><span>Editor</span><CheckRow cls="ckf" id="ap-edmore" checked={edmore} onChange={on => { setEdmore(on); LS.set(K.edmore, on ? '1' : '0') }} inner={<span>Start with <i>More options</i> open</span>} /></div>
-    <div className="aprow"><span id="ap-click-l">Click opens</span><div><Segmented aria-labelledby="ap-click-l" id="ap-click" attr="data-click" value={click} onPick={c => { setClick(c); LS.set(K.clickOpens, c) }}
-      choices={[{ v: 'quick', label: 'Quick edit' }, { v: 'panel', label: 'Full panel' }]} /><p className="hint">For tasks, milestones and externals. Cmd or Ctrl+click opens the side panel.</p></div></div>
-    <div className="apacts"><button className="btn" id="ap-lay" aria-describedby="ap-lay-h" onClick={resetSizes}>Reset sizes and zoom</button><p className="hint" id="ap-lay-h">Panel, column, step and timeline sizes, and the map zoom.</p></div>
+    <div className="aprow"><span id="ap-click-l">Clicking an item opens</span><div><Segmented aria-labelledby="ap-click-l" id="ap-click" attr="data-click" value={click} onPick={c => { setClick(c); LS.set(K.clickOpens, c) }}
+      choices={[{ v: 'quick', label: 'Quick edit' }, { v: 'panel', label: 'Full panel' }]} /><p className="hint">Applies to tasks, milestones and external items. Cmd+click or Ctrl+click always opens the side panel.</p></div></div>
+    <div className="apacts"><button className="btn" id="ap-lay" aria-describedby="ap-lay-h" onClick={resetSizes}>Reset sizes and zoom</button><p className="hint" id="ap-lay-h">Puts the panel, column, step and timeline sizes and the map zoom back to their defaults.</p></div>
   </>;
 }
 function PlansPrefs({ close }: { close: () => void }) {
   const server = useStore(s => s.server);
   const backup = async () => { try { download('relyk-chains-backup-' + todayIso() + '.json', JSON.stringify(await db.exportAll())) } catch (e) { toast((e as Error).message) } };
   return <>
-    <div className="aprow"><span>Stored</span><div><Conn id="ap-conn" /><p className="hint" id="ap-store">{server.up ? `In planner.db, with every version and the change log, on the server${server.ver ? ' ' + server.ver : ''} at ${location.host}.` : 'The server cannot be reached, so nothing can be saved.'}</p></div></div>
-    <div className="apacts"><button className="btn" id="ap-backup" onClick={backup}><Ico n="download" />Back up every plan</button><button className="btn" id="ap-sample" onClick={async () => { close(); await newPlan(sample(), 'Sample plan') }}><Ico n="plus" />New sample plan</button><p className="hint">Restore a backup with <b>Import</b>. The sample uses every feature.</p></div>
+    <div className="aprow"><span>Where plans are saved</span><div><Conn id="ap-conn" /><p className="hint" id="ap-store">{server.up ? `On the server at ${location.host}${server.ver ? ' (version ' + server.ver + ')' : ''}, in planner.db. Every version and the change log are saved there too.` : 'The server cannot be reached, so nothing can be saved.'}</p></div></div>
+    <div className="apacts"><button className="btn" id="ap-backup" onClick={backup}><Ico n="download" />Back up every plan</button><button className="btn" id="ap-sample" onClick={async () => { close(); await newPlan(sample(), 'Sample plan') }}><Ico n="plus" />New sample plan</button><p className="hint">To restore a backup, use <b>Import</b>. The sample plan shows every feature.</p></div>
   </>;
 }
 
@@ -68,7 +68,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   };
   return <DialogShell open={open} onClose={close} ovId="apd" className="aps" labelledBy="aph" describedBy="aps-say"
     onOpenAutoFocus={e => { e.preventDefault(); document.getElementById(cur === 'gen' ? 'ap-me' : 'ap-tab-' + cur)?.focus() }}>
-          <div className="aps-hd"><h2 id="aph">Settings</h2><p className="aps-say" id="aps-say">Yours, in this browser. Plan settings are in <b>More</b>.</p><IconButton icon="x" id="ap-x" label="Close settings" title="Close" onClick={close} /></div>
+          <div className="aps-hd"><h2 id="aph">Settings</h2><p className="aps-say" id="aps-say">These settings are saved in this browser only. For settings that apply to the whole plan, use <b>More &gt; Plan settings</b>.</p><IconButton icon="x" id="ap-x" label="Close settings" title="Close" onClick={close} /></div>
           <Tabs.Root className="aps-bd" value={cur} onValueChange={pick} orientation="vertical" activationMode="automatic">
             <Tabs.List className="aps-nav" aria-label="Settings sections" ref={list} onKeyDown={key} loop>
               {/* Radix focuses a tab from script on mousedown, which Chrome rings (focus-visible) because the dialog opened by

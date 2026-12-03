@@ -58,7 +58,7 @@ const swallow = () => { noClick = true; setTimeout(() => { noClick = false }, 0)
 
 // ------------------------------------------------------------------ row drop spots (rowSlots, prSlots)
 const rowUnder = (C: Computed, n: Row, a: Row) => { for (let p = C.map[(n as Item).parent!]; p; p = C.map[p.parent!]) if (p === a) return true; return false };
-const rowNo = (C: Computed, it: Item) => 'Not here: ' + (it.type === 'task' ? 'tasks go inside a feature' : it.type === 'feat' ? 'features go inside an objective' : it.type === 'obj' ? 'objectives go between objectives' : `it stays ${it.parent ? 'under ' + C.lbl[it.parent] : 'in its section'}. Show under in its editor moves it`);
+const rowNo = (C: Computed, it: Item) => "Can't drop here. " + (it.type === 'task' ? 'Tasks go inside a feature' : it.type === 'feat' ? 'Features go inside an objective' : it.type === 'obj' ? 'Objectives go between objectives' : `It stays ${it.parent ? 'under ' + C.lbl[it.parent] : 'in its section'}. To move it, use Show under in its editor`);
 function rowSlots(S: Plan, C: Computed, it: Item, rows: Row[], RH: number): Slots {
   const T = it.type, pk = it.parent || null, by = new Map<number, Slot>(), spans: Slots['spans'] = [];
   const at = S.items.filter(n => (n.parent || null) === pk && n.type === T && n !== it).map(n => n.id), now = S.items.filter(n => (n.parent || null) === pk && n.type === T).indexOf(it);
@@ -134,11 +134,11 @@ function barDrags(kx: K) {
     if (d.gt) { d.el.style.left = (d.l0 + dx) + 'px'; if (R) d.el.style.top = (d.t0 + dy) + 'px' } else d.el.style.transform = `translate(${dx}px,${dy}px)`;
     const bad = tgt < d.min, moved = tgt !== d.from;
     d.gh!.className = 'ghost' + (d.gt ? ' gl' : '') + (bad ? ' bad' : ''); d.gh!.style.cssText = d.gt ? `left:${E[c]! - 1}px;height:${G.H}px` : `left:${E[c]! + 3}px;width:${E[c + 1]! - E[c]! - 6}px;height:${G.H}px`;
-    const stx = d.gt ? (bad ? (d.rel ? `Too early. Its last task lands in step ${d.min}` : `Too early. Snaps to ${gateTxt(d.min)}`) : moved ? `Move to ${gateTxt(tgt)}` : 'No change') : bad ? `Too early. Step ${d.min} at the soonest` : moved ? `Move to step ${tgt}` : `Step ${tgt} (no change)`;
+    const stx = d.gt ? (bad ? (d.rel ? `Too early. Its last task lands in step ${d.min}` : `Too early. Snaps to ${gateTxt(d.min)}`) : moved ? `Move to ${gateTxt(tgt)}` : 'No change') : bad ? `Too early. The earliest is step ${d.min}` : moved ? `Move to step ${tgt}` : `Step ${tgt} (no change)`;
     d.gh!.firstChild!.textContent = stx;
     if (R) {
       const [lw, lc] = d.ln as [HTMLElement, HTMLElement], sp = s && !s.same && ('at' in s && s.at !== undefined ? (s.at === null ? 'off the priority list' : `priority ${s.at + 1}`) : s.ref ? `${s.after ? 'after' : 'before'} ${C.lbl[s.ref]}` : `into ${C.lbl[s.p!]}`);
-      const rw = s === false ? (R.pr ? 'Not here: drop it between tasks, or under Not prioritized' : rowNo(C, C.map[d.id]!)) : sp && !(bad || moved) ? s.txt || (s.ref ? 'Move to ' + sp : 'Move ' + sp) : sp;
+      const rw = s === false ? (R.pr ? "Can't drop here. Drop it between tasks, or under Not prioritized" : rowNo(C, C.map[d.id]!)) : sp && !(bad || moved) ? s.txt || (s.ref ? 'Move to ' + sp : 'Move ' + sp) : sp;
       lw.hidden = s === null; lc.hidden = !s; lw.className = 'rdl' + (s ? '' : ' bad'); lw.style.cssText = `top:${s ? s.y : (R.i + .5) * G.RH + dy}px;left:${R.x}px`; if (s) lc.style.cssText = `top:${s.y}px;left:0`;
       lw.firstChild!.textContent = bad || moved ? stx + (rw ? ' · ' + rw : '') : rw || 'No change';
     }
@@ -187,7 +187,7 @@ function rowReorder(kx: K) {
     const y = m.cy - m.lab.getBoundingClientRect().top, dy = Math.max(m.lo!, Math.min(m.hi!, y - m.ly0!)); m.blk!.forEach(el => el.style.transform = `translateY(${dy}px)`);
     const s = rowSlotAt(m as unknown as Slots, y, RH());
     m.tgt = s; m.ln!.className = 'rdl' + (s ? '' : ' bad'); m.ln!.style.cssText = `top:${s ? s.y : y}px;left:${m.x}px`;
-    m.ln!.firstChild!.textContent = s ? (s.same ? 'No change' : slotTxt(C, s)) : m.pr ? 'Not here: drop it between tasks, or under Not prioritized' : rowNo(C, C.map[m.id]!);
+    m.ln!.firstChild!.textContent = s ? (s.same ? 'No change' : slotTxt(C, s)) : m.pr ? "Can't drop here. Drop it between tasks, or under Not prioritized" : rowNo(C, C.map[m.id]!);
     if (vv && scrollY !== sy) m.raf = requestAnimationFrame(rowMvAt);
   }
   function rowMvEnd(cancel: boolean, esc?: boolean) {

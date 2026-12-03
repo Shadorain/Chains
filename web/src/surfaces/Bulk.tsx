@@ -84,8 +84,8 @@ export function BulkBar() {
     </Menu>
     <Pop id="bulk-ow" label="Set owner" trigger={<button className="btn sm" id="bulk-ow-btn">Owner<Ico n="chev-down" /></button>}>
       <form className="bulk-f" onSubmit={e => { e.preventDefault(); const o = owner.trim(); each(ids, it => { it.owner = o }) }}>
-        <label className="field">Owner<input id="bulk-ow-in" value={owner} placeholder="Blank clears it" onChange={e => setOwner(e.target.value)} /></label>
-        <button className="btn sm pri" id="bulk-ow-go">{`Set on ${n}`}</button></form>
+        <label className="field">Owner<input id="bulk-ow-in" value={owner} placeholder="Leave blank to clear the owner" onChange={e => setOwner(e.target.value)} /></label>
+        <button className="btn sm pri" id="bulk-ow-go">{`Set for ${n}`}</button></form>
     </Pop>
     <Menu id="bulk-rel" label="Move to release" trigger={<button className="btn sm" id="bulk-rel-btn" disabled={!tasks} title={tasks ? undefined : 'Only tasks have a release'}>Release<Ico n="chev-down" /></button>}>
       <MItem data-rel="" onSelect={() => setRelAll(ids, '')}>Same as feature</MItem><MItem data-rel="-" onSelect={() => setRelAll(ids, '-')}>No release</MItem><Sep />

@@ -44,7 +44,7 @@ const lbHtml = (w: number, W: number, kb: boolean) => <Sep cls="lbw" o="v" title
 
 const latePill = (C: Computed, id: string) => {
   const f = C.df[id]; if (!f || !(f.od || f.ls || f.rk)) return null;
-  return <LateFlag od={f.od} ls={f.ls} rk={f.rk} tips={{ od: `Overdue by ${days(f.od || 0)}`, ls: `Its step started ${days(f.ls || 0)} ago and it has not`, rk: f.rk ? (f.their ? 'The external team says this is at risk' : rkTxt(C, f)) : undefined }} />;
+  return <LateFlag od={f.od} ls={f.ls} rk={f.rk} tips={{ od: `Overdue by ${days(f.od || 0)}`, ls: `Its step started ${days(f.ls || 0)} ago, but it hasn't started yet`, rk: f.rk ? (f.their ? 'The external team says this is at risk' : rkTxt(C, f)) : undefined }} />;
 };
 /** One quiet meta per Work breakdown row: a date flag if there is one, else the owner, a milestone's note or an external's state. */
 const lrMeta = (C: Computed, it: Item, ef: string) => {
@@ -99,7 +99,7 @@ type Ctx = ReturnType<typeof mapBase>;
 function rowBits({ C, v, zf, sel, F, LW0, bx, step, rx, SC, cy }: Ctx) {
   const rxP = new Set(rx && F ? [...rx.need].filter(d => !rx.ids.has(d)) : []), rxN = rx ? rx.r.name || 'Untitled release' : '', rdn = (id: string) => rx && F && rx.ids.has(id) && C.done(id) ? ' rdn' : '';
   const preTip = (id: string) => rxP.has(id) ? `. Needed for ${rxN}, outside the release` : '';
-  const prePill = (id: string) => rxP.has(id) ? <i className="chip dir rpre" title={`Needed for ${rxN}: not in the release, but it must be done before the release can ship`}>Needed</i> : null;
+  const prePill = (id: string) => rxP.has(id) ? <i className="chip dir rpre" title={`Needed for ${rxN}. It isn't in the release, but it must be done before the release can ship`}>Needed</i> : null;
   const cdir = (id: string) => !SC || SC.base.has(id) ? '' : SC.up.has(id) ? 'fup' : SC.down.has(id) ? 'fdn' : '', dirTip = (id: string) => cdir(id) ? `. ${cdir(id) === 'fup' ? 'Upstream' : 'Downstream'} of ${C.lbl[sel!]}` : '';
   const dirPill = (id: string) => { const c = cdir(id); return c ? <i className={`chip dir ${c}`} title={c === 'fup' ? `Upstream: ${C.lbl[sel!]} waits on this` : `Downstream: this waits on ${C.lbl[sel!]}`}>{(c === 'fup' ? 'Up' : 'Down') + (LW0 < 300 ? '' : 'stream')}</i> : null };
   const pt: Record<string, PtGeo> = {}, ptM = (id: string, i: number) => { const x = bx(step(id)); pt[id] = { l: x - 16 * zf, r: x + 16 * zf, y: cy(i), h: 20 * zf, row: i } };
