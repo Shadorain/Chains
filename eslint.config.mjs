@@ -1,4 +1,4 @@
-// Lint for the server, scripts and page. `bun run lint` runs this and Ruff (tests/*.py).
+// Lint for the server, scripts, API tests and page. `bun run lint` runs this.
 import js from '@eslint/js';
 import tseslint from 'typescript-eslint';
 import reactHooks from 'eslint-plugin-react-hooks';
@@ -39,7 +39,7 @@ export default tseslint.config(
     },
   },
   {
-    files: ['server/**/*.ts', 'scripts/**/*.ts'],
+    files: ['server/**/*.ts', 'scripts/**/*.ts', 'tests/api/**/*.ts'],
     languageOptions: { globals: { ...globals.node, Bun: 'readonly' } },
     rules: {
       'no-restricted-imports': ['error', {
@@ -47,11 +47,13 @@ export default tseslint.config(
       }],
     },
   },
-  // PyVal is `any` at the JSON boundary until it takes `unknown`; String(v) there is Python's str(v) on purpose.
+  // PyVal is `any` at the JSON boundary until it takes `unknown`; String(v) there is the old server's str(v) on purpose.
   {
     files: ['server/py.ts', 'server/diff.ts', 'server/plans.ts', 'server/routes.ts', 'server/integrations/**/*.ts'],
     rules: { ...unsafeOff, '@typescript-eslint/no-base-to-string': 'off' },
   },
+  // The API suite reads replies as untyped JSON, as a client would.
+  { files: ['tests/api/**/*.ts'], rules: { ...unsafeOff, '@typescript-eslint/no-explicit-any': 'off' } },
   { files: ['web/**/*.{ts,tsx}', 'tests/visual/**/*.ts'], languageOptions: { globals: { ...globals.browser } } },
   {
     files: ['web/src/**/*.{ts,tsx}'],

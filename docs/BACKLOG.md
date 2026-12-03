@@ -64,5 +64,5 @@ No item is scheduled right now.
   server pulls and caches issues only when started with `--integrations`;
   *Send changes* writes back once an admin allows it.
 - **One binary and a React page** (Dec 2026, decisions 46 to 50): the Bun
-  server in `server/` with the React page from `web/` embedded; the Python
+  server in `server/` with the React page from `web/` embedded; the first
   server and the classic page are gone.

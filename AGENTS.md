@@ -53,19 +53,19 @@ checkout's root (gitignored). Read it if it exists.
    (`Bun.serve`, `bun:sqlite`, `node:*`); the page bundles react, react-dom
    and the Radix primitives and nothing else. No new runtime package without
    asking. No CDN, web fonts, outside assets or calls to outside hosts (see
-   *Working style* for the integrations exception). Python, Node and the
+   *Working style* for the integrations exception). Node and the
    `devDependencies` are dev tools only (decisions 46 to 50).
 2. **Never touch real data.** `data/` holds the owner's live `planner.db`.
    Don't read, change or commit it. Use your own folder:
    `bun run server/main.ts --port 8090 --data .data-dev`.
 3. **Old plans and old data folders must keep working.** Plan JSON is stored
    as is, in SQLite and in people's backup files, and a data folder from any
-   earlier version (the Python server's included) opens unchanged. New plan
+   earlier version (the first server's included) opens unchanged. New plan
    fields are optional with a default in `norm()` (`web/src/model/core.ts`);
    never rename or repurpose one. Schema changes are additive
    (`CREATE … IF NOT EXISTS`, `ALTER TABLE … ADD`).
 4. **The HTTP API is a contract.** Paths, statuses, JSON shapes and error
-   texts stay as `tests/test_server.py` and `tests/test_integrations.py` pin
+   texts stay as the API contract suite in `tests/api/` pins
    them; existing scripts and the page rely on them. Change one only on
    purpose, with the test.
 5. **Plan edits go through `mutate()`** (or `soft()` while typing) so Undo,
@@ -104,13 +104,12 @@ are gitignored.
 1. `bun run test`: the server's unit tests, the page's golden tests (the
    TS model against the classic model in `web/test/classic/`) and style tests.
 2. `bun run typecheck`: tsc over `server/`, `scripts/` and `web/`.
-3. `bun run lint`: ESLint over `server/`, `scripts/`, `web/` and `tests/visual/`
-   (`eslint.config.mjs`), then Ruff over `tests/*.py` (`ruff.toml`; install it
-   once with `pipx install ruff` or `pip install ruff`). Both must report 0.
-4. `bun run test:api` (`python3 -m unittest discover -s tests`): the API
-   contract suite against `bun run server/main.ts` (or
-   `PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64` for a built binary).
-   Python 3.8+, standard library only, test-time only.
+3. `bun run lint`: ESLint over `server/`, `scripts/`, `web/`, `tests/api/` and
+   `tests/visual/` (`eslint.config.mjs`). It must report 0.
+4. `bun run test:api` (`bun test --parallel tests/api`): the API contract
+   suite, black-box HTTP against `bun run server/main.ts` (or
+   `PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64` for a built binary), with
+   fake Jira, GitHub and GitLab servers. It needs a built page (`web/dist`).
 5. `bun run test:ui` (`cd tests/ui && npm ci --ignore-scripts && node
    smoke.mjs`): the jsdom smoke test (Node 18+); it builds the page and starts
    its own server. Add one or two `ok(...)` lines for each new feature.
@@ -187,7 +186,7 @@ Closed menus and dialogs are not in the DOM (`!$('#more')`). jsdom lacks
   `web/ARCHITECTURE.md`.
 - `scripts/build.ts`: builds the page, then the five binaries and
   `dist/SHA256SUMS`.
-- `tests/`: the API contract suite (Python), `tests/ui/smoke.mjs` (jsdom),
+- `tests/`: the API contract suite (`tests/api/`, bun test), `tests/ui/smoke.mjs` (jsdom),
   `tests/visual/shoot.ts` (screenshots).
 
 ## State: where things live

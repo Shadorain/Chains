@@ -72,7 +72,7 @@ describe("diff", () => {
     ]);
   });
 
-  test("dict and list values read as Python's sorted json.dumps, and long text is clipped in code points", () => {
+  test("dict and list values read as a sorted json.dumps, and long text is clipped in code points", () => {
     const b = plan();
     (b.items as Dict[])[1]!.color = { b: [1, 2.5], a: "é" };
     expect(rows(plan(), b)).toEqual([["t1", "Color", "", '{"a": "\\u00e9", "b": [1, 2.5]}']]);
@@ -81,7 +81,7 @@ describe("diff", () => {
   });
 });
 
-describe("JSON as Python writes it", () => {
+describe("JSON as the original server writes it", () => {
   test("separators, ensure_ascii and float repr", () => {
     expect(dumps({ a: [1, 2.5, 1e-7, 1.5e300, null, true], "é": "\u2028😀" })).toBe(
       '{"a": [1, 2.5, 1e-07, 1.5e+300, null, true], "\\u00e9": "\\u2028\\ud83d\\ude00"}');
