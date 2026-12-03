@@ -33,3 +33,6 @@ AGENTS.local.md
 /PRODUCT.md
 /DESIGN.md
 /.impeccable/
+
+# Built binaries (scripts/build.ts)
+dist/

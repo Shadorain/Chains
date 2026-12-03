@@ -1,0 +1,222 @@
+// The field-level change log: what one save changed, as rows people read in History.
+import { dumps, get, hkey, isDict, len, head, str, strip, truthy, type Dict, type PyVal } from "./py";
+
+export type Change = [item_id: unknown, item_type: string, item_name: unknown, field: string, old: unknown, new: unknown];
+
+const ITEM_FIELDS: [string, string][] = [
+  ["name", "Name"], ["key", "Ticket key"], ["url", "Link override"], ["parent", "Parent"],
+  ["owner", "Owner"], ["team", "Team"], ["status", "Status"],
+  ["startBy", "Start by"], ["due", "Due"], ["startedOn", "Started"],
+  ["doneOn", "Done"], ["blocker", "External blocker"], ["rel", "Release"],
+  ["earliest", "Pinned step"], ["gate", "Pinned gate"], ["target", "Target"], ["ref", "Their ticket"],
+  ["color", "Color"], ["notes", "Notes"],
+];
+const REL_FIELDS: [string, string][] = [["name", "Name"], ["target", "Target"], ["status", "Status"],
+  ["due", "Due"], ["gate", "Pinned gate"], ["notes", "Notes"]];
+export const STATUS: Record<string, string> = {
+  todo: "Not started", doing: "In progress", done: "Done", blocked: "Blocked",
+  pending: "Not delivered", committed: "Committed", atrisk: "At risk", delivered: "Delivered",
+  planned: "Planned", active: "In progress", released: "Released",
+};
+export const KIND: Record<string, string> = { obj: "objective", feat: "feature", task: "task", ms: "milestone", ext: "external" };
+
+/** dict.get on a plain lookup table: the key must be hashable, and only own string keys match. */
+export function lookup<T>(table: Record<string, T>, k: unknown, def: T | unknown): T | PyVal {
+  hkey(k);
+  return typeof k === "string" && Object.hasOwn(table, k) ? table[k] : def;
+}
+
+export function s(v: unknown): string {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "object") return dumps(v, { sortKeys: true });
+  return str(v);
+}
+
+export function clip(v: unknown, n = 600): string {
+  const t = s(v);
+  return len(t) <= n ? t : head(t, n - 1) + "…";
+}
+
+/** {id: item} for the dict entries of a list that have an "id", like {i["id"]: i for i in …}. */
+function byId(list: PyVal, needId: boolean): Map<unknown, Dict> {
+  const m = new Map<unknown, Dict>();
+  for (const i of list) if (isDict(i) && (!needId || Object.hasOwn(i, "id"))) m.set(hkey(needId ? i.id : get(i, "id")), i);
+  return m;
+}
+
+const blank = (v: unknown) => v === null || v === undefined || v === "";
+const px = (v: unknown) => (truthy(v) ? `${str(v)}px` : "default");
+
+/** The change rows for old becoming new: (item_id, item_type, item_name, field, old, new). */
+export function diff(oldIn: Dict | null, nw: Dict): Change[] {
+  const old: Dict = oldIn && truthy(oldIn) ? oldIn : {};
+  const out: Change[] = [];
+  const oi = byId(get(old, "items", []), true);
+  const ni = byId(get(nw, "items", []), true);
+  const names = new Map<unknown, unknown>();
+  for (const [k, v] of oi) names.set(k, get(v, "name", ""));
+  for (const [k, v] of ni) names.set(k, get(v, "name", ""));
+  const rels = new Map<unknown, unknown>();
+  for (const r of [...get(old, "releases", []), ...get(nw, "releases", [])]) {
+    if (isDict(r)) rels.set(hkey(get(r, "id")), get(r, "name", ""));
+  }
+
+  const show = (field: string, v: unknown): string => {
+    if (field === "status") return lookup(STATUS, v, s(v));
+    if (field === "parent") return truthy(v) ? (names.has(hkey(v)) ? (names.get(v) as string) : "") : "";
+    if (field === "rel") return v === "-" ? "None" : truthy(v) ? (rels.has(hkey(v)) ? (rels.get(v) as string) : "") : "";
+    return s(v);
+  };
+
+  const depTxt = (d: Dict): string => {
+    const lag = truthy(get(d, "lag")) ? (d.lag as number) : 0;
+    const lagS = truthy(lag) ? (lag > 0 ? "+" : "-") + str(Math.abs(lag)) : "";
+    const id = hkey(get(d, "id"));
+    return `${str(names.has(id) ? names.get(id) : "?")} ${str(get(d, "type", "FS"))}${lagS}${get(d, "st") === "blocked" ? " blocked" : ""}`;
+  };
+
+  if (s(get(old, "title")) !== s(get(nw, "title")) && truthy(old)) {
+    out.push(["plan", "plan", get(nw, "title", ""), "Plan name", get(old, "title", ""), get(nw, "title", "")]);
+  }
+  // Map layout settings (planner issue #53): each step's own width, the task box width and what task boxes show.
+  const ttl = get(nw, "title", "");
+  let ow = get(old, "stepW"), nwW = get(nw, "stepW");
+  ow = isDict(ow) ? ow : {};
+  nwW = isDict(nwW) ? nwW : {};
+  const stepKeys = [...new Set([...Object.keys(ow), ...Object.keys(nwW)])]
+    .sort((a, b) => len(a) - len(b) || (a < b ? -1 : a > b ? 1 : 0));
+  for (const k of stepKeys) {
+    if (s(get(ow, k)) !== s(get(nwW, k))) out.push(["plan", "plan", ttl, `Step ${k} width`, px(get(ow, k)), px(get(nwW, k))]);
+  }
+  if (s(get(old, "taskW")) !== s(get(nw, "taskW"))) {
+    const tw = (v: unknown) => (truthy(v) ? `${str(v)}px` : "Fill the step");
+    out.push(["plan", "plan", ttl, "Task box width", tw(get(old, "taskW")), tw(get(nw, "taskW"))]);
+  }
+  if ((get(old, "taskLabel") === "key") !== (get(nw, "taskLabel") === "key")) {
+    const tl = (v: unknown) => (v === "key" ? "Ticket key only" : "ID and name");
+    out.push(["plan", "plan", ttl, "Task box shows", tl(get(old, "taskLabel")), tl(get(nw, "taskLabel"))]);
+  }
+  // Live sync link (optional `sync`: {int, scope}): which integration and which issues the plan follows.
+  const link = (d: unknown) => (isDict(d) && truthy(get(d, "int")) ? `${str(d.int)}: ${str(get(d, "scope", ""))}` : "");
+  if (link(get(old, "sync")) !== link(get(nw, "sync"))) {
+    out.push(["plan", "plan", ttl, "Live sync", link(get(old, "sync")), link(get(nw, "sync"))]);
+  }
+  // Plan settings that change what every reader sees: where ticket links point, how ids show, the as-of date.
+  if (s(get(old, "ticketUrl")) !== s(get(nw, "ticketUrl"))) {
+    out.push(["plan", "plan", ttl, "Ticket link address", s(get(old, "ticketUrl")), s(get(nw, "ticketUrl"))]);
+  }
+  if ((get(old, "itemIds") === "key") !== (get(nw, "itemIds") === "key")) {
+    const ids = (v: unknown) => (v === "key" ? "Ticket keys" : "Outline numbers");
+    out.push(["plan", "plan", ttl, "Item IDs", ids(get(old, "itemIds")), ids(get(nw, "itemIds"))]);
+  }
+  const oc = get(old, "cal"), nc = get(nw, "cal");
+  const oa = s(get(isDict(oc) ? oc : {}, "asof"));
+  const na = s(get(isDict(nc) ? nc : {}, "asof"));
+  if (oa !== na) out.push(["plan", "plan", ttl, "As-of date", oa, na]);
+  // Priority order (planner issue #73): at most one line per save. One task moved, ranked or taken off the list
+  // shows on that task ("Priority 3 → 2"); anything more is one plan line with the old and new order.
+  const pc = prioChange(prio(old, oi, ni), prio(nw, ni, ni), ni, ttl);
+  if (pc) out.push(pc);
+
+  for (const [iid, it] of ni) {
+    const kind = lookup(KIND, get(it, "type"), get(it, "type", ""));
+    if (!oi.has(iid)) {
+      out.push([iid, kind, get(it, "name", ""), "Created", "", get(it, "name", "")]);
+      continue;
+    }
+    const was = oi.get(iid)!;
+    for (const [f, label] of ITEM_FIELDS) {
+      const a = get(was, f), b = get(it, f);
+      if (s(a) !== s(b) && !(blank(a) && blank(b))) out.push([iid, kind, get(it, "name", ""), label, show(f, a), show(f, b)]);
+    }
+    const od = byId(get(was, "deps", []), false);
+    const nd = byId(get(it, "deps", []), false);
+    for (const [did, d] of nd) {
+      if (!od.has(did)) out.push([iid, kind, get(it, "name", ""), "Link added", "", depTxt(d)]);
+      else if (dumps(od.get(did), { sortKeys: true }) !== dumps(d, { sortKeys: true })) {
+        const o = od.get(did)!;
+        // Only the line's hand nudge on the map changed (planner issue #36): say so, not "Link changed".
+        if (dumps(noNudge(o), { sortKeys: true }) === dumps(noNudge(d), { sortKeys: true })) {
+          out.push([iid, kind, get(it, "name", ""), "Line position", depTxt(d) + pos(o), depTxt(d) + pos(d)]);
+        } else {
+          out.push([iid, kind, get(it, "name", ""), "Link changed", depTxt(o) + note(o), depTxt(d) + note(d)]);
+        }
+      }
+    }
+    for (const [did, d] of od) {
+      if (!nd.has(did)) out.push([iid, kind, get(it, "name", ""), "Link removed", depTxt(d), ""]);
+    }
+  }
+  for (const [iid, it] of oi) {
+    if (!ni.has(iid)) out.push([iid, lookup(KIND, get(it, "type"), ""), get(it, "name", ""), "Deleted", get(it, "name", ""), ""]);
+  }
+
+  const orl = byId(get(old, "releases", []), false);
+  const nrl = byId(get(nw, "releases", []), false);
+  for (const [rid, r] of nrl) {
+    if (!orl.has(rid)) {
+      out.push([rid, "release", get(r, "name", ""), "Created", "", get(r, "name", "")]);
+      continue;
+    }
+    for (const [f, label] of REL_FIELDS) {
+      if (s(get(orl.get(rid), f)) !== s(get(r, f))) {
+        out.push([rid, "release", get(r, "name", ""), label, s(get(orl.get(rid), f)), s(get(r, f))]);
+      }
+    }
+  }
+  for (const [rid, r] of orl) {
+    if (!nrl.has(rid)) out.push([rid, "release", get(r, "name", ""), "Deleted", get(r, "name", ""), ""]);
+  }
+  return out;
+}
+
+/** A plan's priority list: task ids in rank order, each once, leaving out tasks not in `keep` (deleted ones). */
+export function prio(d: Dict, items: Map<unknown, Dict>, keep: Map<unknown, Dict>): string[] {
+  const v = get(d, "prio");
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const i of Array.isArray(v) ? v : []) {
+    if (typeof i === "string" && !seen.has(i) && keep.has(i) && get(items.get(i) ?? {}, "type") === "task") {
+      seen.add(i);
+      out.push(i);
+    }
+  }
+  return out;
+}
+
+const listEq = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+/** The change-log row for priority list a becoming b, or null when it's the same. */
+export function prioChange(a: string[], b: string[], items: Map<unknown, Dict>, ttl: unknown): Change | null {
+  if (listEq(a, b)) return null;
+  const n = Math.min(a.length, b.length);
+  let lo = 0;
+  while (lo < n && a[lo] === b[lo]) lo++;
+  let hi = 0;
+  while (hi < n - lo && a[a.length - 1 - hi] === b[b.length - 1 - hi]) hi++;
+  // A task whose move alone explains the change (two neighbours swapping give two: the larger move, then the one
+  // that went up, wins). Ranks are 1-based; a task off the list counts as after the end.
+  const cands = [...new Set([...a.slice(lo, a.length - hi), ...b.slice(lo, b.length - hi)])]
+    .filter(t => listEq(a.filter(x => x !== t), b.filter(x => x !== t)));
+  const pos = (l: string[], t: string) => (l.includes(t) ? l.indexOf(t) : l.length);
+  if (cands.length) {
+    // max() keeps the first of equal keys; the key is (size of the move, moved up).
+    let t = cands[0]!;
+    const key = (t: string): [number, number] => [Math.abs(pos(a, t) - pos(b, t)), pos(a, t) > pos(b, t) ? 1 : 0];
+    for (const c of cands.slice(1)) {
+      const [k0, k1] = key(c), [m0, m1] = key(t);
+      if (k0 > m0 || (k0 === m0 && k1 > m1)) t = c;
+    }
+    const rank = (l: string[]) => (l.includes(t) ? String(l.indexOf(t) + 1) : "Not prioritized");
+    return [t, KIND.task!, get(items.get(t), "name", ""), "Priority", rank(a), rank(b)];
+  }
+  const lbl = (t: string) => strip(str(truthy(get(items.get(t), "key")) ? items.get(t)!.key : "")) || str(get(items.get(t), "name", ""));
+  const top = (l: string[]) => l.map((t, i) => `${i + 1} ${lbl(t)}`).join(", ") || "None";
+  return ["plan", "plan", ttl, "Priority order", top(a), top(b)];
+}
+
+const note = (d: Dict) => (truthy(get(d, "note")) ? ` (${str(d.note)})` : "");
+
+const noNudge = (d: Dict): Dict => Object.fromEntries(Object.entries(d).filter(([k]) => k !== "nudge"));
+
+const pos = (d: Dict) => (truthy(get(d, "nudge")) ? ", adjusted" : ", automatic");

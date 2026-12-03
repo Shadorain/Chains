@@ -1,4 +1,5 @@
-// UI smoke test: starts server.py with a throwaway data folder, loads the page
+// UI smoke test: starts the server (server.py, or PLANNER_SERVER_CMD such as "bun run server/main.ts") with a
+// throwaway data folder, loads the page
 // in jsdom, creates the sample plan and clicks through the main features.
 //   cd tests/ui && npm install && npm test
 // Dev-only: jsdom is never needed to run Relyk Chains itself.
@@ -14,9 +15,10 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const port = await new Promise(r => {const s = net.createServer().listen(0, () => {const p = s.address().port; s.close(() => r(p))})});
 const data = mkdtempSync(join(tmpdir(), 'planner-ui-'));
-const py = process.platform === 'win32' ? 'python' : 'python3';
+// PLANNER_SERVER_CMD is split on spaces and run from the repo root, as the Python tests do.
+const cmd = process.env.PLANNER_SERVER_CMD ? process.env.PLANNER_SERVER_CMD.trim().split(/\s+/) : [process.platform === 'win32' ? 'python' : 'python3', join(ROOT, 'server.py')];
 // --integrations only allows outside calls; the checks below never make one (the base URL they save is never synced).
-const srv = spawn(py, [join(ROOT, 'server.py'), '--port', String(port), '--data', data, '--integrations', '--integrations-admin-token', 'smoke-admin-token'], {env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
+const srv = spawn(cmd[0], [...cmd.slice(1), '--port', String(port), '--data', data, '--integrations', '--integrations-admin-token', 'smoke-admin-token'], {cwd: ROOT, env: {...process.env, PLANNER_QUIET: '1'}, stdio: 'ignore'});
 const base = `http://127.0.0.1:${port}/`;
 let fails = 0, errors = [];
 const ok = (cond, msg) => {console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) fails++};

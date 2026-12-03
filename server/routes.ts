@@ -1,0 +1,135 @@
+// The plan endpoints under /api. Each runs inside one transaction; the caller sends the reply after commit.
+import type { Database } from "bun:sqlite";
+import { VERSION } from "./config";
+import { checkPlan, createPlan, logChange, planById, planRow, rev, savePlan, text, viewMerge, viewStrip, type PlanRow } from "./plans";
+import { dumps, eq, get, head, loads, now, pyInt, str, strftime, strip, truthy, type Dict } from "./py";
+
+export type Reply = [body: unknown, status: number];
+
+const err = (code: number, msg: string, extra: Dict = {}): Reply => [{ error: msg, ...extra }, code];
+
+const listArgs = (q: Map<string, string>, k: string, def: number, max: number) => Math.max(1, Math.min(pyInt(q.get(k) ?? def), max));
+
+/** Return [body, status] for /api/<p…>. */
+export function route(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, user: string): Reply {
+  const is = (...want: string[]) => p.length === want.length && want.every((w, i) => p[i] === w);
+  if (is("health")) return [{ ok: true, version: VERSION }, 200];
+  if (is("plans") && method === "GET") {
+    const arch = q.get("archived") === "1";
+    const rows = con.query("SELECT * FROM plans WHERE archived=? ORDER BY updated DESC").all(arch ? 1 : 0) as PlanRow[];
+    return [rows.map(r => planRow(r)), 200];
+  }
+  if (is("plans") && method === "POST") {
+    let data = get(b, "data");
+    if (data !== null) checkPlan(data);
+    let name = text(get(b, "name"), "Plan name") as string | null;
+    if (truthy(get(b, "copy_from"))) {
+      const src = con.query("SELECT data,name FROM plans WHERE id=?").get(text(b.copy_from, "copy_from") as string) as
+        { data: string; name: string } | null;
+      if (!src) return err(404, "Plan to copy not found");
+      data = loads(src.data);
+      delete data.sample;
+      if (!name) name = "Copy of " + src.name;
+    }
+    const pid = createPlan(con, name, data, user);
+    return [planRow(planById(con, pid)!, true), 201];
+  }
+  if (is("export")) {
+    const rows = con.query("SELECT * FROM plans ORDER BY name").all() as PlanRow[];
+    return [{ exported: now(), version: VERSION, plans: rows.map(r => planRow(r, true)) }, 200];
+  }
+  if (p.length >= 2 && p[0] === "plans") {
+    const pid = p[1]!;
+    const r = planById(con, pid);
+    if (!r) return err(404, "Plan not found");
+    const rest = p.slice(2);
+    const restIs = (...want: string[]) => rest.length === want.length && want.every((w, i) => rest[i] === w);
+    if (!rest.length) {
+      if (method === "GET") return [planRow(r, true), 200];
+      if (method === "PUT") {
+        const raw = get(b, "data");
+        if (raw === null || typeof raw !== "object" || Array.isArray(raw)) return err(400, "Missing plan data");
+        const data = checkPlan(raw);
+        const note = text(get(b, "note"), "Note") as string | null;
+        // Only view state (tab, collapsed rows, timeline) changed: keep it, but it is not an edit, so
+        // no new rev, no version and no conflict for whoever is really editing.
+        const base = Object.hasOwn(b, "base_rev") ? rev(b.base_rev) : r.rev;
+        const stored = loads(r.data) as Dict;
+        if (!note && eq(viewStrip(stored), viewStrip(data))) {
+          const blob = dumps(viewMerge(stored, data), { compact: true });
+          con.query("UPDATE plans SET data=? WHERE id=?").run(blob, pid);
+          // A stale client gets its own base_rev back, so its next real save still conflicts.
+          return [{ rev: base, updated: r.updated, unchanged: true }, 200];
+        }
+        if (base !== r.rev && !truthy(get(b, "force"))) return err(409, "conflict", { rev: r.rev, updated: r.updated, updated_by: r.updated_by });
+        const [nrev, ts, n] = savePlan(con, pid, data, user, note);
+        return [{ rev: nrev, updated: ts, changes: n }, 200];
+      }
+      if (method === "PATCH") {
+        if (Object.hasOwn(b, "archived")) {
+          if (typeof b.archived !== "boolean") return err(400, "archived must be true or false");
+          con.query("UPDATE plans SET archived=? WHERE id=?").run(b.archived ? 1 : 0, pid);
+          logChange(con, [pid, r.rev, now(), user, "plan", "plan", r.name, b.archived ? "Archived" : "Restored from archive", "", ""]);
+        }
+        if (truthy(get(b, "name"))) {
+          const data = loads(r.data) as Dict;
+          data.title = head(str(b.name), 200);
+          savePlan(con, pid, data, user);
+        }
+        return [planRow(planById(con, pid)!), 200];
+      }
+      if (method === "DELETE") {
+        if (!r.archived) return err(400, "Archive a plan before deleting it");
+        con.query("DELETE FROM plans WHERE id=?").run(pid);
+        return [{ deleted: pid }, 200];
+      }
+    }
+    if (restIs("versions") && method === "GET") {
+      const lim = listArgs(q, "limit", 200, 2000);
+      return [con.query("SELECT id,rev,ts,user,note,nchanges FROM versions WHERE plan_id=? ORDER BY id DESC LIMIT ?").all(pid, lim), 200];
+    }
+    if (restIs("versions") && method === "POST") {
+      // Snapshotting the stored copy is only right if the client is looking at it.
+      if (Object.hasOwn(b, "base_rev") && rev(b.base_rev) !== r.rev) {
+        return err(409, "conflict", { rev: r.rev, updated: r.updated, updated_by: r.updated_by });
+      }
+      const note = head(strip((text(get(b, "note"), "Note") as string | null) || "Saved version"), 200) || "Saved version";
+      const [nrev, ts] = savePlan(con, pid, loads(r.data) as Dict, user, note, true);
+      return [{ rev: nrev, updated: ts }, 200];
+    }
+    if (rest.length === 2 && rest[0] === "versions" && method === "GET") {
+      const v = con.query("SELECT * FROM versions WHERE plan_id=? AND id=?").get(pid, rest[1]!) as Dict | null;
+      if (!v) return err(404, "Version not found");
+      const d: Dict = { ...v };
+      delete d.created;
+      d.data = loads(v.data as string);
+      return [d, 200];
+    }
+    if (restIs("restore") && method === "POST") {
+      const vid = get(b, "version_id");
+      if (typeof vid !== "number" || !Number.isInteger(vid)) return err(400, "version_id must be a whole number");
+      const v = con.query("SELECT * FROM versions WHERE plan_id=? AND id=?").get(pid, vid) as { ts: number; data: string } | null;
+      if (!v) return err(404, "Version not found");
+      const note = `Restored version from ${strftime("%b %d %H:%M", v.ts)}`;
+      const [nrev, ts, n] = savePlan(con, pid, loads(v.data) as Dict, user, note, true);
+      return [{ rev: nrev, updated: ts, changes: n, data: loads(v.data) }, 200];
+    }
+    if (restIs("changes") && method === "GET") {
+      const lim = listArgs(q, "limit", 300, 5000);
+      let sql = "SELECT * FROM changes WHERE plan_id=?";
+      const args: (string | number)[] = [pid];
+      if (q.get("item")) {
+        sql += " AND item_id=?";
+        args.push(q.get("item")!);
+      }
+      if (q.get("before")) {
+        sql += " AND id<?";
+        args.push(pyInt(q.get("before")));
+      }
+      sql += " ORDER BY id DESC LIMIT ?";
+      args.push(lim);
+      return [con.query(sql).all(...args), 200];
+    }
+  }
+  return err(404, "Unknown endpoint");
+}

@@ -1,0 +1,151 @@
+// GitLab self-managed or gitlab.com, REST v4 with a PRIVATE-TOKEN. Scope: group/project, optionally milestone:Title.
+// Epics (Premium) become features over their issues; "blocks" issue links become links.
+// Keys are group/project#iid; epics are group&iid.
+import { get, isDict, or, quote, str, strip, truthy, urlencode, urlparse, type PyVal } from "../py";
+import {
+  at, day, gitAllowed, gitCat, gitKeyOk, INT_MAX, INT_PAGES, iter, num, og, rec, refKey, refScope, step,
+  type Provider, type Rec, type StepResult,
+} from "./common";
+import { http, IntError, type IntCfg } from "./http";
+
+const call = (cfg: IntCfg, method: string, path: string, body?: unknown) =>
+  http(cfg, method, String(cfg.base_url).replace(/\/+$/, "") + "/api/v4/" + path, { "PRIVATE-TOKEN": str(or(cfg.token, "")) }, body);
+
+/** group/project#iid from an issue's web_url, below the base URL's own path (GitLab under https://host/gitlab). */
+function keyOf(cfg: IntCfg, i: PyVal): string {
+  let path = urlparse(str(or(get(i, "web_url"), ""))).path;
+  const pre = urlparse(str(or(cfg.base_url, ""))).path.replace(/\/+$/, "");
+  if (pre && path.startsWith(pre + "/")) path = path.slice(pre.length);
+  const m = /^\/([^/]+(?:\/[^/]+)*)\/-\/(?:issues|work_items)\/(\p{Nd}+)/u.exec(path);
+  return m ? `${m[1]}#${m[2]}` : "";
+}
+
+async function user(cfg: IntCfg, who: string): Promise<unknown> {
+  const found = iter(or(await call(cfg, "GET", "users?" + urlencode([["search", who]])), []));
+  const w = who.toLowerCase();
+  const exact = found.filter(u => [str(get(u, "name", "")).toLowerCase(), str(get(u, "username", "")).toLowerCase()].includes(w));
+  const pick = exact.length ? exact : found.length === 1 ? found : [];
+  if (!pick.length) throw new IntError(`No single GitLab user matches "${who}"`);
+  return at(pick[0], "id");
+}
+
+export const GitLab: Provider = {
+  kind: "gitlab", label: "GitLab",
+  scope_hint: "group/project, optionally milestone:Title",
+  deployments: [["cloud", "GitLab.com"], ["server", "Self-managed"]],
+  cloud_base: "https://gitlab.com",
+  cloud_hosts: ["gitlab.com"],
+  fields: ["base_url", "project", "ca_file", "insecure", "allow", "allow_http"],
+  hints: {
+    cloud_say: "Fixed for GitLab.com. The server only calls it because it was started with --integrations.",
+    cloud_token_label: "Access token",
+    cloud_token: "A GitLab.com personal, group or project access token with the api scope (read_api is enough to read).",
+    base_url: "https://gitlab.example.mil", base_say: "Your GitLab's own https:// address, without /api/v4.",
+    token_label: "Access token",
+    token: "A personal, group or project access token with the api scope (read_api is enough to read).",
+    project: "group/project", allow_label: "Projects plans may follow", allow: "acme/shop, acme",
+    allow_say: "group/project entries, or a group to allow all its projects, separated by commas.",
+  },
+
+  key_ok: (cfg, key) => gitKeyOk(cfg, key),
+  owns: () => ["name", "status", "owner", "due"],
+
+  async test(cfg) {
+    const me = or(await call(cfg, "GET", "user"), {});
+    return `Connected as ${str(or(get(me, "name"), or(get(me, "username"), "unknown user")))}`;
+  },
+
+  async pull(cfg, scope) {
+    const [proj, ms] = refScope(scope, ["project", "group/project"]);
+    gitAllowed(cfg, proj, "GitLab");
+    const pq = quote(proj, "");
+    const q: [string, unknown][] = [["scope", "all"], ["per_page", 100]];
+    if (ms) q.push(["milestone", ms]);
+    const issues: PyVal[] = [];
+    for (let page = 1; page <= INT_PAGES; page++) {
+      const got = or(await call(cfg, "GET", `projects/${pq}/issues?${urlencode([...q, ["page", page]])}`), []);
+      if (!Array.isArray(got)) throw new IntError("GitLab answered with something other than a list of issues");
+      issues.push(...got.filter(i => isDict(i)));
+      if (got.length < 100 || issues.length >= INT_MAX) break;
+    }
+    const recs: Rec[] = [];
+    const epics = new Map<string, PyVal>();
+    for (const i of issues.slice(0, INT_MAX)) {
+      const key = keyOf(cfg, i);
+      if (!key) continue;
+      const labels = iter(or(get(i, "labels"), [])).map(l => str(l));
+      const ep = or(get(i, "epic"), {});
+      const ek = truthy(get(ep, "iid")) ? `${proj.replace(/\/[^/]+$/, "")}&${num(ep.iid)}` : "";
+      if (ek) epics.set(ek, ep);
+      const blocks: string[] = [];
+      for (const l of iter(or(await call(cfg, "GET", `projects/${pq}/issues/${num(get(i, "iid"))}/links`), []))) {
+        if (isDict(l) && get(l, "link_type") === "blocks" && keyOf(cfg, l)) blocks.push(keyOf(cfg, l));
+      }
+      const a = iter(or(get(i, "assignees"), truthy(get(i, "assignee")) ? [i.assignee] : []));
+      recs.push(rec({
+        key, url: or(get(i, "web_url"), ""), title: or(get(i, "title"), ""), type: or(get(i, "issue_type"), "issue"),
+        status: get(i, "state", ""), status_category: gitCat(get(i, "state"), labels),
+        assignee: a.length ? get(or(a[0], {}), "name", "") : "", due: day(get(i, "due_date")),
+        done: day(get(i, "closed_at")), parent_key: ek, blocks, labels,
+        release: truthy(get(i, "milestone")) ? og(get(i, "milestone"), "title", "") : "",
+      }));
+    }
+    for (const [ek, ep] of epics) {
+      let full: PyVal = {};
+      const gid = get(ep, "group_id");
+      if (typeof gid === "number" && Number.isInteger(gid)) {
+        try {
+          full = or(await call(cfg, "GET", `groups/${gid}/epics/${str(at(ep, "iid"))}`), {});
+        } catch (e) {
+          if (!(e instanceof IntError)) throw e;
+          full = {}; // epics need Premium; without them the issues still come in, ungrouped
+        }
+      }
+      recs.push(rec({
+        key: ek, url: or(get(full, "web_url"), or(get(ep, "url"), "")), title: or(get(full, "title"), or(get(ep, "title"), ek)),
+        type: "Epic", status: get(full, "state", ""), status_category: gitCat(get(full, "state"), []), due: day(get(full, "due_date")),
+      }));
+    }
+    return recs;
+  },
+
+  async push(cfg, ch) {
+    const ref = refKey(ch.key);
+    if (!ref) return [["key", false, `${str(ch.key)} is not a GitLab issue reference`]];
+    const path = `projects/${quote(ref[0], "")}/issues/${ref[1]}`;
+    const out: StepResult[] = [];
+    if (Object.hasOwn(ch, "status")) {
+      await step(out, "GitLab", "status", async () => {
+        if (!["todo", "doing", "done"].includes(ch.status as string)) throw new IntError("GitLab issues are only open or closed");
+        await call(cfg, "PUT", path, { state_event: ch.status === "done" ? "close" : "reopen" });
+      });
+    }
+    if (Object.hasOwn(ch, "assignee")) {
+      const who = strip(str(or(ch.assignee, "")));
+      await step(out, "GitLab", "assignee", async () => call(cfg, "PUT", path, { assignee_ids: who ? [await user(cfg, who)] : [] }));
+    }
+    if (Object.hasOwn(ch, "due")) await step(out, "GitLab", "due", () => call(cfg, "PUT", path, { due_date: or(ch.due, null) }));
+    for (const other of iter(or(ch.blocks, []))) {
+      const o = refKey(other);
+      if (!o) {
+        out.push([`blocks ${str(other)}`, false, `${str(other)} is not a GitLab issue reference`]);
+        continue;
+      }
+      await step(out, "GitLab", `blocks ${str(other)}`, () => call(cfg, "POST", path + "/links", {
+        target_project_id: o[0], target_issue_iid: o[1], link_type: "blocks" }));
+    }
+    return out;
+  },
+
+  async create(cfg, it) {
+    const project = str(or(cfg.project, ""));
+    if (!refKey(project + "#1")) throw new IntError("Set the project for new issues (group/project) in Settings > Integrations > GitLab");
+    gitAllowed(cfg, project, "GitLab");
+    const body: Record<string, unknown> = { title: or(it.title, "Untitled") };
+    if (day(it.due)) body.due_date = day(it.due);
+    const r = or(await call(cfg, "POST", `projects/${quote(project, "")}/issues`, body), {});
+    const key = keyOf(cfg, r);
+    if (!key) throw new IntError("GitLab did not return the new issue");
+    return [key, or(get(r, "web_url"), "")];
+  },
+};
