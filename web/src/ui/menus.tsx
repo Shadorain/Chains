@@ -5,9 +5,11 @@
 // - the content is portalled into <body>, carries the classic id, class (.menu) and aria-label, sits 6px under its
 //   button and stays 8px inside the window, opening upward when there's more room above (the account menu);
 // - it's mounted only while open, so a closed menu's id is absent (the classic page kept it hidden).
+import * as CM from '@radix-ui/react-context-menu';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import * as PO from '@radix-ui/react-popover';
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Ico } from './Icon';
 
 interface Common { id: string; label?: string; className?: string; trigger: ReactElement; children: ReactNode; open?: boolean; onOpenChange?: (o: boolean) => void }
 
@@ -59,4 +61,18 @@ export function Pop(p: Common & { role?: string; labelledBy?: string; data?: Par
       </PO.Content>
     </PO.Portal>
   </PO.Root>;
+}
+
+// ------------------------------------------------------------------ context menus (surfaces/ContextMenus.tsx)
+/** A context menu item, as Item: a <button role=menuitem>; onSelect runs as the menu closes. */
+export function CtxItem({ onSelect, disabled, children, ...rest }: { onSelect?: () => void; disabled?: boolean; children: ReactNode } & Partial<Record<`data-${string}` | 'id' | 'className' | 'title' | 'aria-label', string>>) {
+  return <CM.Item asChild disabled={disabled} onSelect={onSelect}><button {...rest} aria-disabled={disabled ? 'true' : undefined}>{children}</button></CM.Item>;
+}
+export const CtxSep = () => <CM.Separator asChild><hr /></CM.Separator>;
+/** A submenu in the same .menu shell; its trigger opens it on hover, Right or Enter. */
+export function CtxSub({ label, icon, id, children }: { label: string; icon?: string; id: string; children: ReactNode }) {
+  return <CM.Sub>
+    <CM.SubTrigger asChild><button data-sub={id}>{icon ? <Ico n={icon} /> : null}{label}<Ico n="chev-right" c="sub-chev" /></button></CM.SubTrigger>
+    <CM.Portal><CM.SubContent id={'cm-' + id} className="menu" sideOffset={4} collisionPadding={8} loop style={inFlow('context-menu')}>{children}</CM.SubContent></CM.Portal>
+  </CM.Sub>;
 }

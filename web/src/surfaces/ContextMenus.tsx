@@ -1,0 +1,236 @@
+// Right-click menus (decision 55): one Radix ContextMenu for the whole page. A capture-phase listener works out what
+// was right-clicked (an item, the multi-selection, a dependency line, a step header, a plan or release in the sidebar,
+// empty map space) and opens the menu there through a hidden trigger; anything else, and every text field, keeps the
+// browser's own menu. The ContextMenu key and Shift+F10 open it on the focused element, a long press on touch.
+// Each entry runs an action the page already has.
+import * as CM from '@radix-ui/react-context-menu';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { exportText } from '../model/export';
+import { tasksUnder } from '../model/compute';
+import { KIND, mk, nid, TYPES, XS } from '../model/core';
+import type { Item, LinkType } from '../model/types';
+import { download, fileSafe } from '../state/api';
+import { addHome, addItem, collapseFeatures, expandAll, openRel, zoomBy, zoomTo } from '../state/actions';
+import { usePlan } from '../state/hooks';
+import { del, go } from '../state/items';
+import { delRel, relShow } from '../state/releases';
+import { archivePlan, duplicatePlan, editView, mutate, openPlan, setView, store } from '../state/store';
+import { Ico } from '../ui/Icon';
+import { CtxItem as I, CtxSep as Sep, CtxSub as Sub, inFlow } from '../ui/menus';
+import { bulkStatus, chainAll, deleteAll, mselClear, setRelAll, STATUS } from './Bulk';
+import { openCal } from './Editor';
+import { setStatus } from './ItemEditor';
+import { lineLink } from './mapDrag';
+import { openItem } from './QuickEdit';
+
+type Tgt = { k: 'item'; id: string } | { k: 'multi' } | { k: 'line'; id: string; from: string } | { k: 'step'; s: number }
+  | { k: 'plan'; id: string } | { k: 'rel'; id: string } | { k: 'map' };
+
+/** What a right-click on t is for, or null to leave the browser's menu (text fields, anything without actions). */
+function resolve(t: Element): Tgt | null {
+  if (t.closest('input,textarea,select,[contenteditable]:not([contenteditable=false]),.menu,[role=dialog]')) return null;
+  const { v, plan: { C } } = store.get(), d = (s: string) => t.closest<HTMLElement>(s)?.dataset;
+  let x;
+  if ((x = d('#plans [data-plan]'))) return { k: 'plan', id: x.plan! };
+  if ((x = d('[data-rp]')) && x.rp) return { k: 'rel', id: x.rp };
+  if ((x = d('#grid [data-rmk]'))) return { k: 'rel', id: x.rmk! };
+  if ((x = d('#relv .rr[data-rel]'))) return { k: 'rel', id: x.rel! };
+  if ((x = d('#grid .lk[data-lk]'))) return { k: 'line', id: x.lk!, from: x.from! };
+  if ((x = d('#grid .lnh[data-li]'))) { const l = lineLink(+x.li!); return l ? { k: 'line', ...l } : null }
+  if ((x = d('#grid .ch[data-step]'))) return { k: 'step', s: +x.step! };
+  if ((x = d('#grid [data-id],#ganttv [data-id],#gridv [data-open],#gridv td[data-id]'))) {
+    const id = x.id ?? x.open!; if (!C.map[id]) return null;
+    return v.msel.length > 1 && v.msel.includes(id) ? { k: 'multi' } : { k: 'item', id };
+  }
+  if (t.closest('#grid .chart,#grid .labels')) return { k: 'map' };
+  return null;
+}
+
+/** Long press on touch: how long, and how far the finger may drift. */
+const HOLD = 550, DRIFT = 10;
+
+export function ContextMenus() {
+  const [tgt, setTgt] = useState<Tgt | null>(null), trig = useRef<HTMLSpanElement>(null), from = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    const open = (el: Element, t: Tgt, x: number, y: number) => {
+      from.current = el instanceof HTMLElement ? el : null; setTgt(t);
+      trig.current!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y }));
+    };
+    const at = (el: Element) => { const r = el.getBoundingClientRect(); return [r.left + Math.min(16, r.width / 2), r.bottom] as const };
+    let hold: { t: number; x: number; y: number } | null = null, held = 0;
+    const cancel = () => { if (hold) clearTimeout(hold.t); hold = null };
+    const menu = (e: MouseEvent) => {
+      if (e.target === trig.current || Date.now() - held < 800) { if (e.target !== trig.current) e.preventDefault(); return }
+      cancel();
+      const el = e.target as Element, t = resolve(el); if (!t) return;
+      e.preventDefault(); e.stopPropagation();
+      const [x, y] = e.clientX || e.clientY ? [e.clientX, e.clientY] : at(el); open(el, t, x, y);
+    };
+    const key = (e: KeyboardEvent) => {
+      if (!(e.key === 'ContextMenu' || e.shiftKey && e.key === 'F10')) return;
+      const el = document.activeElement; if (!el || el === document.body) return;
+      const t = resolve(el); if (!t) return;
+      e.preventDefault(); e.stopPropagation(); open(el, t, ...at(el));
+    };
+    const down = (e: PointerEvent) => {
+      cancel(); if (e.pointerType !== 'touch') return;
+      const el = e.target as Element, t = resolve(el); if (!t) return;
+      hold = { x: e.clientX, y: e.clientY, t: window.setTimeout(() => { hold = null; held = Date.now(); open(el, t, e.clientX, e.clientY) }, HOLD) };
+    };
+    const move = (e: PointerEvent) => { if (hold && Math.abs(e.clientX - hold.x) + Math.abs(e.clientY - hold.y) > DRIFT) cancel() };
+    // The finger lifting after a long press would click what's under it.
+    const click = (e: MouseEvent) => { if (Date.now() - held < 800) { e.preventDefault(); e.stopPropagation() } };
+    document.addEventListener('contextmenu', menu, true); document.addEventListener('keydown', key, true);
+    document.addEventListener('pointerdown', down, true); document.addEventListener('pointermove', move, true);
+    document.addEventListener('pointerup', cancel, true); document.addEventListener('pointercancel', cancel, true); document.addEventListener('click', click, true);
+    return () => {
+      cancel();
+      document.removeEventListener('contextmenu', menu, true); document.removeEventListener('keydown', key, true);
+      document.removeEventListener('pointerdown', down, true); document.removeEventListener('pointermove', move, true);
+      document.removeEventListener('pointerup', cancel, true); document.removeEventListener('pointercancel', cancel, true); document.removeEventListener('click', click, true);
+    };
+  }, []);
+  return <CM.Root modal={false} onOpenChange={o => { if (!o) setTgt(null) }}>
+    <CM.Trigger asChild><span ref={trig} className="cm-anchor" aria-hidden="true"></span></CM.Trigger>
+    <CM.Portal>
+      <CM.Content id="cm" className="menu" aria-label="Actions" collisionPadding={8} loop style={inFlow('context-menu')}
+        // Focus goes back to what was right-clicked when it can hold focus; an action that moved focus keeps it.
+        onCloseAutoFocus={e => { e.preventDefault(); const a = document.activeElement; if ((!a || a === document.body || a === trig.current) && from.current?.isConnected) from.current.focus({ preventScroll: true }) }}>
+        {tgt ? <Body t={tgt} /> : null}
+      </CM.Content>
+    </CM.Portal>
+  </CM.Root>;
+}
+
+function Body({ t }: { t: Tgt }) {
+  switch (t.k) {
+    case 'item': return <ItemMenu id={t.id} />;
+    case 'multi': return <MultiMenu />;
+    case 'line': return <LineMenu id={t.id} from={t.from} />;
+    case 'step': return <StepMenu s={t.s} />;
+    case 'plan': return <PlanMenu id={t.id} />;
+    case 'rel': return <RelMenu id={t.id} />;
+    case 'map': return <MapMenu />;
+  }
+}
+
+const later = (f: () => void) => requestAnimationFrame(f);
+/** A submenu whose one entry does it: a second, deliberate step before deleting. */
+const Confirm = ({ label, sure, onFire }: { label: string; sure: string; onFire: () => void }) =>
+  <Sub id="del" label={label}><I data-cm="del-yes" className="danger" onSelect={onFire}>{sure}</I></Sub>;
+function RelSub({ ids, feat }: { ids: string[]; feat?: boolean }) {
+  const { S } = usePlan(), set = (r: string) => feat ? mutate((_, C) => { C.map[ids[0]!]!.rel = r }) : setRelAll(ids, r);
+  return <Sub id="rel" label="Move to release">
+    {feat ? null : <I data-rel="" onSelect={() => set('')}>Same as feature</I>}<I data-rel="-" onSelect={() => set(feat ? '' : '-')}>No release</I>
+    {S.releases.length ? <Sep /> : null}{S.releases.map(r => <I key={r.id} data-rel={r.id} onSelect={() => set(r.id)}>{r.name || 'Untitled release'}</I>)}
+  </Sub>;
+}
+/** A new task right after it, under the same feature, opened in the drawer: one Undo step. */
+function addAfter(n: Item) {
+  const it = mk(nid(), 'task', n.parent, 'New task');
+  mutate(S => { S.items.splice(S.items.indexOf(S.items.find(i => i.id === n.id)!) + 1, 0, it) });
+  openItem(it.id, { full: true, key: true });
+}
+
+function ItemMenu({ id }: { id: string }) {
+  const { C } = usePlan(), n = C.map[id]!, leaf = n.type === 'task' || n.type === 'ms' || n.type === 'ext', grp = n.type === 'obj' || n.type === 'feat';
+  const opts: [string, string][] = n.type === 'ms' ? [['todo', 'When links are met'], ['done', 'Reached']] : n.type === 'ext' ? XS : STATUS;
+  const cur = n.type === 'ms' && n.status !== 'done' ? 'todo' : n.status, under = grp ? tasksUnder(C, n).length : 0;
+  return <>
+    <p className="cm-hd">{`${KIND[n.type]} ${C.lbl[id] || ''}`}</p>
+    {leaf ? <I data-cm="quick" onSelect={() => later(() => openItem(id, { el: document.querySelector(`[data-id="${id}"]`) }))}>Quick edit</I> : null}
+    <I data-cm="panel" onSelect={() => later(() => openItem(id, { full: true, key: true }))}><Ico n="panel" />Open in panel</I>
+    {leaf ? <Sub id="status" label="Status">{opts.map(([v, l]) => <I key={v} data-st={v} onSelect={() => setStatus(id, v)}>{l}{v === cur ? <Ico n="check" c="cm-on" /> : null}</I>)}</Sub> : null}
+    <Sep />
+    <I data-cm="dep" onSelect={() => later(() => { openItem(id, { full: true }); later(() => document.getElementById('f-pick')?.click()) })}><Ico n="link" />Add dependency</I>
+    {n.type === 'task' ? <I data-cm="after" onSelect={() => addAfter(n)}><Ico n="plus" />Add a task after it</I> : null}
+    {grp ? <I data-cm="add" onSelect={() => addItem(n.type === 'obj' ? 'feat' : 'task', id)}><Ico n="plus" />{n.type === 'obj' ? 'Add a feature' : 'Add a task'}</I> : null}
+    {grp ? <I data-cm="fold" onSelect={() => editView((_, C) => { C.map[id]!.collapsed = !C.map[id]!.collapsed })}>{n.collapsed ? 'Expand' : 'Collapse'}</I> : null}
+    {n.type === 'task' || n.type === 'feat' ? <RelSub ids={[id]} feat={n.type === 'feat'} /> : null}
+    <Sep />
+    <Confirm label="Delete" sure={grp ? `Delete ${C.lbl[id]} with ${under} ${under === 1 ? 'task' : 'tasks'}` : `Delete ${C.lbl[id]}`} onFire={() => del(id)} />
+  </>;
+}
+
+function MultiMenu() {
+  const { C } = usePlan(), ids = store.get().v.msel.filter(id => C.map[id]), n = ids.length, bar = (b: string) => later(() => document.getElementById(b)?.click());
+  return <>
+    <p className="cm-hd">{`${n} selected`}</p>
+    <Sub id="status" label="Status">{STATUS.map(([v, l]) => <I key={v} data-st={v} onSelect={() => bulkStatus(ids, v)}>{l}</I>)}</Sub>
+    <I data-cm="owner" onSelect={() => bar('bulk-ow-btn')}><Ico n="user" />Set owner…</I>
+    <RelSub ids={ids} />
+    <I data-cm="dates" onSelect={() => bar('bulk-dt-btn')}><Ico n="calendar" />Shift dates…</I>
+    <I data-cm="chain" onSelect={() => chainAll(ids)}><Ico n="link" />Link in order</I>
+    <Sep />
+    <Confirm label="Delete" sure={`Delete ${n} items`} onFire={() => deleteAll(ids)} />
+    <I data-cm="clear" onSelect={mselClear}><Ico n="x" />Clear selection</I>
+  </>;
+}
+
+function LineMenu({ id, from }: { id: string; from: string }) {
+  const { C } = usePlan(), l = C.map[id]?.deps.find(x => x.id === from); if (!l) return null;
+  const edit = (f: (S: Item['deps'][number] | undefined) => void) => mutate((_, C) => f(C.map[id]?.deps.find(x => x.id === from)));
+  return <>
+    <p className="cm-hd">{`${C.lbl[from]} → ${C.lbl[id]}`}</p>
+    <Sub id="type" label="Link type">{(Object.keys(TYPES) as LinkType[]).map(k => <I key={k} data-lt={k} onSelect={() => edit(x => { if (x) x.type = k })}>{`${k}: ${TYPES[k]}`}{k === l.type ? <Ico n="check" c="cm-on" /> : null}</I>)}</Sub>
+    <I data-cm="lag" onSelect={() => later(() => go(id, from))}>{`Lag${l.lag ? ` (${l.lag})` : ''}…`}</I>
+    <Sep />
+    <I data-cm="unlink" className="danger" onSelect={() => mutate((_, C) => { const o = C.map[id]; if (o) o.deps = o.deps.filter(x => x.id !== from) })}>Delete link</I>
+  </>;
+}
+
+function StepMenu({ s }: { s: number }) {
+  const { S } = usePlan(), own = !!S.stepW?.[s];
+  return <>
+    <p className="cm-hd">{`Step ${s}`}</p>
+    <I data-cm="st-reset" disabled={!own} onSelect={() => mutate(S => { if (S.stepW) delete S.stepW[s] })}>Reset its width</I>
+    <I data-cm="st-all" onSelect={() => later(() => openCal())}><Ico n="settings" />Step widths in Plan settings</I>
+  </>;
+}
+
+/** Plan actions act on the open plan, so a plan that isn't open is opened first. */
+const onPlan = (id: string, f: () => void | Promise<void>) => async () => { if (store.get().cur?.id !== id && !await openPlan(id)) return; await f() };
+function PlanMenu({ id }: { id: string }) {
+  const name = store.get().plans.find(p => p.id === id)?.name || 'Untitled plan';
+  const rename = () => { later(() => { const t = document.getElementById('ttl') as HTMLInputElement | null; t?.focus(); t?.select() }) };
+  const json = () => { const S = store.get().plan.S; download('relyk-chains-' + fileSafe(S.title) + '.json', exportText(S)) };
+  return <>
+    <p className="cm-hd">{name}</p>
+    <I data-cm="p-open" onSelect={() => void onPlan(id, () => {})()}>Open</I>
+    <I data-cm="p-rename" onSelect={() => void onPlan(id, rename)()}>Rename</I>
+    <I data-cm="p-dup" onSelect={() => void onPlan(id, duplicatePlan)()}><Ico n="copy" />Duplicate</I>
+    <I data-cm="p-json" onSelect={() => void onPlan(id, json)()}><Ico n="download" />Export plan file (JSON)</I>
+    <Sep />
+    <I data-cm="p-arch" onSelect={() => void onPlan(id, archivePlan)()}><Ico n="archive" />Archive</I>
+  </>;
+}
+
+function RelMenu({ id }: { id: string }) {
+  const { C } = usePlan(), x = C.rel.find(r => r.r.id === id); if (!x) return null;
+  return <>
+    <p className="cm-hd">{x.r.name || 'Untitled release'}</p>
+    <I data-cm="r-page" onSelect={() => openRel(id)}><Ico n="flag" />Open its page</I>
+    <I data-cm="r-edit" onSelect={() => later(() => { setView({ selRel: id, sel: null }); later(() => document.getElementById('f-name')?.focus()) })}>Edit</I>
+    <I data-cm="r-map" onSelect={() => { relShow(id); setView({ view: 'map', selRel: id, sel: null }) }}><Ico n="map" />Show on the map</I>
+    <Sep />
+    <Confirm label="Delete" sure={`Delete ${x.r.name || 'the release'}; tasks keep their place`} onFire={() => delRel(id)} />
+  </>;
+}
+
+function MapMenu() {
+  const { C } = usePlan(), sel = store.get().v.sel, home = (k: 'feat' | 'task') => addHome(C, sel, k);
+  const add: [string, ReactNode, (() => void) | null][] = [
+    ['obj', 'Objective', () => addItem('obj')], ['feat', 'Feature', home('feat') && (() => addItem('feat', home('feat')!.id))],
+    ['task', 'Task', home('task') && (() => addItem('task', home('task')!.id))], ['ms', 'Milestone', () => addItem('ms')], ['ext', 'External dependency', () => addItem('ext')],
+  ];
+  return <>
+    <Sub id="add" label="Add" icon="plus">{add.map(([k, l, f]) => <I key={k} data-add={k} disabled={!f} onSelect={f ?? undefined}>{l}</I>)}</Sub>
+    <Sep />
+    <I data-cm="zin" onSelect={() => zoomBy(1)}><Ico n="zoom-in" />Zoom in</I>
+    <I data-cm="zout" onSelect={() => zoomBy(-1)}><Ico n="zoom-out" />Zoom out</I>
+    <I data-cm="zfit" onSelect={() => zoomTo(1)}>Reset zoom to 100%</I>
+    <Sep />
+    <I data-cm="exp" onSelect={expandAll}>Expand all</I>
+    <I data-cm="col" onSelect={collapseFeatures}>Collapse features</I>
+  </>;
+}

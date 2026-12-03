@@ -462,7 +462,12 @@ function sizing(kx: K) {
   return { lbEnd, stEnd, tzEnd };
 }
 
+/** The drawn map's geometry while it's installed, for lineLink(). */
+let geoNow: (() => Geo) | null = null;
+/** The link a drawn line (data-li) stands for: the item that waits (id) and the one it waits on (from). */
+export function lineLink(li: number) { const g = geoNow?.().lines[li]; return g ? { id: g.n.id, from: g.l.id } : null }
 export function installMap(x: MapCtx): () => void {
+  geoNow = x.geo;
   const { board } = x, ac = new AbortController(), on = <E extends Event>(t: EventTarget, type: string, f: (e: E) => void, o: AddEventListenerOptions = {}) => t.addEventListener(type, f as EventListener, { ...o, signal: ac.signal });
   const grid = x.grid, kx: K = { x, board, on, geo: x.geo, grid, hdrBottom: () => q(grid(), '.hdr')!.getBoundingClientRect().bottom };
   const dragEnd = barDrags(kx), rowMvEnd = rowReorder(kx), lkEnd = linkDraw(kx), lnEnd = lineNudge(kx);
@@ -509,7 +514,7 @@ export function installMap(x: MapCtx): () => void {
     if (el.dataset.lk) { go(el.dataset.lk, el.dataset.from); requestAnimationFrame(() => document.getElementById('lt-' + el.dataset.from)?.focus()); return }
     openItem(el.dataset.id!, { full: e.shiftKey, el, key: true });
   });
-  return () => { ac.abort(); lkHide(); tgHide(); drag = rowMv = ld = lnd = pan = lb = stD = tz = null };
+  return () => { geoNow = null; ac.abort(); lkHide(); tgHide(); drag = rowMv = ld = lnd = pan = lb = stD = tz = null };
 }
 const toggle = (id: string) => editView((S, C) => { const k = (TOGK as Record<string, keyof Plan>)[id]; if (k) (S as unknown as Record<string, boolean>)[k] = !S[k]; else C.map[id]!.collapsed = !C.map[id]!.collapsed });
 

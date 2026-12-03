@@ -252,3 +252,9 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .bulk-n{padding:0 var(--s2);font-weight:var(--w-medium);white-space:nowrap}
 .bulk-f{display:flex;flex-direction:column;gap:var(--s3);padding:var(--s2)}
 .bulk-f .field{margin-top:0}
+/* Context menus (surfaces/ContextMenus.tsx): the .menu shell at the pointer, opened through a zero-size anchor. */
+.cm-anchor{position:fixed;top:0;left:0;width:0;height:0;overflow:hidden}
+.menu .cm-hd{margin:0;padding:var(--s2) var(--s3);font-size:var(--t-xs);color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.menu [role^=menuitem] .sub-chev,.menu [role^=menuitem] .cm-on{margin-left:auto}
+.menu [role^=menuitem].danger,.menu [role^=menuitem].danger>.ico{color:var(--red)}
+.menu [role^=menuitem][data-state=open]{background:var(--hover)}

@@ -1,6 +1,12 @@
 // Release actions and wording shared by the release page, the map's Releases row and the editor (views.js).
 import type { RelStat } from '../model/types';
-import { editView } from './store';
+import { editView, mutate, setView } from './store';
+
+/** Deletes a release; its tasks keep their place and fall back to their feature's release. */
+export function delRel(rid: string) {
+  mutate(S => { S.releases = S.releases.filter(x => x.id !== rid); S.items.forEach(i => { if (i.rel === rid) i.rel = '' }) });
+  setView({ selRel: null });
+}
 
 /** Opens the objectives and features holding a release's tasks and the outside tasks they wait on, so each has its own bar on the map. */
 export function relShow(id: string) {
