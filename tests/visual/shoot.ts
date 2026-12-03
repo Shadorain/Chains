@@ -69,6 +69,16 @@ const STATES: State[] = [
   ed('ed-rel', add('rel')),
   ed('plan-settings', press('#more-btn'), press('[data-m="plan"]')),
   menu2('map-collapsed', '#col'),
+  // The Grid's Name column dragged wider (#91).
+  { name: 'grid-name-wide', run: async p => { await press('#tab-grid')(p); const b = (await p.$('#gridv th.nmc .gnw'))!.boundingBox(), r = (await b)!; await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.mouse.move(r.x + 160, r.y + r.height / 2, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(150) } },
+  // Someone else saved the open plan (#56): showing the tab checks at once.
+  { name: 'plan-updated', run: async p => { await p.evaluate(async () => {
+    const id = localStorage.getItem('planner.last')!, u = '/api/plans/' + encodeURIComponent(id), sv = await (await fetch(u)).json();
+    // Only notes change (unseen on the map), and differently each time: an unchanged save makes no new rev, so no update.
+    sv.data.items.find((i: { type: string }) => i.type === 'task').notes = 'Alex, rev ' + sv.rev;
+    await fetch(u, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-User': 'Alex' }, body: JSON.stringify({ data: sv.data, base_rev: sv.rev }) });
+    document.dispatchEvent(new Event('visibilitychange'));
+  }); await p.waitForSelector('#toast:not([hidden])'); await p.waitForTimeout(400) } },
 ];
 const CSV = 'Task name,Owner,Start,Finish,Predecessors,Status,Feature\nDesign,Ann,3/4/2027,3/14/2027,,Done,UI\nBuild,Bo,3/15/2027,4/30/2027,1,In progress,UI\nTest,Cy,5/3/2027,5/20/2027,2,,QA\n';
 const THEMES = ['light', 'dark'] as const;

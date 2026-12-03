@@ -1,5 +1,5 @@
 // UI smoke test for the page (the React app in web/), run in jsdom against a real server with a throwaway data folder.
-//   cd tests/ui && npm install && node smoke.mjs
+//   cd tests/ui && npm ci --ignore-scripts && node smoke.mjs
 // It starts the server from source (bun run server/main.ts, after building web/dist; needs bun on PATH, or BUN=/path/to/bun),
 // or PLANNER_SERVER_CMD, for example a built binary: PLANNER_SERVER_CMD=../../dist/relyk-chains-linux-x64 node smoke.mjs
 //
@@ -650,6 +650,26 @@ try {
     $$('#gridv td[data-k]')[0].click(); await sleep(20); const outStart = !tab({shiftKey: true}); await sleep(20); const on = tab(); await sleep(20);
     ok(outEnd && backEnd && outStart && on, 'Tab past the last grid cell, or Shift+Tab before the first, leaves the Grid; inside it moves between cells');
     $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await sleep(20)}
+  // Grid Name column width (#91): drag the header's right edge, arrow keys, double-click to reset; a press there
+  // selects no cell and doesn't close the editor
+  {const at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5, isPrimary: true}));
+    const edge = () => $('#gridv th.nmc .gnw'), gw = () => parseFloat($('#gridv').style.getPropertyValue('--gnw')), saved = () => w.localStorage.getItem('planner.gnw');
+    const dragTo = async x => {at(edge(), 'pointerdown', 320); at(edge(), 'pointermove', x); await sleep(40); at(w, 'pointerup', x); at(edge(), 'click', x); await sleep(30)};
+    const dblPress = async () => {for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0); at(w, 'pointerup', 0); at(edge(), 'click', 0)} await sleep(30)};
+    ok(gw() === 320 && edge().getAttribute('role') === 'separator' && edge().getAttribute('aria-label') === 'Name column width', 'the Grid Name column is 320px with a labelled resize edge');
+    $('#gridv td.rn[data-open]').click(); await sleep(40);
+    await dragTo(420);
+    ok(gw() === 420 && saved() === '420' && edge().getAttribute('aria-valuenow') === '420' && !$('#gridv td.sel, #gridv td.editing') && isOpen(), 'dragging the Name edge widens the column and remembers it, without selecting a cell or closing the editor');
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true, cancelable: true})); await sleep(30);
+    ok(gw() === 410 && d.activeElement === edge() && !$('#gridv td.sel'), 'Left arrow on the focused edge narrows it and keeps focus');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    ok(gw() === 410 && edge().getAttribute('aria-valuenow') === '410', 'the width survives a re-render');
+    $('#gridv [data-gsort]').click(); await sleep(30);
+    await dragTo(0);
+    ok(gw() === 160 && saved() === '160', 'the Name column stops at 160px');
+    await dblPress();
+    ok(gw() === 320 && !saved() && isOpen(), 'double-clicking the edge resets it to 320px and keeps the editor open');
+    $('#dr [data-act=close]').click(); await sleep(30)}
   {const cell = (c, k) => $$(`#gridv td[data-k=${k}]`).find(t => t.parentNode.querySelector('.gcd')?.textContent === c);
     const typeIn = async (td, v) => {td.dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(20); const inp = td.querySelector('input'); Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(inp, v); inp.dispatchEvent(new w.Event('input', {bubbles: true})); await sleep(10); inp.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true})); await sleep(50)};
     ok(cell('1.1.3', 'deps').textContent === '1.1.2 FF', 'grid dependencies show the ID and link type');
@@ -821,7 +841,10 @@ try {
   ok($('#plans .rli.on').dataset.plan === id && w.localStorage.getItem('planner.last') === id, 'clicking a plan opens it and remembers it');
 
   // a save that conflicts with another writer opens the conflict dialog once, holds autosave, and Keep mine saves
+  // The page is hidden meanwhile, so the check for other people's saves (#56) can't load theirs before the edit.
+  const vis = st => {Object.defineProperty(d, 'visibilityState', {value: st, configurable: true}); d.dispatchEvent(new w.Event('visibilitychange'))};
   {const url = origin + 'api/plans/' + encodeURIComponent(id);
+    vis('hidden');
     await sleep(1200); const sv = await (await fetch(url)).json();
     await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({data: {...sv.data, title: sv.data.title + ' (theirs)'}, base_rev: sv.rev})});
     let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT' && String(u).includes('api/plans/')) puts++; return f0(u, o)};
@@ -832,7 +855,38 @@ try {
     $('#cf-keep').click(); await sleep(600);
     const after = await (await fetch(url)).json();
     ok(!$('#cfd') && puts === 2 && after.rev === sv.rev + 2, `Keep mine saves over it and closes the dialog (${puts} PUT, rev ${sv.rev}→${after.rev})`);
-    w.fetch = f0}
+    w.fetch = f0; vis('visible'); await sleep(300)}
+
+  // Someone else's save shows on the open plan without a reload (#56): the editor stays open on the same item, undo
+  // can't take their change back, and a field with focus waits until it is left. Showing the tab runs the check at once
+  // (there is no Store.poll global to call).
+  {const url = origin + 'api/plans/' + encodeURIComponent(id), check = async () => {vis('hidden'); vis('visible'); await sleep(400)};
+    const theirs = async f => {const sv = await (await fetch(url)).json(); f(sv.data.items.filter(i => i.type === 'task'));
+      const r = await fetch(url, {method: 'PUT', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({data: sv.data, base_rev: sv.rev})}); return (await r.json()).rev};
+    const nameOf = id => $(`#grid .lr[data-id="${id}"] .nm`)?.textContent;
+    let puts = 0; const f0 = w.fetch; w.fetch = (u, o) => {if (o && o.method === 'PUT') puts++; return f0(u, o)};
+    $('#grid .lr.task').click(); await sleep(40); const tid = $('#grid .lr.task').dataset.id, other = $$('#grid .lr.task')[1].dataset.id;
+    typeTo($('#f-name'), 'Mine first'); $('#f-name').dispatchEvent(new w.Event('change', {bubbles: true}));
+    $('#f-name').blur(); await sleep(1500); puts = 0;
+    const rev = await theirs(ts => {ts.find(t => t.id === tid).name = 'Named by Alex'; ts.find(t => t.id === other).name = 'Also Alex'});
+    await check();
+    ok((await api('plans/' + encodeURIComponent(id))).rev === rev && $('#grid .lr.on')?.dataset.id === tid && isOpen() && $('#f-name').value === 'Named by Alex' && nameOf(other) === 'Also Alex', 'another person\'s save loads into the open plan, keeping the open editor');
+    ok($('#toast').textContent.startsWith('Updated with Alex\'s changes') && $('#save').title.includes('by Alex') && $('#undo').disabled, 'a note says whose changes loaded, and Undo can\'t revert them');
+    $('#f-name').focus(); await theirs(ts => {ts.find(t => t.id === tid).name = 'Alex again'}); await check();
+    ok($('#f-name').value === 'Named by Alex' && nameOf(tid) === 'Named by Alex', 'a newer version waits while a plan field has focus');
+    $('#f-name').blur(); await sleep(400);
+    ok($('#f-name').value === 'Alex again' && puts === 0, `it loads once the field is left, with nothing saved back (${puts} PUT)`);
+    vis('hidden'); await theirs(ts => {ts.find(t => t.id === tid).name = 'While hidden'});
+    vis('visible'); await sleep(400);
+    ok(nameOf(tid) === 'While hidden', 'coming back to the tab checks right away');
+    const np = await (await fetch(origin + 'api/plans', {method: 'POST', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({name: 'Alex plan'})})).json();
+    await check(); const listed = () => $$('#plans [data-plan]').map(r => r.dataset.plan);
+    ok(listed().includes(np.id), 'a plan someone else creates appears in the sidebar');
+    await fetch(origin + 'api/plans/' + np.id, {method: 'PATCH', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}, body: JSON.stringify({archived: true})});
+    await check();
+    ok(!listed().includes(np.id) && puts === 0, 'and leaves it when they archive it');
+    await fetch(origin + 'api/plans/' + np.id, {method: 'DELETE', headers: {'Content-Type': 'application/json', 'X-User': 'Alex'}});
+    $('#dr [data-act=close]').click(); await sleep(30); w.fetch = f0}
 
   // Account menu: name and theme are per browser, outside the plan
   const thm = () => [d.documentElement.dataset.theme || 'system', $('#acct [aria-pressed=true]')?.dataset.thm, w.localStorage.getItem('planner.theme')].join();
@@ -1201,6 +1255,21 @@ try {
 
 
   ok(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+
+  // Behind a sign-in proxy (--trust-user-header) the server's name replaces the typed one, read only. The page reads
+  // the server's health once, at load (no Store.db.init global), so a second page loads with health saying so.
+  {let ld2; const dom2 = new JSDOM(html, {url: base, runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, beforeParse(w2) {
+      w2.ResizeObserver = class {observe() {} unobserve() {} disconnect() {}}; w2.Element.prototype.scrollIntoView = () => {}; w2.scrollTo = () => {};
+      w2.fetch = (u, o) => String(u).endsWith('api/health') ? Promise.resolve(new Response(JSON.stringify({ok: true, version: 'x', signin: true, user: 'Alex Kim'}), {status: 200})) : fetch(new URL(u, base), o);
+      w2.localStorage.setItem('planner.user', 'Smoke test'); ld2 = new Promise(r => w2.addEventListener('load', r))}});
+    const w2 = dom2.window, $2 = s => w2.document.querySelector(s); await ld2; await sleep(1500);
+    $2('#acct-btn').click(); await sleep(50);
+    $2('#me').focus(); $2('#me').dispatchEvent(new w2.Event('change', {bubbles: true}));
+    ok($2('#me').readOnly && $2('#me').value === 'Alex Kim' && $2('#me-n').textContent === 'Alex Kim' && $2('#avi').textContent === 'AK' && $2('#acct-btn').title.startsWith('Signed in as Alex Kim') && $2('#me-h').textContent.includes('sign-in') && w2.localStorage.getItem('planner.user') === 'Smoke test', 'signed in through a proxy, Your name shows the sign-in name read only and leaves the typed one alone');
+    w2.close();
+    $('#acct-btn').click(); await sleep(50);
+    ok(!$('#me').readOnly && $('#me').value === 'Smoke test' && !$('#me-h').textContent.includes('sign-in'), 'without a sign-in proxy Your name is typed as before');
+    pclick($('#tal')); await sleep(30)}
 } catch (e) {
   console.log('FAIL crashed: ' + (e.stack || e)); fails++;
 } finally {

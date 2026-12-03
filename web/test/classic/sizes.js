@@ -88,6 +88,53 @@ Core.grid.addEventListener('keydown',e=>{
  lbSet(Core.geo.LW0+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10));
  Core.grid.querySelector('.lbw[tabindex]')?.focus({preventScroll:true});
 });
+// The Grid's Name column width (#91), a per-viewer preference too (localStorage 'planner.gnw', loaded in wiring.js;
+// null is the default, GNDEF). gnWidth() keeps it between GNMIN and 70% of the Grid's visible width. Drag the Name
+// header's right edge (.gnw, rendered by renderGrid) or focus it and press Left/Right; double-click resets it. Only
+// the CSS variable --gnw on #gridv changes, so the table isn't rebuilt while the edge is dragged.
+const GNMIN=160,GNDEF=320;
+let gnW=null,gn=null,gnRaf=0,gnTap=null;
+const gnMax=()=>Math.max(GNMIN,Math.floor(($('#gridv').clientWidth||960)*.7));
+const gnWidth=()=>Math.min(gnMax(),Math.max(GNMIN,Math.round(gnW??GNDEF)));
+const gnHtml=()=>Core.sepHandle('gnw','v','Drag to resize the Name column. Double-click to reset it',{label:'Name column width',min:GNMIN,max:gnMax(),now:gnWidth()});
+// Applies the width to the Grid on screen: after each renderGrid() and each change.
+function gnApply(){
+ const b=$('#gridv'),h=b.querySelector('.gnw'),w=gnWidth();b.style.setProperty('--gnw',w+'px');
+ if(h){h.setAttribute('aria-valuenow',String(w));h.setAttribute('aria-valuemax',String(gnMax()))}
+}
+// Set the width to w (null: the default), within the limits unless exact (a cancelled drag restores as it was).
+function gnSet(w,exact){
+ gnW=w===null||exact?w:Math.min(gnMax(),Math.max(GNMIN,Math.round(w)));gnApply();Scroll.hsFit('grid');
+ Store.LS.set('planner.gnw',gnW===null?'':String(gnW));
+}
+// Stopped at the edge, so a press there never selects or edits a cell; noClick at the end keeps it from counting as a
+// click outside the editor. A second press within 500ms is the double-click, as for the Work breakdown edge.
+$('#gridv').addEventListener('pointerdown',e=>{
+ if(!e.target.closest('.gnw'))return;e.stopPropagation();
+ if(e.button!==0)return;e.preventDefault();
+ const t=gnTap,dbl=t&&e.timeStamp-t.ts<500&&Math.abs(e.clientX-t.x)<6;gnTap=dbl?null:{ts:e.timeStamp,x:e.clientX};
+ if(dbl)gnSet(null);
+ gn={x0:e.clientX,w0:gnWidth(),w:gnWidth(),prev:gnW,on:false};
+});
+function gnMove(e){
+ if(!gn)return;
+ if(!gn.on){if(Math.abs(e.clientX-gn.x0)<3)return;gn.on=true;document.documentElement.classList.add('gndrag')}
+ e.preventDefault();gn.w=gn.w0+e.clientX-gn.x0;
+ if(!gnRaf)gnRaf=requestAnimationFrame(()=>{gnRaf=0;if(gn)gnSet(gn.w)});
+}
+function gnEnd(cancel){
+ if(!gn)return;const g=gn;gn=null;cancelAnimationFrame(gnRaf);gnRaf=0;
+ Core.noClick=true;setTimeout(()=>{Core.noClick=false},0);
+ if(!g.on)return;gnTap=null;document.documentElement.classList.remove('gndrag');
+ if(cancel)gnSet(g.prev,true);else gnSet(g.w);
+}
+window.addEventListener('pointermove',gnMove,{passive:false});
+window.addEventListener('pointerup',()=>gnEnd(false));
+window.addEventListener('pointercancel',()=>gnEnd(true));
+$('#gridv').addEventListener('keydown',e=>{
+ if(!e.target.matches('.gnw')||(e.key!=='ArrowLeft'&&e.key!=='ArrowRight'))return;e.preventDefault();
+ gnSet(gnWidth()+(e.key==='ArrowLeft'?-1:1)*(e.shiftKey?50:10));
+});
 // Step widths (#53). Each step can have its own width, saved with the plan (S.stepW: pixels at 100% zoom by step
 // number) so everyone sees the same layout and line nudges land in the same place. Steps without one use the default
 // width: a per-viewer preference (stDef; localStorage 'planner.stepw', loaded in wiring.js; null fits the steps to
@@ -273,13 +320,15 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'&&lb){lbEnd(true);return}
  if(e.key==='Escape'&&stD){stEnd(true);return}
  if(e.key==='Escape'&&drD){drEnd(true);return}
+ if(e.key==='Escape'&&gn){gnEnd(true);return}
  // Esc closes the topmost thing first: a dialog (not the conflict one, which needs an answer), a menu, a side panel, then full screen.
  if(e.key==='Escape'){const o=document.querySelector('.ov:not([hidden]):not(#cfd)');if(o){if(o.id==='apd')Wiring.apClose();else Core.dlgClose(o);return}if(Wiring.menuOn){Wiring.menuClose(true);return}if(Store.histOpen&&!sel&&!selRel&&!Core.calOpen){Store.histOpen=false;HistV.renderHist();$('#hist-btn').focus();return}if(sel||selRel||Core.calOpen)Editor.closeEditor();else if(fsOn)fullScreen(false)}
  if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!e.shiftKey&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName||'')){e.preventDefault();Core.undo()}
 });
 const ns={
- drApply,DRMIN,exportText,lbHtml,LBMIN,LBNARROW,lbWidth,pnW,stClamp,stHtml,stMin,stOwn,tlBody,tlMax,TLMIN,zClamp,zoomUi,
+ drApply,DRMIN,exportText,gnApply,gnHtml,GNMIN,lbHtml,LBMIN,LBNARROW,lbWidth,pnW,stClamp,stHtml,stMin,stOwn,tlBody,tlMax,TLMIN,zClamp,zoomUi,
  // State: other files read and set these through the namespace.
+ get gn(){return gn},set gn(v){gn=v},get gnW(){return gnW},set gnW(v){gnW=v},
  get lb(){return lb},set lb(v){lb=v},get lbW(){return lbW},set lbW(v){lbW=v},
  get mapZ(){return mapZ},set mapZ(v){mapZ=v},get stD(){return stD},set stD(v){stD=v},
  get stDef(){return stDef},set stDef(v){stDef=v},get tlH(){return tlH},set tlH(v){tlH=v}

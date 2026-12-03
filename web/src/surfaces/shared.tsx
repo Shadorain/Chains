@@ -22,8 +22,14 @@ export function ThemeSeg({ labelledBy, theme, onPick }: { labelledBy: string; th
 
 /** Your name: typed into either field (account menu, Settings) both show it; saved when the field commits (change). */
 export function NameInput({ id, placeholder }: { id: string; placeholder: string }) {
-  const me = useStore(s => s.me);
+  const me = useStore(s => s.me), si = useStore(s => s.signin) !== null;
   // React's onChange is the input event; the classic page saved on the native change event (on blur after an edit).
   const ref: Ref<HTMLInputElement> = el => { if (el) el.onchange = saveMe };
-  return <input id={id} ref={ref} placeholder={placeholder} autoComplete="name" value={me} onChange={e => typeMe(e.target.value)} />;
+  // Behind a sign-in proxy the server's name shows, read only.
+  return <input id={id} ref={ref} placeholder={placeholder} autoComplete="name" value={me} readOnly={si} title={si ? 'From your sign-in. The server records your changes under this name.' : undefined} onChange={e => typeMe(e.target.value)} />;
+}
+/** The hint under Your name (wiring.js meLoad). */
+export function MeHint({ id }: { id?: string }) {
+  const si = useStore(s => s.signin);
+  return <p className="hint" id={id}>{si === null ? 'Shown next to your changes in History.' : si ? 'From your sign-in. Shown next to your changes in History.' : 'Your sign-in did not reach the server. Reload the page, or sign in again.'}</p>;
 }

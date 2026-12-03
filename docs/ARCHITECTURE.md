@@ -21,7 +21,7 @@ Dockerfile, docker-compose.yml
 
 ## Server (`server/`)
 
-TypeScript on Bun, using only Bun's built-ins (decision 45). It was ported
+TypeScript on Bun, using only Bun's built-ins (decision 46). It was ported
 from the Python server it replaced, and keeps its API, files and flags byte
 for byte: the Python tests pin them (`PLANNER_SERVER_CMD` runs them against a
 built binary). Where a reply must match what Python produced (JSON
@@ -45,6 +45,12 @@ formatting, key order, error texts), `py.ts` supplies the Python semantics.
   request reads its body first, then runs its statements in one transaction
   (`tx()`) on the one connection (WAL), without interleaving. Tracker calls
   are awaited between transactions, so a slow tracker or client stalls no one.
+- Transactions start with `BEGIN IMMEDIATE`, which takes SQLite's write lock
+  before the first read, so the `rev` a save checks is still current when it
+  writes, even with a second server on the same data folder.
+- With `--trust-user-header`, each request's name comes from the sign-in
+  proxy's header (decision 45). Bun joins repeated request headers with ", ",
+  so a header holding ", " is refused (401) like two copies of it are.
 - Tables:
   - `plans(id, name, created, updated, updated_by, rev, archived, data)`:
     `data` is the plan JSON, stored whole.
@@ -85,8 +91,14 @@ formatting, key order, error texts), `py.ts` supplies the Python semantics.
 - **Backups**: `backup_now()` copies the database with SQLite's backup API to
   `<data>/backups/planner-YYYY-MM-DD.db` at startup and then hourly if today's
   copy is missing, keeping the newest `--backups` (default 14; 0 = off).
-- **Attribution**: the `X-User` header (URL-encoded) from the account menu's
-  name.
+- **Attribution**: `Api.user()`, from the `X-User` header (URL-encoded) the
+  page fills from the account menu's name. With `--trust-user-header`
+  (`CFG["user_header"]`) it is that header's value instead, set by a sign-in
+  proxy and renamed through the `--users` file (`CFG["users"]`, keys
+  lower-case); `handle_any()` answers 401 to every `/api` request but
+  `health` that lacks exactly one copy, and `/api/health` adds `signin` and
+  `user`, which `Store.db.init()` reads so `Wiring.meLoad()` shows the name
+  read only.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG["integrations"]`; `_http()` checks it on every
   call). `INT_KINDS` maps a kind (`jira`, `github`, `gitlab`) to a provider
@@ -388,6 +400,10 @@ selectors) and rewrites every reference to it.
 
 - **Grid** (`renderGrid`): columns `GCOLS`, editable cells per type `GEDIT`,
   spreadsheet keys; "Depends on" takes `1.2.3 SS+1, M2` (`parseDeps`).
+  Name column width (#91, `gnW`; `null` = 320px): `--gnw` on `#gridv`, set
+  by `gnApply()` after each render; drag `.gnw` in `th.nmc` (only the
+  variable changes, no re-render), Left/Right, double-click reset (`gnSet`);
+  `gnWidth()` clamps to 160px … 70% of the Grid's width. Longer names end in "…".
 - **Gantt** (`renderGantt` → `renderTimeline(…, true)`): dates only; drag or
   resize bars to change `startBy`/`due`. `tlReset` centres today on open.
   Timelines clamp to ±10 years around the status date.
@@ -458,11 +474,23 @@ selectors) and rewrites every reference to it.
 ### Saving (`state/store.ts`)
 
 - Plans live on the server only (no `file://` or localStorage mode;
-  decision 48).
+  decision 49).
 - `save()` debounces; `flush()` saves and returns a promise (`savingP`). A 409
   sets `conflicted` (autosave pauses) and opens the conflict dialog: *load
   theirs* or *keep mine* (forced save). A 404 marks the plan gone (`goneId`)
   and stops saving it.
+- Other people's saves (#56): in server mode `poll()` runs every 10 s
+  (`setTimeout`, so slow replies don't stack) while the tab is visible, and
+  on `visibilitychange` back to visible. It fetches the plan list (no plan
+  data; also refreshes the sidebar) and fetches the open plan only when its
+  `rev` is newer than `cur.rev`. `pullIn()` loads it keeping this page's
+  view state (`VIEW_KEYS` and each item's `collapsed`; selection, editor,
+  filters, zoom and scroll live outside the plan), sets `cur.rev` and
+  `lastSaved` so nothing is saved back, clears Undo so it can't revert their
+  change, and toasts whose changes loaded. It waits (`behind`) while the page
+  has unsaved edits or a save in flight (autosave then meets the 409 and the
+  conflict dialog, until #55 merges), a plan field (`#dr`, `#gridv`, `#ttl`)
+  has focus, or a drag is on; leaving the field checks again.
 - Undo keeps the last 80 snapshots (`histPush`).
 - CSV: downloads start with a BOM and prefix cells starting `= + - @` with
   `'`; import strips that quote. Import dates are M/D/Y unless the first part
@@ -470,7 +498,8 @@ selectors) and rewrites every reference to it.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
   `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
   (map Rows: `prio` or Breakdown), `planner.mapzoom`,
-  `planner.lines`, `planner.tags`, `planner.lbw`, `planner.stepw`, `planner.tlh`,
+  `planner.lines`, `planner.tags`, `planner.lbw`, `planner.gnw` (Grid Name
+  column), `planner.stepw`, `planner.tlh`,
   `planner.drw` (drawer width) / `planner.hpw` (History width; dragged on
   `.drh`, applied as `--drw`/`--hpw`), `planner.theme`, `planner.edmore`,
   `planner.plansrail` / `planner.relrail` (rail sections collapsed),

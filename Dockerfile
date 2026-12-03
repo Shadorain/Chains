@@ -1,7 +1,8 @@
 # Relyk Chains: one compiled binary on a slim base. The first stage builds it from source; the image itself holds only
 # the binary. Air-gapped? Build the binary on a connected machine (bun run build), or build this image there and carry
 # it across with docker save / docker load (see the README).
-FROM oven/bun:1.4 AS build
+# Pinned by digest so a rebuild gets the same bases; update both together.
+FROM oven/bun:1.4@sha256:3aa040e5445efa09d75bb428a64ba50db13e2b3ac9b6b0c7f145615f62b2ee18 AS build
 WORKDIR /src
 COPY package.json bun.lock tsconfig.json ./
 COPY web/package.json web/bun.lock web/
@@ -13,7 +14,7 @@ ARG TARGETARCH
 RUN bun scripts/build.ts "linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)" \
  && cp dist/relyk-chains-linux-* /relyk-chains
 
-FROM debian:bookworm-slim
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 COPY --from=build /relyk-chains /usr/local/bin/relyk-chains
 
 # PLANNER_* keeps its name from before the rename so existing setups still work.

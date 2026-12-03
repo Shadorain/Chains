@@ -146,9 +146,10 @@ export function LiveSync() {
 
 /** Mounted once by App: a plan opened, the minute tick, and Settings closing (integrations may have changed). */
 export function SyncRunner({ settingsOpen, showSettings }: { settingsOpen: boolean; showSettings: () => void }) {
-  const id = useStore(s => s.cur?.id);
+  const id = useStore(s => s.cur?.id), pulled = useStore(s => s.pulled);
   openSettings = showSettings;
-  useEffect(() => { if (id) { last.set(null); syncCheck() } }, [id]);
+  // A plan opened, or someone else's version changed its Live sync link (store.js Sync.syncOpen()).
+  useEffect(() => { if (id) { last.set(null); syncCheck() } }, [id, pulled]);
   useEffect(() => { const t = setInterval(() => { if (document.visibilityState !== 'hidden') syncCheck() }, 60000); return () => clearInterval(t) }, []);
   const was = useRef(settingsOpen);
   useEffect(() => { if (was.current && !settingsOpen) intLoad(); was.current = settingsOpen }, [settingsOpen]);

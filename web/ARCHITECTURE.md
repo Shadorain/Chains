@@ -131,6 +131,10 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 
 - Model: a case in `test/golden.test.ts`. Load the classic function into the vm context (`classic()`, or slice it from
   its file as `classicExport()` does) and compare canonical output with `toEqual`.
+- Deliberate divergences from the classic code, each with its own test instead of a golden comparison:
+  - Import and Live sync key lookups by names from the file or tracker (objectives, features, releases, rows) in `Map`s.
+    Classic `import.js` uses plain `{}`, so a row named `__proto__` writes onto `Object.prototype`
+    (`test/import.test.ts`, "never touch Object.prototype"). Keep any lookup keyed by outside data a `Map`.
 - Behaviour: add the check to `tests/ui/smoke.mjs`. Use `typeTo()`/`commit()` for controlled fields, `press()` for page keys, `!$('#id')` for closed popovers, and space
   keys sent to Radix lists a few ms apart. No globals: drive the DOM, read results through the DOM or `/api`.
 - Visual: add a `State` to `STATES` in `tests/visual/shoot.ts`. Run `bun run shoot -- --old <reference> --new <this build> --only <state>`; a state passes at

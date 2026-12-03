@@ -1,5 +1,6 @@
 // Per-viewer map sizes (sizes.js): the Work breakdown column width (planner.lbw), the default step width
-// (planner.stepw), the map timeline's height (planner.tlh) and the side panel widths (planner.drw, planner.hpw).
+// (planner.stepw), the map timeline's height (planner.tlh), the side panel widths (planner.drw, planner.hpw) and the
+// Grid's Name column width (planner.gnw, #91).
 // Each is a width at 100% zoom or null for the default. A step's own width is plan data (S.stepW, through mutate);
 // stLive is the one being dragged. Changing any of these re-renders the map through useSizes(); never per frame
 // from a pointer move: drags batch to one set per animation frame.
@@ -7,14 +8,14 @@ import { useSyncExternalStore } from 'react';
 import { K, LS } from './prefs';
 import { setView, store } from './store';
 
-export const LBMIN = 120, LBNARROW = 240, STMIN = 60, TLMIN = 103, TLAUTO = 380, DRMIN = 440;
+export const LBMIN = 120, LBNARROW = 240, STMIN = 60, TLMIN = 103, TLAUTO = 380, DRMIN = 440, GNMIN = 160, GNDEF = 320;
 export type PanelKey = 'drw' | 'hpw';
-export interface Sizes { lbW: number | null; stDef: number | null; tlH: number | null; stLive: { k: number; w: number } | null; pnW: Record<PanelKey, number | null> }
+export interface Sizes { gnW: number | null; lbW: number | null; stDef: number | null; tlH: number | null; stLive: { k: number; w: number } | null; pnW: Record<PanelKey, number | null> }
 
 const num = (k: string) => { const v = parseFloat(LS.get(k) || ''); return Number.isFinite(v) ? v : null };
 const load = (): Sizes => {
-  const lb = num('planner.lbw'), st = num('planner.stepw'), tl = num('planner.tlh'), pw = (k: PanelKey) => { const v = num('planner.' + k); return v === null ? null : Math.max(DRMIN, Math.round(v)) };
-  return { lbW: lb === null ? null : Math.max(LBMIN, lb), stDef: st === null ? null : stClamp(st), tlH: tl === null ? null : Math.max(TLMIN, Math.round(tl)), stLive: null, pnW: { drw: pw('drw'), hpw: pw('hpw') } };
+  const gn = num('planner.gnw'), lb = num('planner.lbw'), st = num('planner.stepw'), tl = num('planner.tlh'), pw = (k: PanelKey) => { const v = num('planner.' + k); return v === null ? null : Math.max(DRMIN, Math.round(v)) };
+  return { gnW: gn === null ? null : Math.max(GNMIN, Math.round(gn)), lbW: lb === null ? null : Math.max(LBMIN, lb), stDef: st === null ? null : stClamp(st), tlH: tl === null ? null : Math.max(TLMIN, Math.round(tl)), stLive: null, pnW: { drw: pw('drw'), hpw: pw('hpw') } };
 };
 export const stClamp = (v: number) => Math.max(STMIN, Math.round(v));
 
@@ -30,6 +31,14 @@ export const lbMax = (W: number) => Math.max(LBMIN, Math.floor(W * .6 / store.ge
 export const lbClamp = (v: number, W: number) => Math.min(lbMax(W), Math.max(LBMIN, Math.round(v)));
 export const lbWidth = (W: number) => sz.lbW === null ? (W < 600 ? 170 : W < 900 ? 250 : 330) : lbClamp(sz.lbW, W);
 export function setLbW(w: number | null, W: number) { const v = w === null ? null : lbClamp(w, W); LS.set('planner.lbw', v === null ? '' : String(v)); put({ lbW: v }) }
+// The Grid's Name column: between GNMIN and 70% of the Grid's visible width (W).
+export const gnMax = (W: number) => Math.max(GNMIN, Math.floor((W || 960) * .7));
+export const gnWidth = (W: number) => Math.min(gnMax(W), Math.max(GNMIN, Math.round(sz.gnW ?? GNDEF)));
+/** Name column width to w (null: the default), within the limits unless exact (a cancelled drag restores as it was). */
+export function setGnW(w: number | null, W: number, exact?: boolean) {
+  const v = w === null || exact ? w : Math.min(gnMax(W), Math.max(GNMIN, Math.round(w)));
+  LS.set('planner.gnw', v === null ? '' : String(v)); put({ gnW: v });
+}
 // Steps.
 export const stMin = (taskW: number | null | undefined) => taskW ? taskW + 28 : STMIN;
 export function setStDef(w: number | null) { const v = w === null ? null : stClamp(w); LS.set('planner.stepw', v === null ? '' : String(v)); put({ stDef: v }) }
@@ -53,6 +62,6 @@ drApply('drw'); drApply('hpw');
 /** Settings > Reset sizes and zoom: every size back to its default, live, and the keys cleared. */
 export function resetSizes() {
   for (const k of K.sizes) LS.set(k, '');
-  put({ lbW: null, stDef: null, tlH: null, stLive: null, pnW: { drw: null, hpw: null } }); drApply('drw'); drApply('hpw');
+  put({ gnW: null, lbW: null, stDef: null, tlH: null, stLive: null, pnW: { drw: null, hpw: null } }); drApply('drw'); drApply('hpw');
   setView({ mapZ: 1 });
 }

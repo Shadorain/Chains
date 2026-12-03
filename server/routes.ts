@@ -1,6 +1,6 @@
 // The plan endpoints under /api. Each runs inside one transaction; the caller sends the reply after commit.
 import type { Database } from "bun:sqlite";
-import { VERSION } from "./config";
+import { CFG, VERSION } from "./config";
 import { checkPlan, createPlan, logChange, planById, planRow, rev, savePlan, text, viewMerge, viewStrip, type PlanRow } from "./plans";
 import { dumps, eq, get, head, loads, now, pyInt, str, strftime, strip, truthy, type Dict } from "./py";
 
@@ -11,12 +11,17 @@ const err = (code: number, msg: string, extra: Dict = {}): Reply => [{ error: ms
 const listArgs = (q: Map<string, string>, k: string, def: number, max: number) => Math.max(1, Math.min(pyInt(q.get(k) ?? def), max));
 
 /** Return [body, status] for /api/<p…>. */
-export function route(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, user: string): Reply {
+export function route(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, who: string | null): Reply {
   const is = (...want: string[]) => p.length === want.length && want.every((w, i) => p[i] === w);
-  if (is("health")) return [{ ok: true, version: VERSION }, 200];
+  if (is("health")) {
+    // The page shows this name, read only, instead of the one typed in Your name.
+    return [CFG.user_header ? { ok: true, version: VERSION, signin: true, user: who } : { ok: true, version: VERSION }, 200];
+  }
+  // Only health is answered without a name (the handler refuses the rest with 401).
+  const user = who ?? "";
   if (is("plans") && method === "GET") {
     const arch = q.get("archived") === "1";
-    const rows = con.query("SELECT * FROM plans WHERE archived=? ORDER BY updated DESC").all(arch ? 1 : 0) as PlanRow[];
+    const rows = con.query("SELECT id,name,created,updated,updated_by,rev,archived FROM plans WHERE archived=? ORDER BY updated DESC").all(arch ? 1 : 0) as PlanRow[];
     return [rows.map(r => planRow(r)), 200];
   }
   if (is("plans") && method === "POST") {

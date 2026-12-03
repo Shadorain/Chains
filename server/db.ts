@@ -55,10 +55,12 @@ export function db(): Database {
   return con;
 }
 
-/** Run fn in one transaction: committed when it returns, rolled back when it throws (server.py's `with con:`). */
+/** Run fn in one transaction: committed when it returns, rolled back when it throws (server.py's txn()). BEGIN
+ * IMMEDIATE takes the database's write lock before the first read, so a rev read inside is still current when the
+ * update lands, even with another server process on the same data folder. */
 export function tx<T>(fn: (c: Database) => T): T {
   const c = db();
-  return c.transaction(() => fn(c))();
+  return c.transaction(() => fn(c)).immediate();
 }
 
 /** Owner-only. The umask covers new files; this fixes ones made before it was set, and by older versions. */

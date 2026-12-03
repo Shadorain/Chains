@@ -7,7 +7,10 @@ import type { Plan } from '../model/types';
 export class ApiError extends Error {
   constructor(message: string, readonly status: number, readonly body: Record<string, unknown>) { super(message) }
 }
-export const user = () => (LS.get(K.user) || '').trim() || 'me';
+/** Behind a sign-in proxy (--trust-user-header) the server's name for this browser; null otherwise. */
+let signinWho: string | null = null;
+export const setSignin = (who: string | null) => { signinWho = who };
+export const user = () => signinWho ?? ((LS.get(K.user) || '').trim() || 'me');
 
 export async function api<T = Record<string, unknown>>(method: string, url: string, body?: unknown, hdr?: Record<string, string>): Promise<T> {
   let r: Response;
@@ -26,7 +29,7 @@ export interface PlanDoc extends PlanMeta { data: unknown }
 export interface Saved { rev: number; updated?: number; unchanged?: boolean }
 
 export const db = {
-  async health() { return api<{ ok: boolean; version?: string }>('GET', '/api/health') },
+  async health() { return api<{ ok: boolean; version?: string; signin?: boolean; user?: string }>('GET', '/api/health') },
   list: (arch?: boolean) => api<PlanMeta[]>('GET', '/api/plans' + (arch ? '?archived=1' : '')),
   get: (id: string) => api<PlanDoc>('GET', '/api/plans/' + encodeURIComponent(id)),
   create: (name: string | null, data: Plan | null, copyFrom?: string) => api<PlanDoc>('POST', '/api/plans', { name, data, copy_from: copyFrom }),

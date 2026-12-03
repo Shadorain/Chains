@@ -3,6 +3,24 @@
 Read this first. It applies to every agent and model in this repo (omp, Claude
 Code, anything else). `CLAUDE.md` points here.
 
+## Start and finish every issue
+
+The owner merges from GitHub, so work isn't done until it's a PR there. This
+applies in the main checkout, a `.wt/` worktree and an Orca workspace alike.
+
+1. **Before changing anything**, run `scripts/start-issue.sh <n>` (or
+   `<n> fix`, `<n> docs`) where you'll work. It makes `feat/<n>-<title>` from
+   the latest `main` and checks it out, links it to the issue and moves the
+   card to *In progress*; if the branch exists it switches to it. Orca starts
+   a workspace on its own `relyk4/<slug>` branch, which isn't linked to the
+   issue: run the script anyway and work on the branch it makes. No issue
+   yet? Create one with `gh issue create` first. Never commit to `main`.
+2. Do the work and run *Check before a PR* below.
+3. **Finish with a PR, not a local commit:** commit, `git push -u origin HEAD`,
+   then `gh pr create --base main` with the filled-in
+   `.github/pull_request_template.md` as the body, saying `Closes #<n>`.
+   Give the owner the PR link. Can't push or open it? Say so and why.
+
 ## What this is
 
 An offline dependency planner for one project manager now and a small team
@@ -36,7 +54,7 @@ checkout's root (gitignored). Read it if it exists.
    and the Radix primitives and nothing else. No new runtime package without
    asking. No CDN, web fonts, outside assets or calls to outside hosts (see
    *Working style* for the integrations exception). Python, Node and the
-   `devDependencies` are dev tools only (decisions 45 to 49).
+   `devDependencies` are dev tools only (decisions 46 to 50).
 2. **Never touch real data.** `data/` holds the owner's live `planner.db`.
    Don't read, change or commit it. Use your own folder:
    `bun run server/main.ts --port 8090 --data .data-dev`.
@@ -83,7 +101,7 @@ are gitignored.
 3. `python3 -m unittest discover -s tests`: the API contract suite against
    `bun run server/main.ts` (or `PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64`
    for a built binary). Python 3.8+, standard library only, test-time only.
-4. `cd tests/ui && npm install && node smoke.mjs`: the jsdom smoke test (Node
+4. `cd tests/ui && npm ci --ignore-scripts && node smoke.mjs`: the jsdom smoke test (Node
    18+); it builds the page and starts its own server. Add one or two `ok(...)`
    lines for each new feature.
 5. For anything visible: `tests/visual/shoot.ts` against the previous build
@@ -143,11 +161,12 @@ Closed menus and dialogs are not in the DOM (`!$('#more')`). jsdom lacks
   storage keys, `planner.db`, `data/`, the `planner-data` volume, `PLANNER_*`
   variables. Renaming them loses people's data. New keys use `planner.`;
   everything people see says **Relyk Chains**.
-- **Worktrees live in `.wt/<branch>`** inside the main checkout (gitignored),
-  for example `wt switch -c <branch>` with worktrunk's `worktree-path =
+- **Worktrees:** `.wt/<branch>` inside the main checkout (gitignored), for
+  example `wt switch -c <branch>` with worktrunk's `worktree-path =
   "{{ repo_path }}/.wt/{{ branch | sanitize }}"`, or
-  `git worktree add .wt/<name> -b <branch>`. Give each its own server port
-  and `--data` folder.
+  `git worktree add .wt/<name> -b <branch>`; Orca workspaces live in Orca's
+  own folder. Either way, start with *Start and finish every issue*. Give each
+  its own server port and `--data` folder.
 - **Parallel agents:** use absolute paths (a tool's cwd may be another
   checkout), and stop only servers you started, never by pattern.
 
@@ -166,9 +185,7 @@ Closed menus and dialogs are not in the DOM (`!$('#more')`). jsdom lacks
 
 ## Git
 
-- Start every issue with `scripts/start-issue.sh <n>` (or `<n> fix`,
-  `<n> docs`). It makes `feat/<n>-<title>` from the latest `main`, links it to
-  the issue and moves the card to *In progress*. Never commit to `main`.
+- Start and finish every issue as described at the top of this file.
 - One issue per branch; note other findings in the PR instead of fixing them.
 - Commits: short imperative subject. PRs use the template and say
   `Closes #<n>`.

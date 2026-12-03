@@ -93,3 +93,24 @@ describe('live sync matches sync.js', () => {
     expect(mine.out[1]).toBe(true);
   });
 });
+
+// A deliberate fix, not parity: classic import.js keys its lookups by names from the file in plain {} objects, so a
+// row named "__proto__" writes key, owner and notes onto Object.prototype. The port uses Maps (web/ARCHITECTURE.md).
+describe('names from a file or a tracker never touch Object.prototype', () => {
+  const clean = () => expect(Object.keys(Object.prototype)).toEqual([]);
+  test('a CSV with an objective, feature and release named __proto__', () => {
+    const t = 'Summary,Issue key,Issue Type,Parent,Objective,Feature,Fix Version/s,Assignee,Description\n__proto__,K-1,Initiative,,,,,Ann,obj notes\nF,K-2,Epic,,__proto__,,__proto__,Bo,feat notes\nT,K-3,Story,,__proto__,__proto__,__proto__,Cy,task notes\n';
+    const P: Plan = { ...core.blank(), items: [] }, b = im.buildImport(src(im.parseCSV(t), 'X'));
+    im.impApply(P, b); clean();
+    expect(P.items.map(i => [i.type, i.name])).toEqual(expect.arrayContaining([['obj', '__proto__'], ['task', 'T']]));
+    expect(P.releases.map(r => r.name)).toEqual(['__proto__']);
+    expect(P.items.find(i => i.name === 'T')!.rel).toBe(P.releases[0]!.id);
+  });
+  test('a sync pull with an epic, parent and release named __proto__', () => {
+    const r = (key: string, title: string, type: string, o: Partial<sy.SyncRec> = {}): sy.SyncRec => ({ key, title, type, status_category: '__proto__', ...o });
+    const P = smp(), n = P.items.length;
+    sy.syncApply(P, { label: 'Jira', records: [r('__proto__', '__proto__', 'Epic', { assignee: 'Ann' }), r('P-2', 'Story', 'Story', { parent_key: '__proto__', release: '__proto__' })] }); clean();
+    expect(P.items.length).toBe(n + 3); // the epic, the story and the "From Jira" objective holding the epic
+    expect(P.items.find(i => i.name === 'Story')!.parent).toBe(P.items.find(i => i.key === '__proto__')!.id);
+  });
+});

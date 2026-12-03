@@ -8,7 +8,7 @@
 import { blank, norm, sample } from '../model/core';
 import { FST, recalc } from '../model/compute';
 import type { Computed, Flt, Plan, View, ViewCtx } from '../model/types';
-import { ApiError, db, user, type PlanMeta } from './api';
+import { ApiError, db, setSignin, user, type PlanDoc, type PlanMeta } from './api';
 import { applyTheme, K, LS, type Theme } from './prefs';
 
 type Timer = ReturnType<typeof setTimeout> | undefined;
@@ -40,6 +40,10 @@ export interface AppState {
   plans: PlanMeta[]; archList: PlanMeta[]; showArch: boolean;
   /** '' until /api/health answers; the server's version after. */
   server: { up: boolean; ver: string };
+  /** The sign-in proxy's name for this browser (store.js db.signin/who), or null without one. */
+  signin: string | null;
+  /** Bumped when someone else's version loaded and changed the plan's Live sync link. */
+  pulled: number;
   save: SaveLine;
   /** Set while a 409 waits on the conflict dialog: its message. */
   conflict: string | null;
@@ -73,7 +77,7 @@ export const store = {
 };
 {
   const S = blank(), v = initView();
-  state = { ...computeAll(S, v), cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
+  state = { ...computeAll(S, v), cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, signin: null, pulled: 0, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
 }
 
 /** Recompute C from S and the view, then publish. The classic page's render(), minus the drawing React now does. */
@@ -128,8 +132,8 @@ export function toastClear() { clearTimeout(toastT); if (state.toast) set({ toas
 // ------------------------------------------------------------------ preferences
 export function setTheme(t: string) { const v = applyTheme(t); LS.set(K.theme, v); set({ theme: v }) }
 /** Your name as typed (both name fields stay in step); saveMe() stores it when the field commits. */
-export function typeMe(me: string) { set({ me }) }
-export function saveMe() { LS.set(K.user, state.me.trim()); toast('Name saved. Your next changes will show it in History.') }
+export function typeMe(me: string) { if (state.signin === null) set({ me }) }
+export function saveMe() { if (state.signin !== null) return; LS.set(K.user, state.me.trim()); toast('Name saved. Your next changes will show it in History.') }
 export function setLines(on: boolean) { LS.set(K.lines, on ? '1' : '0'); setView({ linesOn: on }) }
 export function setTags(on: boolean) { LS.set(K.tags, on ? '1' : ''); setView({ tagsOn: on }) }
 export function setFlt(flt: Flt) { if (state.cur) LS.set(K.flt(state.cur.id), JSON.stringify(flt)); setView({ flt }) }
@@ -180,7 +184,8 @@ async function saveNow(s: string, force: boolean) {
   } catch (err) {
     again = false; if (!state.cur || state.cur.id !== id) return;
     const e = err as ApiError;
-    if (e.status === 409) { if (!conflicted) { conflicted = true; conflict(e.body) } }
+    // Only view state was unsaved (a tab, a collapsed row): load their version, which keeps this page's view, not the dialog.
+    if (e.status === 409) { if (!edited()) setTimeout(poll); else if (!conflicted) { conflicted = true; conflict(e.body) } }
     else if (e.status === 404) { goneId = id; setSave('Not saved: this plan no longer exists', 'err'); toast('This plan was deleted or is no longer on the server. Export it from the menu to keep your changes.') }
     else if (!e.status || e.status >= 500) { setSave('Not saved: ' + (e.message || 'cannot reach the server') + '. Retrying…', 'err'); saveT = setTimeout(flush, 5000) }
     else setSave('Not saved: ' + e.message, 'err');
@@ -214,18 +219,86 @@ export const isConflicted = () => conflicted;
 export async function openPlan(id: string) {
   if (state.cur) await flush();
   let p; try { p = await db.get(id) } catch (e) { toast('Could not open that plan: ' + (e as Error).message); return false }
-  conflicted = false; hist = [];
+  conflicted = false; hist = []; behind = false;
   const S = norm(p.data) || blank(); if (!S.title) S.title = p.name;
   lastSaved = JSON.stringify(S); LS.set(K.last, p.id);
-  const today = (ts: number) => new Date(ts * 1000).toDateString() === new Date().toDateString();
   const v: ViewState = { ...state.v, view: (S.view || 'map') as View, flt: fltLoad(p.id), prioRows: LS.get(K.rows(p.id)) === 'prio', sel: null, selRel: null, relPage: null, calOpen: false, focus: null };
   set({
     cur: { id: p.id, rev: p.rev, name: p.name, archived: p.archived, updated: p.updated }, conflict: null, noteX: LS.get(K.notex(p.id)) === '1',
-    save: { text: p.updated ? 'Saved ' + (today(p.updated) ? tmFmt(p.updated) : new Date(p.updated * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' })) : '', cls: '', tip: 'Last saved ' + (p.updated ? dtFmt(p.updated) : '') + (p.updated_by ? ' by ' + p.updated_by : '') },
+    save: savedSay(p),
   });
   commit(S, { ...v, railOpen: false });
   return true;
 }
+/** The save line for a version loaded from the server: when it was saved, and by whom in its tooltip. */
+function savedSay(p: PlanMeta): SaveLine {
+  const today = (ts: number) => new Date(ts * 1000).toDateString() === new Date().toDateString();
+  return { text: p.updated ? 'Saved ' + (today(p.updated) ? tmFmt(p.updated) : new Date(p.updated * 1000).toLocaleDateString([], { month: 'short', day: 'numeric' })) : '', cls: '', tip: 'Last saved ' + (p.updated ? dtFmt(p.updated) : '') + (p.updated_by ? ' by ' + p.updated_by : '') };
+}
+
+// ------------------------------------------------------------------ other people's saves (#56, store.js poll)
+// While the tab is visible the page checks every POLL_MS, and at once when it becomes visible again. The check is the
+// plan list, which carries each plan's rev but no plan data; the open plan is fetched only when its rev moved.
+const POLL_MS = 10000;
+// Kept as they are on this page when someone else's version loads: the server's VIEW_KEYS, plus each item's collapsed.
+const VIEW_KEYS = ['view', 'relOpen', 'msCollapsed', 'extCollapsed', 'relCollapsed', 'tl', 'sample'] as const;
+// pollP: the check running, if any. behind: the server has a newer rev that waits until the user is done editing.
+let pollT: Timer | undefined, pollP: Promise<void> | null = null, behind = false;
+function pollLater() { clearTimeout(pollT); if (state.server.up && document.visibilityState !== 'hidden') pollT = setTimeout(poll, POLL_MS) }
+/** Resolves once the check, and any update it loads, is done. A check already running is shared, not doubled. */
+export function poll(): Promise<void> {
+  clearTimeout(pollT);
+  if (!pollP) pollP = pollRun().catch(() => {}).finally(() => { pollP = null; pollLater() });
+  return pollP;
+}
+// A plan field (editor drawer, grid cell, plan name) has focus: a redraw now could overwrite what is being typed.
+const typing = () => { const a = document.activeElement; return !!a && !!a.closest('#dr,#gridv,#ttl') && a.matches('input:not([type=checkbox]):not([type=radio]),textarea,[contenteditable]') };
+// The plan as the server compares saves, without view state (_view_strip in the server).
+const unview = (s: Plan) => { const o: Record<string, unknown> = { ...s }; for (const k of VIEW_KEYS) delete o[k]; o.items = s.items.map(({ collapsed: _, ...i }) => i); return JSON.stringify(o) };
+/** Unsaved edits beyond view state. */
+const edited = () => { const s = JSON.stringify(state.plan.S); return s !== lastSaved && unview(state.plan.S) !== unview(JSON.parse(lastSaved)) };
+// Drags in progress (map, sizes) register here, so a version never loads under one.
+const dragging: (() => boolean)[] = [];
+export const pollBusyWhen = (f: () => boolean) => { dragging.push(f) };
+// Someone else's version waits while this page has edits of its own (autosave gets the 409 and the conflict dialog),
+// a save in flight, a focused plan field or a drag.
+const busy = () => !!savingP || conflicted || goneId === state.cur?.id || edited() || typing() || dragging.some(f => f());
+async function pollRun() {
+  if (!state.server.up) return;
+  const [list, arch] = await Promise.all([db.list(false), state.showArch ? db.list(true) : null]);
+  const cur = state.cur, S = state.plan.S;
+  set({ plans: list.map(p => cur && p.id === cur.id ? { ...p, name: S.title } : p), ...(arch ? { archList: arch } : {}) });
+  if (!cur) return;
+  // An open plan missing from the list was archived, here or by someone else; it can still be edited.
+  const id = cur.id, r = list.find(p => p.id === id) || (arch || await db.list(true)).find(p => p.id === id);
+  const still = () => state.cur?.id === id;
+  if (!r || !still() || !(r.rev > state.cur!.rev)) return;
+  if (busy()) { behind = true; return }
+  const p = await db.get(id);
+  if (!still() || !(p.rev > state.cur!.rev)) return;
+  if (busy()) { behind = true; return }
+  pullIn(p);
+}
+// Loads someone else's version of the open plan, keeping what this page is looking at: view state in the plan, and the
+// selection, editor, filters, zoom and scroll, which live outside it. Undo starts over, so it can't revert their changes.
+function pullIn(p: PlanDoc) {
+  const mine = state.plan.S, n = norm(p.data) || blank(), col = new Map(mine.items.map(i => [i.id, i.collapsed]));
+  if (!n.title) n.title = p.name;
+  // lastSaved is their version as stored, so view state that differs here is saved back as a view-only save.
+  const theirs = JSON.stringify(n), nr = n as unknown as Record<string, unknown>, mr = mine as unknown as Record<string, unknown>;
+  for (const k of VIEW_KEYS) { if (k in mine) nr[k] = mr[k]; else delete nr[k] }
+  for (const i of n.items) if (col.has(i.id)) i.collapsed = col.get(i.id)!;
+  const syncChanged = JSON.stringify(n.sync) !== JSON.stringify(mine.sync);
+  lastSaved = theirs; hist = []; behind = false;
+  set({ cur: { ...state.cur!, rev: p.rev, name: p.name, archived: p.archived, updated: p.updated }, save: savedSay(p), ...(syncChanged ? { pulled: state.pulled + 1 } : {}) });
+  commit(n);
+  const who = p.updated_by && p.updated_by !== 'me' ? p.updated_by + "'s" : "someone else's";
+  toast(`Updated with ${who} changes · ${tmFmt(p.updated || Date.now() / 1000)}`);
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') clearTimeout(pollT); else poll() });
+// Leaving a plan field loads a version that waited for it.
+document.addEventListener('focusout', e => { if (behind && e.target instanceof Element && e.target.closest('#dr,#gridv,#ttl')) setTimeout(poll) });
+
 export async function newPlan(data: Plan | null, name?: string) {
   await flush();
   try { const p = await db.create(name || data?.title || 'Untitled plan', data || blank()); set({ plans: [p, ...state.plans] }); await openPlan(p.id); return p }
@@ -254,8 +327,11 @@ export async function toggleArchived() {
 
 /** Start-up: the server's health, the plan list (seeding a sample into an empty one), then the last plan opened. */
 export async function boot() {
-  try { const h = await db.health(); set({ server: { up: !!h.ok, ver: h.version || '' } }) } catch { set({ server: { up: false, ver: '' } }) }
-  if (!LS.get(K.user) && !LS.get(K.namehint) && state.server.up) setTimeout(() => { LS.set(K.namehint, '1'); toast('Add your name at the foot of the sidebar so history shows who changed what.') }, 600);
+  try {
+    const h = await db.health(), who = h.ok && h.signin === true ? String(h.user || '') : null;
+    setSignin(who); set({ server: { up: !!h.ok, ver: h.version || '' }, signin: who, ...(who !== null ? { me: who } : {}) });
+  } catch { set({ server: { up: false, ver: '' } }) }
+  if (state.signin === null && !LS.get(K.user) && !LS.get(K.namehint) && state.server.up) setTimeout(() => { LS.set(K.namehint, '1'); toast('Add your name at the foot of the sidebar so history shows who changed what.') }, 600);
   // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.
   let plans: PlanMeta[] = [], listed = true;
   try { plans = await db.list(false) } catch (e) { listed = false; toast('Could not load the plan list: ' + (e as Error).message) }
@@ -265,4 +341,5 @@ export async function boot() {
   set({ plans });
   const last = LS.get(K.last);
   if (plans.length) await openPlan((plans.find(p => p.id === last) || plans[0]!).id);
+  pollLater();
 }

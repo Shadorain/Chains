@@ -41,7 +41,7 @@ with its Host, Origin and CSP checks. An explicit build gives three plain files 
 ```sh
 bun test                                  # golden tests: the TS model against the classic page's model (test/classic/)
 bun run typecheck                         # tsc over web/ and tests/visual
-cd ../tests/ui && npm install && node smoke.mjs    # jsdom smoke test against a real server
+cd ../tests/ui && npm ci --ignore-scripts && node smoke.mjs    # jsdom smoke test against a real server
 ```
 
 ### Visual check

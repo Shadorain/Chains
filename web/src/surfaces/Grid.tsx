@@ -1,22 +1,53 @@
 // The Grid view (grid.js): the plan as a spreadsheet. Arrow keys and Tab move the selected cell (Tab leaves the Grid
 // past either end), Enter, F2, a double click or a second click edits it. Each cell editor keeps its own local value
 // while it's open (AGENTS.md gotcha), and commits once on Enter, Tab, change (selects) or blur.
-import { Fragment, useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent } from 'react';
 import { clampLag, dn, fd, KIND, lagTxt, link, mk, nid, okd, todayIso, XS, XSL } from '../model/core';
 import { downOf, held, idk, lateHeld, lvlOf, prioPut, rowsVisible, tasksUnder } from '../model/compute';
 import type { Computed, Item, ItemType, Link, Plan, Row } from '../model/types';
 import { usePlan, useView } from '../state/hooks';
-import { Hsb, hsFit, hsReveal, useHScroll } from '../state/hscroll';
-import { editView, mutate, setView, store, toast } from '../state/store';
+import { Hsb, hsBusyWhen, hsFit, hsReveal, useHScroll } from '../state/hscroll';
+import { GNMIN, gnMax, gnWidth, setGnW, sizes, useSizes } from '../state/sizes';
+import { editView, mutate, pollBusyWhen, setView, store, toast } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Fcs, KindGlyph, Tk } from './rowbits';
 
 interface Col { k: string; l: string; w: number; d?: 1 }
 const GCOLS: Col[] = [
-  { k: 'name', l: 'Name', w: 320 }, { k: 'key', l: 'Ticket', w: 110 }, { k: 'kind', l: 'Type', w: 120 }, { k: 'owner', l: 'Owner', w: 130 },
+  { k: 'name', l: 'Name', w: 0 }, { k: 'key', l: 'Ticket', w: 110 }, { k: 'kind', l: 'Type', w: 120 }, { k: 'owner', l: 'Owner', w: 130 },
   { k: 'status', l: 'Status', w: 150 }, { k: 'startBy', l: 'Start by', w: 112, d: 1 }, { k: 'due', l: 'Due', w: 112, d: 1 }, { k: 'startedOn', l: 'Started', w: 112, d: 1 }, { k: 'doneOn', l: 'Done', w: 112, d: 1 },
   { k: 'rel', l: 'Release', w: 150 }, { k: 'deps', l: 'Depends on', w: 230 }, { k: 'step', l: 'Step', w: 64 }, { k: 'prio', l: 'Priority', w: 84 }, { k: 'flags', l: 'Flags', w: 190 }, { k: 'notes', l: 'Notes', w: 280 }];
 const GEDIT: Record<string, string[]> = { obj: ['name', 'key', 'owner', 'notes'], feat: ['name', 'key', 'owner', 'rel', 'deps', 'notes'], task: ['name', 'key', 'owner', 'status', 'startBy', 'due', 'startedOn', 'doneOn', 'rel', 'deps', 'prio', 'notes'], ms: ['name', 'owner', 'status', 'due', 'deps', 'notes'], ext: ['name', 'key', 'owner', 'status', 'due', 'doneOn', 'deps', 'notes'] };
+// The Name column's width is --gnw on #gridv (#91); its header's right edge drags to resize it, Left/Right (Shift: 50px)
+// step it and a second press within 500ms resets it. A press there is stopped, so it selects no cell.
+let gn: { x0: number; w0: number; w: number; prev: number | null; on: boolean } | null = null, gnRaf = 0, gnTap: { ts: number; x: number } | null = null;
+const gnW = () => gridEl()?.clientWidth || 0;
+function gnEnd(cancel: boolean) {
+  if (!gn) return; const g = gn; gn = null; cancelAnimationFrame(gnRaf); gnRaf = 0;
+  if (!g.on) return; gnTap = null; document.documentElement.classList.remove('gndrag');
+  if (cancel) setGnW(g.prev, gnW(), true); else setGnW(g.w, gnW());
+}
+addEventListener('pointermove', (e: PointerEvent) => {
+  if (!gn) return;
+  if (!gn.on) { if (Math.abs(e.clientX - gn.x0) < 3) return; gn.on = true; document.documentElement.classList.add('gndrag') }
+  e.preventDefault(); gn.w = gn.w0 + e.clientX - gn.x0;
+  if (!gnRaf) gnRaf = requestAnimationFrame(() => { gnRaf = 0; if (gn) setGnW(gn.w, gnW()) });
+}, { passive: false });
+addEventListener('pointerup', () => gnEnd(false));
+addEventListener('pointercancel', () => gnEnd(true));
+// Capture, like the other drags: Esc cancels the drag before the page's Esc.
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && gn) { e.preventDefault(); e.stopImmediatePropagation(); gnEnd(true) } }, { capture: true });
+hsBusyWhen(() => !!gn); pollBusyWhen(() => !!gn);
+function NameEdge({ w, W }: { w: number; W: number }) {
+  const down = (e: RPointerEvent) => {
+    e.stopPropagation(); if (e.button !== 0) return; e.preventDefault();
+    const t = gnTap, dbl = t && e.timeStamp - t.ts < 500 && Math.abs(e.clientX - t.x) < 6; gnTap = dbl ? null : { ts: e.timeStamp, x: e.clientX };
+    if (dbl) setGnW(null, W);
+    const w0 = gnWidth(W); gn = { x0: e.clientX, w0, w: w0, prev: sizes().gnW, on: false };
+  };
+  const key = (e: KeyboardEvent) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); setGnW(gnWidth(gnW()) + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 50 : 10), gnW()) };
+  return <div className="gnw sep sep-v" role="separator" tabIndex={0} aria-orientation="vertical" aria-label="Name column width" aria-valuemin={GNMIN} aria-valuemax={gnMax(W)} aria-valuenow={w} title="Drag to resize the Name column. Double-click to reset it" onPointerDown={down} onKeyDown={key} onClick={e => e.stopPropagation()}></div>;
+}
 const canEdit = (it: Item | undefined, k: string) => !!(it && GEDIT[it.type]?.includes(k));
 const DATES: Record<string, true> = { startBy: true, due: true, startedOn: true, doneOn: true };
 type Fld = Record<string, string>;
@@ -159,8 +190,9 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
     done(mv);
   };
   useLayoutEffect(() => {
+    // A long value shows from its start, as the classic editor (built as markup) did; React's select() scrolls to the end.
     const e = ref.current as HTMLInputElement; e.focus();
-    if (e.type === 'text') { if (ed.initial === undefined) e.select(); else { const n = e.value.length; e.setSelectionRange(n, n) } }
+    if (e.type === 'text') { if (ed.initial === undefined) { e.select(); e.scrollLeft = 0 } else { const n = e.value.length; e.setSelectionRange(n, n) } }
   }, []);
   const key = (e: KeyboardEvent) => {
     if (e.key === 'Enter') { e.preventDefault(); commit([1, 0]) }
@@ -185,7 +217,10 @@ export function Grid() {
   const { S, C } = usePlan(), v = useView(), on = v.view === 'grid';
   const [gsel, setGsel] = useState<Sel | null>(null), [ed, setEd] = useState<Ed | null>(null), [gsort, setGsort] = useState(false);
   const selR = useRef(gsel); selR.current = gsel;
-  useHScroll('grid');
+  useHScroll('grid'); useSizes();
+  // The Name column's limit follows the Grid's visible width, known only once it shows: measured before paint.
+  const [W, setW] = useState(0);
+  useLayoutEffect(() => { const w = gnW(); if (w !== W) setW(w) });
   // Switching views or opening a release clears the selected cell (Store.gsel = null in the classic tab and openRel handlers).
   useEffect(() => { if (!on) { setGsel(null); setEd(null) } }, [on]);
   const rows = on ? gridRows(S, C, gsort) : [], items = rows.filter(isItem);
@@ -254,11 +289,12 @@ export function Grid() {
   };
 
   let n = 0;
-  const span = GCOLS.length - 1;
-  return <div id="gridv" className="gridv" tabIndex={0} hidden={!on} role="tabpanel" aria-labelledby="tab-grid" onClick={onClick} onDoubleClick={onDbl} onKeyDown={onKey}>
-    {on ? <table className="gt"><thead><tr><th className="rn">#</th>{GCOLS.map((c, i) => c.k === 'prio'
+  const span = GCOLS.length - 1, nw = gnWidth(W);
+  return <div id="gridv" className="gridv" tabIndex={0} style={{ '--gnw': nw + 'px' } as CSSProperties} hidden={!on} role="tabpanel" aria-labelledby="tab-grid" onClick={onClick} onDoubleClick={onDbl} onKeyDown={onKey}>
+    {on ? <table className="gt"><thead><tr><th className="rn">#</th>{GCOLS.map(c => c.k === 'prio'
       ? <th key={c.k} style={{ minWidth: c.w + 'px' }} aria-sort={gsort ? 'ascending' : 'none'}><button className="gsb" data-gsort="" aria-pressed={gsort} title={gsort ? 'Back to the work breakdown order' : 'Sort by priority'}>{c.l + (gsort ? ' ▲' : '')}</button></th>
-      : <th key={c.k} className={i === 0 ? 'nmc' : ''} style={{ minWidth: c.w + 'px' }}>{c.l}</th>)}</tr></thead>
+      : c.k === 'name' ? <th key={c.k} className="nmc">{c.l}<NameEdge w={nw} W={W} /></th>
+      : <th key={c.k} style={{ minWidth: c.w + 'px' }}>{c.l}</th>)}</tr></thead>
       <tbody>{rows.map((r, ri) => {
         if ('add' in r) { const lab = { task: 'Add task', feat: 'Add feature', obj: 'Add objective' }[r.add as 'task']; return <tr key={'a' + ri} className="addr"><td className="rn"></td><td className="nmc" data-add={r.add} data-p={r.parent || ''} style={{ paddingLeft: 12 + r.lvl * 20 + 'px' }}><Ico n="plus" />{' ' + lab}</td><td colSpan={span}></td></tr> }
         if (r.type === 'msh' || r.type === 'exth') { const ms = r.type === 'msh'; return <tr key={r.id} className="lane"><td className="rn"></td><td className="nmc" data-tog={r.id}><span className="gcar"><Ico n={(ms ? S.msCollapsed : S.extCollapsed) ? 'chev-right' : 'chev-down'} /></span>{ms ? 'Milestones' : 'External dependencies'}</td><td colSpan={span}><button className="glink" data-gadd={ms ? 'ms' : 'ext'}><Ico n="plus" />{`Add ${ms ? 'milestone' : 'external dependency'}`}</button></td></tr> }
