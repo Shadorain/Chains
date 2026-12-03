@@ -1,4 +1,5 @@
-// The page's files: read from static/ on disk when run from source, or from the copies embedded in the binary.
+// The page's files (the React build): read from web/dist on disk when run from source, or from the copies embedded in
+// the binary.
 import { existsSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { extname, join, posix, sep } from "node:path";
 
@@ -11,7 +12,7 @@ export interface StaticFiles {
   read(rel: string): string | null;
 }
 
-/** The embedded build sets this before main runs: path under static/ -> file path inside the executable. */
+/** The embedded build sets this before main runs: path under web/dist -> file path inside the executable. */
 declare global {
   var __RELYK_EMBED: Record<string, string> | undefined;
 }

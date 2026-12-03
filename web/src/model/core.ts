@@ -1,4 +1,4 @@
-// Constants, date helpers and the plan model: mk, sample, blank, norm. Ported from static/js/core.js; pure, no DOM.
+// Constants, date helpers and the plan model: mk, sample, blank, norm. Ported from the classic core.js (kept in web/test/classic/); pure, no DOM.
 // test/golden.test.ts runs the classic core.js beside this module and asserts both give the same results.
 import type { Item, ItemType, Link, Nudge, Plan, Release } from './types';
 

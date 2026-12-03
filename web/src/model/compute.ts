@@ -1,5 +1,5 @@
 // compute(), relStats(), calc(), recalc(), the status filter, rowsVisible(), selChain() and focusSet().
-// Ported from static/js/core.js. The classic page read globals (S, C, map, kids, sel, …); here each function takes the
+// Ported from the classic core.js (kept in web/test/classic/). The classic page read globals (S, C, map, kids, sel, …); here each function takes the
 // plan, the computed results and the view state it needs. test/golden.test.ts checks them against core.js.
 import { dn, todayIso, fd, days } from './core';
 import type { Computed, DateFlags, Flt, HeadRow, Item, Link, Plan, RelStat, Row, ViewCtx } from './types';

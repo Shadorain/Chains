@@ -1,5 +1,5 @@
 // The request handler: security headers on every reply, the Host/Origin/Content-Type gate, body limits, the page's
-// static files, and dispatch to the plan and integration endpoints (server.py's Api class).
+// files, and dispatch to the plan and integration endpoints.
 import type { Server } from "bun";
 import { CFG, MAX_BODY, VERSION, WRITE_METHODS } from "./config";
 import { tx } from "./db";

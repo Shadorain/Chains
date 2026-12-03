@@ -1,12 +1,13 @@
-// Builds the app into web/dist: index.html (with the icon sprite inline), app.js and app.css (static/app.css, verbatim).
-//   bun run build
-// One classic script (format iife), not an ES module: jsdom runs it for tests/ui/smoke-next.mjs, and the server
-// embeds three plain files. Paths in index.html are relative, so the same build serves at / and at /next/.
-import { copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// Builds the app into web/dist: index.html (with the icon sprite inline), app.js and app.css (src/app.css, verbatim).
+//   bun run build            # once
+//   bun run build --watch    # again whenever web/src or web/index.html changes (the server reads dist/ from disk)
+// One classic script (format iife), not an ES module: jsdom runs it for tests/ui/smoke.mjs, and the server
+// embeds three plain files.
+import { copyFileSync, mkdirSync, readFileSync, rmSync, watch, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const WEB = join(import.meta.dir, '..'), OUT = join(WEB, 'dist');
-const CSS = join(WEB, '..', 'static', 'app.css');
+const CSS = join(WEB, 'src', 'app.css');
 
 export async function build() {
   rmSync(OUT, { recursive: true, force: true }); mkdirSync(OUT, { recursive: true });
@@ -19,4 +20,11 @@ export async function build() {
   const page = readFileSync(join(WEB, 'index.html'), 'utf8').replace('<!--sprite-->', readFileSync(join(WEB, 'src', 'sprite.svg'), 'utf8').trim());
   writeFileSync(join(OUT, 'index.html'), page);
 }
-if (import.meta.main) { const t = performance.now(); await build(); console.log(`built web/dist in ${Math.round(performance.now() - t)} ms`) }
+if (import.meta.main) {
+  const t = performance.now(); await build(); console.log(`built web/dist in ${Math.round(performance.now() - t)} ms`);
+  if (process.argv.includes('--watch')) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const again = () => { clearTimeout(timer); timer = setTimeout(() => build().then(() => console.log('rebuilt'), e => console.error(String(e))), 80) };
+    for (const p of [join(WEB, 'src'), join(WEB, 'index.html')]) watch(p, { recursive: true }, again);
+  }
+}

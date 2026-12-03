@@ -2,13 +2,15 @@
   "name": "relyk-chains",
   "version": "1.0.0",
   "private": true,
-  "description": "Relyk Chains: an offline dependency planner. One server binary; these scripts are for development only.",
+  "description": "Relyk Chains: an offline dependency planner. One server binary with the React page built in; these scripts are for development only.",
   "type": "module",
   "scripts": {
-    "dev": "bun --watch server/main.ts --port 8090 --data .data-dev",
-    "test": "bun test server && python3 -m unittest discover -s tests",
-    "test:bun-server": "PLANNER_SERVER_CMD='bun run server/main.ts' python3 -m unittest discover -s tests",
-    "typecheck": "tsc -p tsconfig.json",
+    "postinstall": "cd web && bun install",
+    "dev": "bun web/scripts/build.ts --watch & bun --watch server/main.ts --port 8090 --data .data-dev",
+    "test": "bun test server && cd web && bun test",
+    "test:api": "python3 -m unittest discover -s tests",
+    "test:ui": "cd tests/ui && npm install && node smoke.mjs",
+    "typecheck": "tsc -p tsconfig.json && cd web && bun run typecheck",
     "build": "bun scripts/build.ts"
   },
   "devDependencies": {
