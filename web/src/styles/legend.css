@@ -25,9 +25,8 @@
 .lgd .xb{display:inline-block;width:30px}
 .lgd .sp{display:inline-block;width:52px;height:16px}
 .lgd .gapl,.lgd .fcs{display:inline-block;height:20px}
-/* #3673cb is PAL[0], the first feature colour */
-.lgd .fcs.lgf{background:#3673cb}
-.lgd .b.lgf{--fc:inset 0 4px 0 #3673cb}
+.lgd .fcs.lgf{background:var(--pal-1)}
+.lgd .b.lgf{--fc:inset 0 4px 0 var(--pal-1)}
 .lgd .tlp{position:static;overflow:visible;z-index:auto}
 .lgd .tk,.lgd .tsum{display:inline-block;width:40px}
 .lgd .tk .sg{left:3px;right:3px}

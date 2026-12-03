@@ -12,7 +12,8 @@ import { beginEdit, dtFmt, mutate, soft, type ViewState } from '../state/store';
 import { addItem } from '../state/actions';
 import { Ico } from '../ui/Icon';
 import { act, Arm, CheckRow, DateIn, opt, CommitInput, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf, PanelHd } from './edparts';
-import { featDone, featLate, featRisk, KindGlyph, okc, PAL, palNow } from './rowbits';
+import { featDone, featLate, featRisk, KindGlyph, okc } from './rowbits';
+import { PAL, palNow } from '../styles/palette';
 import { closeEditor, openCal } from './Editor';
 
 // ------------------------------------------------------------------ sections (decision 40)

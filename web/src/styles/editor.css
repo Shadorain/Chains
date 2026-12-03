@@ -39,7 +39,7 @@
 .sw2{width:34px;height:34px;border-radius:50%;border:2px solid var(--bg);box-shadow:0 0 0 1px var(--mute);cursor:pointer;padding:0;display:grid;place-items:center;font-size:var(--t-lg);color:var(--mute);background:var(--bg)}
 .sw2.on{box-shadow:0 0 0 3px var(--ink)}
 /* The custom-colour swatch: a wheel through the PAL feature colours (map.js), so "any colour" reads at a glance. */
-.sw2.cust{position:relative;overflow:hidden;background:conic-gradient(#b64466,#cd9130,#3b874a,#038586,#3673cb,#725abd,#b64466)}
+.sw2.cust{position:relative;overflow:hidden;background:conic-gradient(var(--pal-4),var(--pal-5),var(--pal-6),var(--pal-2),var(--pal-1),var(--pal-3),var(--pal-4))}
 .sw2.cust input{position:absolute;inset:-8px;width:50px;height:50px;opacity:0;cursor:pointer}
 
 @media(prefers-reduced-motion:reduce){.dep.flash{animation:none;box-shadow:0 0 0 4px var(--yel)}}

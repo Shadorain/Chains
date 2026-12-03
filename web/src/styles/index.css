@@ -10,6 +10,7 @@
 /* The stylesheet, one file per part, joined in this order by web/scripts/build.ts into dist/app.css. Order matters as in
    one file: a later part wins over an earlier one at equal specificity. (No cascade layers: jsdom, which runs the smoke
    test, can't parse them.) */
+@import "radix.css";
 @import "tokens.css";
 @import "base.css";
 @import "components.css";

@@ -3,10 +3,8 @@ import type { ReactNode } from 'react';
 import { days, dn, KIND, LBL, tkKey, tkUrl } from '../model/core';
 import { held, lateHeld, tasksUnder } from '../model/compute';
 import type { Computed, Item, Plan } from '../model/types';
+import { palNow } from '../styles/palette';
 
-export const PAL = ['#3673cb', '#038586', '#725abd', '#b64466', '#cd9130', '#3b874a', '#708c34', '#93499e', '#4391b1', '#535c66'];
-const PAL0 = ['#2f6fdb', '#0c8599', '#7048e8', '#c2255c', '#f59f00', '#2b8a3e', '#5c940d', '#9c36b5', '#1098ad', '#495057'];
-export const palNow = (c: string) => { const i = PAL0.indexOf(c); return i < 0 ? c : PAL[i]! };
 // A stored colour is any value from a plan file.
 // eslint-disable-next-line @typescript-eslint/no-base-to-string
 export const okc = (v: unknown) => /^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : '';
