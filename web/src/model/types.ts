@@ -1,0 +1,88 @@
+// The model's shapes, as norm() leaves them. Ported from tests/types/globals.d.ts; keep the two in step until R3.
+
+export type ItemType = 'obj' | 'feat' | 'task' | 'ms' | 'ext';
+export type LinkType = 'FS' | 'SS' | 'FF' | 'SF';
+export type View = 'map' | 'grid' | 'gantt' | 'rel';
+
+/** A link's hand-moved route, per piece, in pixels at 100% zoom (normNudge). */
+export interface Nudge { x?: number; a?: number; b?: number; y?: number; s?: number; e?: number }
+
+/** One dependency: the item depended on (id), its type, lag in steps and state. */
+export interface Link { id: string; type: LinkType | string; lag: number; st: 'auto' | 'blocked' | string; note: string; nudge?: Nudge }
+
+/** An objective, feature, task, milestone or external; every field norm() and mk() default. */
+export interface Item {
+  id: string; type: ItemType; parent: string | null; name: string; owner: string;
+  /** todo/doing/done/blocked; for ext pending/committed/atrisk/blocked/delivered. */
+  status: string;
+  deps: Link[]; blocker: string; earliest: number | null; gate: number | null; collapsed: boolean; notes: string;
+  /** Release id; '-' opts a task out of its feature's release. */
+  rel: string;
+  target: string; due: string; startBy: string; startedOn: string; doneOn: string;
+  team: string; ref: string; color: string; key: string; url: string;
+  /** Import only: a group the import made up rather than read from a row. */
+  auto?: boolean;
+}
+
+export interface Release { id: string; name: string; target: string; status: 'planned' | 'active' | 'released' | string; notes: string;
+  due?: string;
+  gate?: number | null;
+}
+
+/** A section header row from rowsVisible(): milestones, externals, or the "Not prioritized" divider. */
+export interface HeadRow { id: string; type: 'msh' | 'exth' | 'nph' }
+export type Row = Item | HeadRow;
+
+/** The plan (S), as norm() returns it. sample() and blank() leave some optional fields out. */
+export interface Plan {
+  title: string; view?: View; relOpen?: boolean; sample?: boolean;
+  msCollapsed: boolean; extCollapsed?: boolean; relCollapsed?: boolean;
+  itemIds?: 'outline' | 'key'; ticketUrl?: string;
+  stepW?: Record<string, number>;
+  taskW?: number | null; taskLabel?: 'full' | 'key';
+  cal: { asof: string };
+  tl: { open: boolean; zoom: string; only: boolean };
+  releases: Release[];
+  prio: string[];
+  sync?: { int?: string; scope?: string } | null;
+  items: Item[];
+}
+
+/** One task's, milestone's or external's dates and lateness (calc()). */
+export interface DateFlags {
+  due?: number | null; sb?: number | null; ls?: number; od?: number; fl?: number; sl?: number; rk?: number; their?: boolean;
+  rkBy?: { id: string; pd: number; d: number; kind: 'start' | 'due' }[];
+}
+
+/** A release's progress (relStats()), with calc()'s dates added. */
+export interface RelStat {
+  r: Release; ts: Item[]; ids: Set<string>; todo: string[]; up: string[]; ms: string[]; xt: string[]; need: Set<string>;
+  done: number; blk: number; land: number; at: number; feats: string[];
+  due?: number | null; after?: Item[]; xlate?: string[]; od?: number; rk?: number;
+}
+
+/** Computed results (C). In the classic page map and kids were globals; here they live on C. */
+export interface Computed {
+  map: Record<string, Item>; kids: Record<string, Item[]>;
+  code: Record<string, string>; lbl: Record<string, string>; order: Item[]; feats: Item[]; mss: Item[]; exts: Item[];
+  step: Record<string, number>; succ: Record<string, string[]>; succL: Record<string, { n: Item; l: Link }[]>;
+  eff: Record<string, string>; warn: Record<string, Link[]>; chain: Record<string, boolean>; N: number;
+  crit: Set<string>; critE: Set<string>;
+  isT(id: string): boolean; isM(id: string): boolean; isX(id: string): boolean; isP(id: string): boolean; isN(id: string): boolean;
+  done(id: string): boolean; started(id: string): boolean; sat(l: Link): boolean;
+  links(n: Item): Link[]; own(n: Item): Link[];
+  relOf: Record<string, string>; rank: Record<string, number>;
+  minOf(id: string): number; whyMin(id: string): string;
+  refC: Map<string, Item>; refK: Map<string, Item>;
+  rel: RelStat[]; fs: Set<string> | null; hr: Set<string> | null;
+  T: number; df: Record<string, DateFlags>; endOf(id: string): number | null; lateUp: Record<string, string[]>;
+}
+
+/** The status filter: statuses hidden, and whether the map closes up empty steps. */
+export interface Flt { hide: string[]; compact: boolean }
+
+/** View state the model functions read (the classic page's sel, selRel, focus, flt, view, relHide, Store.relPage). */
+export interface ViewCtx {
+  sel: string | null; selRel: string | null; focus: string | null; flt: Flt; view: View;
+  relHide: string | null; relPage: string | null;
+}

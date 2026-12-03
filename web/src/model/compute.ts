@@ -1,0 +1,185 @@
+// compute(), relStats(), calc(), recalc(), the status filter, rowsVisible(), selChain() and focusSet().
+// Ported from static/js/core.js. The classic page read globals (S, C, map, kids, sel, …); here each function takes the
+// plan, the computed results and the view state it needs. test/golden.test.ts checks them against core.js.
+import { dn, todayIso, fd, days } from './core';
+import type { Computed, DateFlags, Flt, HeadRow, Item, Link, Plan, RelStat, Row, ViewCtx } from './types';
+
+type Base = Omit<Computed, 'rel' | 'fs' | 'hr' | 'T' | 'df' | 'endOf' | 'lateUp'>;
+
+export function compute(S: Plan): Computed {
+ const map: Record<string, Item> = {}, kids: Record<string, Item[]> = {};
+ for (const it of S.items) { map[it.id] = it; (kids[it.parent || 'root'] ??= []).push(it) }
+ // Milestones and externals are numbered M1, X1… in plan order wherever they are shown.
+ const root = kids.root || [], code: Record<string, string> = {}, order: Item[] = [], feats: Item[] = [], mss = S.items.filter(m => m.type === 'ms'), exts = S.items.filter(x => x.type === 'ext');
+ mss.forEach((m, i) => code[m.id] = 'M' + (i + 1)); exts.forEach((x, i) => code[x.id] = 'X' + (i + 1));
+ root.filter(o => o.type === 'obj').forEach((o, i) => { code[o.id] = '' + (i + 1); (kids[o.id] || []).filter(f => f.type === 'feat').forEach((f, j) => { code[f.id] = code[o.id] + '.' + (j + 1); feats.push(f); (kids[f.id] || []).filter(t => t.type === 'task').forEach((t, k) => { code[t.id] = code[f.id] + '.' + (k + 1); order.push(t) }) }) });
+ // Display IDs: code stays the outline number; lbl is what the page shows (the ticket key with Item IDs set to keys).
+ const lbl = { ...code }; if (S.itemIds === 'key') for (const n of [...feats, ...order]) { const k = String(n.key ?? '').trim(); if (k) lbl[n.id] = k }
+ const tset = new Set(order.map(t => t.id)), mset = new Set(mss.map(m => m.id)), xset = new Set(exts.map(x => x.id));
+ const isT = (d: string) => tset.has(d), isM = (d: string) => mset.has(d), isX = (d: string) => xset.has(d), isP = (d: string) => mset.has(d) || xset.has(d), isN = (d: string) => tset.has(d) || isP(d);
+ const own = (n: Item) => n.deps.filter(l => isN(l.id) && l.id !== n.id && !(n.type === 'feat' && map[l.id]!.type === 'task' && map[l.id]!.parent === n.id));
+ const links = (n: Item): Link[] => { const o = own(n); if (n.type !== 'task') return o; const f = map[n.parent!]; if (!f || !f.deps.length) return o; const have = new Set(o.map(l => l.id)); return o.concat(own(f).filter(l => !have.has(l.id) && l.id !== n.id)) };
+ const rids = new Set(S.releases.map(r => r.id)), relOf: Record<string, string> = {};
+ order.forEach(t => { const r = t.rel === '-' ? '' : (t.rel || map[t.parent!]?.rel || ''); relOf[t.id] = rids.has(r) ? r : '' });
+ // Priority (#73): each ranked task's place in S.prio, from 1.
+ const rank: Record<string, number> = {}; let rk = 0; for (const id of S.prio || []) if (tset.has(id) && !(id in rank)) rank[id] = ++rk;
+ const pos: Record<string, number> = {}, vis = new Set<string>();
+ const at = (id: string, side: string) => { const p = fin(id); return map[id]!.type === 'task' && side === 'S' ? p - 1 : p };
+ const bound = (n: Item, l: Link) => { const pa = at(l.id, l.type[0]!) + l.lag; return n.type === 'task' && l.type[1] === 'S' ? pa + 1 : pa };
+ const fin = (id: string): number => { if (id in pos) return pos[id]!; if (vis.has(id)) return 0; vis.add(id); const n = map[id]!; let m = n.type === 'task' ? Math.max(1, n.earliest || 1) : n.gate || 0; for (const l of links(n)) m = Math.max(m, bound(n, l)); vis.delete(id); return pos[id] = m };
+ const nodes = [...mss, ...exts, ...order]; nodes.forEach(n => fin(n.id));
+ const dm: Record<string, boolean> = {};
+ const started = (id: string) => map[id]!.type === 'task' ? ['doing', 'done'].includes(map[id]!.status) : done(id);
+ const sat = (l: Link) => l.type[0] === 'S' ? started(l.id) : done(l.id);
+ const done = (id: string): boolean => { if (id in dm) return dm[id]!; dm[id] = false; const n = map[id]!, ls = links(n); return dm[id] = n.type === 'task' ? n.status === 'done' : n.type === 'ext' ? n.status === 'delivered' : (n.status === 'done' || (ls.length > 0 && ls.every(sat))) };
+ const succ: Record<string, string[]> = {}, succL: Record<string, { n: Item; l: Link }[]> = {};
+ nodes.forEach(n => links(n).forEach(l => (succ[l.id] ??= []).push(n.id)));
+ [...mss, ...exts, ...order, ...feats].forEach(n => own(n).forEach(l => (succL[l.id] ??= []).push({ n, l })));
+ const eff: Record<string, string> = {}, warn: Record<string, Link[]> = {};
+ order.forEach(t => { const ls = links(t); eff[t.id] = t.status === 'done' ? 'done' : (t.status === 'blocked' || t.blocker.trim() || ls.some(l => l.st === 'blocked')) ? 'blocked' : t.status === 'doing' ? 'doing' : ls.some(l => l.type[1] === 'S' && !sat(l)) ? 'waiting' : 'ready';
+  const w = ls.filter(l => !sat(l) && ((l.type[1] === 'S' && started(t.id)) || (l.type[1] === 'F' && t.status === 'done'))); if (w.length) warn[t.id] = w });
+ mss.forEach(m => eff[m.id] = done(m.id) ? 'reached' : 'open');
+ exts.forEach(x => eff[x.id] = x.status);
+ const chain: Record<string, boolean> = {};
+ const ch = (id: string, seen: Set<string>): boolean => { if (id in chain) return chain[id]!; if (seen.has(id)) return false; seen.add(id); let r = false; for (const l of links(map[id]!)) { if (l.st === 'blocked' && !done(id)) { r = true; break } if (sat(l)) continue; if (eff[l.id] === 'blocked' || ch(l.id, seen)) { r = true; break } } return chain[id] = r };
+ nodes.forEach(n => ch(n.id, new Set()));
+ const N = Math.max(1, ...nodes.map(n => pos[n.id]!));
+ const crit = new Set<string>(), critE = new Set<string>();
+ let cur: Item | undefined = order.find(t => pos[t.id] === N && t.status !== 'done') || order.find(t => pos[t.id] === N) || [...mss, ...exts].find(m => pos[m.id] === N);
+ while (cur && !crit.has(cur.id)) { crit.add(cur.id); const c: Item = cur, l = links(c).find(l => bound(c, l) === pos[c.id]), nx: Item | undefined = l && map[l.id]; if (nx) critE.add(nx.id + '>' + c.id); cur = nx }
+ const minOf = (id: string) => { const n = map[id]!; let m = n.type === 'task' ? 1 : 0; for (const l of links(n)) m = Math.max(m, bound(n, l)); return m };
+ const whyMin = (id: string) => { const n = map[id]!; let best: Link | null = null, bv = n.type === 'task' ? 1 : 0; for (const l of links(n)) { const b = bound(n, l); if (b > bv) { bv = b; best = l } } return best ? `it waits on ${lbl[best.id]} (${best.type}${best.lag ? (best.lag > 0 ? '+' : '−') + Math.abs(best.lag) : ''})` : '' };
+ // Typed references (Grid "Depends on"): outline codes win over ticket keys; first match wins, as plan order.
+ const refC = new Map<string, Item>(), refK = new Map<string, Item>();
+ for (const [id, c] of Object.entries(code)) { const k = String(c).toLowerCase(); if (map[id]!.type !== 'obj' && !refC.has(k)) refC.set(k, map[id]!) }
+ for (const i of S.items) { if (i.type === 'obj') continue; const k = String(i.key ?? '').trim().toLowerCase(); if (k && !refK.has(k)) refK.set(k, i); const r = i.type === 'ext' && i.ref ? i.ref.toLowerCase() : ''; if (r && !refK.has(r)) refK.set(r, i) }
+ const base: Base = { map, kids, code, lbl, order, feats, mss, exts, step: pos, succ, succL, eff, warn, chain, N, crit, critE, isT, isM, isX, isP, isN, done, started, sat, links, own, relOf, rank, minOf, whyMin, refC, refK };
+ // relStats(), calc() and recalc() fill the rest.
+ return Object.assign(base, { rel: [], fs: null, hr: null, T: 0, df: {}, endOf: () => null, lateUp: {} });
+}
+
+const ids = (C: Computed, n: Item) => C.links(n).map(l => l.id);
+export const upOf = (C: Computed, start: Iterable<string>) => { const s = new Set<string>(), stk = [...start]; while (stk.length) { const id = stk.pop()!; if (!C.map[id]) continue; for (const d of ids(C, C.map[id]!)) if (!s.has(d)) { s.add(d); stk.push(d) } } return s };
+export const downOf = (C: Computed, start: Iterable<string>) => { const s = new Set<string>(), stk = [...start]; while (stk.length) { const id = stk.pop()!; for (const d of C.succ[id] || []) if (!s.has(d)) { s.add(d); stk.push(d) } } return s };
+export const tasksUnder = (C: Computed, it: Item): Item[] => it.type === 'task' ? [it] : it.type === 'ms' || it.type === 'ext' ? [] : (C.kids[it.id] || []).flatMap(k => tasksUnder(C, k));
+/** Outline depth of a row: objectives and the top sections 0, features 1, tasks 2; placed milestones/externals follow their parent. */
+export const lvlOf = (C: Computed, n: Item) => n.type === 'obj' ? 0 : n.type === 'feat' ? 1 : n.type === 'task' ? 2 : !n.parent ? 0 : C.map[n.parent]?.type === 'feat' ? 2 : 1;
+/** Milestones and externals shown under an objective or feature; for an objective, also those under its features. */
+export const placedIn = (C: Computed, it: Item): Item[] => (C.kids[it.id] || []).flatMap(k => k.type === 'ms' || k.type === 'ext' ? [k] : it.type === 'obj' && k.type === 'feat' ? placedIn(C, k) : []);
+/** ' idk' when an item shows its ticket key in place of its outline number. */
+export const idk = (C: Computed, id: string) => C.lbl[id] !== C.code[id] ? ' idk' : '';
+export const held = (C: Computed, id: string) => C.chain[id] && !C.done(id);
+export const lateHeld = (C: Computed, id: string) => !C.done(id) && (C.lateUp?.[id] || []).length > 0;
+export const linkState = (C: Computed, l: Link) => l.st === 'blocked' ? 'Blocked' : C.sat(l) ? 'Satisfied' : 'Open';
+
+/** Per release: land, the step its last task lands in; at, the gate its map triangle sits on; what's left to ship it (#70). */
+export function relStats(S: Plan, C: Computed): RelStat[] {
+ return S.releases.map(r => {
+  const ts = C.order.filter(t => C.relOf[t.id] === r.id), set = new Set(ts.map(t => t.id)), ua = [...upOf(C, [...set])].filter(d => !C.done(d));
+  const todo = ts.filter(t => t.status !== 'done').map(t => t.id), up = ua.filter(d => C.isT(d) && !set.has(d)), ms = ua.filter(C.isM), xt = ua.filter(C.isX), land = ts.length ? Math.max(...ts.map(t => C.step[t.id]!)) : 0;
+  return { r, ts, ids: set, todo, up, ms, xt, need: new Set([...todo, ...up, ...ms, ...xt]), done: ts.length - todo.length, blk: ts.filter(t => C.eff[t.id] === 'blocked' || held(C, t.id)).length, land, at: land && Math.max(land, r.gate || 0), feats: [...new Set(ts.map(t => t.parent!))] };
+ });
+}
+export const rkTxt = (C: Computed, f: DateFlags) => (f.rkBy || []).map(o => `${C.lbl[o.id]} is ${C.isX(o.id) ? 'expected' : 'due'} ${fd(o.pd)}, ${days(o.d)} after this ${o.kind === 'start' ? 'should start' : 'is due'}`).join('; ');
+
+/** Dates: late starts, overdue, at risk and held up by overdue work, as of the plan's status date (or today). Fills C. */
+export function calc(S: Plan, C: Computed) {
+ const T = dn(S.cal.asof) ?? dn(todayIso())!, F: Record<string, DateFlags> = {}, map = C.map;
+ const endOf = (id: string): number | null => { const n = map[id]; if (!n || n.type === 'feat' || n.type === 'obj') return null; if (n.type === 'task') return n.status === 'done' ? dn(n.doneOn) : dn(n.due); if (n.type === 'ext') return n.status === 'delivered' ? dn(n.doneOn) : dn(n.due); return dn(n.due) };
+ const risk = (n: Item, sb: number | null, due: number | null) => { const out: NonNullable<DateFlags['rkBy']> = []; for (const l of C.links(n)) { if (C.sat(l)) continue; const pd = endOf(l.id); if (pd === null) continue; const start = l.type[1] === 'S' && sb !== null, lim = start ? sb : due; if (lim !== null && pd > lim) out.push({ id: l.id, pd, d: pd - lim, kind: start ? 'start' : 'due' }) } return out };
+ for (const t of C.order) {
+  const due = dn(t.due), sb = dn(t.startBy), f: DateFlags = { due, sb };
+  if (t.status !== 'done') { const started = t.status === 'doing' || dn(t.startedOn) !== null;
+   if (sb !== null && !started && T > sb) f.ls = T - sb;
+   if (due !== null && T > due) f.od = T - due;
+   const rb = risk(t, started ? null : sb, due); if (rb.length) { f.rkBy = rb; f.rk = Math.max(...rb.map(o => o.d)) } }
+  else { const d = dn(t.doneOn); if (d !== null && due !== null && d > due) f.fl = d - due }
+  const sd = dn(t.startedOn); if (sd !== null && sb !== null && sd > sb) f.sl = sd - sb;
+  F[t.id] = f;
+ }
+ for (const m of [...C.mss, ...C.exts]) { const due = dn(m.due), f: DateFlags = { due };
+  if (!C.done(m.id)) { if (due !== null && T > due) f.od = T - due; const rb = due === null ? [] : risk(m, null, due); if (rb.length) { f.rkBy = rb; f.rk = Math.max(...rb.map(o => o.d)) } else if (m.type === 'ext' && m.status === 'atrisk') { f.rk = 1; f.their = true } }
+  F[m.id] = f }
+ C.rel.forEach(x => { x.due = dn(x.r.due); x.after = []; x.xlate = []; if (x.r.status !== 'released' && x.due !== null) { const xd = x.due; if (T > xd) x.od = T - xd; x.after = x.ts.filter(t => t.status !== 'done' && dn(t.due) !== null && dn(t.due)! > xd); x.xlate = x.xt.filter(d => dn(map[d]!.due) !== null && dn(map[d]!.due)! > xd); x.rk = x.after.length + x.xlate.length } });
+ const lu: Record<string, string[]> = {}, up = (id: string, seen: Set<string>): string[] => { if (lu[id]) return lu[id]!; if (seen.has(id)) return []; seen.add(id); const out = new Set<string>(); for (const l of C.links(map[id]!)) { if (C.sat(l)) continue; if (F[l.id]?.od) out.add(l.id); for (const x of up(l.id, seen)) out.add(x) } return lu[id] = [...out] };
+ [...C.mss, ...C.exts, ...C.order].forEach(n => { if (!C.done(n.id)) up(n.id, new Set()) });
+ Object.assign(C, { T, df: F, endOf, lateUp: lu });
+}
+
+/** The selection after a recalc: ids that no longer exist are dropped, as the classic recalc() did. */
+export interface Recalced { C: Computed; sel: string | null; selRel: string | null; relPage: string | null; relHide: string | null }
+/** compute, relStats, calc, then the filter and "Hide the rest" sets. Returns C and the view state it corrected. */
+export function recalc(S: Plan, v: ViewCtx): Recalced {
+ const C = compute(S); C.rel = relStats(S, C); calc(S, C);
+ const sel = v.sel && !C.map[v.sel] ? null : v.sel;
+ const selRel = v.selRel && !S.releases.some(r => r.id === v.selRel) ? null : v.selRel;
+ const relPage = v.relPage && !S.releases.some(r => r.id === v.relPage) ? null : v.relPage;
+ const relHide = v.relHide !== selRel ? null : v.relHide;
+ const ctx: ViewCtx = { ...v, sel, selRel, relPage, relHide };
+ C.fs = fltSet(S, C, ctx); C.hr = relHideSet(S, C, ctx);
+ return { C, sel, selRel, relPage, relHide };
+}
+
+export const FST: [string, string][] = [['ready', 'Ready to start'], ['waiting', 'To do, waiting on a link'], ['doing', 'In progress'], ['blocked', 'Blocked'], ['done', 'Done']];
+export const fltOn = (flt: Flt) => flt.hide.length > 0;
+/** The ids the status filter shows, or null with it off. The open item and the open release's work always show. */
+export function fltSet(S: Plan, C: Computed, v: Pick<ViewCtx, 'flt' | 'sel' | 'selRel'>): Set<string> | null {
+ if (!fltOn(v.flt)) return null;
+ const s = new Set<string>(), h = new Set(v.flt.hide), hd = h.has('done'), sel = v.sel;
+ const rx = v.selRel ? C.rel.find(x => x.r.id === v.selRel) : undefined;
+ for (const t of C.order) if (!h.has(C.eff[t.id]!) || t.id === sel || rx?.ids.has(t.id) || rx?.need.has(t.id)) s.add(t.id);
+ for (const n of [...C.mss, ...C.exts]) if (!(hd && C.done(n.id)) || n.id === sel) s.add(n.id);
+ // A group stays visible while any task or placed milestone/external under it is.
+ const anyIn = (it: Item) => placedIn(C, it).some(n => s.has(n.id));
+ for (const f of S.items) if (f.type === 'feat') { const ts = tasksUnder(C, f); if (!ts.length || f.id === sel || ts.some(t => s.has(t.id)) || anyIn(f)) s.add(f.id) }
+ for (const o of S.items) if (o.type === 'obj') { const fs = (C.kids[o.id] || []).filter(f => f.type === 'feat'); if (!fs.length || o.id === sel || fs.some(f => s.has(f.id)) || anyIn(o)) s.add(o.id) }
+ return s;
+}
+/** The steps the map shows: all, or with the filter's "Close up empty steps" only those holding a shown task. */
+export function stepsShown(C: Computed, flt: Flt) {
+ const all = Array.from({ length: C.N }, (_, i) => i + 1);
+ if (!C.fs || !flt.compact) return all;
+ const s = new Set<number>(); C.order.forEach(t => { if (C.fs!.has(t.id)) s.add(C.step[t.id]!) });
+ return s.size ? [...s].sort((a, b) => a - b) : all;
+}
+/** "Hide the rest" (#70): with a release selected on the map, only the rows holding what focusSet() highlights. */
+export function relHideSet(S: Plan, C: Computed, v: ViewCtx): Set<string> | null {
+ if (!v.relHide || v.relHide !== v.selRel || v.view !== 'map') return null;
+ const F = focusSet(C, v); if (!F) return null;
+ const s = new Set(F);
+ for (const it of S.items) if ((it.type === 'feat' || it.type === 'obj') && (tasksUnder(C, it).some(t => F.has(t.id)) || placedIn(C, it).some(n => F.has(n.id)))) s.add(it.id);
+ return s;
+}
+/** Rows for the map, Grid and Gantt. With prio there are no objective or feature rows: milestones and externals in
+ * their top sections, the ranked tasks in priority order, a "Not prioritized" divider, then the rest in outline order. */
+export function rowsVisible(S: Plan, C: Computed, o?: { prio?: boolean }): Row[] {
+ const P = !!o?.prio, r: Row[] = [], F = C.fs, H = C.hr, ok = (n: Item) => (!F || F.has(n.id)) && (!H || H.has(n.id)), top = (n: Item) => (P || !n.parent) && ok(n), ms = C.mss.filter(top), xs = C.exts.filter(top);
+ const pl = (p: Item) => { for (const n of C.kids[p.id] || []) if ((n.type === 'ms' || n.type === 'ext') && ok(n)) r.push(n) };
+ const head = (id: string, type: HeadRow['type']): HeadRow => ({ id, type });
+ if (ms.length) { r.push(head('__ms', 'msh')); if (!S.msCollapsed) r.push(...ms) }
+ if (xs.length) { r.push(head('__ext', 'exth')); if (!S.extCollapsed) r.push(...xs) }
+ if (P) { const ts = C.order.filter(ok); if (ts.length) r.push(...ts.filter(t => C.rank[t.id]).sort((a, b) => C.rank[a.id]! - C.rank[b.id]!), head('__np', 'nph'), ...ts.filter(t => !C.rank[t.id])); return r }
+ for (const o of C.kids.root || []) { if (o.type !== 'obj' || !ok(o)) continue; r.push(o); if (o.collapsed) continue; for (const f of C.kids[o.id] || []) { if (f.type !== 'feat' || !ok(f)) continue; r.push(f); if (f.collapsed) continue; for (const t of C.kids[f.id] || []) if (t.type === 'task' && ok(t)) r.push(t); pl(f) } pl(o) }
+ return r;
+}
+/** Puts task id at index i (from 0) of the priority list, or takes it off with i null. Call inside mutate(). */
+export function prioPut(S: Plan, C: Computed, id: string, i: number | null) { const p = S.prio.filter(x => x !== id && C.rank[x]); if (i !== null) p.splice(Math.max(0, Math.min(p.length, i)), 0, id); S.prio = p }
+/** The selected item's dependency chain: base, up (everything it waits on) and down (everything waiting on it). */
+export function selChain(C: Computed, sel: string | null) {
+ const it = sel ? C.map[sel] : undefined; if (!it) return null;
+ const base = it.type === 'ms' || it.type === 'ext' ? [it.id] : tasksUnder(C, it).map(t => t.id); if (!base.length) return null;
+ return { base: new Set(base), up: upOf(C, base), down: downOf(C, base) };
+}
+/** What the map highlights: a release's work, the selected item's chain, or a summary chip's items. null for nothing. */
+export function focusSet(C: Computed, v: Pick<ViewCtx, 'sel' | 'selRel' | 'focus'>): Set<string> | null {
+ const { sel, selRel, focus } = v;
+ if (selRel) { const x = C.rel.find(x => x.r.id === selRel); if (x && x.ids.size) return new Set([...x.ids, ...x.need]) }
+ if (sel && C.map[sel]) { const c = selChain(C, sel); return c && new Set([...c.base, ...c.up, ...c.down]) }
+ if (focus === 'warn') return new Set(Object.keys(C.warn).flatMap(id => [id, ...C.warn[id]!.map(l => l.id)]));
+ if (focus === 'bklink') return new Set(C.order.filter(t => C.links(t).some(l => l.st === 'blocked')).flatMap(t => [t.id, ...C.links(t).filter(l => l.st === 'blocked').map(l => l.id)]));
+ if (focus === 'ext') { const xs = C.exts.filter(x => !C.done(x.id)).map(x => x.id); return new Set([...xs, ...downOf(C, xs)]) }
+ if (focus === 'late') return new Set([...C.mss, ...C.exts, ...C.order].filter(n => C.df[n.id]?.ls || C.df[n.id]?.od || lateHeld(C, n.id)).map(n => n.id));
+ if (focus === 'risk') return new Set([...C.mss, ...C.exts, ...C.order].filter(n => C.df[n.id]?.rk).map(n => n.id));
+ if (focus) return new Set(C.order.filter(t => focus === 'blocked' ? C.eff[t.id] === 'blocked' || held(C, t.id) : C.eff[t.id] === focus).map(t => t.id));
+ return null;
+}

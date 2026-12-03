@@ -1,0 +1,277 @@
+// The dependency map's drawing (map.js renderBoard): step headers, the timeline and Releases row in the sticky header,
+// the Work breakdown rows, bars, markers, link lines and tags. layoutMap() returns the #grid content and the geometry
+// (geo) the drags and hovers read, as the classic Core.geo. Pure apart from what it's given; the component measures.
+import type { CSSProperties, ReactNode } from 'react';
+import { days, dn, fd, LBL, lagTxt, nzSig, RST, tag, tkKey, TYPES } from '../model/core';
+import { focusSet, held, idk, lateHeld, linkState, lvlOf, placedIn, rkTxt, rowsVisible, selChain, stepsShown, tasksUnder } from '../model/compute';
+import { fanOut, laneOut, poly, route, tagAt, type Port, type Route, type RouteTask } from '../model/links';
+import type { Computed, Item, Link, Nudge, Plan, RelStat } from '../model/types';
+import { gateTxt } from '../model/items';
+import type { ViewState } from '../state/store';
+import { lbMax, LBMIN, LBNARROW, lbWidth, stClamp, stMin, tlBody, tlMax, TLMIN, type Sizes } from '../state/sizes';
+import { Ico } from '../ui/Icon';
+import { fcol, Fcs, featDone, featsOf, KindGlyph, rowLbl, tipA, Tk } from './rowbits';
+import { relLeft, relLeftShort } from '../state/releases';
+import { Timeline, tlLayout } from './Timeline';
+
+type Pt = number[];
+export interface PtGeo { l: number; r: number; y: number; h: number; row: number }
+export interface GeoLine { l: Link; n: Item; draw: (nz?: Nudge) => [Route, string, Pt[]]; R: Route; tg: ((p: Pt[]) => [number, number]) | null; th: (() => HTMLElement) | null; i: number }
+export interface Geo {
+  W: number; LW: number; LW0: number; X0: number; CW: number; CW0: number; w0: number[]; ex: number[]; cu: (x: number) => number; cx: (u: number) => number;
+  H: number; N: number; HH: number; vs: number[]; RH: number; pt: Record<string, PtGeo>; lines: GeoLine[]; TB: number; TBH: number; tx: number; gw: number;
+}
+interface MapLine { l: Link; n: Item; m: Item; r: number; vis: boolean; t: { a: Port; b: Port; ln: Record<string, number>; R?: Route }; draw?: GeoLine['draw']; R?: Route; pa?: string; pts?: Pt[] }
+
+/** core.js sepHandle: a resize edge, a focusable separator when it has a value. */
+export function Sep({ cls, o, title, a, ...extra }: { cls: string; o: 'v' | 'h'; title: string; a?: { label: string; min?: number; max?: number; now: number } | false; style?: CSSProperties; 'data-ci'?: number }) {
+  const aria = a ? { role: 'separator', tabIndex: 0, 'aria-orientation': o === 'v' ? 'vertical' : 'horizontal', 'aria-label': a.label, 'aria-valuemin': a.min, 'aria-valuemax': a.max, 'aria-valuenow': a.now } as const : { 'aria-hidden': true } as const;
+  return <div className={`${cls} sep sep-${o}`} {...aria} {...extra} title={title}></div>;
+}
+const MK = ['FS', 'SS', 'FF', 'SF', 'bk', 'ok', 'ovd'];
+/** core.js DEFS: the arrowheads, a plain and a chain (c) one per link type and state. */
+const Defs = () => <defs>{MK.flatMap(c => [
+  <marker key={c} id={'m' + c} viewBox="0 0 8 8" refX="8" refY="4" markerWidth="9" markerHeight="9" markerUnits="userSpaceOnUse" orient="auto"><path className={'ah ' + c} d="M0,0L8,4L0,8z" /></marker>,
+  <marker key={c + 'c'} id={'m' + c + 'c'} viewBox="0 0 8 8" refX="5" refY="4" markerWidth="13" markerHeight="13" markerUnits="userSpaceOnUse" orient="auto"><path className={'ah ' + c} d="M0,0L8,4L0,8z" /></marker>])}</defs>;
+
+/** Left padding of a Work breakdown row at outline level lvl. The first 14px hold the reorder grip. */
+export const rowPad = (lvl: number, W: number, zf: number) => (14 + lvl * (W < 600 ? 10 : 18)) * zf;
+/** A collapsible section row (Milestones, External dependencies, Releases): tog is its TOGK key. */
+function SecRow({ tog, cls, open, name, meta, style, extra, title }: { tog: string; cls: string; open: boolean; name: string; meta: string; style: CSSProperties; extra?: ReactNode; title?: string }) {
+  return <div className={`lr ${cls}`} data-tog={tog} role="button" tabIndex={0} aria-expanded={open} title={title} style={style}><span className="car" aria-hidden="true"><Ico n={open ? 'chev-down' : 'chev-right'} /></span><span className="nm">{name}</span><span className="ow">{meta}</span>{extra}</div>;
+}
+const lbHtml = (w: number, W: number, kb: boolean) => <Sep cls="lbw" o="v" title="Drag to resize the Work breakdown column. Double-click to reset it" a={kb && { label: 'Work breakdown column width', min: LBMIN, max: Math.max(w, lbMax(W)), now: w }} />;
+
+const latePill = (C: Computed, id: string) => {
+  const f = C.df[id]; if (!f) return null;
+  return f.od ? <i className="chip late" title={`Overdue by ${days(f.od)}`}>{`Overdue ${f.od}d`}</i> : f.ls ? <i className="chip late" title={`Its step started ${days(f.ls)} ago and it has not`}>{`Late start ${f.ls}d`}</i> : f.rk ? <i className="chip late rk" title={f.their ? 'The external team says this is at risk' : rkTxt(C, f)}>At risk</i> : null;
+};
+/** One quiet meta per Work breakdown row: a date flag if there is one, else the owner, a milestone's note or an external's state. */
+const lrMeta = (C: Computed, it: Item, ef: string) => {
+  const lp = it.type === 'ext' && !C.df[it.id]?.od && C.df[it.id]?.their ? null : latePill(C, it.id); if (lp && it.type !== 'obj' && it.type !== 'feat') return lp;
+  const t = it.type === 'ext' ? LBL[ef] : it.type === 'ms' ? it.target : it.owner; return t ? <span className="ow">{t}</span> : null;
+};
+const dateTip = (C: Computed, id: string) => { const f = C.df[id] || {}; return (f.od ? `. Overdue ${days(f.od)}` : '') + (f.ls ? `. Late start ${days(f.ls)}` : '') + (f.rk && !f.their ? `. At risk: ${rkTxt(C, f)}` : '') };
+const objCount = (C: Computed, o: Item) => { const fs = featsOf(C, o); return { n: fs.length, d: fs.filter(f => featDone(C, f)).length } };
+
+/** Width at 100% zoom of the widest ticket key shown on a task bar (0 when none is), measured in the page. */
+export function keyW(S: Plan, C: Computed) {
+  const ks = S.taskLabel === 'key' ? C.order.map(t => tkKey(t) || C.lbl[t.id]!) : C.order.filter(t => C.lbl[t.id] !== C.code[t.id]).map(t => C.lbl[t.id]!); if (!ks.length) return 0;
+  const m = document.createElement('span'); m.style.cssText = 'position:absolute;visibility:hidden;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap';
+  for (const k of ks) { const d = document.createElement('div'); d.textContent = k; m.appendChild(d) }
+  document.body.appendChild(m); const w = m.getBoundingClientRect().width; m.remove();
+  return Math.min(156, Math.ceil(w));
+}
+
+export interface Layout { body: ReactNode; style: CSSProperties; cls: string; geo: Geo; tlTx: number }
+
+export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number): Layout {
+  const zf = v.mapZ, sel = v.sel, selRel = v.selRel;
+  const N = C.N, X0 = 18 * zf, LW0 = lbWidth(W), LW = Math.round(LW0 * zf), FV = C.fs, vs = stepsShown(C, v.flt), NC = Math.max(1, vs.length), RH = Math.round(42 * zf), P = 14 * zf, D = 10 * zf;
+  const TW = S.taskW ? S.taskW * zf : 0, SM = stMin(S.taskW), KW = TW ? 0 : KW0;
+  const stOwn = (k: number) => sz.stLive && sz.stLive.k === k ? sz.stLive.w : Math.max(0, +(S.stepW?.[k] ?? 0) || 0);
+  const CW0 = Math.max(sz.stDef === null ? Math.max(W < 600 ? 126 : 146, Math.floor((W - LW0 - 18 - 28) / NC)) : stClamp(sz.stDef), KW ? KW + 68 : 0, SM), CW = Math.round(CW0 * zf);
+  const w0 = vs.map(k => { const o = stOwn(k); return o ? Math.max(SM, o) : CW0 }), cws = vs.length ? w0.map(w => Math.round(w * zf)) : [CW], ex = [0]; cws.forEach((w, i) => ex.push(ex[i]! + w));
+  const bc = Array<number>(N + 2).fill(0); { const vset = new Set(vs); let k = 0; for (let g = 0; g <= N + 1; g++) { if (vset.has(g)) k++; bc[g] = k } }
+  const bx = (g: number) => ex[bc[Math.max(0, Math.min(N + 1, g))]!]!;
+  const bL = (s: number) => bx(s - 1) + P, bR = (s: number) => TW ? bx(s - 1) + P + TW : bx(s) - P;
+  const gap = (j: number): [number, number] => { j = Math.max(0, Math.min(NC, j)); return [j > 0 ? ex[j - 1]! + P + (TW || cws[j - 1]! - 2 * P) : -P, ex[j]! + P] };
+  const cu = (x: number) => { if (x < 0) return x / cws[0]!; for (let i = 0; i < cws.length; i++) if (x < ex[i + 1]!) return i + (x - ex[i]!) / cws[i]!; return cws.length + (x - ex[cws.length]!) / CW };
+  const cx = (u: number) => { const i = Math.floor(u); return u < 0 ? u * cws[0]! : i >= cws.length ? ex[cws.length]! + (u - cws.length) * CW : ex[i]! + (u - i) * cws[i]! };
+  const step = (id: string) => C.step[id]!, map = C.map;
+  // Releases row (#45): each release with tasks sits on the gate after its last task's step, or the later gate it's pinned to.
+  const RL = C.rel, rcol = !!S.relCollapsed, rgs = new Map<number, RelStat[]>(); RL.forEach(x => { if (x.at) { const k = bx(x.at); if (!rgs.has(k)) rgs.set(k, []); rgs.get(k)!.push(x) } });
+  const SH = Math.round(50 * zf), RRH = RL.length ? Math.round((rcol ? 30 : 8 + 16 * Math.max(2, ...[...rgs.values()].map(g => g.length))) * zf) : 0;
+  const PM = v.prioRows, rows = rowsVisible(S, C, { prio: PM });
+  const body = { h: tlBody(), max: sz.tlH === null };
+  const TLg = tlLayout(S, C, rows, W, LW, false, body);
+  const H = Math.max(rows.length, 1) * RH, F = focusSet(C, v), rx = selRel ? C.rel.find(x => x.r.id === selRel) : undefined, SC = selChain(C, sel);
+  const rxP = new Set(rx && F ? [...rx.need].filter(d => !rx.ids.has(d)) : []), rxN = rx ? rx.r.name || 'Untitled release' : '', rdn = (id: string) => rx && F && rx.ids.has(id) && C.done(id) ? ' rdn' : '';
+  const preTip = (id: string) => rxP.has(id) ? `. Needed for ${rxN}, outside the release` : '';
+  const prePill = (id: string) => rxP.has(id) ? <i className="chip dir rpre" title={`Needed for ${rxN}: not in the release, but it must be done before the release can ship`}>Needed</i> : null;
+  const cdir = (id: string) => !SC || SC.base.has(id) ? '' : SC.up.has(id) ? 'fup' : SC.down.has(id) ? 'fdn' : '', dirTip = (id: string) => cdir(id) ? `. ${cdir(id) === 'fup' ? 'Upstream' : 'Downstream'} of ${C.lbl[sel!]}` : '';
+  const dirPill = (id: string) => { const c = cdir(id); return c ? <i className={`chip dir ${c}`} title={c === 'fup' ? `Upstream: ${C.lbl[sel!]} waits on this` : `Downstream: this waits on ${C.lbl[sel!]}`}>{(c === 'fup' ? 'Up' : 'Down') + (LW0 < 300 ? '' : 'stream')}</i> : null };
+  const ri: Record<string, number> = {}; rows.forEach((r, i) => ri[r.id] = i); const kinds = rows.map(r => r.type), occ: [number, number][] = [];
+  const free = (r: number, x: number, w: number) => { const o = occ[r]; return !o || x + w / 2 + 3 < o[0] || x - w / 2 - 3 > o[1] };
+  const anc = (id: string) => { if (id in ri) return ri[id]!; const n = map[id]; if (!n) return -1; if (n.type === 'ms' && (PM || !n.parent)) return ri.__ms ?? -1; if (n.type === 'ext' && (PM || !n.parent)) return ri.__ext ?? -1; let p = map[n.parent!]; while (p && !(p.id in ri)) p = map[p.parent!]; return p ? ri[p.id]! : -1 };
+  const per = Array<number>(N + 2).fill(0), lateS = Array<number>(N + 2).fill(0); C.order.forEach(t => { if (FV && !FV.has(t.id)) return; per[step(t.id)]!++; const f = C.df[t.id]!; if (f.ls || f.od) lateS[step(t.id)]!++ });
+  const grpIn = (it: Item) => !F || tasksUnder(C, it).some(t => F.has(t.id));
+  const cy = (i: number) => i * RH + RH / 2;
+  const L: ReactNode[] = [], B: ReactNode[] = [], BG: ReactNode[] = [], E: ReactNode[] = [], G: ReactNode[] = [], T: ReactNode[] = [];
+  const pt: Record<string, PtGeo> = {}, ptM = (id: string, i: number) => { const x = bx(step(id)); pt[id] = { l: x - 16 * zf, r: x + 16 * zf, y: cy(i), h: 20 * zf, row: i } };
+  const msMark = (m: Item, i: number, key: string) => {
+    ptM(m.id, i); const g = step(m.id), ef = C.eff[m.id]!, cls = [ef, lateHeld(C, m.id) ? 'lchain' : '', held(C, m.id) ? 'chain' : '', C.df[m.id]?.od ? 'late' : C.df[m.id]?.rk ? 'risk' : '', v.critOn && C.crit.has(m.id) ? 'crit' : '', sel === m.id ? 'on' : '', cdir(m.id), F && !F.has(m.id) ? 'dim' : ''].join(' ');
+    return <div key={key} className={`mk ${cls}`} data-id={m.id} title={`${C.lbl[m.id]} ${m.name}: ${LBL[ef]}, gate after step ${g}${m.gate ? ' (pinned)' : ''}${dirTip(m.id)}${preTip(m.id)}. Drag to move`} style={{ left: bx(g) - 7.5 * zf, top: cy(i) - 7.5 * zf }}></div>;
+  };
+  const dueTag = (n: Item, i: number, x: number) => { const f = C.df[n.id] || {}, dl = n.type === 'ext' && n.status === 'delivered' ? (n.doneOn ? 'Delivered ' + fd(dn(n.doneOn)!) : '') : n.due ? (n.type === 'ext' ? 'Expected ' : 'Due ') + fd(dn(n.due)!) : ''; return dl ? <span key={'xd' + n.id} className={`xd${f.od ? ' late' : ''}${F && !F.has(n.id) ? ' dim' : ''}`} style={{ left: x, top: cy(i) - 9 * zf }}>{dl}</span> : null };
+  const xMark = (x: Item, i: number, bar: boolean, key: string) => {
+    ptM(x.id, i); const g = step(x.id), ef = C.eff[x.id]!, f = C.df[x.id] || {}, dm = F && !F.has(x.id) ? ' dim' : '', cls = [ef, lateHeld(C, x.id) ? 'lchain' : '', f.od ? 'late' : '', v.critOn && C.crit.has(x.id) ? 'crit' : '', sel === x.id ? 'on' : '', cdir(x.id)].join(' ');
+    const tip = `${C.lbl[x.id]} ${x.name}${x.team ? ' (' + x.team + ')' : ''}: ${LBL[ef]}${x.due ? ', expected ' + fd(dn(x.due)!) : ''}${dirTip(x.id)}${preTip(x.id)}`;
+    return [bar && g > 0 ? <div key={key + 'b'} className={`xb ${ef}${dm}`} data-id={x.id} title={tip} style={{ left: 0, width: Math.max(0, bx(g) - 12 * zf), top: cy(i) - 4 * zf }}></div> : null,
+      <div key={key} className={`xk ${cls}${dm}`} data-id={x.id} title={`${tip}${x.gate ? `, pinned to ${gateTxt(g)}` : ''}. Drag to move`} style={{ left: bx(g) - 7 * zf, top: cy(i) - 7 * zf }}></div>];
+  };
+  const padSt = (h: number, lvl = 0): CSSProperties => ({ height: h, paddingLeft: rowPad(lvl, W, zf) });
+  rows.forEach((row, i) => {
+    const y = i * RH;
+    if (row.type === 'exth') {
+      BG.push(<div key={'bg' + i} className="rbg exth" style={{ top: y, height: RH }}></div>); const xs = C.exts.filter(x => PM || !x.parent), xd = xs.filter(x => C.done(x.id)).length;
+      L.push(<SecRow key={row.id} tog="__ext" cls="exth" open={!S.extCollapsed} name="External dependencies" meta={`${xd} of ${xs.length} delivered`} style={padSt(RH)} />);
+      if (S.extCollapsed) xs.filter(x => !FV || FV.has(x.id)).forEach(x => B.push(xMark(x, i, false, 'x' + x.id))); return;
+    }
+    if (row.type === 'nph') {
+      BG.push(<div key={'bg' + i} className="rbg nph" style={{ top: y, height: RH }}></div>); const n = C.order.filter(t => !C.rank[t.id]).length;
+      L.push(<div key={row.id} className="lr nph" title="Tasks with no priority yet, in outline order. Drag a task here to take it off the priority list" style={padSt(RH)}><span className="nm">Not prioritized</span><span className="ow">{`${n} ${n === 1 ? 'task' : 'tasks'}`}</span></div>); return;
+    }
+    BG.push(<div key={'bg' + i} className={`rbg ${row.type}`} style={{ top: y, height: RH }}></div>);
+    if (row.type === 'msh') {
+      const ms = C.mss.filter(m => PM || !m.parent), mr = ms.filter(m => C.done(m.id)).length;
+      L.push(<SecRow key={row.id} tog="__ms" cls="msh" open={!S.msCollapsed} name="Milestones" meta={`${mr} of ${ms.length} reached`} style={padSt(RH)} />);
+      if (S.msCollapsed) ms.filter(m => !FV || FV.has(m.id)).forEach(m => B.push(msMark(m, i, 'm' + m.id))); return;
+    }
+    const it = row as Item;
+    const lvl = PM ? 0 : lvlOf(C, it), cd = C.lbl[it.id]!, pad = rowPad(lvl, W, zf), leaf = it.type === 'task' || it.type === 'ms' || it.type === 'ext';
+    const dim = (leaf ? F && !F.has(it.id) : !grpIn(it)) ? ' dim' : '', on = sel === it.id ? ' on' : '';
+    const ef = C.eff[it.id]!, chn = leaf && held(C, it.id) ? ' chain' : '';
+    const relN = it.type === 'task' ? S.releases.find(r => r.id === C.relOf[it.id])?.name : it.type === 'feat' ? S.releases.find(r => r.id === it.rel)?.name : '';
+    const icon = leaf ? <KindGlyph C={C} n={it} rich /> : <button className="car" data-tog={it.id} aria-expanded={!it.collapsed} aria-label={`${it.collapsed ? 'Expand' : 'Collapse'} ${cd}`}><Ico n={it.collapsed ? 'chev-right' : 'chev-down'} /></button>;
+    const add = it.type === 'obj' || it.type === 'feat' ? <button className="lra" data-addto={it.id} {...tipA(`Add ${it.type === 'obj' ? 'feature' : 'task'} to ${cd} ${it.name || 'Untitled'}`)}><Ico n="plus" /></button> : null;
+    const rk = PM && C.rank[it.id], fp = PM && it.type === 'task' ? map[it.parent!] : undefined, fc = fcol(C, it);
+    const fpl = fp ? <i className="fpl" title={`Feature: ${C.lbl[fp.id]} ${fp.name}`} style={fc ? { '--fpc': fc } as CSSProperties : undefined}><b>{C.lbl[fp.id]}</b><span>{fp.name || 'Untitled'}</span></i> : null;
+    L.push(<div key={it.id} className={`lr ${it.type}${PM ? ' pm' : ''}${on}${dim}${rdn(it.id)}`} data-id={it.id} role="button" tabIndex={0} aria-label={rowLbl(C, it)} style={{ height: RH, paddingLeft: pad }}>
+      <Fcs C={C} n={it} />
+      {PM && it.type !== 'task' ? null : <span className="grip" style={{ left: pad - 13 * zf }} title={`Drag up or down to ${PM ? 'change its priority' : 'reorder'}. Or use Move up and Move down in its editor`} aria-hidden="true"><Ico n="grip" /></span>}
+      {rk ? <span className="prk" title={`Priority ${rk}`}>{`${rk} ·`}</span> : null}
+      {icon}
+      {idk(C, it.id) ? <Tk S={S} it={it} cls="cd idk">{cd}</Tk> : <span className="cd">{cd}</span>}
+      {it.key && !(S.itemIds === 'key' && (it.type === 'feat' || it.type === 'task')) ? <Tk S={S} it={it} cls="ky">{it.key}</Tk> : null}
+      <span className="nm">{it.name || 'Untitled'}</span>{fpl}{dirPill(it.id)}{prePill(it.id)}{lrMeta(C, it, ef)}{add}
+    </div>);
+    if (it.type === 'task') {
+      const s = step(it.id), h = Math.round(RH - 14 * zf); occ[i] = [bL(s), bR(s)]; pt[it.id] = { l: bL(s), r: bR(s), y: cy(i), h, row: i };
+      const df = C.df[it.id] || {}, cls = [ef, lateHeld(C, it.id) ? 'lchain' : '', chn, C.warn[it.id] ? 'warn' : '', df.ls ? 'lstart' : '', df.od ? 'over' : df.rk ? 'risk' : '', v.critOn && C.crit.has(it.id) ? 'crit' : '', rxP.has(it.id) ? 'rpre' : '', rdn(it.id), cdir(it.id), on, dim].join(' ');
+      const st: CSSProperties = { left: bL(s), top: y + 7 * zf, width: TW || bx(s) - bx(s - 1) - 2 * P, height: h, lineHeight: `${h - 3}px` }; if (fc) (st as Record<string, string | number>)['--fc'] = `inset 0 4px 0 ${fc}`;
+      B.push(<div key={it.id} className={`b ${cls}`} data-id={it.id} title={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${dirTip(it.id)}${preTip(it.id)}`} style={st}>
+        {S.taskLabel === 'key' ? <span className="cd">{tkKey(it) || cd}</span> : <><span className="cd">{cd}</span>{it.name}</>}
+      </div>);
+    } else if (it.type === 'ext') {
+      B.push(xMark(it, i, true, it.id), dueTag(it, i, bx(step(it.id)) + 16 * zf)); occ[i] = [0, bx(step(it.id)) + 150 * zf];
+    } else if (it.type === 'ms') {
+      B.push(msMark(it, i, it.id), dueTag(it, i, bx(step(it.id)) + 16 * zf));
+      const g = step(it.id); occ[i] = [bx(g) - 10 * zf, bx(g) + (it.due ? 110 : 10) * zf]; G.push(<line key={it.id} className={`g ${ef}${chn}${dim}`} x1={bx(g)} y1={cy(i) + D} x2={bx(g)} y2={H} />);
+    } else {
+      if (it.collapsed) placedIn(C, it).filter(n => !FV || FV.has(n.id)).forEach(n => B.push(n.type === 'ms' ? msMark(n, i, 'p' + n.id) : xMark(n, i, false, 'p' + n.id)));
+      const ts = tasksUnder(C, it); if (!ts.length) return;
+      const ss = ts.map(t => step(t.id)), a = Math.min(...ss), z = Math.max(...ss), d = ts.filter(t => t.status === 'done').length, h = Math.round(RH - 20 * zf), l = bx(a - 1) + P / 2, w = Math.max(24 * zf, bx(z) - bx(a - 1) - P); occ[i] = [l, bx(z) - P / 2];
+      if (it.type === 'obj') {
+        const oc = objCount(C, it), ct = `${oc.d} of ${oc.n} ${oc.n === 1 ? 'feature' : 'features'} done`;
+        B.push(<div key={it.id} className={`sp obj${on}${dim}`} data-id={it.id} title={`${cd} spans steps ${a} to ${z}. ${ct}`} style={{ '--p': `${oc.n ? Math.round(oc.d / oc.n * 100) : 0}%`, left: l, top: y + 4 * zf, width: w, height: RH - 8 * zf } as CSSProperties}><span>{ct}</span></div>);
+      } else B.push(<div key={it.id} className={`sp feat${on}${dim}`} data-id={it.id} title={`${cd} spans steps ${a} to ${z}`} style={{ ...(fc ? { background: `color-mix(in srgb,${fc} 14%,var(--bg))`, boxShadow: `inset 4px 0 0 ${fc}` } : {}), left: l, top: y + 10 * zf, width: w, height: h, lineHeight: `${h}px` }}>{`${d} of ${ts.length} done`}</div>);
+    }
+  });
+  // A port is where a line attaches (see the classic renderBoard for the fields).
+  const port = (id: string, side: string, row: number, tgt: boolean): Port => {
+    const n = map[id]!, y = cy(row);
+    if (n.type === 'ms' || n.type === 'ext') return { x: bx(step(id)), y, c: y, row, v: true, vd: D, ms: n.type === 'ms', d: 0, hh: 0, sl: 0 };
+    const hh = Math.round(RH - (rows[row]!.type === 'task' ? 14 : 20) * zf) / 2, o = { y, c: y, row, hh, sl: Math.max(0, hh - 4 * zf), vd: 0 };
+    if (n.type === 'feat') { const ss = tasksUnder(C, n).map(t => step(t.id)), a = Math.min(...ss), z = Math.max(...ss); return side === 'S' ? { ...o, x: bx(a - 1) + P / 2, d: tgt ? 1 : -1 } : { ...o, x: bx(z) - P / 2, d: tgt ? -1 : 1 } }
+    const s = step(id), g = gap(bc[s]! - (side === 'S' ? 1 : 0)), m = g[1] - g[0];
+    return side === 'S' ? { ...o, x: bL(s), d: tgt ? 1 : -1, m } : { ...o, x: bR(s), d: tgt ? -1 : 1, m };
+  };
+  const ls: MapLine[] = [], seen: Record<string, MapLine> = {}, rts: Record<string, MapLine['t']> = {};
+  const inF = (id: string) => !F || F.has(id) || (map[id]?.type === 'feat' && tasksUnder(C, map[id]!).some(t => F.has(t.id)));
+  const hasT = (s: Set<string>, id: string) => s.has(id) || (map[id]?.type === 'feat' && tasksUnder(C, map[id]!).some(t => s.has(t.id)));
+  const rank = (l: Link, n: Item) => hasT(SC!.base, n.id) || SC!.base.has(l.id) ? 2 : hasT(SC!.up, n.id) || (SC!.down.has(l.id) && hasT(SC!.down, n.id)) ? 1 : 0;
+  const lhid = (l: Link, n: Item, r: number) => SC ? !r : !!(rx && F) && !(inF(l.id) && inF(n.id));
+  const off = (l: Link, n: Item, r: number) => !v.linesOn && (lhid(l, n, r) || !SC && !(rx && F));
+  for (const n of [...C.mss, ...C.exts, ...C.order, ...C.feats]) for (const l of C.own(n)) {
+    if (n.type === 'feat' && !tasksUnder(C, n).length) continue;
+    if (FV && (!FV.has(l.id) || !FV.has(n.id))) continue;
+    const ra = anc(l.id); if (ra < 0) continue;
+    for (const m of PM && n.type === 'feat' ? tasksUnder(C, n).filter(t => t.id in ri) : [n]) {
+      const rb = anc(m.id); if (rb < 0 || ra === rb) continue;
+      const vis = l.id in ri && m.id in ri, k0 = ra + '.' + C.step[l.id] + '.' + rb + '.' + C.step[m.id] + '.' + l.type, k = k0 + '|' + nzSig(l.nudge), r = SC ? rank(l, m) : 0; if (off(l, m, r)) continue;
+      if (k in seen) { const o = seen[k]!; if (r > o.r || (r === o.r && vis && !o.vis)) Object.assign(o, { l, n, m, r, vis }); continue }
+      const t = rts[k0] ??= { a: port(l.id, l.type[0]!, ra, false), b: port(m.id, l.type[1]!, rb, true), ln: {} };
+      ls.push(seen[k] = { l, n, m, r, vis, t });
+    }
+  }
+  {
+    const RT = Object.values(rts) as RouteTask[]; fanOut(RT, zf, D);
+    laneOut(RT, t => { t.R = route(t.a, t.b, t.ln, RH, {}, RH) }, Math.max(3, 5 * zf), x => { let b: number[] = [], bd = Infinity; for (let j = 0; j <= NC; j++) { const [l, h] = gap(j), d = x < l ? l - x : x > h ? x - h : 0; if (d < bd) { bd = d; b = [l + 3, h - 3, h - l - 2 * P] } } return b }, y => { const g = Math.round(y / RH) * RH, m = 7 * zf - 2; return [g - m, g + m] });
+  }
+  for (const o of ls) { const { a, b, ln } = o.t; o.draw = nz => { const z: Record<string, number> = {}; for (const q in nz || {}) z[q] = (nz as Record<string, number>)[q]! * zf; const R = route(a, b, ln, RH, z, RH); return [R, ...poly(R.p)] }; [o.R, o.pa, o.pts] = o.draw(o.l.nudge) }
+  const U: ReactNode[] = [], NH: ReactNode[] = [], lines: GeoLine[] = [], tgs: number[][] = [], TH = 16 * zf + 5, tips = ls.filter(o => !lhid(o.l, o.m, o.r)).flatMap(o => [[...o.pts![0]!, 0], [...o.pts![o.pts!.length - 1]!, 1]]);
+  for (const { l, n, m, r, vis, draw, R, pa, pts } of SC ? ls.sort((x, y) => x.r - y.r) : ls) {
+    const bk = l.st === 'blocked' || (!C.sat(l) && C.eff[l.id] === 'blocked'), sat = !bk && C.sat(l), ov = !bk && !sat && !!C.df[l.id]?.od, hd = lhid(l, m, r);
+    const dim = hd ? ' hid' : !SC && F && !(inF(l.id) && inF(m.id)) ? ' dim' : '', cls = `${l.type}${bk ? ' bk' : ''}${sat ? ' sat' : ''}${ov ? ' ovd' : ''}${dim}${r > 0 ? ' cl' : ''}${r > 1 ? ' cl1' : ''}`;
+    const tip = `${C.lbl[l.id]} → ${C.lbl[n.id]}: ${TYPES[l.type]}${l.lag ? `, lag ${lagTxt(l)}` : ''}, ${linkState(C, l)}${ov ? `, ${C.lbl[l.id]} is overdue` : ''}`, li = lines.length;
+    if (v.critOn && (m.type === 'feat' ? tasksUnder(C, m).some(t => C.critE.has(l.id + '>' + t.id)) : C.critE.has(l.id + '>' + m.id))) U.push(<path key={'u' + li} className={`e u${dim}`} data-li={li} d={pa} />);
+    E.push(<path key={li} className={`e ${cls}`} data-li={li} d={pa} markerEnd={`url(#m${bk ? 'bk' : sat ? 'ok' : ov ? 'ovd' : l.type}${r > 0 ? 'c' : ''})`}><title>{tip}</title></path>);
+    let tg: GeoLine['tg'] = null, th: GeoLine['th'] = null;
+    if (vis) {
+      const tx = l.st === 'blocked' ? tag(l) : l.type + lagTxt(l), w = (tx.length * 8 + 10) * zf;
+      const ovl = (dx: number, dy: number, hw: number, hh: number) => Math.max(0, hw - Math.abs(dx)) * Math.max(0, hh - Math.abs(dy)) / 100;
+      const hit = (x: number, y: number) => { let s = 0; for (const t of tgs) if (t[3] !== li) s += ovl(t[0]! - x, t[1]! - y, (t[2]! + w) / 2 + 3, TH); for (const [px, py, a] of tips) s += (a ? 6 : 1) * ovl(px! - x, py! - y, w / 2 + (a ? 9 : 3), TH / 2 + (a ? 5 : 0)); return s };
+      tg = p => { const [x0, y] = tagAt(p, w, RH, kinds, free, hit) as [number, number]; return [Math.max(w / 2 + 3 - X0, x0), y] };
+      if (v.tagsOn && v.linesOn || r > 0) {
+        const p = tg(pts!); if (!dim.includes('hid')) tgs.push([...p, w, li]);
+        T.push(<span key={li} className={`tp lk ${cls}`} data-li={li} data-lk={n.id} data-from={l.id} role="button" tabIndex={0} aria-label={`Edit link: ${tip}`} title={tip} style={{ left: p[0], top: p[1] }}>{tx}</span>);
+      } else th = () => { const p = tg!(pts!), s = document.createElement('span'); s.className = `tp lk ${cls} tgh`; s.dataset.li = String(li); s.dataset.lk = n.id; s.dataset.from = l.id; s.title = tip; s.style.left = p[0] + 'px'; s.style.top = p[1] + 'px'; s.textContent = tx; return s };
+    }
+    lines.push({ l, n, draw: draw!, R: R!, tg, th, i: li });
+    if (hd) continue;
+    R!.ks.forEach((k, j) => {
+      const lim = R!.lim[k]; if (!k || !lim || lim[2] - lim[1] < 1) return; const [x1, y1] = R!.p[j]!, [x2, y2] = R!.p[j + 1]!, vv = 'xab'.includes(k), adj = !!(l.nudge as Record<string, number> | undefined)?.[k];
+      NH.push(<line key={li + k} className={`lnh ${vv ? 'v' : 'h'}`} data-li={li} data-k={k} x1={x1} y1={y1} x2={x2} y2={y2}><title>{`${tip}. Drag ${vv ? 'left or right' : 'up or down'} to nudge this line${adj ? '; double-click to put it back' : ''}`}</title></line>);
+    });
+  }
+  // Step headers and their resize edges; each step's column line down the chart and the Releases row.
+  const CL = (p: string) => ex.map((x, i) => <i key={p + i} className="colln" style={{ left: x }}></i>);
+  const stTitle = (k: number) => `Drag to resize step ${k}${stOwn(k) ? ' (its own width)' : ''}. Shift+drag resizes every step without its own width. Double-click to reset it`;
+  const cols = vs.map((k, ci) => {
+    const gp = ci > 0 && vs[ci - 1] !== k - 1; if (gp) BG.push(<div key={'gap' + ci} className="gapl" style={{ left: ex[ci]! - 1, height: H }}></div>);
+    const hn = k - vs[ci - 1]! - 1;
+    return <div key={'ch' + k} className={'ch' + (gp ? ' gap' : '')} style={{ width: cws[ci] }} title={gp ? `${hn === 1 ? 'Step ' + (k - 1) + ' is' : 'Steps ' + (vs[ci - 1]! + 1) + ' to ' + (k - 1) + ' are'} hidden by the filter` : undefined}><b>{`Step ${k}`}</b><span>{`${per[k]} ${per[k] === 1 ? 'task' : 'tasks'}`}{lateS[k] ? <>{' · '}<span className="ltc">{`${lateS[k]} late`}</span></> : null}</span></div>;
+  });
+  const stw = vs.map((k, i) => <Sep key={'stw' + k} cls="stw" o="v" title={stTitle(k)} a={{ label: `Step ${k} width`, min: SM, now: w0[i]! }} data-ci={i} style={{ left: LW + X0 + ex[i + 1]! - 6 }} />);
+  const last = vs[vs.length - 1]!, gw = LW + X0 + ex[NC]! + Math.max([...C.mss, ...C.exts].some(n => step(n.id) >= last) ? 120 : 28, RL.some(x => x.at >= last) ? 160 : 28) * zf;
+  let RR: ReactNode = null;
+  if (RL.length) {
+    const x0 = LW + X0, TW2 = 18 * zf, TG = 3 * zf, gs = [...rgs].sort((a, b) => a[0] - b[0]).map(([k, xs]) => { const w = xs.length * TW2 + (xs.length - 1) * TG; return { xs, gx: x0 + k, l: x0 + k - w / 2, w } });
+    const nm = (x: RelStat) => x.r.name || 'Untitled release', st = (x: RelStat) => x.r.status === 'released' ? 'Released' : x.od ? `Overdue ${x.od}d` : x.rk ? 'At risk' : x.due != null ? 'Due ' + fd(x.due) : RST[x.r.status]!;
+    const why = (x: RelStat) => [x.after!.length ? `${x.after!.map(t => C.lbl[t.id]).join(', ')} due after the release date` : '', x.xlate!.length ? `waits on ${x.xlate!.map(d => C.lbl[d]).join(', ')}, expected after it` : ''].filter(Boolean).join('; ');
+    const tip = (x: RelStat) => `${nm(x)}: ${RST[x.r.status]}${x.due != null ? `, due ${fd(x.due)}` : ''}${x.od ? `. Overdue by ${days(x.od)}` : ''}${x.rk ? `. At risk: ${why(x)}` : ''}. ${x.done} of ${x.ts.length} tasks done. ${relLeft(x).map(p => p.t).join(', ') || 'Nothing left to do'}. Last task lands in step ${x.land}${x.at > x.land ? `; pinned to ${gateTxt(x.at)}` : ''}. Click to show what it still needs on the map, drag to move it`;
+    const dimR = (x: RelStat) => selRel ? x.r.id !== selRel : !!F && ![...x.ids].some(id => F.has(id));
+    const rgc = (x: RelStat) => `rgl ${x.r.status}${x.od ? ' late' : ''}${selRel === x.r.id ? ' on' : ''}${dimR(x) ? ' dim' : ''}`;
+    const ty = rcol ? (RRH - 1 - 15 * zf) / 2 : 5 * zf, M: ReactNode[] = [];
+    gs.forEach((g, j) => {
+      g.xs.forEach((x, i) => {
+        M.push(<i key={'rg' + x.r.id} className={rgc(x)} data-rg={x.r.id} style={{ left: g.gx - zf, top: ty + 15 * zf, height: RRH - 1 - ty - 15 * zf }}></i>,
+          <button key={'rm' + x.r.id} className={`rmk ${x.r.status}${x.od ? ' late' : x.rk ? ' risk' : ''}${selRel === x.r.id ? ' on' : ''}${dimR(x) ? ' dim' : ''}`} data-rmk={x.r.id} {...tipA(tip(x))} style={{ left: g.l + i * (TW2 + TG), top: ty }}></button>);
+      });
+      if (rcol) return;
+      const lx = g.l + g.w + 5 * zf, mx = (gs[j + 1] ? gs[j + 1]!.l - 8 * zf : gw - 4 * zf) - lx, one = g.xs.length === 1;
+      M.push(<div key={'rml' + j} className="rml" aria-hidden="true" style={{ left: lx, top: 4 * zf, maxWidth: Math.max(0, mx) }}>{g.xs.map(x => <span key={x.r.id} className={`rmn${one ? ' r2' : ''}${dimR(x) ? ' dim' : ''}`} data-rmk={x.r.id} title={tip(x)}><b>{nm(x)}</b>{' '}<span>{x.od || x.rk ? <><span className="ltc">{st(x)}</span>{x.r.status === 'released' ? '' : ' · ' + relLeftShort(x)}</> : st(x) + (x.r.status === 'released' ? '' : ' · ' + relLeftShort(x))}</span></span>)}</div>);
+    });
+    RL.forEach(x => { if (x.at) BG.push(<div key={'rgl' + x.r.id} className={rgc(x)} data-rg={x.r.id} style={{ left: bx(x.at) - zf, height: H }}></div>) });
+    const nd = RL.filter(x => !x.land), rd = RL.filter(x => x.r.status === 'released').length;
+    RR = <div className="hrl" style={{ height: RRH }}><div className="rlg" style={{ left: x0, width: ex[NC]! + 1 }}>{CL('r')}</div>{M}
+      <SecRow tog="__rel" cls="rlh" open={!rcol} name="Releases" meta={`${rd} of ${RL.length} released`} style={{ width: LW, paddingLeft: rowPad(0, W, zf) }} extra={lbHtml(LW0, W, false)} title={nd.length ? nd.map(x => `${nm(x)} has no tasks yet, so it isn't on the map`).join('. ') : `${rcol ? 'Show' : 'Hide'} release names and dates`} /></div>;
+  }
+  const rz = TLg.open && TLg.list.length ? <Sep cls="tlrz" o="h" title="Drag to resize the timeline. Double-click to reset it" a={{ label: 'Timeline height', min: Math.min(TLMIN, TLg.bh), max: tlMax(), now: TLg.bh }} /> : null;
+  const empty = FV ? <p className="empty">Nothing matches the filter. <button className="lnk2" data-fp="all">Show all</button></p> : <p className="empty">Add an objective to start.</p>;
+  const bodyEl = <>
+    <div className="hdr">
+      <div className="hst" style={{ height: SH - 2 }}><div className="corner" style={{ width: LW }}>Work breakdown{lbHtml(LW0, W, true)}</div><div style={{ flex: 'none', width: X0 }}></div>{cols}{stw}</div>
+      <Timeline rows={rows} W={W} LW={LW} full={false} flat={PM} body={body} rz={rz} />
+      {RR}
+    </div>
+    <div className="labels" style={{ width: LW, minHeight: H }}>{L.length ? L : empty}{lbHtml(LW0, W, false)}</div>
+    <div className="chart" style={{ left: LW + X0, width: ex[NC]! + 1, height: H }}>{CL('c')}{BG}
+      <svg className="edges" width={ex[NC]} height={H} aria-hidden="true"><Defs />{G}{U}{E}</svg>
+      <svg className="edges lnhs" width={ex[NC]} height={H} aria-hidden="true">{NH}</svg>{B}{T}</div>
+  </>;
+  const cls = 'grid' + (LW0 < LBNARROW ? ' lbn' : '') + (SC || (rx && F) ? ' sfo' : '');
+  const geo: Geo = { W, LW, LW0, X0, CW, CW0, w0, ex: [...ex, ex[NC]! + CW], cu, cx, H, N, HH: SH + TLg.h + RRH, vs, RH, pt, lines, TB: TLg.tb, TBH: TLg.bh, tx: TLg.tx, gw };
+  return { body: bodyEl, style: { width: gw, '--z': zf } as CSSProperties, cls, geo, tlTx: TLg.tx };
+}

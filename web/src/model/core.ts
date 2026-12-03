@@ -1,0 +1,131 @@
+// Constants, date helpers and the plan model: mk, sample, blank, norm. Ported from static/js/core.js; pure, no DOM.
+// test/golden.test.ts runs the classic core.js beside this module and asserts both give the same results.
+import type { Item, ItemType, Link, Nudge, Plan, Release } from './types';
+
+let uid = Date.now() % 1e6;
+export const nid = () => 'i' + (uid++).toString(36) + Math.random().toString(36).slice(2, 5);
+export const TYPES: Record<string, string> = { FS: 'Finish to start', SS: 'Start to start', FF: 'Finish to finish', SF: 'Start to finish' };
+export const LBL: Record<string, string> = { done: 'Done', doing: 'In progress', ready: 'Ready to start', waiting: 'To do, waiting on a link', blocked: 'Blocked', reached: 'Reached', open: 'Open', pending: 'Not delivered', committed: 'Committed', atrisk: 'At risk', delivered: 'Delivered' };
+export const RST: Record<string, string> = { planned: 'Planned', active: 'In progress', released: 'Released' };
+/** The map's collapsible top sections: the row's data-tog id and the plan field holding whether it's collapsed. */
+export const TOGK = { __ms: 'msCollapsed', __ext: 'extCollapsed', __rel: 'relCollapsed' } as const;
+export const KIND: Record<ItemType, string> = { obj: 'Objective', feat: 'Feature', task: 'Task', ms: 'Milestone', ext: 'External dependency' };
+export const XS: [string, string][] = [['pending', 'Not delivered yet'], ['committed', 'Committed to a date'], ['atrisk', 'At risk (their call)'], ['blocked', 'Blocked'], ['delivered', 'Delivered']];
+export const XSV = XS.map(x => x[0]);
+export const XSL: Record<string, string> = Object.fromEntries(XS);
+export const lagTxt = (l: Pick<Link, 'lag'>) => l.lag ? (l.lag > 0 ? '+' : '−') + Math.abs(l.lag) : '';
+export const tag = (l: Link) => l.type + lagTxt(l) + (l.st === 'blocked' ? ' blocked' : '');
+export const clampLag = (v: unknown) => { const n = Math.round(+(v as number)); return Number.isFinite(n) ? Math.max(-9, Math.min(9, n)) : 0 };
+const ISO = /^\d{4}-\d{2}-\d{2}$/;
+export const okd = (v: unknown) => ISO.test(String(v ?? '')) ? String(v) : '';
+/** A YYYY-MM-DD date as a day number (days since 1970-01-01, UTC); null when it isn't one. */
+export const dn = (v: unknown): number | null => { if (!ISO.test(String(v ?? ''))) return null; const [y, m, d] = String(v).split('-').map(Number) as [number, number, number]; return Math.round(Date.UTC(y, m - 1, d) / 864e5) };
+export const iso = (n: number) => new Date(n * 864e5).toISOString().slice(0, 10);
+export const todayIso = () => { const d = new Date(); return iso(Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5)) };
+export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const fd = (n: number) => { const d = new Date(n * 864e5); return MON[d.getUTCMonth()] + ' ' + d.getUTCDate() };
+export const fr = (a: number, b: number) => { const A = new Date(a * 864e5), B = new Date(b * 864e5); return a === b ? fd(a) : A.getUTCMonth() === B.getUTCMonth() ? `${fd(a)}–${B.getUTCDate()}` : `${fd(a)} – ${fd(b)}` };
+export const days = (n: number) => n + (n === 1 ? ' day' : ' days');
+export const defCal = () => ({ asof: '' });
+export interface Zoom { label: string; ppd: number; bot: string; top: string }
+export const ZO: Record<string, Zoom> = { days: { label: 'Days', ppd: 28, bot: 'day', top: 'month' }, weeks: { label: 'Weeks', ppd: 9, bot: 'week', top: 'month' }, months: { label: 'Months', ppd: 2.6, bot: 'month', top: 'year' }, quarters: { label: 'Quarters', ppd: 1, bot: 'quarter', top: 'year' } };
+export const dObj = (n: number) => new Date(n * 864e5);
+const U = (Y: number, M: number) => Math.round(Date.UTC(Y, M, 1) / 864e5);
+export const uStart = (n: number, u: string) => { const d = dObj(n), y = d.getUTCFullYear(), m = d.getUTCMonth(); return u === 'day' ? n : u === 'week' ? n - ((d.getUTCDay() + 6) % 7) : u === 'month' ? U(y, m) : u === 'quarter' ? U(y, m - m % 3) : U(y, 0) };
+export const uNext = (n: number, u: string) => { const d = dObj(n), y = d.getUTCFullYear(), m = d.getUTCMonth(); return u === 'day' ? n + 1 : u === 'week' ? n + 7 : u === 'month' ? U(y, m + 1) : u === 'quarter' ? U(y, m + 3) : U(y + 1, 0) };
+export const uLabel = (n: number, u: string, top?: boolean) => { const d = dObj(n), m = d.getUTCMonth(), y = d.getUTCFullYear(); return u === 'day' ? String(d.getUTCDate()) : u === 'week' ? MON[m] + ' ' + d.getUTCDate() : u === 'month' ? (top ? '' : MON[m]!) : u === 'quarter' ? 'Q' + (Math.floor(m / 3) + 1) : String(y) };
+export const link = (id: string, type: string = 'FS', lag = 0, st = 'auto', note = ''): Link => ({ id, type, lag, st, note });
+/** A link's optional nudge: where its line on the map was moved by hand, per piece (see route() in links.ts). */
+export const NZK = ['x', 'a', 'b', 'y', 's', 'e'] as const;
+export const normNudge = (v: unknown): Nudge | null => { if (!v || typeof v !== 'object') return null; const o: Nudge = {}; for (const k of NZK) { const n = Math.round(+(v as any)[k]); if (Number.isFinite(n) && n) o[k] = Math.max(-999, Math.min(999, n)) } return Object.keys(o).length ? o : null };
+/** The same nudges give the same text; '' when there are none. */
+export const nzSig = (n: Nudge | null | undefined) => { const s = NZK.map(k => n?.[k] || 0).join(); return /[^0,]/.test(s) ? s : '' };
+/** A new item with every field defaulted. */
+export const mk = (id: string, type: ItemType, parent: string | null, name: string, o: Partial<Item> = {}): Item => ({ id, type, parent, name, owner: o.owner || '', status: o.status || 'todo', deps: o.deps || [], blocker: o.blocker || '', earliest: o.earliest || null, gate: o.gate || null, collapsed: false, notes: o.notes || '', rel: o.rel || '', target: o.target || '', due: o.due || '', startBy: o.startBy || '', startedOn: o.startedOn || '', doneOn: o.doneOn || '', team: o.team || '', ref: o.ref || '', color: o.color || '', key: o.key || '', url: o.url || '' });
+/** Ticket links. Only http(s) addresses count, so a typo or a script: address never becomes a link. */
+export const okUrl = (v: unknown) => { const s = String(v ?? '').trim(); return /^https?:\/\/[^\s"'<>]+$/i.test(s) ? s : '' };
+/** The ticket an item points at: its key, or for an external item, their ticket or link. */
+export const tkKey = (it: Item) => String((it.type === 'ext' ? it.ref : it.key) ?? '').trim();
+/** Where an item's ticket opens: its link override, else the plan's ticket link address plus the key. '' when none. */
+export const tkUrl = (S: Plan, it: Item) => { if (it.type === 'ms') return ''; const o = okUrl(it.url), k = tkKey(it); if (o || !k) return o; const a = okUrl(S.ticketUrl); return (it.type === 'ext' && okUrl(k)) || (a ? a + encodeURIComponent(k) : '') };
+
+export function sample(): Plan {
+ const items: Item[] = [], ids: Record<string, string> = {}, R0 = nid(), R1 = nid(), R2 = nid(), T0 = dn(todayIso())!, rd = (n: number) => iso(T0 + n);
+ const a = (code: string, type: ItemType, name: string, o: any = {}) => { const id = nid(); ids[code] = id; const p = type === 'ms' || type === 'ext' ? (o.under ? ids[o.under]! : null) : code.includes('.') ? ids[code.split('.').slice(0, -1).join('.')]! : null; const it = mk(id, type, p, name, { ...o, deps: (o.deps || []).map((d: any) => Array.isArray(d) ? link(ids[d[0]]!, d[1], d[2] || 0, d[3] || 'auto', d[4] || '') : link(ids[d]!)) }); if (o.earliest) it.earliest = o.earliest; items.push(it) };
+ // milestones (gates)
+ a('M1','ms','Dev environment ready',{owner:'Alex',status:'done',target:'Before PI planning',due:rd(-20),notes:'Marked reached by hand: it depended on work outside this plan.'});
+ // external team dependencies
+ a('X1','ext','Firewall rule change for source systems',{owner:'Pat Moreno',team:'Network team',status:'delivered',due:rd(-10),doneOn:rd(-12),ref:'NET-2291'});
+ a('X2','ext','Identity service v2.3 release',{owner:'J. Rivera',team:'Platform team',status:'committed',due:rd(12),ref:'PLAT-412',notes:'Row-level access needs the new role claims that ship in v2.3. The whole Access control feature waits on it.'});
+ a('X3','ext','Approved source extracts',{owner:'Data office lead',team:'Data office',status:'atrisk',due:rd(20),ref:'DO-88',gate:2,notes:'Data office warned the approval board may slip a sprint. Pinned after step 2 to line up with the board meeting.'});
+ a('X4','ext','Shared logging cluster upgrade',{owner:'Ops on-call',team:'Ops team',status:'blocked',due:rd(-2),ref:'OPS-1177',notes:'Upgrade halted on a vendor licence issue. Dashboards cannot ship without it.'});
+ // objective 1
+ a('1','obj','Stand up data ingest',{owner:'Alex'});
+ a('1.1','feat','Connector framework',{color:'#3673cb',owner:'Sam',rel:R0});
+ a('1.1.1','task','Define source schema contract',{owner:'Sam',status:'done',startBy:rd(-30),due:rd(-25),startedOn:rd(-30),doneOn:rd(-26)});
+ a('1.1.2','task','Build connector framework',{owner:'Jo',status:'done',startBy:rd(-25),due:rd(-16),startedOn:rd(-24),doneOn:rd(-13),deps:['1.1.1','M1'],notes:'Finished three days after its due date.'});
+ a('1.1.3','task','Framework developer guide',{owner:'Priya',status:'done',startBy:rd(-22),due:rd(-13),startedOn:rd(-20),doneOn:rd(-13),deps:[['1.1.2','FF',0,'auto','Guide can be written alongside, but closes only when the framework is done.']]});
+ a('M2','ms','Foundations released',{owner:'Alex',due:rd(-10),deps:['1.1.1','1.1.2','1.1.3'],target:'Sprint 1',notes:'Reached automatically once every input was done.'});
+ a('1.2','feat','Source connectors',{color:'#038586',owner:'Jo',rel:R1});
+ a('1.2.1','task','Request schema registry access',{owner:'Jo',status:'done',startBy:rd(-9),due:rd(-7),startedOn:rd(-8),doneOn:rd(-7)});
+ a('X5','ext','Schema registry access granted',{owner:'Platform service desk',team:'Platform team',status:'pending',due:rd(14),ref:'PLAT-430',deps:['1.2.1'],under:'1.2',notes:'They needed our access request (1.2.1) before they could start. Shown under 1.2 Source connectors, the only feature that needs it.'});
+ a('1.2.2','task','Connector for system A',{owner:'Jo',status:'doing',startBy:rd(-6),due:rd(6),startedOn:rd(-4),deps:['1.1.2','X1']});
+ a('1.2.3','task','Connector for system B',{owner:'Priya',startBy:rd(10),due:rd(22),rel:R2,deps:['1.1.2',['1.2.2','SS',1,'auto','Start a step after system A starts so the pattern is proven.'],'X5'],notes:'Deferred to R2 at PI planning (this task overrides its feature release).'});
+ a('1.3','feat','Validation layer',{color:'#725abd',owner:'Priya',rel:R1});
+ a('1.3.1','task','Write validation rules',{owner:'Priya',status:'doing',startBy:rd(-5),due:rd(-1),startedOn:rd(-5),deps:['1.1.1']});
+ a('1.3.2','task','Wire validation into pipeline',{owner:'Jo',startBy:rd(8),due:rd(18),deps:['1.2.2','1.3.1','X3']});
+ a('1.3.3','task','Reject queue and alerting',{owner:'Sam',startBy:rd(19),due:rd(28),deps:['1.3.2']});
+ a('1.3.4','task','Retire legacy ingest feed',{owner:'Jo',startBy:rd(24),due:rd(33),deps:[['1.3.3','SF',0,'auto','Legacy feed cannot be switched off until the reject queue is running.']]});
+ a('M3','ms','Ingest pipeline live',{owner:'Alex',due:rd(24),deps:['1.3.3'],target:'Sprint 3'});
+ // objective 2
+ a('2','obj','Deliver unified query API',{owner:'Lee'});
+ a('2.1','feat','Query service',{color:'#b64466',owner:'Lee',rel:R2});
+ a('2.1.1','task','API design review',{owner:'Lee',status:'done',startBy:rd(-20),due:rd(-15),startedOn:rd(-20),doneOn:rd(-16)});
+ a('2.1.2','task','Build read model tables',{owner:'Lee',startBy:rd(20),due:rd(34),deps:[['1.3.2','FS',0,'blocked','Schema change request pending with data owners.']]});
+ a('2.1.3','task','Query endpoints',{owner:'Max',status:'doing',startBy:rd(-3),due:rd(40),startedOn:rd(-2),deps:['2.1.1',['2.1.2','FF',0,'auto','Endpoints can be built now but only finish once the tables exist.']]});
+ a('2.1.4','task','Load and soak test',{owner:'Lee',startBy:rd(44),due:rd(50),earliest:8,deps:[['2.1.3','FS',1,'auto','One step of buffer after endpoints for test data prep.']],notes:'Pinned one step later than its links need, to line up with the perf environment booking.'});
+ a('2.2','feat','Access control',{color:'#cd9130',owner:'Max',rel:R2,deps:['X2']});
+ a('2.2.1','task','Role mapping with security office',{owner:'Max',status:'blocked',startBy:rd(-10),due:rd(8),blocker:'Waiting on the approved role list from the security office'});
+ a('2.2.2','task','Enforce row-level access',{owner:'Max',startBy:rd(36),due:rd(46),deps:['2.2.1','2.1.3']});
+ a('2.2.3','task','Access audit report',{owner:'Lee',status:'done',startedOn:rd(-4),doneOn:rd(-1),due:rd(48),deps:[['2.2.2','FF']],notes:'Marked done early, before row-level access finished. The FF link flags the conflict.'});
+ a('M4','ms','API feature complete',{owner:'Lee',due:rd(60),deps:['2.2.2','2.1.4'],target:'Sprint 5'});
+ // objective 3
+ a('3','obj','Operational readiness',{owner:'Alex'});
+ a('3.1','feat','Monitoring',{color:'#3b874a',owner:'Sam',rel:R1});
+ a('3.1.1','task','Monitoring requirements',{owner:'Sam',status:'doing',startBy:rd(-7),due:rd(-3),startedOn:rd(-6)});
+ a('M5','ms','Monitoring requirements signed off',{owner:'Sam',due:rd(-2),deps:['3.1.1'],target:'Sprint 2',under:'3.1'});
+ a('3.1.2','task','Pipeline health dashboards',{owner:'Sam',startBy:rd(2),due:rd(20),deps:['M5','X4']});
+ a('3.1.3','task','On-call runbook',{owner:'Alex',status:'doing',startBy:rd(-1),due:rd(36),startedOn:rd(-1),deps:[['3.1.2','FF']],notes:'Drafting now; cannot close until the dashboards are done.'});
+ a('3.2','feat','Accreditation package',{color:'#535c66',owner:'Alex',rel:R2});
+ a('3.2.1','task','Security scan and remediation',{owner:'Lee',startBy:rd(61),due:rd(68),deps:['M4']});
+ a('3.2.2','task','Submit package',{owner:'Alex',startBy:rd(69),due:rd(74),deps:['3.2.1','3.1.3']});
+ a('M6','ms','Accreditation package submitted',{owner:'Alex',due:rd(78),deps:['3.2.2'],target:'End of PI'});
+ return {title:'PI dependency map',sample:true,msCollapsed:false,extCollapsed:false,cal:{asof:''},tl:{open:false,zoom:'weeks',only:true},
+  releases:[{id:R0,name:'R0 Foundations',target:'Sprint 1',status:'released',notes:'Shipped.',due:rd(-8)},{id:R1,name:'R1 Ingest MVP',target:'End of sprint 3',status:'active',notes:'',due:rd(30)},{id:R2,name:'R2 Query API',target:'End of PI',status:'planned',notes:'',due:rd(76)}],
+  // Priority order (#73): the open work ranked; the rest stays under "Not prioritized".
+  prio:['2.2.1','1.3.1','1.2.2','3.1.1','2.1.3','1.3.2','1.2.3','3.1.2'].map(c=>ids[c]!),items};
+}
+
+export function blank(): Plan { const o = nid(), f = nid(), t = nid(); return { title: 'Untitled plan', msCollapsed: false, cal: defCal(), tl: { open: false, zoom: 'weeks', only: true }, releases: [], prio: [], items: [mk(o, 'obj', null, 'Objective 1'), mk(f, 'feat', o, 'Feature 1'), mk(t, 'task', f, 'First task')] } }
+function normLinks(ds: unknown): Link[] { const seen = new Set<string>(); return (Array.isArray(ds) ? ds : []).map((l: any) => typeof l === 'string' ? { id: l } : l).filter((l: any) => l && l.id && !seen.has(String(l.id)) && seen.add(String(l.id))).map((l: any) => { const o = link(String(l.id), TYPES[l.type] ? l.type : 'FS', clampLag(l.lag || 0), l.st === 'blocked' ? 'blocked' : 'auto', String(l.note ?? '')), nz = normNudge(l.nudge); if (nz) o.nudge = nz; return o }) }
+/** The task box width setting (#53) stays within TWMIN and TWMAX pixels at 100% zoom. */
+export const TWMIN = 60, TWMAX = 400;
+/** A loaded or imported plan made whole and safe: unknown fields dropped, the rest defaulted. null when it isn't a plan. */
+export function norm(s: any): Plan | null {
+ if (!s || !Array.isArray(s.items)) return null;
+ const items: Item[] = s.items.filter((i: any) => i && i.id && ['obj', 'feat', 'task', 'ms', 'ext'].includes(i.type)).map((i: any) => ({ id: String(i.id), type: i.type, parent: i.parent ? String(i.parent) : null, name: String(i.name ?? ''), owner: String(i.owner ?? ''), status: (i.type === 'ext' ? XSV : ['todo', 'doing', 'done', 'blocked']).includes(i.status) ? i.status : i.type === 'ext' ? 'pending' : 'todo', deps: normLinks(i.deps), blocker: String(i.blocker ?? ''), earliest: +i.earliest > 0 ? Math.floor(+i.earliest) : null, gate: (i.type === 'ms' || i.type === 'ext') && +i.gate > 0 ? Math.floor(+i.gate) : null, collapsed: !!i.collapsed, notes: String(i.notes ?? ''), rel: String(i.rel ?? ''), target: String(i.target ?? ''), due: okd(i.due), startBy: okd(i.startBy), startedOn: okd(i.startedOn), doneOn: okd(i.doneOn), team: String(i.team ?? ''), ref: String(i.ref ?? ''), color: /^#[0-9a-fA-F]{6}$/.test(String(i.color ?? '')) ? String(i.color) : '', key: String(i.key ?? ''), url: String(i.url ?? '') }));
+ // Ids reach HTML attributes and selectors, so any id outside [\w-]{1,64} gets a fresh one; every reference to it follows.
+ const ren = new Map<string, string>(), sid = (v: unknown) => { const s = String(v); if (/^[\w-]{1,64}$/.test(s)) return s; if (!ren.has(s)) ren.set(s, nid()); return ren.get(s)! };
+ for (const i of items) { i.id = sid(i.id); if (i.parent) i.parent = sid(i.parent); for (const l of i.deps) l.id = sid(l.id); if (i.rel) i.rel = sid(i.rel) }
+ // A milestone or external may be shown under an objective or feature ("Show under"). Any other parent puts it back in its top section.
+ const ty: Record<string, string> = Object.fromEntries(items.map(i => [i.id, i.type]));
+ for (const i of items) if ((i.type === 'ms' || i.type === 'ext') && i.parent && ty[i.parent] !== 'obj' && ty[i.parent] !== 'feat') i.parent = null;
+ const releases: Release[] = Array.isArray(s.releases) ? s.releases.filter((r: any) => r && r.id).map((r: any) => ({ id: String(r.id), name: String(r.name ?? ''), target: String(r.target ?? ''), status: RST[r.status] ? r.status : 'planned', notes: String(r.notes ?? ''), due: okd(r.due), gate: +r.gate > 0 ? Math.floor(+r.gate) : null })) : [];
+ for (const r of releases) r.id = sid(r.id);
+ const cal = { asof: okd((s.cal || {}).asof) }, t = s.tl || {}, tl = { open: !!t.open, zoom: ZO[t.zoom] ? t.zoom : 'weeks', only: t.only !== false };
+ const stepW: Record<string, number> = {}; if (s.stepW && typeof s.stepW === 'object') for (const [k, v] of Object.entries(s.stepW)) { const n = Math.round(+(v as number)); if (/^[1-9]\d*$/.test(k) && Number.isFinite(n) && n > 0) stepW[k] = n }
+ const tw = Math.round(+s.taskW), taskW = Number.isFinite(tw) && tw > 0 ? Math.min(TWMAX, Math.max(TWMIN, tw)) : null;
+ const prio = [...new Set<string>((Array.isArray(s.prio) ? s.prio : []).map(sid))].filter(id => ty[id] === 'task');
+ const sy = s.sync && typeof s.sync === 'object' && /^[a-z]{1,32}$/.test(String(s.sync.int || '')) ? { int: String(s.sync.int), scope: String(s.sync.scope ?? '').slice(0, 2000) } : null;
+ return { title: String(s.title || 'Untitled plan'), view: ['map', 'grid', 'gantt', 'rel'].includes(s.view) ? s.view : 'map', relOpen: s.relOpen !== false, sample: !!s.sample, msCollapsed: !!s.msCollapsed, extCollapsed: !!s.extCollapsed, relCollapsed: !!s.relCollapsed, itemIds: s.itemIds === 'key' ? 'key' : 'outline', ticketUrl: String(s.ticketUrl ?? '').trim(), stepW, taskW, taskLabel: s.taskLabel === 'key' ? 'key' : 'full', cal, tl, releases, prio, sync: sy, items };
+}
