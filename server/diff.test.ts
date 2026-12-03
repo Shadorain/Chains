@@ -1,0 +1,97 @@
+import { describe, expect, test } from "bun:test";
+import { clip, diff } from "./diff";
+import { dumps, loads, type Dict } from "./py";
+
+const plan = (over: Dict = {}, items: Dict[] = []): Dict => ({
+  title: "P",
+  releases: [{ id: "r1", name: "R1" }],
+  items: [
+    { id: "o1", type: "obj", parent: null, name: "Obj", deps: [] },
+    { id: "t1", type: "task", parent: "o1", name: "Task", status: "todo", deps: [] },
+    { id: "t2", type: "task", parent: "o1", name: "Two", key: "UDM-2", deps: [] },
+    ...items,
+  ],
+  ...over,
+});
+
+const rows = (a: Dict, b: Dict) => diff(a, b).map(c => [c[0], c[3], c[4], c[5]]);
+
+describe("diff", () => {
+  test("field edits use labels and the readable status, parent and release names", () => {
+    const b = plan();
+    const t1 = (b.items as Dict[])[1]!;
+    Object.assign(t1, { status: "doing", parent: "t2", rel: "r1", owner: "" });
+    expect(rows(plan(), b)).toEqual([
+      ["t1", "Parent", "Obj", "Two"],
+      ["t1", "Status", "Not started", "In progress"],
+      ["t1", "Release", "", "R1"],
+    ]);
+  });
+
+  test("a blank that becomes another blank is not a change, and a new plan logs only its items", () => {
+    const b = plan();
+    (b.items as Dict[])[1]!.owner = null;
+    expect(rows(plan(), b)).toEqual([]);
+    expect(rows(null as unknown as Dict, plan()).map(r => r[1])).toEqual(["Created", "Created", "Created", "Created"]);
+  });
+
+  test("links: added, changed with lag and note, removed, and a nudge alone is a line position", () => {
+    const withDep = (dep: Dict | null) => plan({}, [{ id: "t3", type: "task", name: "Next", deps: dep ? [dep] : [] }]);
+    const base = { id: "t1", type: "FS", lag: 0, st: "auto" };
+    expect(rows(withDep(null), withDep(base))).toEqual([["t3", "Link added", "", "Task FS"]]);
+    expect(rows(withDep(base), withDep({ ...base, lag: -2, note: "why" }))).toEqual([["t3", "Link changed", "Task FS", "Task FS-2 (why)"]]);
+    expect(rows(withDep(base), withDep({ ...base, lag: 1.5, st: "blocked" }))).toEqual([["t3", "Link changed", "Task FS", "Task FS+1.5 blocked"]]);
+    expect(rows(withDep(base), withDep({ ...base, nudge: { x: 8 } }))).toEqual([["t3", "Line position", "Task FS, automatic", "Task FS, adjusted"]]);
+    expect(rows(withDep(base), withDep(null))).toEqual([["t3", "Link removed", "Task FS", ""]]);
+  });
+
+  test("priority: one moved task is one line on it, a reorder is one plan line", () => {
+    const p = (prio: string[]) => plan({ prio }, [{ id: "t3", type: "task", name: "Three", deps: [] }]);
+    expect(rows(p([]), p(["t1", "t2", "t3"]))).toEqual([["plan", "Priority order", "None", "1 Task, 2 UDM-2, 3 Three"]]);
+    // Two neighbours swapping: the one that went up is logged.
+    expect(rows(p(["t1", "t2", "t3"]), p(["t1", "t3", "t2"]))).toEqual([["t3", "Priority", "3", "2"]]);
+    expect(rows(p(["t1", "t3", "t2"]), p(["t1", "t3"]))).toEqual([["t2", "Priority", "3", "Not prioritized"]]);
+    expect(rows(p(["t1", "t2", "t3"]), p(["t3", "t2", "t1"]))).toEqual([["plan", "Priority order", "1 Task, 2 UDM-2, 3 Three", "1 Three, 2 UDM-2, 3 Task"]]);
+    // Ids that aren't tasks, repeats and deleted tasks are left out.
+    expect(rows(p(["t1"]), p(["t1", "t1", "o1", "zz"]))).toEqual([]);
+  });
+
+  test("plan settings: step widths in step order, task box, live sync, ticket links, ids, as-of date", () => {
+    const b = plan({ title: "P2", stepW: { "12": 200, "3": 420 }, taskW: 140, taskLabel: "key", sync: { int: "jira", scope: "x" },
+      ticketUrl: "https://j/browse/", itemIds: "key", cal: { asof: "2027-01-05" } });
+    expect(rows(plan(), b).map(r => r.slice(1))).toEqual([
+      ["Plan name", "P", "P2"],
+      ["Step 3 width", "default", "420px"],
+      ["Step 12 width", "default", "200px"],
+      ["Task box width", "Fill the step", "140px"],
+      ["Task box shows", "ID and name", "Ticket key only"],
+      ["Live sync", "", "jira: x"],
+      ["Ticket link address", "", "https://j/browse/"],
+      ["Item IDs", "Outline numbers", "Ticket keys"],
+      ["As-of date", "", "2027-01-05"],
+    ]);
+  });
+
+  test("dict and list values read as Python's sorted json.dumps, and long text is clipped in code points", () => {
+    const b = plan();
+    (b.items as Dict[])[1]!.color = { b: [1, 2.5], a: "é" };
+    expect(rows(plan(), b)).toEqual([["t1", "Color", "", '{"a": "\\u00e9", "b": [1, 2.5]}']]);
+    expect(clip("😀".repeat(700))).toBe("😀".repeat(599) + "…");
+    expect(clip(null)).toBe("");
+  });
+});
+
+describe("JSON as Python writes it", () => {
+  test("separators, ensure_ascii and float repr", () => {
+    expect(dumps({ a: [1, 2.5, 1e-7, 1.5e300, null, true], "é": "\u2028😀" })).toBe(
+      '{"a": [1, 2.5, 1e-07, 1.5e+300, null, true], "\\u00e9": "\\u2028\\ud83d\\ude00"}');
+    expect(dumps({ a: { b: 1 } }, { compact: true })).toBe('{"a":{"b":1}}');
+  });
+
+  test("objects keep their written key order, integer-like keys included", () => {
+    const d = loads('{"stepW": {"10": 5, "2": 3}, "title": "x"}') as Dict;
+    expect(dumps(d)).toBe('{"stepW": {"10": 5, "2": 3}, "title": "x"}');
+    const copy = { ...(d.stepW as Dict), "1": 9 };
+    expect(dumps(copy)).toBe('{"10": 5, "2": 3, "1": 9}');
+  });
+});
