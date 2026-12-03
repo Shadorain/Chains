@@ -103,9 +103,23 @@ try {
     ok($('#smd [data-focus=warn]').getAttribute('aria-pressed') === 'true', 'a problem in Details highlights like a chip');
     $('#smd [data-focus=warn]').click(); key('Escape'); await sleep(30);
     ok(!$('#smd'), 'Esc closes Details');
+    // A plan whose only blocked item is an external still flags the work held up behind it (no blocked task of its own).
+    {const id0 = w.localStorage.getItem('planner.last'), src = (await api('plans/' + id0)).data, h = {'Content-Type': 'application/json', 'X-User': 'Visual'};
+      src.items.forEach(i => { if (i.type === 'task' && i.status === 'blocked') i.status = 'doing'; if (i.type === 'task') { i.blocker = ''; (i.deps || []).forEach(l => { l.st = 'auto' }) } });
+      const np = await (await fetch(origin + 'api/plans', {method: 'POST', headers: h, body: JSON.stringify({name: 'Held up only'})})).json();
+      const cur = await api('plans/' + np.id);
+      await fetch(origin + 'api/plans/' + np.id, {method: 'PUT', headers: h, body: JSON.stringify({data: {...src, title: 'Held up only'}, base_rev: cur.rev})});
+      d.dispatchEvent(new w.Event('visibilitychange')); await sleep(600);
+      $(`#plans [data-plan="${np.id}"]`).click(); await sleep(600);
+      const b = $('#tal .chip.alert[data-focus=blocked]');
+      ok(b && /^0 blocked · \d+ held up$/.test(b.textContent) && !$('#tal .aok'), 'with no blocked task but work held up by a blocked external, the blocked chip still shows what is held up');
+      $(`#plans [data-plan="${id0}"]`).click(); await sleep(600);
+      await fetch(origin + 'api/plans/' + np.id, {method: 'PATCH', headers: h, body: JSON.stringify({archived: true})});
+      await fetch(origin + 'api/plans/' + np.id, {method: 'DELETE', headers: h}); d.dispatchEvent(new w.Event('visibilitychange')); await sleep(600);
+      ok(!$(`#plans [data-plan="${np.id}"]`), 'the test plan is gone again')}
     ok($('#save [role=status]') && $('#save').tabIndex === 0 && /^Saved \w+ \d+ /.test($('#save').getAttribute('aria-label')) && $('#save').nextElementSibling === $('#hist-btn'), 'the save state is a focusable dot with a live status, left of History, its date and time in its label');
-    $('#save').click(); await sleep(400);
-    ok($('#savep') && /Last change/.test($('#savep').textContent) && !/Loading/.test($('#savep').textContent) && $('#savep [data-act=open-hist]'), 'clicking the dot shows when it was saved and the last change');
+    $('#save').click(); for (let k = 0; k < 40 && (!$('#savep') || /Loading/.test($('#savep').textContent)); k++) await sleep(50);
+    ok($('#savep') && $('#savep').getAttribute('role') === 'dialog' && $('#savep').getAttribute('aria-label') && /Last change/.test($('#savep').textContent) && !/Loading/.test($('#savep').textContent) && $('#savep [data-act=open-hist]'), 'clicking the dot shows when it was saved and the last change');
     $('#savep [data-act=open-hist]').click(); await sleep(60);
     ok($('#hp').classList.contains('open'), 'and opens History');
     $('#hp [data-hp=close]').click(); await sleep(30);
