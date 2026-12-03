@@ -1,8 +1,8 @@
 // GitHub or GitHub Enterprise Server, REST v3 with a token. Scope: owner/repo, optionally milestone:Title.
 // Milestones become releases; an issue with sub-issues becomes a feature over them. Keys are owner/repo#n.
-import { get, isDict, or, str, strip, truthy, urlencode, W, type PyVal } from "../py";
+import { get, isDict, or, str, strip, truthy, urlencode, W } from "../py";
 import {
-  at, day, pd, gitAllowed, gitCat, gitKeyOk, INT_MAX, INT_PAGES, iter, num, og, rec, refKey, refScope, step,
+  at, day, pd, gitAllowed, gitCat, gitKeyOk, INT_MAX, iter, num, og, pages, rec, refKey, refScope, step,
   type Provider, type Rec, type StepResult,
 } from "./common";
 import { http, IntError, type IntCfg } from "./http";
@@ -11,17 +11,10 @@ const call = (cfg: IntCfg, method: string, path: string, body?: unknown) =>
   http(cfg, method, String(cfg.base_url).replace(/\/+$/, "") + "/" + path,
     { Authorization: "Bearer " + str(or(cfg.token, "")), Accept: "application/vnd.github+json", "X-GitHub-Api-Version": "2022-11-28" }, body);
 
-/** Every page of a GitHub list (100 a page), up to INT_PAGES pages or INT_MAX entries. */
-async function all(cfg: IntCfg, path: string, what: string): Promise<PyVal[]> {
-  const out: PyVal[] = [];
-  for (let page = 1; page <= INT_PAGES; page++) {
-    const got = or(await call(cfg, "GET", `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`), []);
-    if (!Array.isArray(got)) throw new IntError(`GitHub answered with something other than a list of ${what}`);
-    out.push(...got);
-    if (got.length < 100 || out.length >= INT_MAX) break;
-  }
-  return out;
-}
+/** Every page of a GitHub list, up to INT_PAGES pages or INT_MAX entries. */
+const all = (cfg: IntCfg, path: string, what: string) =>
+  pages(page => call(cfg, "GET", `${path}${path.includes("?") ? "&" : "?"}per_page=100&page=${page}`),
+    `GitHub answered with something other than a list of ${what}`);
 
 const REPO_RE = new RegExp(`^[${W}.\\-]+/[${W}.\\-]+(?=\\n?$)`, "u");
 
@@ -59,13 +52,8 @@ export const GitHub: Provider = {
       if (!hit.length) throw new IntError(`No milestone called ${ms} in ${repo}`);
       q.push(["milestone", num(get(hit[0], "number"))]);
     }
-    const issues: PyVal[] = [];
-    for (let page = 1; page <= INT_PAGES; page++) {
-      const got = or(await call(cfg, "GET", `repos/${repo}/issues?${urlencode([...q, ["page", page]])}`), []);
-      if (!Array.isArray(got)) throw new IntError("GitHub answered with something other than a list of issues");
-      issues.push(...got.filter(i => isDict(i) && !Object.hasOwn(i, "pull_request")));
-      if (got.length < 100 || issues.length >= INT_MAX) break;
-    }
+    const issues = await pages(page => call(cfg, "GET", `repos/${repo}/issues?${urlencode([...q, ["page", page]])}`),
+      "GitHub answered with something other than a list of issues", i => isDict(i) && !Object.hasOwn(i, "pull_request"));
     const recs = new Map<string, Rec>();
     for (const i of issues.slice(0, INT_MAX)) {
       const labels = iter(or(get(i, "labels"), [])).map(l => (isDict(l) ? get(l, "name", "") : str(l)));

@@ -3,19 +3,18 @@
 // (geo) the drags and hovers read, as the classic Core.geo. Pure apart from what it's given; the component measures.
 import type { CSSProperties, ReactNode } from 'react';
 import { days, dn, fd, LBL, lagTxt, nzSig, RST, tag, tkKey, TYPES } from '../model/core';
-import { focusSet, held, idk, lateHeld, linkState, lvlOf, placedIn, rkTxt, rowsVisible, selChain, stepsShown, tasksUnder } from '../model/compute';
-import { fanOut, laneOut, poly, route, tagAt, type Port, type Route, type RouteTask } from '../model/links';
+import { featsOf, focusSet, held, idk, lateHeld, linkState, lvlOf, placedIn, rkTxt, rowsVisible, selChain, stepsShown, tasksUnder } from '../model/compute';
+import { fanOut, laneOut, poly, route, tagAt, type Port, type Pt, type Route, type RouteTask } from '../model/links';
 import type { Computed, Item, Link, Nudge, Plan, RelStat } from '../model/types';
 import { gateTxt } from '../model/items';
 import type { ViewState } from '../state/store';
 import { lbMax, LBMIN, LBNARROW, lbWidth, stClamp, stMin, tlBody, tlMax, TLMIN, type Sizes } from '../state/sizes';
 import { Ico } from '../ui/Icon';
-import { fcol, Fcs, featDone, featsOf, KindGlyph, rowLbl, tipA, Tk } from './rowbits';
+import { fcol, Fcs, featDone, KindGlyph, rowLbl, tipA, Tk } from './rowbits';
 import { relLeft, relLeftShort } from '../state/releases';
 import { Timeline, tlLayout } from './Timeline';
 
-type Pt = number[];
-export interface PtGeo { l: number; r: number; y: number; h: number; row: number }
+interface PtGeo { l: number; r: number; y: number; h: number; row: number }
 export interface GeoLine { l: Link; n: Item; draw: (nz?: Nudge) => [Route, string, Pt[]]; R: Route; tg: ((p: Pt[]) => [number, number]) | null; th: (() => HTMLElement) | null; i: number }
 export interface Geo {
   W: number; LW: number; LW0: number; X0: number; CW: number; CW0: number; w0: number[]; ex: number[]; cu: (x: number) => number; cx: (u: number) => number;
@@ -24,7 +23,7 @@ export interface Geo {
 interface MapLine { l: Link; n: Item; m: Item; r: number; vis: boolean; t: { a: Port; b: Port; ln: Record<string, number>; R?: Route }; draw?: GeoLine['draw']; R?: Route; pa?: string; pts?: Pt[] }
 
 /** core.js sepHandle: a resize edge, a focusable separator when it has a value. */
-export function Sep({ cls, o, title, a, ...extra }: { cls: string; o: 'v' | 'h'; title: string; a?: { label: string; min?: number; max?: number; now: number } | false; style?: CSSProperties; 'data-ci'?: number }) {
+function Sep({ cls, o, title, a, ...extra }: { cls: string; o: 'v' | 'h'; title: string; a?: { label: string; min?: number; max?: number; now: number } | false; style?: CSSProperties; 'data-ci'?: number }) {
   const aria = a ? { role: 'separator', tabIndex: 0, 'aria-orientation': o === 'v' ? 'vertical' : 'horizontal', 'aria-label': a.label, 'aria-valuemin': a.min, 'aria-valuemax': a.max, 'aria-valuenow': a.now } as const : { 'aria-hidden': true } as const;
   return <div className={`${cls} sep sep-${o}`} {...aria} {...extra} title={title}></div>;
 }
@@ -55,8 +54,8 @@ const dateTip = (C: Computed, id: string) => { const f = C.df[id] || {}; return 
 const objCount = (C: Computed, o: Item) => { const fs = featsOf(C, o); return { n: fs.length, d: fs.filter(f => featDone(C, f)).length } };
 
 /** Width at 100% zoom of the widest ticket key shown on a task bar (0 when none is), measured in the page. */
-export function keyW(S: Plan, C: Computed) {
-  const ks = S.taskLabel === 'key' ? C.order.map(t => tkKey(t) || C.lbl[t.id]!) : C.order.filter(t => C.lbl[t.id] !== C.code[t.id]).map(t => C.lbl[t.id]!); if (!ks.length) return 0;
+export function keyW(taskLabel: Plan['taskLabel'], C: Computed) {
+  const ks = taskLabel === 'key' ? C.order.map(t => tkKey(t) || C.lbl[t.id]!) : C.order.filter(t => C.lbl[t.id] !== C.code[t.id]).map(t => C.lbl[t.id]!); if (!ks.length) return 0;
   const m = document.createElement('span'); m.style.cssText = 'position:absolute;visibility:hidden;font-size:13px;font-weight:800;font-variant-numeric:tabular-nums;white-space:nowrap';
   for (const k of ks) { const d = document.createElement('div'); d.textContent = k; m.appendChild(d) }
   document.body.appendChild(m); const w = m.getBoundingClientRect().width; m.remove();
@@ -65,7 +64,8 @@ export function keyW(S: Plan, C: Computed) {
 
 export interface Layout { body: ReactNode; style: CSSProperties; cls: string; geo: Geo; tlTx: number }
 
-export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number): Layout {
+/** Sizes, columns, rows and the focus/chain sets every later stage reads. */
+function mapBase(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number) {
   const zf = v.mapZ, sel = v.sel, selRel = v.selRel;
   const N = C.N, X0 = 18 * zf, LW0 = lbWidth(W), LW = Math.round(LW0 * zf), FV = C.fs, vs = stepsShown(C, v.flt), NC = Math.max(1, vs.length), RH = Math.round(42 * zf), P = 14 * zf, D = 10 * zf;
   const TW = S.taskW ? S.taskW * zf : 0, SM = stMin(S.taskW), KW = TW ? 0 : KW0;
@@ -86,18 +86,21 @@ export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: numb
   const body = { h: tlBody(), max: sz.tlH === null };
   const TLg = tlLayout(S, C, rows, W, LW, false, body);
   const H = Math.max(rows.length, 1) * RH, F = focusSet(C, v), rx = selRel ? C.rel.find(x => x.r.id === selRel) : undefined, SC = selChain(C, sel);
+  const ri: Record<string, number> = {}; rows.forEach((r, i) => ri[r.id] = i); const kinds = rows.map(r => r.type), occ: [number, number][] = [];
+  const free = (r: number, x: number, w: number) => { const o = occ[r]; return !o || x + w / 2 + 3 < o[0] || x - w / 2 - 3 > o[1] };
+  const cy = (i: number) => i * RH + RH / 2;
+  return { S, C, v, W, zf, sel, selRel, N, X0, LW0, LW, FV, vs, NC, RH, P, D, TW, SM, stOwn, CW0, CW, w0, cws, ex, bc, bx, bL, bR, gap, cu, cx, step, map, RL, rcol, rgs, SH, RRH, PM, rows, body, TLg, H, F, rx, SC, ri, kinds, occ, free, cy };
+}
+type Ctx = ReturnType<typeof mapBase>;
+
+/** The Work breakdown labels, row backgrounds, bars, spans and markers. */
+/** The row helpers: chain/release chips and tips, and the milestone and external markers (they record pt). */
+function rowBits({ C, v, zf, sel, F, LW0, bx, step, rx, SC, cy }: Ctx) {
   const rxP = new Set(rx && F ? [...rx.need].filter(d => !rx.ids.has(d)) : []), rxN = rx ? rx.r.name || 'Untitled release' : '', rdn = (id: string) => rx && F && rx.ids.has(id) && C.done(id) ? ' rdn' : '';
   const preTip = (id: string) => rxP.has(id) ? `. Needed for ${rxN}, outside the release` : '';
   const prePill = (id: string) => rxP.has(id) ? <i className="chip dir rpre" title={`Needed for ${rxN}: not in the release, but it must be done before the release can ship`}>Needed</i> : null;
   const cdir = (id: string) => !SC || SC.base.has(id) ? '' : SC.up.has(id) ? 'fup' : SC.down.has(id) ? 'fdn' : '', dirTip = (id: string) => cdir(id) ? `. ${cdir(id) === 'fup' ? 'Upstream' : 'Downstream'} of ${C.lbl[sel!]}` : '';
   const dirPill = (id: string) => { const c = cdir(id); return c ? <i className={`chip dir ${c}`} title={c === 'fup' ? `Upstream: ${C.lbl[sel!]} waits on this` : `Downstream: this waits on ${C.lbl[sel!]}`}>{(c === 'fup' ? 'Up' : 'Down') + (LW0 < 300 ? '' : 'stream')}</i> : null };
-  const ri: Record<string, number> = {}; rows.forEach((r, i) => ri[r.id] = i); const kinds = rows.map(r => r.type), occ: [number, number][] = [];
-  const free = (r: number, x: number, w: number) => { const o = occ[r]; return !o || x + w / 2 + 3 < o[0] || x - w / 2 - 3 > o[1] };
-  const anc = (id: string) => { if (id in ri) return ri[id]!; const n = map[id]; if (!n) return -1; if (n.type === 'ms' && (PM || !n.parent)) return ri.__ms ?? -1; if (n.type === 'ext' && (PM || !n.parent)) return ri.__ext ?? -1; let p = map[n.parent!]; while (p && !(p.id in ri)) p = map[p.parent!]; return p ? ri[p.id]! : -1 };
-  const per = Array<number>(N + 2).fill(0), lateS = Array<number>(N + 2).fill(0); C.order.forEach(t => { if (FV && !FV.has(t.id)) return; per[step(t.id)]!++; const f = C.df[t.id]!; if (f.ls || f.od) lateS[step(t.id)]!++ });
-  const grpIn = (it: Item) => !F || tasksUnder(C, it).some(t => F.has(t.id));
-  const cy = (i: number) => i * RH + RH / 2;
-  const L: ReactNode[] = [], B: ReactNode[] = [], BG: ReactNode[] = [], E: ReactNode[] = [], G: ReactNode[] = [], T: ReactNode[] = [];
   const pt: Record<string, PtGeo> = {}, ptM = (id: string, i: number) => { const x = bx(step(id)); pt[id] = { l: x - 16 * zf, r: x + 16 * zf, y: cy(i), h: 20 * zf, row: i } };
   const msMark = (m: Item, i: number, key: string) => {
     ptM(m.id, i); const g = step(m.id), ef = C.eff[m.id]!, cls = [ef, lateHeld(C, m.id) ? 'lchain' : '', held(C, m.id) ? 'chain' : '', C.df[m.id]?.od ? 'late' : C.df[m.id]?.rk ? 'risk' : '', v.critOn && C.crit.has(m.id) ? 'crit' : '', sel === m.id ? 'on' : '', cdir(m.id), F && !F.has(m.id) ? 'dim' : ''].join(' ');
@@ -110,19 +113,27 @@ export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: numb
     return [bar && g > 0 ? <div key={key + 'b'} className={`xb ${ef}${dm}`} data-id={x.id} title={tip} style={{ left: 0, width: Math.max(0, bx(g) - 12 * zf), top: cy(i) - 4 * zf }}></div> : null,
       <div key={key} className={`xk ${cls}${dm}`} data-id={x.id} title={`${tip}${x.gate ? `, pinned to ${gateTxt(g)}` : ''}. Drag to move`} style={{ left: bx(g) - 7 * zf, top: cy(i) - 7 * zf }}></div>];
   };
+  return { pt, rxP, rdn, preTip, prePill, cdir, dirTip, dirPill, msMark, dueTag, xMark };
+}
+
+function mapRows(K: Ctx) {
+  const { S, C, v, W, zf, sel, F, FV, PM, RH, P, D, TW, bx, bL, bR, step, map, rows, H, occ, cy } = K;
+  const { pt, rxP, rdn, preTip, prePill, cdir, dirTip, dirPill, msMark, dueTag, xMark } = rowBits(K);
+  const grpIn = (it: Item) => !F || tasksUnder(C, it).some(t => F.has(t.id));
+  const L: ReactNode[] = [], B: ReactNode[] = [], BG: ReactNode[] = [], G: ReactNode[] = [];
   const padSt = (h: number, lvl = 0): CSSProperties => ({ height: h, paddingLeft: rowPad(lvl, W, zf) });
   rows.forEach((row, i) => {
     const y = i * RH;
     if (row.type === 'exth') {
-      BG.push(<div key={'bg' + i} className="rbg exth" style={{ top: y, height: RH }}></div>); const xs = C.exts.filter(x => PM || !x.parent), xd = xs.filter(x => C.done(x.id)).length;
+      BG.push(<div key={'bg' + row.id} className="rbg exth" style={{ top: y, height: RH }}></div>); const xs = C.exts.filter(x => PM || !x.parent), xd = xs.filter(x => C.done(x.id)).length;
       L.push(<SecRow key={row.id} tog="__ext" cls="exth" open={!S.extCollapsed} name="External dependencies" meta={`${xd} of ${xs.length} delivered`} style={padSt(RH)} />);
       if (S.extCollapsed) xs.filter(x => !FV || FV.has(x.id)).forEach(x => B.push(xMark(x, i, false, 'x' + x.id))); return;
     }
     if (row.type === 'nph') {
-      BG.push(<div key={'bg' + i} className="rbg nph" style={{ top: y, height: RH }}></div>); const n = C.order.filter(t => !C.rank[t.id]).length;
+      BG.push(<div key={'bg' + row.id} className="rbg nph" style={{ top: y, height: RH }}></div>); const n = C.order.filter(t => !C.rank[t.id]).length;
       L.push(<div key={row.id} className="lr nph" title="Tasks with no priority yet, in outline order. Drag a task here to take it off the priority list" style={padSt(RH)}><span className="nm">Not prioritized</span><span className="ow">{`${n} ${n === 1 ? 'task' : 'tasks'}`}</span></div>); return;
     }
-    BG.push(<div key={'bg' + i} className={`rbg ${row.type}`} style={{ top: y, height: RH }}></div>);
+    BG.push(<div key={'bg' + row.id} className={`rbg ${row.type}`} style={{ top: y, height: RH }}></div>);
     if (row.type === 'msh') {
       const ms = C.mss.filter(m => PM || !m.parent), mr = ms.filter(m => C.done(m.id)).length;
       L.push(<SecRow key={row.id} tog="__ms" cls="msh" open={!S.msCollapsed} name="Milestones" meta={`${mr} of ${ms.length} reached`} style={padSt(RH)} />);
@@ -168,6 +179,12 @@ export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: numb
       } else B.push(<div key={it.id} className={`sp feat${on}${dim}`} data-id={it.id} title={`${cd} spans steps ${a} to ${z}`} style={{ ...(fc ? { background: `color-mix(in srgb,${fc} 14%,var(--bg))`, boxShadow: `inset 4px 0 0 ${fc}` } : {}), left: l, top: y + 10 * zf, width: w, height: h, lineHeight: `${h}px` }}>{`${d} of ${ts.length} done`}</div>);
     }
   });
+  return { L, B, BG, G, pt };
+}
+
+/** Which links show and their routes (decision 9: the shapes are frozen). */
+function mapLinks({ C, v, zf, map, rows, RH, P, D, NC, bx, bL, bR, bc, gap, step, cy, F, FV, PM, SC, rx, ri }: Ctx) {
+  const anc = (id: string) => { if (id in ri) return ri[id]!; const n = map[id]; if (!n) return -1; if (n.type === 'ms' && (PM || !n.parent)) return ri.__ms ?? -1; if (n.type === 'ext' && (PM || !n.parent)) return ri.__ext ?? -1; let p = map[n.parent!]; while (p && !(p.id in ri)) p = map[p.parent!]; return p ? ri[p.id]! : -1 };
   // A port is where a line attaches (see the classic renderBoard for the fields).
   const port = (id: string, side: string, row: number, tgt: boolean): Port => {
     const n = map[id]!, y = cy(row);
@@ -178,8 +195,8 @@ export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: numb
     return side === 'S' ? { ...o, x: bL(s), d: tgt ? 1 : -1, m } : { ...o, x: bR(s), d: tgt ? -1 : 1, m };
   };
   const ls: MapLine[] = [], seen: Record<string, MapLine> = {}, rts: Record<string, MapLine['t']> = {};
-  const inF = (id: string) => !F || F.has(id) || (map[id]?.type === 'feat' && tasksUnder(C, map[id]!).some(t => F.has(t.id)));
-  const hasT = (s: Set<string>, id: string) => s.has(id) || (map[id]?.type === 'feat' && tasksUnder(C, map[id]!).some(t => s.has(t.id)));
+  const inF = (id: string) => !F || F.has(id) || (map[id]?.type === 'feat' && tasksUnder(C, map[id]).some(t => F.has(t.id)));
+  const hasT = (s: Set<string>, id: string) => s.has(id) || (map[id]?.type === 'feat' && tasksUnder(C, map[id]).some(t => s.has(t.id)));
   const rank = (l: Link, n: Item) => hasT(SC!.base, n.id) || SC!.base.has(l.id) ? 2 : hasT(SC!.up, n.id) || (SC!.down.has(l.id) && hasT(SC!.down, n.id)) ? 1 : 0;
   const lhid = (l: Link, n: Item, r: number) => SC ? !r : !!(rx && F) && !(inF(l.id) && inF(n.id));
   const off = (l: Link, n: Item, r: number) => !v.linesOn && (lhid(l, n, r) || !SC && !(rx && F));
@@ -200,6 +217,12 @@ export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: numb
     laneOut(RT, t => { t.R = route(t.a, t.b, t.ln, RH, {}, RH) }, Math.max(3, 5 * zf), x => { let b: number[] = [], bd = Infinity; for (let j = 0; j <= NC; j++) { const [l, h] = gap(j), d = x < l ? l - x : x > h ? x - h : 0; if (d < bd) { bd = d; b = [l + 3, h - 3, h - l - 2 * P] } } return b }, y => { const g = Math.round(y / RH) * RH, m = 7 * zf - 2; return [g - m, g + m] });
   }
   for (const o of ls) { const { a, b, ln } = o.t; o.draw = nz => { const z: Record<string, number> = {}; for (const q in nz || {}) z[q] = (nz as Record<string, number>)[q]! * zf; const R = route(a, b, ln, RH, z, RH); return [R, ...poly(R.p)] }; [o.R, o.pa, o.pts] = o.draw(o.l.nudge) }
+  return { ls, lhid, inF };
+}
+
+/** The link paths, their tags and the nudge handles. */
+function drawLinks({ C, v, zf, SC, F, RH, X0, kinds, free }: Ctx, { ls, lhid, inF }: ReturnType<typeof mapLinks>) {
+  const E: ReactNode[] = [], T: ReactNode[] = [];
   const U: ReactNode[] = [], NH: ReactNode[] = [], lines: GeoLine[] = [], tgs: number[][] = [], TH = 16 * zf + 5, tips = ls.filter(o => !lhid(o.l, o.m, o.r)).flatMap(o => [[...o.pts![0]!, 0], [...o.pts![o.pts!.length - 1]!, 1]]);
   for (const { l, n, m, r, vis, draw, R, pa, pts } of SC ? ls.sort((x, y) => x.r - y.r) : ls) {
     const bk = l.st === 'blocked' || (!C.sat(l) && C.eff[l.id] === 'blocked'), sat = !bk && C.sat(l), ov = !bk && !sat && !!C.df[l.id]?.od, hd = lhid(l, m, r);
@@ -212,7 +235,7 @@ export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: numb
       const tx = l.st === 'blocked' ? tag(l) : l.type + lagTxt(l), w = (tx.length * 8 + 10) * zf;
       const ovl = (dx: number, dy: number, hw: number, hh: number) => Math.max(0, hw - Math.abs(dx)) * Math.max(0, hh - Math.abs(dy)) / 100;
       const hit = (x: number, y: number) => { let s = 0; for (const t of tgs) if (t[3] !== li) s += ovl(t[0]! - x, t[1]! - y, (t[2]! + w) / 2 + 3, TH); for (const [px, py, a] of tips) s += (a ? 6 : 1) * ovl(px! - x, py! - y, w / 2 + (a ? 9 : 3), TH / 2 + (a ? 5 : 0)); return s };
-      tg = p => { const [x0, y] = tagAt(p, w, RH, kinds, free, hit) as [number, number]; return [Math.max(w / 2 + 3 - X0, x0), y] };
+      tg = p => { const [x0, y] = tagAt(p, w, RH, kinds, free, hit); return [Math.max(w / 2 + 3 - X0, x0), y] };
       if (v.tagsOn && v.linesOn || r > 0) {
         const p = tg(pts!); if (!dim.includes('hid')) tgs.push([...p, w, li]);
         T.push(<span key={li} className={`tp lk ${cls}`} data-li={li} data-lk={n.id} data-from={l.id} role="button" tabIndex={0} aria-label={`Edit link: ${tip}`} title={tip} style={{ left: p[0], top: p[1] }}>{tx}</span>);
@@ -225,11 +248,19 @@ export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: numb
       NH.push(<line key={li + k} className={`lnh ${vv ? 'v' : 'h'}`} data-li={li} data-k={k} x1={x1} y1={y1} x2={x2} y2={y2}><title>{`${tip}. Drag ${vv ? 'left or right' : 'up or down'} to nudge this line${adj ? '; double-click to put it back' : ''}`}</title></line>);
     });
   }
+  return { U, NH, E, T, lines };
+}
+
+/** Step headers and their resize edges, the gap lines and the Releases row; BG gets the gap and release lines. */
+function mapHeader({ C, zf, W, N, FV, LW0, LW, X0, NC, vs, ex, cws, w0, SM, stOwn, step, bx, H, F, selRel, RL, rcol, rgs, RRH }: Ctx, BG: ReactNode[]) {
+  const per = Array<number>(N + 2).fill(0), lateS = Array<number>(N + 2).fill(0); C.order.forEach(t => { if (FV && !FV.has(t.id)) return; per[step(t.id)]!++; const f = C.df[t.id]!; if (f.ls || f.od) lateS[step(t.id)]!++ });
   // Step headers and their resize edges; each step's column line down the chart and the Releases row.
+  // Column edges are positional: the nth line is the nth edge.
+  // eslint-disable-next-line @eslint-react/no-array-index-key
   const CL = (p: string) => ex.map((x, i) => <i key={p + i} className="colln" style={{ left: x }}></i>);
   const stTitle = (k: number) => `Drag to resize step ${k}${stOwn(k) ? ' (its own width)' : ''}. Shift+drag resizes every step without its own width. Double-click to reset it`;
   const cols = vs.map((k, ci) => {
-    const gp = ci > 0 && vs[ci - 1] !== k - 1; if (gp) BG.push(<div key={'gap' + ci} className="gapl" style={{ left: ex[ci]! - 1, height: H }}></div>);
+    const gp = ci > 0 && vs[ci - 1] !== k - 1; if (gp) BG.push(<div key={'gap' + k} className="gapl" style={{ left: ex[ci]! - 1, height: H }}></div>);
     const hn = k - vs[ci - 1]! - 1;
     return <div key={'ch' + k} className={'ch' + (gp ? ' gap' : '')} style={{ width: cws[ci] }} title={gp ? `${hn === 1 ? 'Step ' + (k - 1) + ' is' : 'Steps ' + (vs[ci - 1]! + 1) + ' to ' + (k - 1) + ' are'} hidden by the filter` : undefined}><b>{`Step ${k}`}</b><span>{`${per[k]} ${per[k] === 1 ? 'task' : 'tasks'}`}{lateS[k] ? <>{' · '}<span className="ltc">{`${lateS[k]} late`}</span></> : null}</span></div>;
   });
@@ -251,13 +282,19 @@ export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: numb
       });
       if (rcol) return;
       const lx = g.l + g.w + 5 * zf, mx = (gs[j + 1] ? gs[j + 1]!.l - 8 * zf : gw - 4 * zf) - lx, one = g.xs.length === 1;
-      M.push(<div key={'rml' + j} className="rml" aria-hidden="true" style={{ left: lx, top: 4 * zf, maxWidth: Math.max(0, mx) }}>{g.xs.map(x => <span key={x.r.id} className={`rmn${one ? ' r2' : ''}${dimR(x) ? ' dim' : ''}`} data-rmk={x.r.id} title={tip(x)}><b>{nm(x)}</b>{' '}<span>{x.od || x.rk ? <><span className="ltc">{st(x)}</span>{x.r.status === 'released' ? '' : ' · ' + relLeftShort(x)}</> : st(x) + (x.r.status === 'released' ? '' : ' · ' + relLeftShort(x))}</span></span>)}</div>);
+      M.push(<div key={'rml' + g.gx} className="rml" aria-hidden="true" style={{ left: lx, top: 4 * zf, maxWidth: Math.max(0, mx) }}>{g.xs.map(x => <span key={x.r.id} className={`rmn${one ? ' r2' : ''}${dimR(x) ? ' dim' : ''}`} data-rmk={x.r.id} title={tip(x)}><b>{nm(x)}</b>{' '}<span>{x.od || x.rk ? <><span className="ltc">{st(x)}</span>{x.r.status === 'released' ? '' : ' · ' + relLeftShort(x)}</> : st(x) + (x.r.status === 'released' ? '' : ' · ' + relLeftShort(x))}</span></span>)}</div>);
     });
     RL.forEach(x => { if (x.at) BG.push(<div key={'rgl' + x.r.id} className={rgc(x)} data-rg={x.r.id} style={{ left: bx(x.at) - zf, height: H }}></div>) });
     const nd = RL.filter(x => !x.land), rd = RL.filter(x => x.r.status === 'released').length;
     RR = <div className="hrl" style={{ height: RRH }}><div className="rlg" style={{ left: x0, width: ex[NC]! + 1 }}>{CL('r')}</div>{M}
       <SecRow tog="__rel" cls="rlh" open={!rcol} name="Releases" meta={`${rd} of ${RL.length} released`} style={{ width: LW, paddingLeft: rowPad(0, W, zf) }} extra={lbHtml(LW0, W, false)} title={nd.length ? nd.map(x => `${nm(x)} has no tasks yet, so it isn't on the map`).join('. ') : `${rcol ? 'Show' : 'Hide'} release names and dates`} /></div>;
   }
+  return { CL, cols, stw, gw, RR };
+}
+
+export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number): Layout {
+  const K = mapBase(S, C, v, sz, W, KW0), { zf, N, X0, LW0, LW, FV, NC, RH, CW0, CW, w0, ex, cu, cx, vs, SH, RRH, PM, rows, body, TLg, H, F, rx, SC } = K;
+  const { L, B, BG, G, pt } = mapRows(K), { U, NH, E, T, lines } = drawLinks(K, mapLinks(K)), { CL, cols, stw, gw, RR } = mapHeader(K, BG);
   const rz = TLg.open && TLg.list.length ? <Sep cls="tlrz" o="h" title="Drag to resize the timeline. Double-click to reset it" a={{ label: 'Timeline height', min: Math.min(TLMIN, TLg.bh), max: tlMax(), now: TLg.bh }} /> : null;
   const empty = FV ? <p className="empty">Nothing matches the filter. <button className="lnk2" data-fp="all">Show all</button></p> : <p className="empty">Add an objective to start.</p>;
   const bodyEl = <>

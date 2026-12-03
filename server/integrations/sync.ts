@@ -122,7 +122,7 @@ export function intPrune(con: Database, links: Map<string, string[]>): void {
 }
 
 /** Background pull for every provider whose interval has passed, for each scope a plan links to. */
-export async function pollOnce(at = now()): Promise<void> {
+async function pollOnce(at = now()): Promise<void> {
   let links = new Map<string, string[]>();
   const due = tx(con => {
     const d = (con.query("SELECT id,interval FROM integrations WHERE enabled=1 AND interval>0").all() as { id: string; interval: number }[])

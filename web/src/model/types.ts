@@ -8,7 +8,7 @@ export type View = 'map' | 'grid' | 'gantt' | 'rel';
 export interface Nudge { x?: number; a?: number; b?: number; y?: number; s?: number; e?: number }
 
 /** One dependency: the item depended on (id), its type, lag in steps and state. */
-export interface Link { id: string; type: LinkType | string; lag: number; st: 'auto' | 'blocked' | string; note: string; nudge?: Nudge }
+export interface Link { id: string; type: LinkType; lag: number; st: 'auto' | 'blocked'; note: string; nudge?: Nudge }
 
 /** An objective, feature, task, milestone or external; every field norm() and mk() default. */
 export interface Item {
@@ -24,7 +24,8 @@ export interface Item {
   auto?: boolean;
 }
 
-export interface Release { id: string; name: string; target: string; status: 'planned' | 'active' | 'released' | string; notes: string;
+export type RelStatus = 'planned' | 'active' | 'released';
+export interface Release { id: string; name: string; target: string; status: RelStatus; notes: string;
   due?: string;
   gate?: number | null;
 }

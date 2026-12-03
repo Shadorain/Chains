@@ -21,7 +21,7 @@ function RailButton({ on, dot, name, trail, ...rest }: { on?: boolean; dot?: str
 /** A <details> whose open state is a per-browser preference. */
 function RailSec({ id, ls, summary, children }: { id: string; ls: string; summary: ReactNode; children: ReactNode }) {
   const [open, setOpen] = useState(LS.get(ls) !== '0');
-  return <details className="rsec" id={id} data-ls={ls} open={open} onToggle={e => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== open) { setOpen(o); LS.set(ls, o ? '1' : '0') } }}>
+  return <details className="rsec" id={id} data-ls={ls} open={open} onToggle={e => { const o = (e.currentTarget).open; if (o !== open) { setOpen(o); LS.set(ls, o ? '1' : '0') } }}>
     <summary><Ico n="chev-right" c="cv" />{summary}</summary>{children}
   </details>;
 }
@@ -30,15 +30,15 @@ function Plans() {
   const plans = useStore(s => s.plans), arch = useStore(s => s.archList), showArch = useStore(s => s.showArch), cur = useStore(s => s.cur);
   const [q, setQ] = useState('');
   const qv = q.trim().toLowerCase(), all = showArch ? arch : plans, list = all.filter(p => !qv || String(p.name).toLowerCase().includes(qv));
-  const pick = (id: string) => { if (!cur || id !== cur.id) openPlan(id); else setView({ railOpen: false }) };
+  const pick = (id: string) => { if (!cur || id !== cur.id) void openPlan(id); else setView({ railOpen: false }) };
   const archL = showArch ? 'Back to plans' : 'Show archived plans';
   return <>
     <label className="rqw"><Ico n="search" /><input id="plan-q" className="rq" type="search" placeholder="Search plans" aria-label="Search plans" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} /></label>
     <div className="rsh"><RailSec id="rail-plans" ls={K.plansRail} summary={<><span id="plans-h">{showArch ? 'Archived plans' : 'Plans'}</span><span id="plans-n">{all.length}</span></>}>
       <nav id="plans" className="plans" aria-label="Plan list">
         {list.length ? list.map(p => <RailRow key={p.id} on={!!cur && p.id === cur.id} data-plan={p.id} role="button" tabIndex={0} title={p.name} dot="pdot" name={p.name || 'Untitled plan'} trail={ago(p.updated)}
-          onClick={() => pick(p.id)} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openPlan(p.id) } }}
-          extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); restorePlan(p.id) }}>Restore</button> : null} />)
+          onClick={() => pick(p.id)} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openPlan(p.id) } }}
+          extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); void restorePlan(p.id) }}>Restore</button> : null} />)
           : <p className="pe">{showArch ? 'No archived plans.' : qv ? 'No plans match.' : 'No plans yet.'}</p>}
       </nav>
     </RailSec><button className="btn icon sm rarch" id="show-arch" aria-pressed={showArch} aria-label={archL} title={archL} onClick={toggleArchived}><Ico n="archive" /></button></div>

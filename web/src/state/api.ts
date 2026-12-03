@@ -18,7 +18,7 @@ export async function api<T = Record<string, unknown>>(method: string, url: stri
     r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'X-User': encodeURIComponent(user()), ...hdr }, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
   } catch (e) { throw new ApiError((e as Error).message || 'cannot reach the server', 0, {}) }
   let j: Record<string, unknown> = {};
-  try { j = await r.json() } catch { /* empty or non-JSON body */ }
+  try { j = await r.json() as Record<string, unknown> } catch { /* empty or non-JSON body */ }
   if (!r.ok) throw new ApiError(typeof j.error === 'string' ? j.error : 'HTTP ' + r.status, r.status, j);
   return j as T;
 }

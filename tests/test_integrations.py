@@ -6,12 +6,11 @@ A stdlib http.server stands in for Jira. It records every request, so a test can
 """
 import base64
 import json
+import os
 import shutil
 import sqlite3
 import ssl
 import subprocess
-import sys
-import os
 import tempfile
 import threading
 import time
@@ -272,7 +271,7 @@ class JiraTest(Base):
                     {"deployment": "moon"}, {"ca_file": "/nope/ca.pem"}, {"enabled": True, "base_url": ""},
                     {"base_url": "http://jira.example", "allow_http": False},
                     {"token": "abc\r\nX-Evil: 1"}, {"email": "pm@exa\nmple.mil"}):
-            code, j, _ = self.call("PUT", "/api/integrations/jira", bad)
+            code, _j, _ = self.call("PUT", "/api/integrations/jira", bad)
             self.assertEqual(code, 400, bad)
         code, _, _ = self.call("PUT", "/api/integrations/nope", {})
         self.assertEqual(code, 404)
@@ -481,16 +480,16 @@ class JiraTest(Base):
         self.setup_jira(can_write=False)
 
     def test_unlinked_plan_is_400(self):
-        code, p, _ = self.call("POST", "/api/plans", {"name": "Plain", "data": {"title": "Plain", "items": []}})
+        _code, p, _ = self.call("POST", "/api/plans", {"name": "Plain", "data": {"title": "Plain", "items": []}})
         self.assertEqual(self.call("POST", "/api/plans/%s/sync" % p["id"], {})[0], 400)
 
     def test_sync_link_is_in_the_change_log(self):
         pid = self.new_plan()
-        code, p, _ = self.call("GET", "/api/plans/%s" % pid)
+        _code, p, _ = self.call("GET", "/api/plans/%s" % pid)
         d = p["data"]
         d["sync"] = {"int": "jira", "scope": "project = OPS"}
         self.call("PUT", "/api/plans/%s" % pid, {"data": d, "base_rev": p["rev"]})
-        code, log, _ = self.call("GET", "/api/plans/%s/changes" % pid)
+        _code, log, _ = self.call("GET", "/api/plans/%s/changes" % pid)
         self.assertEqual((log[0]["field"], log[0]["old"], log[0]["new"]), ("Live sync", "jira: project = PLAT", "jira: project = OPS"))
 
     def test_archived_plan_sync_says_so(self):
@@ -674,7 +673,7 @@ class GitTest(Base):
         return j
 
     def plan_for(self, kind, scope):
-        code, p, _ = self.call("POST", "/api/plans", {"name": kind, "data": {"title": kind, "sync": {"int": kind, "scope": scope}, "items": [
+        _code, p, _ = self.call("POST", "/api/plans", {"name": kind, "data": {"title": kind, "sync": {"int": kind, "scope": scope}, "items": [
             {"id": "o1", "type": "obj", "parent": None, "name": "O", "deps": []},
             {"id": "f1", "type": "feat", "parent": "o1", "name": "F", "deps": []},
             {"id": "t1", "type": "task", "parent": "f1", "name": "Cart", "key": "acme/shop#2", "status": "done", "owner": "", "deps": []},
@@ -769,7 +768,7 @@ class GitTest(Base):
         self.setup_git("gitlab", can_write=False)
 
     def test_gitlab_under_a_sub_path_keeps_its_keys(self):
-        for i in list(self.git.gl.values()) + [l for ls in self.git.gl_links.values() for l in ls]:
+        for i in list(self.git.gl.values()) + [lk for ls in self.git.gl_links.values() for lk in ls]:
             i["web_url"] = i["web_url"].replace("gl.example/", "gl.example/gitlab/")
         self.setup_git("gitlab", base_url=self.git.url + "/gitlab", can_write=True)
         try:
@@ -845,9 +844,8 @@ class GitTest(Base):
 class AdminTokenTest(Base):
     def test_integrations_need_an_admin_token_to_start(self):
         import subprocess
-        import sys
         r = subprocess.run(server_cmd() + ["--port", "0", "--data", self.tmp, "--integrations"],
-                           capture_output=True, text=True, timeout=20, cwd=ROOT,
+                           capture_output=True, text=True, timeout=20, cwd=ROOT, check=False,
                            env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("--integrations-admin-token", r.stderr)
@@ -1023,7 +1021,7 @@ class AdminTokenSourceTest(unittest.TestCase):
             stop_server(proc)
         r = subprocess.run(server_cmd() + ["--port", "0", "--data", os.path.join(tmp, "d2"),
                             "--integrations", "--integrations-admin-token", "short"], capture_output=True, text=True, timeout=20,
-                           cwd=ROOT, env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
+                           cwd=ROOT, check=False, env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("shows the token", r.stderr)
         self.assertIn("16 characters", r.stderr)
@@ -1033,7 +1031,7 @@ class AdminTokenSourceTest(unittest.TestCase):
         self.addCleanup(shutil.rmtree, tmp, True)
         start = lambda tok: subprocess.run(
             server_cmd() + ["--port", "0", "--data", tmp, "--integrations", "--backups", "0",
-             "--host", "127.0.0.1"], capture_output=True, text=True, timeout=5, cwd=ROOT,
+             "--host", "127.0.0.1"], capture_output=True, text=True, timeout=5, cwd=ROOT, check=False,
             env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=tok, PLANNER_QUIET="1"))
         r = start("twelve-chars")
         self.assertIn("16 characters", r.stderr)  # a new install
@@ -1043,10 +1041,10 @@ class AdminTokenSourceTest(unittest.TestCase):
         con.execute("INSERT INTO integrations(id,token) VALUES('jira','t')")
         con.commit()
         con.close()
-        proc, port = start_server(tmp, "--integrations", env={"PLANNER_INTEGRATIONS_ADMIN_TOKEN": "twelve-chars"})
+        proc, _port = start_server(tmp, "--integrations", env={"PLANNER_INTEGRATIONS_ADMIN_TOKEN": "twelve-chars"})
         stop_server(proc)
         self.assertIn("16 characters", start("other-twelve").stderr)
-        proc, port = start_server(tmp, "--integrations", env={"PLANNER_INTEGRATIONS_ADMIN_TOKEN": "twelve-chars"})
+        proc, _port = start_server(tmp, "--integrations", env={"PLANNER_INTEGRATIONS_ADMIN_TOKEN": "twelve-chars"})
         stop_server(proc)
 
 

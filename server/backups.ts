@@ -8,7 +8,7 @@ import { strftime } from "./py";
 const BACKUP_RE = /^planner-\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}\.db\n?$/u;
 
 /** Copy planner.db to backups/planner-YYYY-MM-DD.db unless today's exists, then keep the newest N. */
-export function backupNow(today?: string): string | null {
+function backupNow(today?: string): string | null {
   const keep = CFG.backups;
   if (keep <= 0) return null;
   const folder = join(CFG.data, "backups");

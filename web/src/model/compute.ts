@@ -59,9 +59,11 @@ export function compute(S: Plan): Computed {
 }
 
 const ids = (C: Computed, n: Item) => C.links(n).map(l => l.id);
-export const upOf = (C: Computed, start: Iterable<string>) => { const s = new Set<string>(), stk = [...start]; while (stk.length) { const id = stk.pop()!; if (!C.map[id]) continue; for (const d of ids(C, C.map[id]!)) if (!s.has(d)) { s.add(d); stk.push(d) } } return s };
+export const upOf = (C: Computed, start: Iterable<string>) => { const s = new Set<string>(), stk = [...start]; while (stk.length) { const id = stk.pop()!; if (!C.map[id]) continue; for (const d of ids(C, C.map[id])) if (!s.has(d)) { s.add(d); stk.push(d) } } return s };
 export const downOf = (C: Computed, start: Iterable<string>) => { const s = new Set<string>(), stk = [...start]; while (stk.length) { const id = stk.pop()!; for (const d of C.succ[id] || []) if (!s.has(d)) { s.add(d); stk.push(d) } } return s };
 export const tasksUnder = (C: Computed, it: Item): Item[] => it.type === 'task' ? [it] : it.type === 'ms' || it.type === 'ext' ? [] : (C.kids[it.id] || []).flatMap(k => tasksUnder(C, k));
+/** An objective's features. */
+export const featsOf = (C: Computed, o: Item) => (C.kids[o.id] || []).filter(f => f.type === 'feat');
 /** Outline depth of a row: objectives and the top sections 0, features 1, tasks 2; placed milestones/externals follow their parent. */
 export const lvlOf = (C: Computed, n: Item) => n.type === 'obj' ? 0 : n.type === 'feat' ? 1 : n.type === 'task' ? 2 : !n.parent ? 0 : C.map[n.parent]?.type === 'feat' ? 2 : 1;
 /** Milestones and externals shown under an objective or feature; for an objective, also those under its features. */
@@ -101,7 +103,7 @@ export function calc(S: Plan, C: Computed) {
   if (!C.done(m.id)) { if (due !== null && T > due) f.od = T - due; const rb = due === null ? [] : risk(m, null, due); if (rb.length) { f.rkBy = rb; f.rk = Math.max(...rb.map(o => o.d)) } else if (m.type === 'ext' && m.status === 'atrisk') { f.rk = 1; f.their = true } }
   F[m.id] = f }
  C.rel.forEach(x => { x.due = dn(x.r.due); x.after = []; x.xlate = []; if (x.r.status !== 'released' && x.due !== null) { const xd = x.due; if (T > xd) x.od = T - xd; x.after = x.ts.filter(t => t.status !== 'done' && dn(t.due) !== null && dn(t.due)! > xd); x.xlate = x.xt.filter(d => dn(map[d]!.due) !== null && dn(map[d]!.due)! > xd); x.rk = x.after.length + x.xlate.length } });
- const lu: Record<string, string[]> = {}, up = (id: string, seen: Set<string>): string[] => { if (lu[id]) return lu[id]!; if (seen.has(id)) return []; seen.add(id); const out = new Set<string>(); for (const l of C.links(map[id]!)) { if (C.sat(l)) continue; if (F[l.id]?.od) out.add(l.id); for (const x of up(l.id, seen)) out.add(x) } return lu[id] = [...out] };
+ const lu: Record<string, string[]> = {}, up = (id: string, seen: Set<string>): string[] => { if (lu[id]) return lu[id]; if (seen.has(id)) return []; seen.add(id); const out = new Set<string>(); for (const l of C.links(map[id]!)) { if (C.sat(l)) continue; if (F[l.id]?.od) out.add(l.id); for (const x of up(l.id, seen)) out.add(x) } return lu[id] = [...out] };
  [...C.mss, ...C.exts, ...C.order].forEach(n => { if (!C.done(n.id)) up(n.id, new Set()) });
  Object.assign(C, { T, df: F, endOf, lateUp: lu });
 }

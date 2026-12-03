@@ -9,13 +9,13 @@ import { dumps, now, str as pyText, urlparse, type Dict, type PyVal } from "../p
 /** A provider call failed; the message is safe to show (it never holds the token). */
 export class IntError extends Error {}
 
-export const INT_BODY = 20 * 1024 * 1024; // largest provider reply read
+const INT_BODY = 20 * 1024 * 1024; // largest provider reply read
 
 /** Settings a provider call uses: the stored ones, the token and, during a sync, its deadline. */
 export type IntCfg = Dict & { _deadline?: number };
 
 /** A short message from a provider's error body (Jira errorMessages/errors, GitHub/GitLab message). */
-export function errText(raw: string): string {
+function errText(raw: string): string {
   let j: unknown;
   try {
     j = JSON.parse(raw);
@@ -152,7 +152,8 @@ export async function http(cfg: IntCfg, method: string, url: string, headers: Re
   const errBody = async (r: Response) => new TextDecoder("utf-8").decode((await readCapped(r, ERR_BODY, left, host)).slice(0, ERR_BODY));
   let raw: Uint8Array;
   try {
-    let cur = url, m = method, seen = new Map<string, number>(), hops = 0;
+    let cur = url, m = method, hops = 0;
+    const seen = new Map<string, number>();
     let r: Response;
     for (;;) {
       r = await fetchBy(cur, { method: m, headers: h, body: data, redirect: "manual", tls, keepalive: false, decompress: false } as RequestInit,

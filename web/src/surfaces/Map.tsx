@@ -16,11 +16,12 @@ export function MapView({ hidden }: { hidden: boolean }) {
   const posts = useRef<(() => void)[]>([]);
   // Where things were at the last draw, for keeping the timeline's scroll and the zoom's anchor point.
   const last = useRef<{ z: number; tsl: number | null; tst: number; chartTop: number; chartLeft: number; LW: number; hdr: number } | null>(null);
-  const kw = useMemo(() => hidden ? 0 : keyW(S, C), [hidden, C, S.taskLabel]);
-  const lay = hidden ? null : layoutMap(S, C, v, sz, W || board.current?.clientWidth || 960, kw);
-  if (lay) geo.current = lay.geo;
+  const taskLabel = S.taskLabel, kw = useMemo(() => hidden ? 0 : keyW(taskLabel, C), [hidden, C, taskLabel]);
+  const lay = hidden ? null : layoutMap(S, C, v, sz, W || 960, kw);
 
   useHScroll('map');
+  // The first width comes from the board once it is laid out, before paint; the ResizeObserver below keeps it current.
+  useLayoutEffect(() => { setW(board.current!.clientWidth) }, []);
   useEffect(() => {
     const b = board.current!;
     const off = installMap({ board: b, grid: () => grid.current!, geo: () => geo.current!, redraw, post: f => { posts.current.push(f) } });
@@ -38,7 +39,10 @@ export function MapView({ hidden }: { hidden: boolean }) {
     return () => { off(); ro.disconnect(); so.disconnect(); removeEventListener('resize', onResize); document.removeEventListener('fullscreenchange', onFs) };
   }, []);
 
+  // The draw's geometry goes to the map's handlers here, with the sticky header's height measured into it.
+  // eslint-disable-next-line react-hooks/immutability -- geo is this draw's, read only by the handlers after it
   useLayoutEffect(() => {
+    if (lay) geo.current = lay.geo;
     const g = grid.current, b = board.current; if (!lay || !g || !b) return;
     const G = lay.geo, chart = g.querySelector<HTMLElement>('.chart')!, prev = last.current;
     // The sticky header's height is measured once drawn: the timeline's own header wraps in a narrow window.

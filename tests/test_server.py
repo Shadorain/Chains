@@ -13,12 +13,11 @@ import os
 import shlex
 import shutil
 import socket
-import subprocess
 import sqlite3
-import sys
+import subprocess
 import tempfile
-import time
 import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -191,7 +190,7 @@ class ServerTest(unittest.TestCase):
             return d
         code, p = self.call("POST", "/api/plans", {"name": "Nudge", "data": with_link()})
         self.assertEqual(code, 201)
-        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": with_link({"x": 8}), "base_rev": p["rev"]})
+        code, _r = self.call("PUT", "/api/plans/" + p["id"], {"data": with_link({"x": 8}), "base_rev": p["rev"]})
         self.assertEqual(code, 200)
         code, got = self.call("GET", "/api/plans/" + p["id"])
         self.assertEqual(got["data"]["items"][3]["deps"][0]["nudge"], {"x": 8})
@@ -229,7 +228,7 @@ class ServerTest(unittest.TestCase):
         # One task moved: the line is on that task. Two neighbours swapping log the one that went up.
         self.assertEqual(save(["t1", "t3", "t2"]), [("t3", "Priority", "3", "2")])
         self.assertEqual(save(["t1", "t3"]), [("t2", "Priority", "3", "Not prioritized")])
-        code, got = self.call("GET", "/api/plans/" + p["id"])
+        _code, got = self.call("GET", "/api/plans/" + p["id"])
         self.assertEqual(got["data"]["prio"], ["t1", "t3"])
         # Deleting a ranked task logs the deletion only.
         self.assertEqual(save(["t3"], [i for i in d["items"] if i["id"] != "t1"]), [])
@@ -237,9 +236,9 @@ class ServerTest(unittest.TestCase):
     def test_conflict_on_stale_rev(self):
         p = self.new_plan()
         self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="A"), "base_rev": p["rev"]})
-        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="B"), "base_rev": p["rev"]})
+        code, _r = self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="B"), "base_rev": p["rev"]})
         self.assertEqual(code, 409)
-        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="B"), "base_rev": p["rev"], "force": True})
+        code, _r = self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="B"), "base_rev": p["rev"], "force": True})
         self.assertEqual(code, 200)
 
     def test_named_version_and_restore(self):
@@ -250,7 +249,7 @@ class ServerTest(unittest.TestCase):
         base = next(v for v in vs if v["note"] == "Baseline")
         code, cur = self.call("GET", "/api/plans/" + p["id"])
         self.call("PUT", "/api/plans/" + p["id"], {"data": plan(name="Changed"), "base_rev": cur["rev"]})
-        code, r = self.call("POST", "/api/plans/%s/restore" % p["id"], {"version_id": base["id"]})
+        code, _r = self.call("POST", "/api/plans/%s/restore" % p["id"], {"version_id": base["id"]})
         self.assertEqual(code, 200)
         code, got = self.call("GET", "/api/plans/" + p["id"])
         self.assertEqual(got["data"]["items"][0]["name"], "Obj")
@@ -351,7 +350,7 @@ class ServerTest(unittest.TestCase):
             self.assertIn(b" 400 ", s.recv(4096).split(b"\r\n")[0] + b" ")
 
     def test_security_headers(self):
-        code, body, h = self.raw("GET", "/", None)
+        code, _body, h = self.raw("GET", "/", None)
         self.assertEqual(code, 200)
         self.assertEqual(h["X-Content-Type-Options"], "nosniff")
         self.assertEqual(h["X-Frame-Options"], "DENY")
@@ -442,8 +441,8 @@ class ServerTest(unittest.TestCase):
     def test_plan_settings_are_logged(self):
         p = self.new_plan("Test plan")
         d = dict(plan(), ticketUrl="https://jira.example/browse/", itemIds="key", cal={"asof": "2026-01-05"})
-        code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": d, "base_rev": p["rev"]})
-        code, ch = self.call("GET", "/api/plans/%s/changes?item=plan" % p["id"])
+        _code, r = self.call("PUT", "/api/plans/" + p["id"], {"data": d, "base_rev": p["rev"]})
+        _code, ch = self.call("GET", "/api/plans/%s/changes?item=plan" % p["id"])
         self.assertEqual(sorted(c["field"] for c in ch if c["rev"] == r["rev"]),
                          ["As-of date", "Item IDs", "Ticket link address"])
 
@@ -502,7 +501,7 @@ class SeparateServerTest(unittest.TestCase):
         for rnd in range(15):
             gate, got = threading.Barrier(len(ports)), [None] * len(ports)
 
-            def put(i):
+            def put(i, rnd=rnd, gate=gate, got=got, rev=rev):
                 body = dict(big, title="Round %d by %d" % (rnd, i))
                 gate.wait()
                 got[i] = request(ports[i], "PUT", "/api/plans/" + p["id"], {"data": body, "base_rev": rev},
@@ -598,7 +597,7 @@ class SeparateServerTest(unittest.TestCase):
         for args in (["--trust-user-header", "X-User"], ["--trust-user-header", "Remote User"],
                      ["--users", users], ["--trust-user-header", "Remote-User", "--users", users]):
             r = subprocess.run(server_cmd() + ["--port", str(free_port()),
-                                "--data", self.tmp] + args, capture_output=True, timeout=10, cwd=ROOT)
+                                "--data", self.tmp] + args, capture_output=True, timeout=10, cwd=ROOT, check=False)
             self.assertNotEqual(r.returncode, 0, args)
 
 

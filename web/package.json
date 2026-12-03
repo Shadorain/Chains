@@ -4,7 +4,7 @@
   "private": true,
   "scripts": {
     "build": "bun scripts/build.ts",
-    "dev": "bun scripts/build.ts --watch",
+    "dev": "bun scripts/build.ts --watch --dev",
     "test": "bun test",
     "typecheck": "tsc --noEmit -p .",
     "shoot": "bun ../tests/visual/shoot.ts"
@@ -14,7 +14,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "playwright-core": "^1.65.2",
-    "typescript": "^7.0.2"
+    "typescript": "~5.9.3"
   },
   "dependencies": {
     "@radix-ui/react-dialog": "^1.3.1",

@@ -73,9 +73,10 @@ const STATES: State[] = [
   { name: 'grid-name-wide', run: async p => { await press('#tab-grid')(p); const b = (await p.$('#gridv th.nmc .gnw'))!.boundingBox(), r = (await b)!; await p.mouse.move(r.x + r.width / 2, r.y + r.height / 2); await p.mouse.down(); await p.mouse.move(r.x + 160, r.y + r.height / 2, { steps: 5 }); await p.mouse.up(); await p.waitForTimeout(150) } },
   // Someone else saved the open plan (#56): showing the tab checks at once.
   { name: 'plan-updated', run: async p => { await p.evaluate(async () => {
-    const id = localStorage.getItem('planner.last')!, u = '/api/plans/' + encodeURIComponent(id), sv = await (await fetch(u)).json();
+    const id = localStorage.getItem('planner.last')!, u = '/api/plans/' + encodeURIComponent(id);
+    const sv = await (await fetch(u)).json() as { rev: number; data: { items: { type: string; notes?: string }[] } };
     // Only notes change (unseen on the map), and differently each time: an unchanged save makes no new rev, so no update.
-    sv.data.items.find((i: { type: string }) => i.type === 'task').notes = 'Alex, rev ' + sv.rev;
+    sv.data.items.find(i => i.type === 'task')!.notes = 'Alex, rev ' + sv.rev;
     await fetch(u, { method: 'PUT', headers: { 'Content-Type': 'application/json', 'X-User': 'Alex' }, body: JSON.stringify({ data: sv.data, base_rev: sv.rev }) });
     document.dispatchEvent(new Event('visibilitychange'));
   }); await p.waitForSelector('#toast:not([hidden])'); await p.waitForTimeout(400) } },
@@ -90,7 +91,7 @@ const MASK = '#save{visibility:hidden!important}';
 
 async function shoot(b: Browser, url: string, st: State, theme: string, [w, h]: readonly [number, number]) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme as 'light' | 'dark' });
-  await ctx.addInitScript(([t, tok]) => { localStorage.setItem('planner.user', 'Visual Test'); localStorage.setItem('planner.namehint', '1'); localStorage.setItem('planner.theme', t!); if (tok) sessionStorage.setItem('planner.intadmin', tok) }, [theme, st.name.endsWith('unlocked') ? o['admin-token']! : '']);
+  await ctx.addInitScript(([t, tok]) => { localStorage.setItem('planner.user', 'Visual Test'); localStorage.setItem('planner.namehint', '1'); localStorage.setItem('planner.theme', t!); if (tok) sessionStorage.setItem('planner.intadmin', tok) }, [theme, st.name.endsWith('unlocked') ? o['admin-token'] : '']);
   const p = await ctx.newPage(), errors: string[] = [];
   p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()) });
   p.on('pageerror', e => errors.push(String(e)));
@@ -139,17 +140,17 @@ async function diff(b: Browser, a: Buffer, c: Buffer) {
 }
 
 const b = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--font-render-hinting=none', '--disable-font-subpixel-positioning', '--disable-lcd-text', '--force-color-profile=srgb', '--hide-scrollbars'] });
-mkdirSync(o.out!, { recursive: true });
-const only = o.only ? new Set(o.only.split(',')) : null, limit = +o.threshold! / 100;
+mkdirSync(o.out, { recursive: true });
+const only = o.only ? new Set(o.only.split(',')) : null, limit = +o.threshold / 100;
 const rows: string[] = ['| State | Theme | Width | Diff pixels | Diff % | Sub-pixel shifts | Result | Console |', '|---|---|---|---|---|---|---|---|'];
 let bad = 0;
 for (const st of STATES) {
   if (only && !only.has(st.name)) continue;
   for (const theme of THEMES) for (const sz of SIZES) {
     const tag = `${st.name}-${theme}-${sz[0]}`;
-    const old = await shoot(b, o.old!, st, theme, sz), neu = await shoot(b, o.new!, st, theme, sz);
+    const old = await shoot(b, o.old, st, theme, sz), neu = await shoot(b, o.new, st, theme, sz);
     const d = await diff(b, old.png, neu.png), ok = d.share <= limit && d.size[0] === d.size[2] && d.size[1] === d.size[3];
-    writeFileSync(join(o.out!, tag + '-old.png'), old.png); writeFileSync(join(o.out!, tag + '-new.png'), neu.png); writeFileSync(join(o.out!, tag + '-diff.png'), d.png);
+    writeFileSync(join(o.out, tag + '-old.png'), old.png); writeFileSync(join(o.out, tag + '-new.png'), neu.png); writeFileSync(join(o.out, tag + '-diff.png'), d.png);
     if (!ok) bad++;
     const cons = neu.errors.length ? `${neu.errors.length} in new: ${neu.errors[0]!.slice(0, 80)}` : 'clean';
     rows.push(`| ${st.name} | ${theme} | ${sz[0]} | ${d.px} | ${(d.share * 100).toFixed(3)} | ${d.aa} | ${ok ? 'match' : 'DIFF'} | ${cons} |`);
@@ -157,6 +158,6 @@ for (const st of STATES) {
   }
 }
 await b.close();
-writeFileSync(join(o.out!, 'summary.md'), `Visual check, ${o.old} vs ${o.new} (threshold ${o.threshold}% of pixels; sub-pixel shifts, yellow in the diff images, not counted; the save time masked)\n\n${rows.join('\n')}\n`);
+writeFileSync(join(o.out, 'summary.md'), `Visual check, ${o.old} vs ${o.new} (threshold ${o.threshold}% of pixels; sub-pixel shifts, yellow in the diff images, not counted; the save time masked)\n\n${rows.join('\n')}\n`);
 console.log(`\n${bad ? bad + ' state(s) differ' : 'all states match'}; images and summary.md in ${o.out}`);
 process.exit(bad ? 1 : 0);

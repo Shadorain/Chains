@@ -9,6 +9,5 @@ export function useStore<T>(sel: (s: AppState) => T): T {
 }
 /** The plan S and computed C, a new object after every edit or recompute. */
 export const usePlan = () => useStore(s => s.plan);
-export const useComputed = () => useStore(s => s.plan.C);
 /** View-only state: selection, the open view, the filter, toggles. */
 export const useView = (): ViewState => useStore(s => s.v);

@@ -21,7 +21,7 @@ export const STATUS: Record<string, string> = {
 export const KIND: Record<string, string> = { obj: "objective", feat: "feature", task: "task", ms: "milestone", ext: "external" };
 
 /** dict.get on a plain lookup table: the key must be hashable, and only own string keys match. */
-export function lookup<T>(table: Record<string, T>, k: unknown, def: T | unknown): T | PyVal {
+export function lookup<T>(table: Record<string, T>, k: unknown, def: unknown): PyVal {
   hkey(k);
   return typeof k === "string" && Object.hasOwn(table, k) ? table[k] : def;
 }
@@ -171,7 +171,7 @@ export function diff(oldIn: Dict | null, nw: Dict): Change[] {
 }
 
 /** A plan's priority list: task ids in rank order, each once, leaving out tasks not in `keep` (deleted ones). */
-export function prio(d: Dict, items: Map<unknown, Dict>, keep: Map<unknown, Dict>): string[] {
+function prio(d: Dict, items: Map<unknown, Dict>, keep: Map<unknown, Dict>): string[] {
   const v = get(d, "prio");
   const out: string[] = [];
   const seen = new Set<string>();
@@ -187,7 +187,7 @@ export function prio(d: Dict, items: Map<unknown, Dict>, keep: Map<unknown, Dict
 const listEq = (a: string[], b: string[]) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /** The change-log row for priority list a becoming b, or null when it's the same. */
-export function prioChange(a: string[], b: string[], items: Map<unknown, Dict>, ttl: unknown): Change | null {
+function prioChange(a: string[], b: string[], items: Map<unknown, Dict>, ttl: unknown): Change | null {
   if (listEq(a, b)) return null;
   const n = Math.min(a.length, b.length);
   let lo = 0;

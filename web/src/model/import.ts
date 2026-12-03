@@ -3,7 +3,7 @@
 // impApply with a field map of its own. readXlsx needs DOMParser (the page's); everything else is plain data.
 import { iso, link, mk, MON, nid } from './core';
 import { JMARK } from './export';
-import type { Item, ItemType, Plan, Release } from './types';
+import type { Item, LinkType, Plan, Release } from './types';
 
 /** An imported item: rid is the Relyk Chains id a Jira download carries, used for matching and dropped on apply. */
 export type ImpItem = Item & { rid?: string };
@@ -93,8 +93,8 @@ export function pdate(v: unknown): string {
     let y = +m[3]!; if (y < 100) y += 2000; const df = +m[1]! > 12, mo = df ? +m[2]! : +m[1]!, d = df ? +m[1]! : +m[2]!;
     if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return ''; return iso(Math.round(Date.UTC(y, mo - 1, d) / 864e5));
   }
-  m = s.match(/^(\d{1,2})[\/\- ]([A-Za-z]{3})[A-Za-z]*[\/\- ,]+(\d{2,4})/);
-  if (m) { const mi = MON.findIndex(x => x.toLowerCase() === m![2]!.toLowerCase()); let y = +m[3]!; if (y < 100) y += 2000; if (mi >= 0) return iso(Math.round(Date.UTC(y, mi, +m[1]!) / 864e5)) }
+  m = s.match(/^(\d{1,2})[/\- ]([A-Za-z]{3})[A-Za-z]*[/\- ,]+(\d{2,4})/);
+  if (m) { const mi = MON.findIndex(x => x.toLowerCase() === m[2]!.toLowerCase()); let y = +m[3]!; if (y < 100) y += 2000; if (mi >= 0) return iso(Math.round(Date.UTC(y, mi, +m[1]!) / 864e5)) }
   const t = Date.parse(s); if (!isNaN(t)) { const d = new Date(t); return iso(Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5)) }
   return '';
 }
@@ -123,7 +123,7 @@ export function buildImport({ m, rows, head, objName }: ImportSrc): Built {
   const rowBy = new Map<string, number>(); rows.forEach((r, ri) => { for (const f of ['key', 'iid']) { const k = val(r, f).toLowerCase(); if (k && !rowBy.has(k)) rowBy.set(k, ri) } });
   const pr = rows.map(r => { const p = val(r, 'parent').toLowerCase(); return p && rowBy.has(p) ? rowBy.get(p)! : -1 });
   const ty = rows.map(r => val(r, 'type').toLowerCase()), lab = rows.map(r => new Set(vals(r, 'labels').flatMap(v => v.toLowerCase().split(/[\s,]+/))));
-  const epic = (ri: number) => /^(epic|feature|capability)/.test(ty[ri]!), up = new Set(rows.map((r, ri) => epic(ri) ? pr[ri] : -1));
+  const epic = (ri: number) => /^(epic|feature|capability)/.test(ty[ri]!), up = new Set(rows.map((_, ri) => epic(ri) ? pr[ri] : -1));
   // Plan level per row: the parent of an epic is an objective, as are initiatives; Jira has no milestones or externals, so the Jira download labels them.
   const lvl = rows.map((r, ri) => !val(r, 'name') ? '' : lab[ri]!.has('relyk-milestone') ? 'ms' : lab[ri]!.has('relyk-external') ? 'ext' : /^(initiative|objective|theme)/.test(ty[ri]!) || up.has(ri) ? 'obj' : epic(ri) ? 'feat' : 'task');
   const hasSt = m.status! >= 0 || m.cat! >= 0;
@@ -154,7 +154,7 @@ export function buildImport({ m, rows, head, objName }: ImportSrc): Built {
   rows.forEach((r, ri) => { if (lvl[ri] === 'task' && !rowItem[ri]) { sub++; task(r, ri) } });
   rows.forEach((r, ri) => {
     const l = lvl[ri]; if (l !== 'ms' && l !== 'ext') return; const dn = hasSt && st(r) === 'done';
-    const x = keyed(mk(nid(), l as ItemType, null, val(r, 'name'), { owner: val(r, 'owner'), status: l === 'ms' ? (dn ? 'done' : 'todo') : (dn ? 'delivered' : 'pending'), due: pdate(val(r, 'due')), notes: notes(r) }), r); items.push(x); rowItem[ri] = x;
+    const x = keyed(mk(nid(), l, null, val(r, 'name'), { owner: val(r, 'owner'), status: l === 'ms' ? (dn ? 'done' : 'todo') : (dn ? 'delivered' : 'pending'), due: pdate(val(r, 'due')), notes: notes(r) }), r); items.push(x); rowItem[ri] = x;
   });
   let nl = 0, miss = 0;
   // A new link "it waits on src" loops when src already (transitively) waits on it, or on a task under it if it is a feature.
@@ -171,11 +171,11 @@ export function buildImport({ m, rows, head, objName }: ImportSrc): Built {
   };
   // A whole entry that is a key in the file wins, so GitHub and GitLab references (group/project#12) work too.
   const find = (s: string) => {
-    const w = s.trim().toLowerCase(); if (rowBy.has(w)) return { it: rowItem[rowBy.get(w)!], ty: 'FS' };
+    const w = s.trim().toLowerCase(); if (rowBy.has(w)) return { it: rowItem[rowBy.get(w)!], ty: 'FS' as const };
     const mm = s.match(/([A-Za-z][A-Za-z0-9_]*-\d+|^\d+)\s*(FS|SS|FF|SF)?/i); if (!mm) return null;
-    const k = mm[1]!.toLowerCase(), ri = rowBy.has(k) ? rowBy.get(k)! : /^\d+$/.test(k) ? +k - 1 : -1; return { it: rowItem[ri], ty: (mm[2] || 'FS').toUpperCase() };
+    const k = mm[1]!.toLowerCase(), ri = rowBy.has(k) ? rowBy.get(k)! : /^\d+$/.test(k) ? +k - 1 : -1; return { it: rowItem[ri], ty: (mm[2] || 'FS').toUpperCase() as LinkType };
   };
-  const add = (to: ImpItem | undefined, from: ImpItem | undefined, type: string) => {
+  const add = (to: ImpItem | undefined, from: ImpItem | undefined, type: LinkType) => {
     if (!to || !from || to === from || to.type === 'obj' || !['task', 'ms', 'ext'].includes(from.type)) { miss++; return }
     if (to.deps.some(d => d.id === from.id)) return; if (loops(from, to)) { miss++; return } to.deps.push(link(from.id, type)); nl++;
   };

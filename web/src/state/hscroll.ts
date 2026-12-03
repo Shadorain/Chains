@@ -7,7 +7,7 @@ import { setHsReveal } from './items';
 
 export type HsKey = 'map' | 'grid' | 'gantt';
 const HSV: Record<HsKey, number> = { map: 0, grid: 0, gantt: 0 };
-const box = (k: HsKey) => document.getElementById(k === 'map' ? 'board' : k + 'v') as HTMLElement | null;
+const box = (k: HsKey) => document.getElementById(k === 'map' ? 'board' : k + 'v');
 // The element that slides; the pinned columns that stay; the one whose right edge is where the sliding part shows.
 const cnt = (k: HsKey) => k === 'map' ? document.getElementById('grid') : box(k)?.querySelector<HTMLElement>(k === 'grid' ? '.gt' : '.tli') ?? null;
 const PIN: Record<HsKey, string> = { map: '.labels,.corner,.lr.rlh,.tl', grid: '.rn,.nmc', gantt: '.tlc,.tll' };

@@ -6,12 +6,12 @@
 import { TOGK, TYPES, link } from '../model/core';
 import { downOf, lvlOf, prioPut, rowsVisible } from '../model/compute';
 import { gateTxt } from '../model/items';
-import type { Computed, Item, Nudge, Plan, Row } from '../model/types';
+import type { Computed, Item, LinkType, Nudge, Plan, Row } from '../model/types';
 import { addItem } from '../state/actions';
 import { hsBusyWhen, hsGet, hsSet } from '../state/hscroll';
 import { edLk, go, moveGate, moveRelGate, moveTo, placeItem } from '../state/items';
 import { relShow } from '../state/releases';
-import { setLbW, setStDef, setStLive, setTlH, sizes, stMin, tlBody } from '../state/sizes';
+import { setLbW, setStDef, setStLive, setTlH, sizes, stMin } from '../state/sizes';
 import { editView, mutate, pollBusyWhen, setFlt, setView, store, toast, zClamp } from '../state/store';
 import { zoomTo } from '../state/actions';
 import type { Geo, GeoLine } from './mapLayout';
@@ -44,7 +44,7 @@ let lb: { x0: number; w0: number; w: number; prev: number | null; on: boolean } 
 let stD: { x0: number; ci: number; k: number; all: boolean; own: boolean; mb: number; a: number; sl: number; cw: number; w0: number; gw: number; prev: number | null; w: number | null; on: boolean } | null = null;
 let tz: { y0: number; h0: number; h: number; prev: number | null; on: boolean } | null = null;
 /** Any map drag or resize in progress (zoom and touch swipes wait for it). */
-export const mapBusy = () => !!(drag || ld || lnd?.on || pan?.on || lb || stD || tz || rowMv?.on || tdActive());
+const mapBusy = () => !!(drag || ld || lnd?.on || pan?.on || lb || stD || tz || rowMv?.on || tdActive());
 pollBusyWhen(mapBusy);
 hsBusyWhen(() => !!(drag || ld || lnd || pan || lb || stD || rowMv?.on || tdActive()));
 /** The click that ends a drag is swallowed. After Esc the button is still down, so the click after its release too. */
@@ -91,17 +91,17 @@ const rowPut = (id: string, s: Slot) => (S: Plan, C: Computed) => {
 const slotTxt = (C: Computed, s: Slot) => s.txt || (s.ref ? `Move to ${s.after ? 'after' : 'before'} ${C.lbl[s.ref]}` : `Move into ${C.lbl[s.p!]}`);
 
 // ------------------------------------------------------------------ link handles, hovers
-type Hit = { id: string; side: string; type: string; x: number; y: number; h: number; why: { tag: string; msg: string } | null };
+type Hit = { id: string; side: string; type: LinkType; x: number; y: number; h: number; why: { tag: string; msg: string } | null };
 let lkHov: { id: string; els: HTMLElement[] } | null = null, tgHov: { li: string; el: HTMLElement } | null = null;
 function lkHide() { if (lkHov) { lkHov.els.forEach(h => h.remove()); lkHov = null } }
 function tgHide() { if (tgHov) { tgHov.el.remove(); tgHov = null } }
 
-export function installMap(x: MapCtx): () => void {
-  const { board } = x, ac = new AbortController(), on = <E extends Event>(t: EventTarget, type: string, f: (e: E) => void, o: AddEventListenerOptions = {}) => t.addEventListener(type, f as EventListener, { ...o, signal: ac.signal });
-  const geo = x.geo, grid = x.grid, RH = () => geo().RH;
-  const hdrBottom = () => q(grid(), '.hdr')!.getBoundingClientRect().bottom;
+/** What every gesture installer shares: the map context, its board, and on() bound to installMap's AbortController. */
+interface K { x: MapCtx; board: HTMLElement; on: <E extends Event>(t: EventTarget, type: string, f: (e: E) => void, o?: AddEventListenerOptions) => void; geo: () => Geo; grid: () => HTMLElement; hdrBottom: () => number }
 
-  // ---------------------------------------------------------------- bar and marker drags (#48)
+// ---------------------------------------------------------------- bar and marker drags (#48)
+function barDrags(kx: K) {
+  const { x, board, on, geo, grid, hdrBottom } = kx;
   on(board, 'pointerdown', (e: PointerEvent) => {
     const t0 = e.target as Element;
     const rk = t0.closest<HTMLElement>('.rmk');
@@ -136,7 +136,7 @@ export function installMap(x: MapCtx): () => void {
     d.gh!.firstChild!.textContent = stx;
     if (R) {
       const [lw, lc] = d.ln as [HTMLElement, HTMLElement], sp = s && !s.same && ('at' in s && s.at !== undefined ? (s.at === null ? 'off the priority list' : `priority ${s.at + 1}`) : s.ref ? `${s.after ? 'after' : 'before'} ${C.lbl[s.ref]}` : `into ${C.lbl[s.p!]}`);
-      const rw = s === false ? (R.pr ? 'Not here: drop it between tasks, or under Not prioritized' : rowNo(C, C.map[d.id]!)) : sp && !(bad || moved) ? s!.txt || (s!.ref ? 'Move to ' + sp : 'Move ' + sp) : sp;
+      const rw = s === false ? (R.pr ? 'Not here: drop it between tasks, or under Not prioritized' : rowNo(C, C.map[d.id]!)) : sp && !(bad || moved) ? s.txt || (s.ref ? 'Move to ' + sp : 'Move ' + sp) : sp;
       lw.hidden = s === null; lc.hidden = !s; lw.className = 'rdl' + (s ? '' : ' bad'); lw.style.cssText = `top:${s ? s.y : (R.i + .5) * G.RH + dy}px;left:${R.x}px`; if (s) lc.style.cssText = `top:${s.y}px;left:0`;
       lw.firstChild!.textContent = bad || moved ? stx + (rw ? ' · ' + rw : '') : rw || 'No change';
     }
@@ -157,7 +157,12 @@ export function installMap(x: MapCtx): () => void {
   on(window, 'pointerup', () => dragEnd(false));
   on(window, 'pointercancel', () => dragEnd(true));
 
-  // ---------------------------------------------------------------- row reorder in the Work breakdown
+  return dragEnd;
+}
+
+// ---------------------------------------------------------------- row reorder in the Work breakdown
+function rowReorder(kx: K) {
+  const { x, board, on, geo, grid, hdrBottom } = kx, RH = () => geo().RH;
   on(board, 'pointerdown', (e: PointerEvent) => {
     const t = e.target as Element; if (e.button !== 0 || !t.isConnected) return;
     const el = t.closest<HTMLElement>('.labels>.lr[data-id]'), { C } = st(); if (!el || !C.map[el.dataset.id!] || vw().prioRows && C.map[el.dataset.id!]!.type !== 'task') return;
@@ -197,7 +202,12 @@ export function installMap(x: MapCtx): () => void {
   on(window, 'pointerup', () => rowMvEnd(false));
   on(window, 'pointercancel', () => rowMvEnd(true));
 
-  // ---------------------------------------------------------------- drawing links
+  return rowMvEnd;
+}
+
+// ---------------------------------------------------------------- drawing links, hovers
+function linkDraw(kx: K) {
+  const { board, on, geo, grid, hdrBottom } = kx;
   function lkShow(id: string) {
     const p = geo().pt[id], ch = q(grid(), '.chart'); if (!p || !ch) { lkHide(); return }
     if (lkHov && lkHov.id === id && lkHov.els[0]!.isConnected) return;
@@ -209,7 +219,7 @@ export function installMap(x: MapCtx): () => void {
     const G = geo(), row = Math.floor(y / G.RH); let id: string | null = null, bd = 1e9;
     for (const k in G.pt) { const p = G.pt[k]!; if (p.row !== row || k === ld!.id || xx < p.l - 8 || xx > p.r + 8) continue; const d = Math.abs(xx - (p.l + p.r) / 2); if (d < bd) { bd = d; id = k } }
     if (!id) return null; const p = G.pt[id]!, side = xx < (p.l + p.r) / 2 ? 'S' : 'F';
-    return { id, side, type: ld!.side + side, x: side === 'S' ? p.l : p.r, y: p.y, h: p.h, why: lkWhy(st().C, ld!.id, id) };
+    return { id, side, type: (ld!.side + side) as LinkType, x: side === 'S' ? p.l : p.r, y: p.y, h: p.h, why: lkWhy(st().C, ld!.id, id) };
   }
   on(board, 'pointerdown', (e: PointerEvent) => {
     const h = (e.target as Element).closest<HTMLElement>('.lkh'); if (!h || e.button !== 0 || !lkHov) return; const p = geo().pt[lkHov.id], s = h.dataset.side!; if (!p) return;
@@ -281,7 +291,12 @@ export function installMap(x: MapCtx): () => void {
   on(board, 'focusin', (e: FocusEvent) => relHov((e.target as Element).closest<HTMLElement>('[data-rmk]')?.dataset.rmk ?? null));
   on(board, 'focusout', () => relHov(null));
 
-  // ---------------------------------------------------------------- nudging lines (#36)
+  return lkEnd;
+}
+
+// ---------------------------------------------------------------- nudging lines (#36)
+function lineNudge(kx: K) {
+  const { x, board, on, geo, grid } = kx;
   let lnTap: { id: string; ts: number; x: number; y: number } | null = null;
   const lnSet = (l: GeoLine['l'], nz: Nudge, lim: Record<string, unknown>) => { const o: Record<string, number> = {}; for (const k in nz) if (k in lim && (nz as Record<string, number>)[k]) o[k] = (nz as Record<string, number>)[k]!; if (Object.keys(o).length) l.nudge = o; else delete l.nudge };
   function lnDraw(g: GeoLine, nz: Nudge) {
@@ -320,7 +335,12 @@ export function installMap(x: MapCtx): () => void {
   on(window, 'pointerup', () => lnEnd(false));
   on(window, 'pointercancel', () => lnEnd(true));
 
-  // ---------------------------------------------------------------- panning and Space-pan
+  return lnEnd;
+}
+
+// ---------------------------------------------------------------- panning and Space-pan
+function panning(kx: K) {
+  const { board, on, grid } = kx;
   on(board, 'pointerdown', (e: PointerEvent) => {
     const t = e.target as Element;
     if (e.button !== 0 || e.pointerType === 'touch' || !grid().contains(t) || t.closest('button,input,select,textarea,a,label,summary')) return;
@@ -344,8 +364,11 @@ export function installMap(x: MapCtx): () => void {
   });
   on(document, 'keyup', (e: KeyboardEvent) => { if (e.code === 'Space') spacePan(false) });
   on(window, 'blur', () => spacePan(false));
+}
 
-  // ---------------------------------------------------------------- sizes: Work breakdown column, steps, timeline
+// ---------------------------------------------------------------- sizes: Work breakdown column, steps, timeline
+function sizing(kx: K) {
+  const { x, board, on, geo, grid } = kx;
   // Each edge is handled on #board and stopped there, so a press on it never reaches the other drags. A second press
   // within 500ms is the double-click that resets it (counted here: touch never sends dblclick).
   type Tap = { ts: number; x: number } | null;
@@ -434,6 +457,16 @@ export function installMap(x: MapCtx): () => void {
     }
   });
 
+  return { lbEnd, stEnd, tzEnd };
+}
+
+export function installMap(x: MapCtx): () => void {
+  const { board } = x, ac = new AbortController(), on = <E extends Event>(t: EventTarget, type: string, f: (e: E) => void, o: AddEventListenerOptions = {}) => t.addEventListener(type, f as EventListener, { ...o, signal: ac.signal });
+  const grid = x.grid, kx: K = { x, board, on, geo: x.geo, grid, hdrBottom: () => q(grid(), '.hdr')!.getBoundingClientRect().bottom };
+  const dragEnd = barDrags(kx), rowMvEnd = rowReorder(kx), lkEnd = linkDraw(kx), lnEnd = lineNudge(kx);
+  panning(kx);
+  const { lbEnd, stEnd, tzEnd } = sizing(kx);
+
   // ---------------------------------------------------------------- Esc cancels a drag first (capture: before the app's Esc chain)
   on(document, 'keydown', (e: KeyboardEvent) => {
     if (e.key !== 'Escape') return;
@@ -481,11 +514,10 @@ const toggle = (id: string) => editView((S, C) => { const k = (TOGK as Record<st
 // ------------------------------------------------------------------ zoom keeping the point under the pointer
 let zPend: { z: number; cx?: number; cy?: number } | null = null, zRaf = 0;
 /** The anchor of the zoom the next render applies: a point in the window, or null for the map's visible middle. */
-export let zAnchor: { cx?: number; cy?: number } | null = null;
+let zAnchor: { cx?: number; cy?: number } | null = null;
 export const zAnchorTake = () => { const a = zAnchor; zAnchor = null; return a };
-export function zoomAt(z: number, cx?: number, cy?: number) {
+function zoomAt(z: number, cx?: number, cy?: number) {
   if (vw().view !== 'map' || mapBusy()) return;
   zPend = { z: zClamp(z), cx, cy };
   if (!zRaf) zRaf = requestAnimationFrame(() => { zRaf = 0; const p = zPend; zPend = null; if (!p || Math.abs(p.z - vw().mapZ) < 1e-4) return; zAnchor = { cx: p.cx, cy: p.cy }; zoomTo(p.z) });
 }
-export { tlBody };

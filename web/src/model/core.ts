@@ -1,6 +1,6 @@
 // Constants, date helpers and the plan model: mk, sample, blank, norm. Ported from the classic core.js (kept in web/test/classic/); pure, no DOM.
 // test/golden.test.ts runs the classic core.js beside this module and asserts both give the same results.
-import type { Item, ItemType, Link, Nudge, Plan, Release } from './types';
+import type { Item, ItemType, Link, LinkType, Nudge, Plan, Release } from './types';
 
 let uid = Date.now() % 1e6;
 export const nid = () => 'i' + (uid++).toString(36) + Math.random().toString(36).slice(2, 5);
@@ -34,7 +34,7 @@ const U = (Y: number, M: number) => Math.round(Date.UTC(Y, M, 1) / 864e5);
 export const uStart = (n: number, u: string) => { const d = dObj(n), y = d.getUTCFullYear(), m = d.getUTCMonth(); return u === 'day' ? n : u === 'week' ? n - ((d.getUTCDay() + 6) % 7) : u === 'month' ? U(y, m) : u === 'quarter' ? U(y, m - m % 3) : U(y, 0) };
 export const uNext = (n: number, u: string) => { const d = dObj(n), y = d.getUTCFullYear(), m = d.getUTCMonth(); return u === 'day' ? n + 1 : u === 'week' ? n + 7 : u === 'month' ? U(y, m + 1) : u === 'quarter' ? U(y, m + 3) : U(y + 1, 0) };
 export const uLabel = (n: number, u: string, top?: boolean) => { const d = dObj(n), m = d.getUTCMonth(), y = d.getUTCFullYear(); return u === 'day' ? String(d.getUTCDate()) : u === 'week' ? MON[m] + ' ' + d.getUTCDate() : u === 'month' ? (top ? '' : MON[m]!) : u === 'quarter' ? 'Q' + (Math.floor(m / 3) + 1) : String(y) };
-export const link = (id: string, type: string = 'FS', lag = 0, st = 'auto', note = ''): Link => ({ id, type, lag, st, note });
+export const link = (id: string, type: LinkType = 'FS', lag = 0, st: Link['st'] = 'auto', note = ''): Link => ({ id, type, lag, st, note });
 /** A link's optional nudge: where its line on the map was moved by hand, per piece (see route() in links.ts). */
 export const NZK = ['x', 'a', 'b', 'y', 's', 'e'] as const;
 export const normNudge = (v: unknown): Nudge | null => { if (!v || typeof v !== 'object') return null; const o: Nudge = {}; for (const k of NZK) { const n = Math.round(+(v as any)[k]); if (Number.isFinite(n) && n) o[k] = Math.max(-999, Math.min(999, n)) } return Object.keys(o).length ? o : null };

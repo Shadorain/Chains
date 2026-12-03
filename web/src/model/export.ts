@@ -50,8 +50,8 @@ export function jiraCsv(S: Plan, C: Computed) {
     ...(n.type === 'ext' ? [`External dependency: ${XSL[n.status]}${n.team ? ', team ' + n.team : ''}${n.ref ? ', their ticket ' + n.ref : ''}`] : []),
     ...(n.blocker?.trim() ? ['Blocked by: ' + n.blocker.trim()] : []), ...(extra[n.id] || [])];
   const lab = (n: Item) => n.type === 'ms' ? ['relyk-milestone'] : n.type === 'ext' ? ['relyk-external'] : [];
-  const nl = Math.max(1, ...rows.map(n => lab(n).length)), nb = Math.max(1, ...rows.map(n => (blocks[n.id] || []).length)), pad = (a: Cell[], k: number) => [...a, ...Array(k - a.length).fill('')];
-  const out: Cell[][] = [['Issue Id', 'Parent', 'Issue Type', 'Summary', 'Status', 'Assignee', 'Start date', 'Due date', 'Fix Version/s', ...Array(nl).fill('Labels'), ...Array(nb).fill('Outward issue link (Blocks)'), 'Description', 'Issue key', 'Relyk Chains id']];
+  const nl = Math.max(1, ...rows.map(n => lab(n).length)), nb = Math.max(1, ...rows.map(n => (blocks[n.id] || []).length)), pad = (a: Cell[], k: number) => [...a, ...Array<Cell>(k - a.length).fill('')];
+  const out: Cell[][] = [['Issue Id', 'Parent', 'Issue Type', 'Summary', 'Status', 'Assignee', 'Start date', 'Due date', 'Fix Version/s', ...Array<Cell>(nl).fill('Labels'), ...Array<Cell>(nb).fill('Outward issue link (Blocks)'), 'Description', 'Issue key', 'Relyk Chains id']];
   for (const n of rows) {
     const m = more(n);
     out.push([num[n.id]!, (n.type === 'feat' || n.type === 'task') && num[n.parent!] || '', ({ obj: 'Initiative', feat: 'Epic' } as Record<string, string>)[n.type] || 'Task', n.name, status(n)!, n.owner, n.startBy || '', n.due || '', n.type === 'task' ? rn(C.relOf[n.id]!) : n.type === 'feat' ? rn(n.rel) : '',

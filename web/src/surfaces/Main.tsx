@@ -127,13 +127,14 @@ function Legend({ view }: { view: View }) {
         onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}>
         <div className="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on">{{ map: 'Dependency map', grid: 'Grid', gantt: 'Gantt', rel: 'Releases' }[view]}</span><PO.Close asChild><button className="btn icon" id="lgd-x" aria-label="Close legend" title="Close"><Ico n="x" /></button></PO.Close></div>
         {/* Static markup from the classic index.html, no plan data, so React needn't build it node by node. */}
+        {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- legend.html is static, no plan data (hard rule 6) */}
         <div className="lgd-bd" dangerouslySetInnerHTML={{ __html: legendHtml }} />
       </PO.Content>
     </PO.Portal>
   </PO.Root>;
 }
 
-function Toolbar({ S, C, v }: { S: Plan; C: Computed; v: ViewState }) {
+function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
   const rv = v.view === 'rel', map = v.view === 'map', pr = map && v.prioRows, prT = pr ? 'Priority rows have no objectives or features to expand or collapse' : undefined;
   const home = (t: 'feat' | 'task') => addHome(C, v.sel, t);
   const addSub = (t: 'feat' | 'task', need: string) => { const h = home(t); return h ? `In ${C.lbl[h.id]} ${h.name || 'Untitled'}` : `Add ${need} first` };
@@ -202,7 +203,7 @@ export function Main() {
     <div className="content">
       <Summary S={S} C={C} v={v} />
       <div className="note" id="note" hidden={!S.sample || noteX}><Ico n="info" c="nti" /><p>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p><button className="btn icon sm" id="note-x" aria-label="Dismiss this note" title="Dismiss for this plan" onClick={dismissNote}><Ico n="x" /></button></div>
-      <Toolbar S={S} C={C} v={v} />
+      <Toolbar C={C} v={v} />
       <p className="fltsum" id="fltsum" role="status" hidden={rv || !on}>{on ? <>Showing <b>{shown}</b>{` of ${C.order.length} tasks`}<button data-fp="all" onClick={() => setFlt({ ...v.flt, hide: [] })}>Clear</button></> : null}</p>
       {/* The view panels. Each view's surface renders into its panel (web/ARCHITECTURE.md, Port checklist). */}
       <div id="views" tabIndex={-1}>

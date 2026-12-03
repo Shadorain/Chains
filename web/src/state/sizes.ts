@@ -8,7 +8,8 @@ import { useSyncExternalStore } from 'react';
 import { K, LS } from './prefs';
 import { setView, store } from './store';
 
-export const LBMIN = 120, LBNARROW = 240, STMIN = 60, TLMIN = 103, TLAUTO = 380, DRMIN = 440, GNMIN = 160, GNDEF = 320;
+export const LBMIN = 120, LBNARROW = 240, TLMIN = 103, DRMIN = 440, GNMIN = 160;
+const STMIN = 60, TLAUTO = 380, GNDEF = 320;
 export type PanelKey = 'drw' | 'hpw';
 export interface Sizes { gnW: number | null; lbW: number | null; stDef: number | null; tlH: number | null; stLive: { k: number; w: number } | null; pnW: Record<PanelKey, number | null> }
 
@@ -28,7 +29,7 @@ export const useSizes = () => useSyncExternalStore(sub, sizes);
 
 // Work breakdown column.
 export const lbMax = (W: number) => Math.max(LBMIN, Math.floor(W * .6 / store.get().v.mapZ));
-export const lbClamp = (v: number, W: number) => Math.min(lbMax(W), Math.max(LBMIN, Math.round(v)));
+const lbClamp = (v: number, W: number) => Math.min(lbMax(W), Math.max(LBMIN, Math.round(v)));
 export const lbWidth = (W: number) => sz.lbW === null ? (W < 600 ? 170 : W < 900 ? 250 : 330) : lbClamp(sz.lbW, W);
 export function setLbW(w: number | null, W: number) { const v = w === null ? null : lbClamp(w, W); LS.set('planner.lbw', v === null ? '' : String(v)); put({ lbW: v }) }
 // The Grid's Name column: between GNMIN and 70% of the Grid's visible width (W).
@@ -45,7 +46,7 @@ export function setStDef(w: number | null) { const v = w === null ? null : stCla
 export const setStLive = (l: Sizes['stLive']) => put({ stLive: l });
 // Timeline height: the dated rows' box, kept within 70% of the window under the toolbar.
 export const tlMax = () => Math.max(TLMIN, Math.floor((innerHeight - (parseFloat(document.documentElement.style.getPropertyValue('--stk')) || 0)) * .7) - 50);
-export const tlClamp = (v: number) => Math.min(tlMax(), Math.max(TLMIN, Math.round(v)));
+const tlClamp = (v: number) => Math.min(tlMax(), Math.max(TLMIN, Math.round(v)));
 export const tlBody = () => sz.tlH === null ? Math.min(TLAUTO, tlMax()) : tlClamp(sz.tlH);
 export function setTlH(h: number | null) { const v = h === null ? null : tlClamp(h); LS.set('planner.tlh', v === null ? '' : String(v)); put({ tlH: v }) }
 // Side panels: app.css keeps the width between DRMIN and 70% of the window; drMax/drNow work out the same numbers.

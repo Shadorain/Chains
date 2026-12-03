@@ -1,0 +1,85 @@
+// Lint for the server, scripts and page. `bun run lint` runs this and Ruff (tests/*.py).
+import js from '@eslint/js';
+import tseslint from 'typescript-eslint';
+import reactHooks from 'eslint-plugin-react-hooks';
+import react from '@eslint-react/eslint-plugin';
+import globals from 'globals';
+
+const unsafeOff = {
+  '@typescript-eslint/no-unsafe-assignment': 'off',
+  '@typescript-eslint/no-unsafe-member-access': 'off',
+  '@typescript-eslint/no-unsafe-argument': 'off',
+  '@typescript-eslint/no-unsafe-return': 'off',
+  '@typescript-eslint/no-unsafe-call': 'off',
+};
+
+export default tseslint.config(
+  { ignores: ['**/node_modules/**', '**/dist/**', 'web/test/classic/**', 'tests/ui/**', 'data/**', '.data-*/**', '*.mjs'] },
+  { linterOptions: { reportUnusedDisableDirectives: 'error' } },
+  js.configs.recommended,
+  ...tseslint.configs.recommendedTypeChecked,
+  {
+    languageOptions: {
+      parserOptions: { project: ['./tsconfig.json', './web/tsconfig.json'], tsconfigRootDir: import.meta.dirname },
+    },
+  },
+  {
+    rules: {
+      // Async onClick handlers are fine; fire-and-forget calls are written `void x()`.
+      '@typescript-eslint/no-misused-promises': ['error', { checksVoidReturn: { attributes: false, arguments: false } }],
+      '@typescript-eslint/no-floating-promises': ['error', { ignoreVoid: true }],
+      // False positives on store.subscribe and similar.
+      '@typescript-eslint/unbound-method': 'off',
+      '@typescript-eslint/no-unused-vars': ['error', { argsIgnorePattern: '^_', caughtErrors: 'none' }],
+      // House style: `!` right after a guard; with noUncheckedIndexedAccess it carries meaning.
+      '@typescript-eslint/no-non-null-assertion': 'off',
+      // The parsers match control characters on purpose.
+      'no-control-regex': 'off',
+      eqeqeq: ['error', 'smart'],
+    },
+  },
+  {
+    files: ['server/**/*.ts', 'scripts/**/*.ts'],
+    languageOptions: { globals: { ...globals.node, Bun: 'readonly' } },
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '^(?!node:|bun(:|$)|\\.)', message: 'Server: Bun built-ins and node:* only (AGENTS.md hard rule 1).' }],
+      }],
+    },
+  },
+  // PyVal is `any` at the JSON boundary until it takes `unknown`; String(v) there is Python's str(v) on purpose.
+  {
+    files: ['server/py.ts', 'server/diff.ts', 'server/plans.ts', 'server/routes.ts', 'server/integrations/**/*.ts'],
+    rules: { ...unsafeOff, '@typescript-eslint/no-base-to-string': 'off' },
+  },
+  { files: ['web/**/*.{ts,tsx}', 'tests/visual/**/*.ts'], languageOptions: { globals: { ...globals.browser } } },
+  {
+    files: ['web/src/**/*.{ts,tsx}'],
+    plugins: { 'react-hooks': reactHooks, '@eslint-react': react.configs['recommended-type-checked'].plugins['@eslint-react'] },
+    rules: {
+      ...reactHooks.configs['recommended-latest'].rules,
+      '@eslint-react/no-array-index-key': 'warn',
+      // Hard rule 6: plan data reaches the page only through React.
+      '@eslint-react/dom-no-dangerously-set-innerhtml': 'error',
+      '@eslint-react/web-api-no-leaked-timeout': 'warn',
+    },
+  },
+  {
+    files: ['web/src/model/**/*.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '^(react|react-dom|@radix-ui/.*|\\.\\./(state|surfaces|ui)/.*)$', message: 'src/model is pure TypeScript: no React, no store, no DOM.' }],
+      }],
+      // The model coerces untyped plan, CSV and sheet values with String(v) on purpose, as the classic model did.
+      '@typescript-eslint/no-base-to-string': 'off',
+    },
+  },
+  // norm() and the sample builder take loose JSON until they take `unknown`.
+  { files: ['web/src/model/core.ts'], rules: { ...unsafeOff, '@typescript-eslint/no-explicit-any': 'off' } },
+  // The golden tests run the classic JS model in node:vm; its values are untyped.
+  {
+    files: ['web/test/**/*.ts'],
+    ...tseslint.configs.disableTypeChecked,
+    rules: { ...tseslint.configs.disableTypeChecked.rules, '@typescript-eslint/no-explicit-any': 'off' },
+  },
+);

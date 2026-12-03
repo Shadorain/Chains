@@ -1,8 +1,9 @@
 // Small pieces of the editor drawer (editor.js, actions.js, map.js, views.js and core.js helpers it draws with).
-import { Children, useEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { days, fd, TYPES, tag } from '../model/core';
 import { lateHeld, rkTxt, tasksUnder, upOf } from '../model/compute';
-import type { Computed, Item, Link, RelStat } from '../model/types';
+import type { Computed, Item, Link, Plan, RelStat } from '../model/types';
+import { beginEdit, soft } from '../state/store';
 import { go } from '../state/items';
 import { featDone, featLate, KindGlyph } from './rowbits';
 
@@ -17,12 +18,14 @@ export function J(...p: ReactNode[]): ReactNode[] {
     out.push(x);
   };
   p.forEach(walk);
-  return Children.toArray(out);
+  // J's pieces are a fixed sequence for each call, so a piece's place is its identity.
+  // eslint-disable-next-line @eslint-react/no-array-index-key
+  return out.map((x, i) => typeof x === 'string' ? x : <Fragment key={i}>{x}</Fragment>);
 }
 
 
 export const nameOf = (C: Computed, d: string) => `${C.lbl[d]} ${C.map[d]!.name}`;
-export function Ltag({ l }: { l: Link }) { return <i className={`tp ${l.type}${l.st === 'blocked' ? ' bk' : ''}`} title={TYPES[l.type]}>{tag(l)}</i> }
+function Ltag({ l }: { l: Link }) { return <i className={`tp ${l.type}${l.st === 'blocked' ? ' bk' : ''}`} title={TYPES[l.type]}>{tag(l)}</i> }
 /** A feature's state as a status dot, so feature rows line up with task rows. */
 export function FeatDot({ C, f }: { C: Computed; f: Item }) {
   return <span className={'dot ' + (featDone(C, f) ? 'done' : featLate(C, f) ? 'blocked' : tasksUnder(C, f).some(t => t.status === 'doing' || t.status === 'done') ? 'doing' : '')}></span>;
@@ -54,9 +57,6 @@ export function DateSay({ C, it }: { C: Computed; it: Item }) {
   if (f.fl) l.push([`Finished ${days(f.fl)} after its due date.`]);
   return l.length ? <p className="dsay">{J(l.map((x, i) => [i ? <br /> : null, x]))}</p> : null;
 }
-/** What's left to release it (views.js relLeft). */
-export const relLeft = (x: RelStat) => ([['todo', 'task', 'tasks', 'left in the release'], ['up', 'prerequisite', 'prerequisites', 'outside it'], ['ms', 'milestone', 'milestones', 'not reached'], ['xt', 'external', 'externals', 'not delivered']] as const)
-  .filter(([k]) => x[k].length).map(([k, a, b, w]) => ({ k, t: `${x[k].length} ${x[k].length === 1 ? a : b} ${w}` }));
 /** A release's overdue and at-risk lines (views.js relSay). */
 export function RelSay({ C, x }: { C: Computed; x: RelStat }) {
   const after = x.after || [], xl = x.xlate || [];
@@ -68,11 +68,36 @@ export function RelSay({ C, x }: { C: Computed; x: RelStat }) {
  * It keeps what's typed until then and shows the plan's value again when it changes or a change is refused. */
 export function CommitInput({ value, onCommit, ...rest }: { value: string; onCommit: (v: string, el: HTMLInputElement) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue'> & Record<`data-${string}`, string>) {
   const ref = useRef<HTMLInputElement>(null), cur = useRef(value), cb = useRef(onCommit);
-  cur.current = value; cb.current = onCommit;
+  useLayoutEffect(() => { cur.current = value; cb.current = onCommit });
   useEffect(() => { const el = ref.current!; if (el.value !== value) el.value = value }, [value]);
   useEffect(() => {
     const el = ref.current!;
-    el.onchange = () => { cb.current(el.value, el); setTimeout(() => { if (el.isConnected && document.activeElement !== el && el.value !== cur.current) el.value = cur.current }) };
+    let t: number | undefined;
+    el.onchange = () => { cb.current(el.value, el); clearTimeout(t); t = window.setTimeout(() => { if (el.isConnected && document.activeElement !== el && el.value !== cur.current) el.value = cur.current }) };
+    return () => { clearTimeout(t); el.onchange = null };
   }, []);
   return <input ref={ref} defaultValue={value} {...rest} />;
+}
+
+// ------------------------------------------------------------------ shared by the item and release editors
+/** An action button that a re-render disabled (Move up at the top…) hands focus to its pair. */
+const PAIR: Record<string, string> = { up: 'down', down: 'up', mvl: 'mvr', mvr: 'mvl', 'rg-l': 'rg-r', 'rg-r': 'rg-l' };
+function pairFocus(b: HTMLButtonElement) {
+  setTimeout(() => { if (b.disabled && document.activeElement !== b) document.querySelector<HTMLElement>(`#dr [data-act="${PAIR[b.dataset.act!]}"]`)?.focus() });
+}
+/** A step or gate button: after its action, focus moves to its pair if a re-render disabled it. */
+export const act = (a: string, fn: () => void) => (e: React.MouseEvent<HTMLButtonElement>) => { const b = e.currentTarget; fn(); if (PAIR[a]) pairFocus(b) };
+const isoOk = (v: string) => /^\d{4}-\d\d-\d\d$/.test(v) && +v.slice(0, 4) >= 1900 && +v.slice(0, 4) <= 2200;
+/** A date field. Chrome reports half-typed years while typing, so only a full plausible date (or blank) is taken, and
+ * the field is uncontrolled so a refused value doesn't reset its segments mid-typing. */
+export function DateIn({ value, set, ...rest }: { value: string; set: (S: Plan, v: string) => void } & React.InputHTMLAttributes<HTMLInputElement> & Record<`data-${string}`, string>) {
+  return <CommitInput type="date" value={value} onFocus={beginEdit} onChange={e => { const v = e.currentTarget.value; if ((!v || isoOk(v)) && v !== value) soft(S => set(S, v)) }}
+    onBlur={e => { const el = e.currentTarget; if (el.value && !isoOk(el.value)) el.value = value }} onCommit={() => {}} {...rest} />;
+}
+export const opt = (v: string, l: string) => <option key={v} value={v}>{l}</option>;
+/** A button that asks for a second click before it fires (Delete). */
+export function Arm({ label, armed: alabel, onFire, ...rest }: { label: string; armed: string; onFire: () => void } & React.ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string>) {
+  const [on, setOn] = useState(false), t = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(t.current), []);
+  return <button {...rest} data-armed={on ? '1' : undefined} onClick={() => { clearTimeout(t.current); if (on) { setOn(false); onFire(); return } setOn(true); t.current = setTimeout(() => setOn(false), 3500) }}>{on ? alabel : label}</button>;
 }

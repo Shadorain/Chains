@@ -19,7 +19,7 @@ function log(line: string): void {
 
 /** Who is asking. With --trust-user-header, the sign-in proxy's header (its --users display name if it has one), or
  * null when the request doesn't carry exactly one; X-User is ignored. Else the page's X-User. */
-export function userOf(h: Headers): string | null {
+function userOf(h: Headers): string | null {
   const name = CFG.user_header;
   if (!name) return head(strip(unquote(h.get("x-user") ?? "")) || "unknown", 80);
   // Bun joins repeated headers with ", ", so two copies (the proxy passed on one the client sent instead of replacing

@@ -13,6 +13,10 @@
     "strict": true,
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true,
+    "noUncheckedIndexedAccess": true,
+    "noUnusedLocals": true,
+    "noUnusedParameters": true,
+    "noImplicitReturns": true,
     "noImplicitOverride": true,
     "paths": { "playwright-core": ["./node_modules/playwright-core"] }
   },

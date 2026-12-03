@@ -6,10 +6,12 @@ import { Hsb, hsFit, hsSet, useHScroll } from '../state/hscroll';
 import { tl, Timeline, tlLayout } from './Timeline';
 
 /** The width of a view's box, kept up to date (wiring.js re-rendered the views on resize). */
-export function useBoxWidth(id: string, on: boolean) {
+function useBoxWidth(id: string, on: boolean) {
   const [w, setW] = useState(0);
   useLayoutEffect(() => {
     const el = document.getElementById(id); if (!el || !on) return;
+    // Measuring the box needs it laid out; the first width lands before paint.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setW(el.clientWidth);
     const o = new ResizeObserver(() => setW(el.clientWidth)); o.observe(el);
     return () => o.disconnect();
@@ -23,9 +25,9 @@ export function Gantt() {
   useHScroll('gantt');
   const was = useRef(false);
   // Opening the view puts today in the middle of the dates; after that a redraw keeps the sideways place.
-  if (on && !was.current) tl.reset = true;
-  was.current = on;
   useLayoutEffect(() => {
+    if (on && !was.current) tl.reset = true;
+    was.current = on;
     if (!on) return;
     hsFit('gantt');
     if (bw && tl.reset && document.querySelector('#ganttv .tlb')) { hsSet('gantt', tlLayout(S, C, rows, W, LW, true).tx - LW - (W - LW) / 2); tl.reset = false }

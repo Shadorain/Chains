@@ -16,7 +16,7 @@ import { Ico } from '../ui/Icon';
 
 const QF_MAX = 50;
 /** The shortcuts panel open. Quick find's own flag is v.findOpen. */
-export const keysOpen = cell(false);
+const keysOpen = cell(false);
 export function openFind() { keysOpen.set(false); setView({ findOpen: true }) }
 export function openKeys() { setView({ findOpen: false }); keysOpen.set(true) }
 
@@ -67,7 +67,9 @@ function Wrap({ id, label, open, onClose, onKey, focus, children }: { id: string
 
 export function QuickFind() {
   const open = useView().findOpen, { S, C } = usePlan(), [q, setQ] = useState(''), [at, setAt] = useState(0), qref = useRef<HTMLInputElement>(null), back = useBack(() => qref.current);
-  useEffect(() => { if (open) { setQ(''); setAt(0) } }, [open]);
+  // Opening starts a fresh search: adjust state while rendering rather than in an effect.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) { setWasOpen(open); if (open) { setQ(''); setAt(0) } }
   const ws = useMemo(() => { const v = q.trim().toLowerCase(); return v ? v.split(/\s+/) : [] }, [q]);
   const all = useMemo(() => open ? rank(pool(S, C), ws) : [], [open, S, C, ws]), hits = all.slice(0, QF_MAX);
   useEffect(() => { document.getElementById('qf-o' + at)?.scrollIntoView?.({ block: 'nearest' }) }, [at, hits.length]);
@@ -127,6 +129,8 @@ export function Shortcuts() {
   const key = (e: KeyboardEvent) => { if (e.key === 'Tab') e.preventDefault(); if (e.key === '?') { e.preventDefault(); keysOpen.set(false) } };
   return <Wrap id="qf-keys" label="Keyboard shortcuts" open={open} onClose={() => keysOpen.set(false)} onKey={key} focus={() => x.current}>
     <div className="panel-hd"><h2>Keyboard shortcuts</h2><button className="btn icon" data-qfx="" ref={x} aria-label="Close" title="Close" onClick={() => keysOpen.set(false)}><Ico n="x" /></button></div>
+    {/* A shortcut's text split at its separators: fixed for each shortcut, so a part's place is its identity. */}
+    {/* eslint-disable-next-line @eslint-react/no-array-index-key */}
     <dl className="qf-kl">{QF_KEYS.map(([k, d]) => <Fragment key={k}><dt>{k.split(/(, or |, | \+ )/).map((p, i) => i % 2 ? p : <kbd key={i}>{p}</kbd>)}</dt><dd>{d}</dd></Fragment>)}</dl>
   </Wrap>;
 }

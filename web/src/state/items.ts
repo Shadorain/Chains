@@ -22,7 +22,7 @@ export function moveTo(id: string, tgt: number, also?: Also) {
 /** Pins a milestone or external to the gate after step tgt; an earlier target snaps to the earliest its links allow. */
 export function moveGate(id: string, tgt: number, also?: Also) {
   const { C } = st(), n = C.map[id]; if (!n || !C.isP(id)) return; const mn = C.minOf(id), g = Math.max(tgt, mn), pin = g > mn ? g : null;
-  if (tgt === C.step[id] && (n.gate || null) === pin) { also ? mutate(also) : touch(); return }
+  if (tgt === C.step[id] && (n.gate || null) === pin) { if (also) mutate(also); else touch(); return }
   if ((n.gate || null) !== pin || also) mutate((S, C) => { if ((n.gate || null) !== pin) n.gate = pin; also?.(S, C) }); else touch();
   toast(tgt < mn ? `${C.lbl[id]} snapped to ${gateTxt(mn)}, the earliest its links allow: ${C.whyMin(id)}.` : pin ? `${C.lbl[id]} pinned to ${gateTxt(g)}. ${allowTxt(mn)}.` : `${C.lbl[id]} moved to ${gateTxt(g)}, the earliest its links allow.`);
 }

@@ -2,11 +2,11 @@
 // (CFG.integrations); http() checks it again on every call. Each provider has one row in `integrations` (its kind
 // is its id). Tokens live in the secrets file (secretToken()), never in that table: intPublic() never returns them,
 // only has_token. Pulls are cached per (provider, scope) in int_pulls so every browser sees the same result.
-import { statSync } from "node:fs";
 import type { Database } from "bun:sqlite";
 import { secretToken } from "../db";
 import { text } from "../plans";
 import { hostname, loads, strip, truthy, urlparse, ValueErr, type Dict } from "../py";
+import { isFile } from "../static";
 import { allow, type Provider } from "./common";
 import { GitHub } from "./github";
 import { GitLab } from "./gitlab";
@@ -15,7 +15,7 @@ import { Jira } from "./jira";
 
 export const INT_KINDS = new Map<string, Provider>([["jira", Jira], ["github", GitHub], ["gitlab", GitLab]]);
 // Settings a provider row keeps besides its token. All optional except base_url (required to turn it on).
-export const INT_CFG = ["deployment", "base_url", "email", "start_field", "epic_field", "project", "issue_type", "ca_file",
+const INT_CFG = ["deployment", "base_url", "email", "start_field", "epic_field", "project", "issue_type", "ca_file",
   "insecure", "allow", "allow_http"];
 // On-premises transport options. A cloud deployment never uses them; they stay stored for switching back.
 const INT_ONPREM = ["ca_file", "insecure", "allow_http"];
@@ -28,7 +28,7 @@ export interface IntRow { id: string; enabled: number; can_write: number; can_cr
 export const intRow = (con: Database, kind: string) => con.query("SELECT * FROM integrations WHERE id=?").get(kind) as IntRow | null;
 
 /** "cloud" or "server": the stored choice or, for settings saved before there was one, a guess from the base URL. */
-export function intDeployment(kind: string, cfg: Dict): string {
+function intDeployment(kind: string, cfg: Dict): string {
   const d = cfg.deployment;
   if (d === "cloud" || d === "server") return d;
   const host = (hostname(urlparse(truthy(cfg.base_url) ? String(cfg.base_url) : "").netloc) ?? "").toLowerCase();
@@ -71,14 +71,6 @@ export function intPublic(kind: string, r: IntRow | null): Dict {
   out.deployment = intDeployment(kind, c);
   return out;
 }
-
-const isFile = (p: string) => {
-  try {
-    return statSync(p).isFile();
-  } catch {
-    return false;
-  }
-};
 
 /** Validated settings from a PUT body, on top of the stored ones. Returns [cfg, new token or null, moved], where
  * moved says the address calls go to changed scheme or host, so a stored token must not follow it there. */
