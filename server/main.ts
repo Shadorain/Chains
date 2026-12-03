@@ -19,7 +19,7 @@ import { CFG, parseArgs, VERSION } from "./config";
 import { initDb, SECRETS, secretsSave } from "./db";
 import { makeHandler, utf8Error } from "./http";
 import { pollLoop } from "./integrations/sync";
-import { strip } from "./py";
+import { isDict, loads, lower, repr, strip } from "./py";
 import { inlineScriptCsp } from "./security";
 import { diskFiles, embeddedFiles } from "./static";
 
@@ -101,6 +101,30 @@ async function main(): Promise<void> {
   CFG.admin_from = a.integrations_admin_token_file ? "file" : flag ? "flag" : CFG.admin_token ? "env" : "";
   CFG.pull_timeout = Math.max(5, a.integrations_pull_timeout);
   CFG.sync_gap = Math.max(0, a.integrations_sync_gap);
+  const hdr = strip(a.trust_user_header);
+  if (hdr && !/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(hdr)) exit(`--trust-user-header needs a header name, such as Remote-User, not ${repr(hdr)}.`);
+  if (lower(hdr) === "x-user") {
+    exit("--trust-user-header can't be X-User: the page sends that header itself with whatever name is typed. "
+      + "Use the header your sign-in proxy sets, such as Remote-User.");
+  }
+  CFG.user_header = hdr;
+  if (a.users) {
+    if (!hdr) exit("--users maps sign-in names to display names, so it needs --trust-user-header too.");
+    let names: unknown;
+    try {
+      names = loads(readFileSync(a.users, "utf8"));
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code;
+      const why = code && ERRNO[code] ? `[Errno ${ERRNO[code]![0]}] ${ERRNO[code]![1]}: '${a.users}'` : (e as Error).message;
+      exit(`Can't read the users file ${a.users}: ${why}`);
+    }
+    if (!isDict(names) || !Object.values(names).every(v => typeof v === "string")) {
+      exit(`The users file ${a.users} must be one JSON object of sign-in name to display name, `
+        + `like {"alex@agency.mil": "Alex Kim"}.`);
+    }
+    // Sign-in names match whatever their case: proxies differ in how they spell an email address.
+    for (const [k, v] of Object.entries(names as Record<string, string>)) if (strip(v)) CFG.users.set(lower(strip(k)), strip(v));
+  }
   const short = "--integrations needs an admin token of at least 16 characters, from PLANNER_INTEGRATIONS_ADMIN_TOKEN or "
     + "--integrations-admin-token-file (--integrations-admin-token also works, but shows it in the process list). "
     + "Without it anyone who can open the app could point the server at another address or turn writing on. "
@@ -136,6 +160,9 @@ async function main(): Promise<void> {
   });
   const shown = a.host === "127.0.0.1" || a.host === "0.0.0.0" ? "localhost" : a.host;
   process.stdout.write(`Relyk Chains ${VERSION} running at http://${shown}:${a.port}  (data: ${CFG.data})\n`);
+  if (hdr) {
+    process.stdout.write(`Names in History come from the sign-in proxy's ${hdr} header${a.users ? ` (display names from ${a.users})` : ""}.\n`);
+  }
   process.stdout.write("Press Ctrl+C to stop.\n");
   if (a.open) openBrowser(`http://${shown}:${a.port}/`);
 }

@@ -52,7 +52,7 @@ function hsStop(){cancelAnimationFrame(hsRaf);hsRaf=0}
 function hsTouchMove(e){
  const t=hsT;if(!t||e.pointerId!==t.id)return;
  const dx=e.clientX-t.x0;
- if(!t.on){if(Math.abs(dx)<6)return;if(Core.drag||Drag.ld||Drag.lnd||Core.td||Sizes.lb||Sizes.stD||Drag.pan||Drag.rowMv?.on){hsT=null;return}Drag.rowMv=null;t.on=true}
+ if(!t.on){if(Math.abs(dx)<6)return;if(Core.drag||Drag.ld||Drag.lnd||Core.td||Sizes.lb||Sizes.stD||Sizes.gn||Drag.pan||Drag.rowMv?.on){hsT=null;return}Drag.rowMv=null;t.on=true}
  hsSet(t.k,t.s0-dx);
  const dt=e.timeStamp-t.t;if(dt>0)t.v=.8*(t.lx-e.clientX)/dt+.2*t.v;t.t=e.timeStamp;t.lx=e.clientX;
 }

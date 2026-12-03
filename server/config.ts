@@ -21,6 +21,10 @@ export const CFG = {
   admin_from: "",
   pull_timeout: 120,
   sync_gap: 30,
+  /** --trust-user-header: the sign-in proxy's header names each request's user; "" takes the page's X-User. */
+  user_header: "",
+  /** --users: lower-cased sign-in name -> display name. */
+  users: new Map<string, string>(),
 };
 
 export interface Args {
@@ -36,6 +40,8 @@ export interface Args {
   integrations_admin_token_file: string;
   integrations_pull_timeout: number;
   integrations_sync_gap: number;
+  trust_user_header: string;
+  users: string;
 }
 
 interface Opt { flag: string; key: keyof Args | "help"; kind: "str" | "int" | "bool" | "help"; def: string | boolean; help?: string }
@@ -68,6 +74,13 @@ function options(root: string): Opt[] {
       def: env("PLANNER_INTEGRATIONS_PULL_TIMEOUT", "120"), help: "Seconds one sync may take in total before the server gives up on it" },
     { flag: "--integrations-sync-gap", key: "integrations_sync_gap", kind: "int", def: env("PLANNER_INTEGRATIONS_SYNC_GAP", "30"),
       help: "Seconds between two manual syncs of the same issues" },
+    { flag: "--trust-user-header", key: "trust_user_header", kind: "str", def: env("PLANNER_USER_HEADER", ""),
+      help: "Take each person's name from this header, set by a sign-in proxy (e.g. Remote-User), instead of the "
+        + "name typed in the page; requests without it get 401. Only safe when nothing but that proxy can reach "
+        + "the server, and the proxy replaces any copy of the header a browser sends" },
+    { flag: "--users", key: "users", kind: "str", def: env("PLANNER_USERS", ""),
+      help: "With --trust-user-header: a JSON file of sign-in names to display names, "
+        + "{\"alex@agency.mil\": \"Alex Kim\"}; anyone not in it is shown by their sign-in name" },
   ];
 }
 

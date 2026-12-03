@@ -15,6 +15,7 @@ import sqlite3
 import sys
 import tempfile
 import time
+import threading
 import unittest
 import urllib.error
 import urllib.request
@@ -78,6 +79,19 @@ def api(port, method, path, body=None):
         return json.loads(r.read())
 
 
+def request(port, method, path, body=None, headers=None):
+    """(status, JSON reply) with exactly the given headers besides Content-Type."""
+    req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), method=method,
+                                 data=json.dumps(body).encode() if body is not None else None,
+                                 headers=dict({"Content-Type": "application/json"}, **(headers or {})))
+    try:
+        with urllib.request.urlopen(req, timeout=5) as r:
+            return r.status, json.loads(r.read())
+    except urllib.error.HTTPError as e:
+        with e:
+            return e.code, json.loads(e.read())
+
+
 class ServerTest(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -117,6 +131,15 @@ class ServerTest(unittest.TestCase):
         self.assertEqual(code, 200)
         self.assertTrue(h["ok"])
         self.assertNotIn("data", h, "health must not reveal the data folder")
+        self.assertNotIn("signin", h, "without --trust-user-header the page keeps its typed name")
+
+    def test_sign_in_header_is_ignored_by_default(self):
+        code, p = request(self.port, "POST", "/api/plans", {"name": "Default", "data": plan()},
+                          {"X-User": "Tester", "Remote-User": "alex@agency.mil"})
+        self.assertEqual(code, 201)
+        self.assertEqual(p["updated_by"], "Tester")
+        code, _ = request(self.port, "GET", "/api/plans")
+        self.assertEqual(code, 200, "a request without any name is still served")
 
     def test_page_is_served(self):
         code, body = self.call("GET", "/")
@@ -462,6 +485,42 @@ class SeparateServerTest(unittest.TestCase):
         # Created + at least two autosave versions: a sliding window would merge all four into one.
         self.assertGreaterEqual(len(vs), 3)
 
+    def test_concurrent_saves_from_two_servers_on_one_folder_conflict(self):
+        # LOCK only covers one process; two servers on the same data folder share SQLite's lock. Every save of a
+        # round sends the same base_rev, so exactly one may win and the rest must get the conflict.
+        a, port_a = start_server(self.tmp)
+        self.addCleanup(stop_server, a)
+        b, port_b = start_server(self.tmp)
+        self.addCleanup(stop_server, b)
+        big = plan()
+        big["items"] += [{"id": "x%d" % i, "type": "task", "parent": "f1", "name": "Task %d" % i, "deps": []}
+                         for i in range(400)]
+        p = api(port_a, "POST", "/api/plans", {"name": "Race", "data": big})
+        rev, ports = p["rev"], [port_a, port_b] * 2
+        for rnd in range(15):
+            gate, got = threading.Barrier(len(ports)), [None] * len(ports)
+
+            def put(i):
+                body = dict(big, title="Round %d by %d" % (rnd, i))
+                gate.wait()
+                got[i] = request(ports[i], "PUT", "/api/plans/" + p["id"], {"data": body, "base_rev": rev},
+                                 {"X-User": "Tester"})
+            threads = [threading.Thread(target=put, args=(i,)) for i in range(len(ports))]
+            for t in threads:
+                t.start()
+            for t in threads:
+                t.join()
+            codes = sorted(c for c, _ in got)
+            self.assertEqual(codes, [200] + [409] * (len(ports) - 1), "round %d" % rnd)
+            won = next(r for c, r in got if c == 200)
+            self.assertEqual(won["rev"], rev + 1)
+            rev = won["rev"]
+        stored = api(port_b, "GET", "/api/plans/" + p["id"])
+        self.assertEqual(stored["rev"], rev)
+        revs = [c["rev"] for c in api(port_b, "GET", "/api/plans/%s/changes?limit=5000" % p["id"])]
+        self.assertEqual(sorted(set(revs)), list(range(1, rev + 1)), "every saved rev logged once")
+        self.assertEqual(len([r for r in revs if r > 1]), rev - 1, "one title change per saved rev")
+
     @staticmethod
     def status(port, method, path, headers):
         req = urllib.request.Request("http://127.0.0.1:%d%s" % (port, path), method=method, headers=headers,
@@ -529,6 +588,85 @@ class SeparateServerTest(unittest.TestCase):
             backup = os.path.join(self.tmp, "backups", "planner-%s.db" % time.strftime("%Y-%m-%d"))
             for f in (db_path, db_path + "-wal", os.path.join(self.tmp, "secrets.json"), backup):
                 self.assertEqual(os.stat(f).st_mode & 0o777, 0o600, f)
+
+    def test_bad_sign_in_settings_refuse_to_start(self):
+        users = os.path.join(self.tmp, "users.json")
+        with open(users, "w", encoding="utf-8") as fh:
+            json.dump(["not", "a", "map"], fh)
+        for args in (["--trust-user-header", "X-User"], ["--trust-user-header", "Remote User"],
+                     ["--users", users], ["--trust-user-header", "Remote-User", "--users", users]):
+            r = subprocess.run(server_cmd() + ["--port", str(free_port()),
+                                "--data", self.tmp] + args, capture_output=True, timeout=10, cwd=ROOT)
+            self.assertNotEqual(r.returncode, 0, args)
+
+
+class SignInHeaderTest(unittest.TestCase):
+    """--trust-user-header: names come from the sign-in proxy's header, never from X-User."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.mkdtemp(prefix="planner-test-")
+        users = os.path.join(cls.tmp, "users.json")
+        with open(users, "w", encoding="utf-8") as fh:
+            json.dump({"Alex@Agency.mil": "Alex Kim"}, fh)
+        cls.proc, cls.port = start_server(cls.tmp, "--trust-user-header", "Remote-User", "--users", users)
+
+    @classmethod
+    def tearDownClass(cls):
+        stop_server(cls.proc)
+        shutil.rmtree(cls.tmp, ignore_errors=True)
+
+    def as_(self, who, method, path, body=None):
+        # Every request also claims another name through X-User, which must never be used.
+        code, r = request(self.port, method, path, body, {"Remote-User": who, "X-User": "Mallory"})
+        self.assertLess(code, 300, r)
+        return r
+
+    def test_health_says_who_is_signed_in(self):
+        code, h = request(self.port, "GET", "/api/health", headers={"Remote-User": "alex@agency.mil"})
+        self.assertEqual((code, h["ok"], h["signin"], h["user"]), (200, True, True, "Alex Kim"))
+        code, h = request(self.port, "GET", "/api/health")
+        self.assertEqual((code, h["signin"], h["user"]), (200, True, None), "health stays open for container checks")
+        self.assertEqual(request(self.port, "GET", "/api/health", headers={"Remote-User": "bo@agency.mil"})[1]["user"],
+                         "bo@agency.mil", "a name not in --users is shown as the proxy sent it")
+
+    def test_requests_without_the_header_are_refused(self):
+        p = self.as_("bo@agency.mil", "POST", "/api/plans", {"name": "P", "data": plan()})
+        for headers in ({}, {"X-User": "Mallory"}, {"Remote-User": "  "}):
+            for method, path, body in (("GET", "/api/plans", None), ("GET", "/api/plans/" + p["id"], None),
+                                       ("POST", "/api/plans", {"name": "x"}), ("GET", "/api/integrations", None),
+                                       ("PUT", "/api/plans/" + p["id"], {"data": plan(name="Sneaky")})):
+                code, r = request(self.port, method, path, body, headers)
+                self.assertEqual(code, 401, (method, path, headers))
+                self.assertIn("Remote-User", r["error"])
+        self.assertEqual(self.as_("bo@agency.mil", "GET", "/api/plans/" + p["id"])["data"]["items"][0]["name"], "Obj")
+
+    def test_a_header_the_proxy_did_not_replace_is_refused(self):
+        # http.client can't repeat a header through urllib, so send the raw request.
+        with socket.create_connection(("127.0.0.1", self.port), timeout=5) as s:
+            s.sendall(b"GET /api/plans HTTP/1.1\r\nHost: 127.0.0.1\r\nRemote-User: mallory\r\n"
+                      b"Remote-User: alex@agency.mil\r\nConnection: close\r\n\r\n")
+            self.assertTrue(s.recv(64).startswith(b"HTTP/1.1 401"))
+
+    def test_every_kind_of_change_is_attributed_to_the_signed_in_name(self):
+        p = self.as_("ALEX@agency.mil", "POST", "/api/plans", {"name": "Audit", "data": plan()})
+        self.assertEqual(p["updated_by"], "Alex Kim")
+        pid = "/api/plans/" + p["id"]
+        rev = self.as_("bo@agency.mil", "PUT", pid, {"data": plan(name="Moved"), "base_rev": p["rev"]})["rev"]
+        self.as_("cy@agency.mil", "POST", pid + "/versions", {"note": "Baseline", "base_rev": rev})
+        first = self.as_("dee@agency.mil", "GET", pid + "/versions")[-1]["id"]
+        self.as_("dee@agency.mil", "POST", pid + "/restore", {"version_id": first})
+        self.as_("eve@agency.mil", "PATCH", pid, {"name": "Renamed"})
+        self.as_("fay@agency.mil", "PATCH", pid, {"archived": True})
+        changes = [(c["user"], c["field"]) for c in self.as_("bo@agency.mil", "GET", pid + "/changes")]
+        for who, field in (("Alex Kim", "Plan created"), ("bo@agency.mil", "Name"), ("eve@agency.mil", "Plan name"),
+                           ("fay@agency.mil", "Archived")):
+            self.assertIn((who, field), changes)
+        versions = [(v["user"], v["note"]) for v in self.as_("bo@agency.mil", "GET", pid + "/versions")]
+        self.assertIn(("cy@agency.mil", "Baseline"), versions)
+        self.assertTrue(any(u == "dee@agency.mil" and (n or "").startswith("Restored") for u, n in versions), versions)
+        self.assertEqual(self.as_("bo@agency.mil", "GET", pid)["updated_by"], "eve@agency.mil")
+        self.assertNotIn("Mallory", json.dumps([changes, versions]))
 
 
 if __name__ == "__main__":
