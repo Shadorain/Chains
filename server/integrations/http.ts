@@ -88,6 +88,30 @@ async function readBy(r: { read(): Promise<{ done: boolean; value?: Uint8Array }
   }
 }
 
+/** Up to cap bytes of r's body, read in chunks so a server that trickles bytes still hits the deadline, then the rest
+ * cancelled. Returns more than cap bytes (cap plus the last chunk) when the body is longer. */
+async function readCapped(r: Response, cap: number, left: () => number, host: string): Promise<Uint8Array> {
+  const reader = r.body?.getReader();
+  if (!reader) return new Uint8Array();
+  const chunks: Uint8Array[] = [];
+  let n = 0;
+  try {
+    while (n <= cap) {
+      if (left() <= 0) throw new IntError(DEADLINE(host));
+      const { done, value } = await readBy(reader, Math.max(1, Math.min(30, left())));
+      if (done || !value) return Buffer.concat(chunks);
+      chunks.push(value);
+      n += value.length;
+    }
+    return Buffer.concat(chunks);
+  } finally {
+    // Done or not, let go of the connection: an endless body must not keep it open.
+    reader.cancel().catch(() => {});
+  }
+}
+
+const ERR_BODY = 4000;
+
 class HttpStatus extends Error {
   constructor(readonly code: number, readonly body: string) { super(String(code)); }
 }
@@ -124,6 +148,8 @@ export async function http(cfg: IntCfg, method: string, url: string, headers: Re
     data = dumps(body);
     h["Content-Type"] = "application/json";
   }
+  // Error and redirect bodies: the first ERR_BODY bytes are enough for the message.
+  const errBody = async (r: Response) => new TextDecoder("utf-8").decode((await readCapped(r, ERR_BODY, left, host)).slice(0, ERR_BODY));
   let raw: Uint8Array;
   try {
     let cur = url, m = method, seen = new Map<string, number>(), hops = 0;
@@ -136,42 +162,26 @@ export async function http(cfg: IntCfg, method: string, url: string, headers: Re
       // Follow a redirect only on the same scheme and host, so the token is never sent anywhere else.
       const next = new URL(loc, cur).href;
       const a = urlparse(cur), b = urlparse(next);
-      if (!["http", "https", "ftp", ""].includes(urlparse(loc).scheme)) throw new HttpStatus(r.status, await r.text());
+      if (!["http", "https", "ftp", ""].includes(urlparse(loc).scheme)) throw new HttpStatus(r.status, await errBody(r));
       if (a.scheme !== b.scheme || a.netloc !== b.netloc) {
         throw new IntError(`The server redirected to another address (${b.netloc}); set the base URL to that address`);
       }
       // urllib follows GET and HEAD on every redirect code, and POST on 301-303 as a GET; anything else is an error.
       if (!((["GET", "HEAD"].includes(m)) || ([301, 302, 303].includes(r.status) && m === "POST"))) {
-        throw new HttpStatus(r.status, await r.text());
+        throw new HttpStatus(r.status, await errBody(r));
       }
       seen.set(next, (seen.get(next) ?? 0) + 1);
-      if (++hops > 10 || seen.get(next)! > 4) throw new HttpStatus(r.status, await r.text());
-      await r.body?.cancel();
+      if (++hops > 10 || seen.get(next)! > 4) throw new HttpStatus(r.status, await errBody(r));
+      r.body?.cancel().catch(() => {});
       if (m !== "HEAD") m = "GET";
       data = undefined;
       delete h["Content-Type"];
       cur = next;
     }
     if (r.status < 200 || r.status >= 300) {
-      const b = new Uint8Array(await r.arrayBuffer()).slice(0, 4000);
-      throw new HttpStatus(r.status, new TextDecoder("utf-8").decode(b));
+      throw new HttpStatus(r.status, await errBody(r));
     }
-    // Read in chunks so a server that trickles bytes still hits the deadline.
-    const chunks: Uint8Array[] = [];
-    let n = 0;
-    const reader = r.body?.getReader();
-    while (reader && n <= INT_BODY) {
-      if (left() <= 0) {
-        await reader.cancel();
-        throw new IntError(DEADLINE(host));
-      }
-      const { done, value } = await readBy(reader, Math.max(1, Math.min(30, left())));
-      if (done || !value) break;
-      chunks.push(value);
-      n += value.length;
-    }
-    if (reader && n > INT_BODY) await reader.cancel();
-    raw = Buffer.concat(chunks);
+    raw = await readCapped(r, INT_BODY, left, host);
   } catch (e) {
     if (e instanceof IntError) throw e;
     if (e instanceof HttpStatus) {
