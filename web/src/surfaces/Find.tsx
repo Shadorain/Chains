@@ -108,6 +108,8 @@ const QF_KEYS: [string, string][] = [
   ['Ctrl/⌘ + wheel, or pinch', 'Zoom the map'],
   ['Enter or Space on a row', 'Open that row in quick edit, or a feature in the editor (map and Gantt); Esc puts you back on it'],
   ['Shift + Enter on a row', 'Open that row in the side panel'],
+  ['Shift + click', 'Pick tasks, milestones and externals for bulk changes (a range on Grid row numbers)'],
+  ['Ctrl + A', 'Pick every task, milestone and external in the view; Esc clears'],
   ['Enter on a link tag', 'Open that link in the editor'],
   ['← → on the view tabs', 'Switch between Map, Grid, Gantt and Releases'],
   ['← → on a column or panel edge', 'Resize it (Shift for bigger steps)'],

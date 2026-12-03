@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { setLines, setTags, setView, store, undo } from '../state/store';
 import { openFind, openKeys } from './Find';
 import { escHistory } from './History';
+import { mselAll, mselClear } from './Bulk';
 
 const typing = (rich: boolean) => { const a = document.activeElement as HTMLElement | null; return !!a && (/INPUT|TEXTAREA|SELECT/.test(a.tagName) || rich && a.isContentEditable) };
 
@@ -18,10 +19,12 @@ function keydown(e: KeyboardEvent) {
   if (e.key === 'Escape') {
     if (escHistory()) return;
     const v = store.get().v;
+    if (v.msel.length && !v.sel) { mselClear(); return }
     if (v.sel || v.selRel || v.calOpen) setView({ sel: null, selRel: null, calOpen: false });
     else if (v.full) { if (document.fullscreenElement) Promise.resolve(document.exitFullscreen()).catch(() => {}); setView({ full: false }) }
     return;
   }
+  if (mod && !e.altKey && !e.shiftKey && k === 'a' && !typing(true) && !document.querySelector('[role=dialog],[role=menu]') && mselAll()) { e.preventDefault(); return }
   if (mod || e.altKey || typing(true)) return;
   if (e.key === '/') { e.preventDefault(); openFind(); return }
   if (e.key === '?') { e.preventDefault(); openKeys(); return }
