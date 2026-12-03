@@ -98,22 +98,76 @@ are gitignored.
 1. `bun run test`: the server's unit tests and the page's golden tests (the
    TS model against the classic model in `web/test/classic/`).
 2. `bun run typecheck`: tsc over `server/`, `scripts/` and `web/`.
-3. `python3 -m unittest discover -s tests`: the API contract suite against
+3. `bun run lint`: ESLint over `server/`, `scripts/`, `web/` and `tests/visual/`
+   (`eslint.config.mjs`), then Ruff over `tests/*.py` (`ruff.toml`; install it
+   once with `pipx install ruff` or `pip install ruff`). Both must report 0.
+4. `python3 -m unittest discover -s tests`: the API contract suite against
    `bun run server/main.ts` (or `PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64`
    for a built binary). Python 3.8+, standard library only, test-time only.
-4. `cd tests/ui && npm ci --ignore-scripts && node smoke.mjs`: the jsdom smoke test (Node
+5. `cd tests/ui && npm ci --ignore-scripts && node smoke.mjs`: the jsdom smoke test (Node
    18+); it builds the page and starts its own server. Add one or two `ok(...)`
    lines for each new feature.
-5. For anything visible: `tests/visual/shoot.ts` against the previous build
+6. For anything visible: `tests/visual/shoot.ts` against the previous build
    (`web/README.md`), and in a real browser with the sample plan: all four
    views, light and dark, a window under 900px wide, a clean console. Attach a
    screenshot.
+7. For a change to components: `bun run dev` builds the page in development
+   mode under React's `<StrictMode>`. Click through what you changed with the
+   browser console open; it must stay empty (no key warnings, no errors).
 
 jsdom notes: the page has no globals; drive it through the DOM and read
 results through the DOM or `/api`. React tracks input values: set a field
 through `HTMLInputElement`'s value setter (`setv`/`typeTo` in the smoke test).
 Closed menus and dialogs are not in the DOM (`!$('#more')`). jsdom lacks
 `CSS.escape` and `URL.revokeObjectURL`; don't rely on them.
+
+## Code standards
+
+`bun run lint` enforces most of these; the rest are for review.
+
+- `bun run lint` and `bun run typecheck` pass with nothing new. Every
+  `eslint-disable` names one rule and says why on the same or the line above.
+- **Render is pure.** Never write refs, module variables or the DOM while
+  rendering, and never read the DOM there. Do it in an effect
+  (`useLayoutEffect` before paint) or an event handler. The React Compiler
+  rules (react-hooks) are on.
+- **No setState in an effect.** Derive the value, reset it in the event that
+  causes the change, adjust it while rendering when a prop changed (React's
+  "storing information from previous renders"), or key the component. Measuring
+  the DOM and fetching are the exceptions; disable the rule with that reason.
+- **Keys are stable ids**, never the index. Don't rely on `Children.toArray`
+  for keys; `J()` in `edparts.tsx` keys its pieces itself.
+- **Every async call** is awaited, ends in `.catch`, or is written
+  `void x()` because the function handles its own errors. Every failure
+  reaches the user, in a field message or a `toast`; no empty `catch`, and no
+  `catch` that leaves "Loading…" up for good.
+- **Async results check they still apply** (plan id, tab, still mounted)
+  before they land in state; History drops replies a newer request replaced.
+- **Close a dialog after its async work succeeds**, not before.
+- **Timers are cleared**: a `setTimeout` in an effect is kept and cleared in
+  its cleanup.
+- **Expensive derivations** in new code are memoized on their real inputs,
+  and views that render often select narrowly rather than taking all of
+  `useView()`. (`layoutMap`, `rowsVisible` and `tlLayout` still run on every
+  render of their view; making them memoized is its own change.)
+- **Components and functions stay under about 300 lines** once formatted at
+  120 columns. Split by section into their own functions or files.
+- **One copy of a helper.** Shared ones live in `src/model/` (pure),
+  `src/state/`, `rowbits.tsx` or `edparts.tsx`, and on the server in the
+  module that owns the concern (`static.ts`'s `isFile`, `common.ts`'s
+  `pages()`). Search before writing a new one. Export only what another file
+  imports.
+- **Types:** no `any` outside the `PyVal`/`norm()` boundaries; no
+  `as unknown as`; `!` only right after a guard or for an index that is in
+  range by construction. Don't add `| string` to a literal union; narrow the
+  value in `norm()` instead.
+- **Boundaries:** `src/model` imports nothing from react, Radix, `state`,
+  `surfaces` or `ui`; `server/` imports only `node:*`, `bun:*` and relative
+  paths. Lint enforces both.
+- **Outbound reads** are capped in bytes and bounded by the deadline, error
+  replies included.
+- One TypeScript version (5.9) for the root and `web/`, pinned in both
+  `package.json` files; lockfiles stay frozen (`bun install --frozen-lockfile`).
 
 ## How it fits together
 

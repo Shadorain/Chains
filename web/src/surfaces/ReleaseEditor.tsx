@@ -1,0 +1,41 @@
+// A release's editor in the drawer. Ported from editor.js (renderDrawer) and actions.js (relGateRow).
+import { useState } from 'react';
+import { RST } from '../model/core';
+import type { Computed, Release, RelStat, RelStatus } from '../model/types';
+import { moveRelGate, gateTxt } from '../state/items';
+import { beginEdit, mutate, setView, soft, type ViewState } from '../state/store';
+import { act, Arm, CheckRow, DateIn, opt, FeatDot, ItemChip, J, PanelHd, RelSay } from './edparts';
+import { relLeft } from '../state/releases';
+import { closeEditor } from './Editor';
+
+function RelGateRow({ C, x }: { C: Computed; x: RelStat }) {
+  const p = x.r.gate, last = x.at >= C.N;
+  return <div className="btns"><button className="btn" data-act="rg-l" disabled={x.at <= x.land} onClick={act('rg-l', () => moveRelGate(x.r.id, x.at - 1))}>Earlier gate</button><button className="btn" data-act="rg-r" disabled={last} title={last ? 'Already at the last gate' : undefined} onClick={act('rg-r', () => moveRelGate(x.r.id, x.at + 1))}>Later gate</button>{p ? <button className="btn" data-act="rg-x" onClick={() => moveRelGate(x.r.id, x.land)}>Reset to auto</button> : null}<span className="muted">{p ? (p >= x.land ? `Pinned to ${gateTxt(p)}. Its last task lands in step ${x.land}.` : `Pinned to ${gateTxt(p)}, but its last task lands in step ${x.land}.`) : `At ${gateTxt(x.at)}, where its last task lands. Drag its triangle on the map to pin it later.`}</span></div>;
+}
+
+// ------------------------------------------------------------------ release editor
+export function ReleaseEditor({ C, v, rx }: { C: Computed; v: ViewState; rx: RelStat }) {
+  const r = rx.r, rid = r.id, pct = rx.ts.length ? Math.round(rx.done / rx.ts.length * 100) : 0, lp = relLeft(rx);
+  const [lst, setLst] = useState<string | null>(null), lk = lst && lp.some(p => p.k === lst) ? lst : '';
+  const setR = (f: 'name' | 'target' | 'notes' | 'due', val: string) => soft(S => { const x = S.releases.find(x => x.id === rid); if (x) x[f] = val });
+  const rf = (f: 'name' | 'target' | 'notes', idd: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => <input id={idd} data-rf={f} value={r[f]} onFocus={beginEdit} onChange={e => setR(f, e.target.value)} {...extra} />;
+  const chips = (ids: string[], all = true) => ids.map(d => <ItemChip key={d} C={C} d={d} all={all} />);
+  return <>
+    <PanelHd title="Release" label="Close editor" onClose={closeEditor} />
+    <div className={'info' + (rx.ts.length && !lp.length ? ' ready' : '')}>{!rx.ts.length ? J(<b>No tasks yet</b>, '. Assign a feature or task to this release to see what is left.')
+      : lp.length ? J(<b>Left to release:</b>, ' ', lp.map((p, i) => [i ? ' · ' : '', <button className="lnk rlp" id={'rl-' + p.k} data-rl={p.k} aria-expanded={p.k === lk} onClick={() => setLst(p.k === lk ? null : p.k)}>{p.t}</button>]))
+      : r.status === 'released' ? J(<b>Released</b>, '. Every task in it is done.') : J(<b>Ready to release</b>, '. Every task in it is done and nothing it waits on is still open.')}</div>
+    {lk ? <div className="ilist">{chips(rx[lk as 'todo' | 'up' | 'ms' | 'xt'])}</div> : null}
+    {v.view === 'map' && rx.ts.length ? <><CheckRow cls="pk rhd" id="f-rhide" checked={v.relHide === rid} onChange={e => setView({ relHide: e.target.checked ? rid : null })} inner={<span className="nm">Hide the rest</span>} /><p className="hint">Shows only the rows with this release's work and what it waits on, until you close the release.</p></> : null}
+    <label className="field">Name{rf('name', 'f-name')}</label>
+    <div className="two"><label className="field">Target{rf('target', 'f-target', { placeholder: 'e.g. end of PI or a date' })}</label><label className="field">Status<select id="f-rstatus" data-rf="status" value={r.status} onChange={e => { const val = e.target.value as RelStatus; mutate(S => { const x = S.releases.find(x => x.id === rid); if (x) x.status = val }) }}>{Object.entries(RST).map(([k, l]) => opt(k, l))}</select></label></div>
+    <label className="field">Due date<DateIn id="f-rdue" data-rf="due" value={r.due || ''} set={(S, val) => { const x = S.releases.find(x => x.id === rid); if (x) x.due = val }} /></label>{rx.land ? <RelGateRow C={C} x={rx} /> : null}<RelSay C={C} x={rx} />
+    <div className="info">{J(<b>{`${rx.done} of ${rx.ts.length} tasks done (${pct}%)`}</b>, rx.land ? [<br />, `Last task lands after step ${rx.land}.`] : null, rx.blk ? [<br />, `${rx.blk} blocked or held up by a blocker.`] : null)}</div>
+    <h3>{'Features '}<span>{rx.feats.length}</span></h3><div className="ilist">{rx.feats.length ? rx.feats.map(d => <ItemChip key={d} C={C} d={d} pre={<FeatDot C={C} f={C.map[d]!} />} />) : <p className="muted">Assign a feature from its editor.</p>}</div>
+    <h3>{'Tasks '}<span>{rx.ts.length}</span></h3><div className="ilist">{rx.ts.length ? chips(rx.ts.map(t => t.id)) : <p className="muted">No tasks yet.</p>}</div>
+    <h3>{'Needed from outside '}<span>{rx.up.length}</span></h3><div className="ilist">{rx.up.length ? chips(rx.up) : <p className="muted">This release depends only on its own work.</p>}</div>
+    {rx.xt.length ? <><h3>{'Waiting on external teams '}<span>{rx.xt.length}</span></h3><div className="ilist">{chips(rx.xt, false)}</div></> : null}
+    <label className="field">Notes<textarea id="f-notes" data-rf="notes" placeholder="Scope, release criteria, links" value={r.notes} onFocus={beginEdit} onChange={e => setR('notes', e.target.value)} /></label>
+    <div className="acts"><Arm key={rid} className="btn danger" data-act="del-rel" label="Delete release" armed="Click again: tasks keep their place" onFire={() => { mutate(S => { S.releases = S.releases.filter((x: Release) => x.id !== rid); S.items.forEach(i => { if (i.rel === rid) i.rel = '' }) }); setView({ selRel: null }) }} /></div>
+  </>;
+}

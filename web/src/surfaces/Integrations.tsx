@@ -72,13 +72,21 @@ export function Chip({ p, on }: { p: IntItem; on: boolean }) {
   return p.can_write ? <span className="chip late"><Ico n="alert" />Can write</span> : <span className="chip ok"><Ico n="check" />Read only</span>;
 }
 
+/** The card's field builders: text inputs, the token input and checkboxes, all read back by `data-ik` on Save. */
+function fieldMakers(p: IntItem, locked: boolean) {
+  // Settings values are the server's strings, numbers and booleans.
+  // eslint-disable-next-line @typescript-eslint/no-base-to-string
+  const val = (k: string) => String(p[k] ?? '');
+  const tf = (k: string, l: string, ph: string, ty = 'text', hint = '') => <div><label className="field">{l}<input data-ik={k} type={ty} defaultValue={val(k)} placeholder={ph} autoComplete="off" disabled={locked} /></label>{hint ? <p className="hint">{hint}</p> : null}</div>;
+  const token = (l: string, sayT: string) => <div><label className="field">{l}<input data-ik="token" type="password" defaultValue="" placeholder={p.has_token ? 'Saved. Type to replace it' : 'Paste a token'} autoComplete="new-password" disabled={locked} /></label><p className="hint">{p.has_token ? <><Ico n="check" /> A token is saved on the server. </> : null}{sayT}</p></div>;
+  const ck = (k: string, l: React.ReactNode, sayT: React.ReactNode, extra?: { disabled?: boolean; checked?: boolean; onChange?: (v: boolean) => void }) => <div className="ifw"><label className="ckf"><input type="checkbox" data-ik={k} {...(extra?.checked !== undefined ? { checked: extra.checked } : { defaultChecked: !!p[k] })} onChange={extra?.onChange && (e => extra.onChange!(e.target.checked))} disabled={extra?.disabled ?? locked} /><span>{l}<span className="hint">{sayT}</span></span></label></div>;
+  return { tf, token, ck };
+}
+
 /** One tracker: a head row (name, chip, switch); while on, its settings in deployment panes, permissions and actions. */
 function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
   const ref = useRef<HTMLDivElement>(null), [dep, setDep] = useState(p.deployment), [canWrite, setCanWrite] = useState(!!p.can_write);
   const on = p.enabled || !!a.on[p.kind], h = p.hints || {}, jira = p.fields.includes('email'), s = a.say[p.kind];
-  // Settings values are the server's strings, numbers and booleans.
-  // eslint-disable-next-line @typescript-eslint/no-base-to-string
-  const val = (k: string) => String(p[k] ?? '');
   const put = async (b: Record<string, unknown>) => { const n = await intApi<IntItem>('PUT', '/api/integrations/' + encodeURIComponent(p.kind), b); a.setIntg(g => g && { ...g, items: g.items.map(x => x.kind === p.kind ? n : x) }); a.setOn(o => { const c = { ...o }; delete c[p.kind]; return c }); return n };
   const adminLost = async (e: ApiError) => { await a.load(); a.setSay(x => ({ ...x, [p.kind]: { text: e.message } })) };
   // The On switch saves at once. A tracker never set up opens its settings instead, and Save turns it on.
@@ -102,9 +110,7 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
     try { await intApi('POST', `/api/integrations/${encodeURIComponent(p.kind)}/test`, {}); await a.load(); a.setSay(x => { const n = { ...x }; delete n[p.kind]; return n }) }
     catch (err) { a.setSay(x => ({ ...x, [p.kind]: { text: (err as Error).message, bad: true } })) }
   };
-  const tf = (k: string, l: string, ph: string, ty = 'text', hint = '') => <div><label className="field">{l}<input data-ik={k} type={ty} defaultValue={val(k)} placeholder={ph} autoComplete="off" disabled={locked} /></label>{hint ? <p className="hint">{hint}</p> : null}</div>;
-  const token = (l: string, sayT: string) => <div><label className="field">{l}<input data-ik="token" type="password" defaultValue="" placeholder={p.has_token ? 'Saved. Type to replace it' : 'Paste a token'} autoComplete="new-password" disabled={locked} /></label><p className="hint">{p.has_token ? <><Ico n="check" /> A token is saved on the server. </> : null}{sayT}</p></div>;
-  const ck = (k: string, l: React.ReactNode, sayT: React.ReactNode, extra?: { disabled?: boolean; checked?: boolean; onChange?: (v: boolean) => void }) => <div className="ifw"><label className="ckf"><input type="checkbox" data-ik={k} {...(extra?.checked !== undefined ? { checked: extra.checked } : { defaultChecked: !!p[k] })} onChange={extra?.onChange && (e => extra.onChange!(e.target.checked))} disabled={extra?.disabled ?? locked} /><span>{l}<span className="hint">{sayT}</span></span></label></div>;
+  const { tf, token, ck } = fieldMakers(p, locked);
   const [canCreate, setCanCreate] = useState(!!p.can_create);
   const moved = 'Changing it forgets the saved token.';
   const status = s ? s.text : p.tested ? <>{p.tested.ok ? <Ico n="check" /> : <Ico n="alert" />}{`${p.tested.message} (${ago(p.tested.ts)})`}</> : '';

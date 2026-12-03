@@ -33,8 +33,9 @@ web/
       prefs.ts          every planner.* localStorage key, theme
     ui/                 Icon (the sprite), menus (Radix patterns), back (focus return)
     surfaces/           one file per surface: Rail, Main (app bar, summary, toolbar, tabs), Map (+ mapLayout, mapDrag),
-                        Timeline, Grid, Gantt, Releases, Editor (+ edparts), PanelEdge, History, Import, Find, Keys,
-                        Sync, Settings, Integrations; rowbits holds row pieces the views share
+                        Timeline, Grid, Gantt, Releases, Editor (+ ItemEditor, ReleaseEditor, PlanSettings, edparts),
+                        PanelEdge, History, Import, Find, Keys, Sync, Settings, Integrations; rowbits holds row pieces
+                        the views share
   test/                 golden.test.ts (model, links, items, exports) and import.test.ts (import, sync) against the
                         classic page's model files, frozen in test/classic/ and run in node:vm
 ```
@@ -149,7 +150,7 @@ Every classic surface was ported (R2) before the classic page was removed (R3). 
 | Shell: rail, app bar, summary, toolbar, menus, Legend, zoom, full screen | `index.html`, `wiring.js`, `handlers.js` | `Rail.tsx`, `Main.tsx`, `ui/menus.tsx` |
 | Settings and Integrations | `wiring.js`, `sync.js` (intRender…) | `Settings.tsx`, `Integrations.tsx` |
 | Map, links, drags, sizes, timeline | `map.js`, `links.js`, `drag.js`, `sizes.js`, `scroll.js` | `Map.tsx`, `mapLayout.tsx`, `mapDrag.ts`, `Timeline.tsx`, `state/sizes.ts`, `state/hscroll.ts`, `model/links.ts` |
-| Editor drawer and Plan settings | `editor.js`, `handlers.js`, `actions.js` | `Editor.tsx`, `edparts.tsx`, `PanelEdge.tsx`, `state/items.ts`, `model/items.ts` |
+| Editor drawer and Plan settings | `editor.js`, `handlers.js`, `actions.js` | `Editor.tsx`, `ItemEditor.tsx`, `ReleaseEditor.tsx`, `PlanSettings.tsx`, `edparts.tsx`, `PanelEdge.tsx`, `state/items.ts`, `model/items.ts` |
 | Live sync and Send changes | `sync.js` | `Sync.tsx` (`LiveSync` in Plan settings, `SyncRunner`), `model/sync.ts` |
 | Grid | `grid.js` | `Grid.tsx` |
 | Gantt | `views.js` renderGantt, `map.js` renderTimeline | `Gantt.tsx`, `Timeline.tsx` |

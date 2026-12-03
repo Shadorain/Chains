@@ -1,8 +1,9 @@
 // Small pieces of the editor drawer (editor.js, actions.js, map.js, views.js and core.js helpers it draws with).
-import { Fragment, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { days, fd, TYPES, tag } from '../model/core';
 import { lateHeld, rkTxt, tasksUnder, upOf } from '../model/compute';
-import type { Computed, Item, Link, RelStat } from '../model/types';
+import type { Computed, Item, Link, Plan, RelStat } from '../model/types';
+import { beginEdit, soft } from '../state/store';
 import { go } from '../state/items';
 import { featDone, featLate, KindGlyph } from './rowbits';
 
@@ -76,4 +77,27 @@ export function CommitInput({ value, onCommit, ...rest }: { value: string; onCom
     return () => { clearTimeout(t); el.onchange = null };
   }, []);
   return <input ref={ref} defaultValue={value} {...rest} />;
+}
+
+// ------------------------------------------------------------------ shared by the item and release editors
+/** An action button that a re-render disabled (Move up at the top…) hands focus to its pair. */
+const PAIR: Record<string, string> = { up: 'down', down: 'up', mvl: 'mvr', mvr: 'mvl', 'rg-l': 'rg-r', 'rg-r': 'rg-l' };
+function pairFocus(b: HTMLButtonElement) {
+  setTimeout(() => { if (b.disabled && document.activeElement !== b) document.querySelector<HTMLElement>(`#dr [data-act="${PAIR[b.dataset.act!]}"]`)?.focus() });
+}
+/** A step or gate button: after its action, focus moves to its pair if a re-render disabled it. */
+export const act = (a: string, fn: () => void) => (e: React.MouseEvent<HTMLButtonElement>) => { const b = e.currentTarget; fn(); if (PAIR[a]) pairFocus(b) };
+const isoOk = (v: string) => /^\d{4}-\d\d-\d\d$/.test(v) && +v.slice(0, 4) >= 1900 && +v.slice(0, 4) <= 2200;
+/** A date field. Chrome reports half-typed years while typing, so only a full plausible date (or blank) is taken, and
+ * the field is uncontrolled so a refused value doesn't reset its segments mid-typing. */
+export function DateIn({ value, set, ...rest }: { value: string; set: (S: Plan, v: string) => void } & React.InputHTMLAttributes<HTMLInputElement> & Record<`data-${string}`, string>) {
+  return <CommitInput type="date" value={value} onFocus={beginEdit} onChange={e => { const v = e.currentTarget.value; if ((!v || isoOk(v)) && v !== value) soft(S => set(S, v)) }}
+    onBlur={e => { const el = e.currentTarget; if (el.value && !isoOk(el.value)) el.value = value }} onCommit={() => {}} {...rest} />;
+}
+export const opt = (v: string, l: string) => <option key={v} value={v}>{l}</option>;
+/** A button that asks for a second click before it fires (Delete). */
+export function Arm({ label, armed: alabel, onFire, ...rest }: { label: string; armed: string; onFire: () => void } & React.ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string>) {
+  const [on, setOn] = useState(false), t = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(t.current), []);
+  return <button {...rest} data-armed={on ? '1' : undefined} onClick={() => { clearTimeout(t.current); if (on) { setOn(false); onFire(); return } setOn(true); t.current = setTimeout(() => setOn(false), 3500) }}>{on ? alabel : label}</button>;
 }

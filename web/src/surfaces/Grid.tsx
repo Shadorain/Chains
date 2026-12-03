@@ -215,6 +215,32 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
   return <input {...p} type="text" value={val} onChange={e => setVal(e.target.value)} {...(k === 'prio' ? { inputMode: 'numeric' as const, placeholder: 'Not prioritized' } : k === 'deps' ? { placeholder: 'e.g. 1.2.2, X3 SS+1, UDM-1031' } : {})} />;
 }
 
+function gridHead(gsort: boolean, nw: number, W: number) {
+  return <thead><tr><th className="rn">#</th>{GCOLS.map(c => c.k === 'prio'
+    ? <th key={c.k} style={{ minWidth: c.w + 'px' }} aria-sort={gsort ? 'ascending' : 'none'}><button className="gsb" data-gsort="" aria-pressed={gsort} title={gsort ? 'Back to the work breakdown order' : 'Sort by priority'}>{c.l + (gsort ? ' ▲' : '')}</button></th>
+    : c.k === 'name' ? <th key={c.k} className="nmc">{c.l}<NameEdge w={nw} W={W} /></th>
+    : <th key={c.k} style={{ minWidth: c.w + 'px' }}>{c.l}</th>)}</tr></thead>;
+}
+
+type BodyArgs = { S: Plan; C: Computed; rows: GRow[]; gsort: boolean; gsel: Sel | null; ed: Ed | null; done: (s: Sel) => (mv: [number, number] | null) => void };
+function gridBody({ S, C, rows, gsort, gsel, ed, done }: BodyArgs) {
+  let n = 0;
+  const span = GCOLS.length - 1;
+  return rows.map(r => {
+    if ('add' in r) { const lab = { task: 'Add task', feat: 'Add feature', obj: 'Add objective' }[r.add as 'task']; return <tr key={`a${r.add}:${r.parent || ''}`} className="addr"><td className="rn"></td><td className="nmc" data-add={r.add} data-p={r.parent || ''} style={{ paddingLeft: 12 + r.lvl * 20 + 'px' }}><Ico n="plus" />{' ' + lab}</td><td colSpan={span}></td></tr> }
+    if (r.type === 'msh' || r.type === 'exth') { const ms = r.type === 'msh'; return <tr key={r.id} className="lane"><td className="rn"></td><td className="nmc" data-tog={r.id}><span className="gcar"><Ico n={(ms ? S.msCollapsed : S.extCollapsed) ? 'chev-right' : 'chev-down'} /></span>{ms ? 'Milestones' : 'External dependencies'}</td><td colSpan={span}><button className="glink" data-gadd={ms ? 'ms' : 'ext'}><Ico n="plus" />{`Add ${ms ? 'milestone' : 'external dependency'}`}</button></td></tr> }
+    if (r.type === 'nph') return <tr key={r.id} className="lane np"><td className="rn"></td><td className="nmc"><span className="gcar"></span>Not prioritized</td><td colSpan={span}></td></tr>;
+    n++; const it = r as Item, lvl = gsort ? 0 : lvlOf(C, it);
+    return <tr key={it.id} className={it.type}><td className="rn" data-open={it.id} title="Open in editor">{n}</td>{GCOLS.map((c, ci) => {
+      const can = canEdit(it, c.k), isSel = gsel?.id === it.id && gsel.k === c.k, editing = !!ed && ed.id === it.id && ed.k === c.k;
+      const body = editing ? <Editor S={S} C={C} it={it} ed={ed} done={done(ed)} /> : null;
+      if (ci === 0) return <td key={c.k} className={'nmc ed' + (isSel ? ' sel' : '') + (editing ? ' editing' : '')} data-id={it.id} data-k="name" style={{ paddingLeft: 8 + lvl * 20 + 'px' }}>{body ?? <>
+        <Fcs C={C} n={it} />{it.type === 'obj' || it.type === 'feat' ? <span className="gcar" data-tog={it.id}><Ico n={it.collapsed ? 'chev-right' : 'chev-down'} /></span> : <span className="gcar"></span>}<KindGlyph C={C} n={it} /><span className={'gcd' + idk(C, it.id)}>{C.lbl[it.id] || ''}</span>{it.name || <span className="muted">Untitled</span>}</>}</td>;
+      return <td key={c.k} className={(can ? 'ed' : 'ro') + (isSel ? ' sel' : '') + (editing ? ' editing' : '')} data-id={it.id} data-k={c.k}>{body ?? <Cell S={S} C={C} it={it} k={c.k} />}</td>;
+    })}</tr>;
+  });
+}
+
 export function Grid() {
   const { S, C } = usePlan(), v = useView(), on = v.view === 'grid';
   const [gsel, setGsel] = useState<Sel | null>(null), [ed, setEd] = useState<Ed | null>(null), [gsort, setGsort] = useState(false);
@@ -294,26 +320,10 @@ export function Grid() {
     else if (k.length === 1 && !e.ctrlKey && !e.metaKey && gsel) { const col = GCOLS.find(c => c.k === gsel.k); if (col && !col.d && !['status', 'rel'].includes(gsel.k) && canEdit(C.map[gsel.id], gsel.k)) { e.preventDefault(); edit(gsel, k) } }
   };
 
-  let n = 0;
-  const span = GCOLS.length - 1, nw = gnWidth(W);
+  const nw = gnWidth(W);
   return <div id="gridv" className="gridv" tabIndex={0} style={{ '--gnw': nw + 'px' } as CSSProperties} hidden={!on} role="tabpanel" aria-labelledby="tab-grid" onClick={onClick} onDoubleClick={onDbl} onKeyDown={onKey}>
-    {on ? <table className="gt"><thead><tr><th className="rn">#</th>{GCOLS.map(c => c.k === 'prio'
-      ? <th key={c.k} style={{ minWidth: c.w + 'px' }} aria-sort={gsort ? 'ascending' : 'none'}><button className="gsb" data-gsort="" aria-pressed={gsort} title={gsort ? 'Back to the work breakdown order' : 'Sort by priority'}>{c.l + (gsort ? ' ▲' : '')}</button></th>
-      : c.k === 'name' ? <th key={c.k} className="nmc">{c.l}<NameEdge w={nw} W={W} /></th>
-      : <th key={c.k} style={{ minWidth: c.w + 'px' }}>{c.l}</th>)}</tr></thead>
-      <tbody>{rows.map(r => {
-        if ('add' in r) { const lab = { task: 'Add task', feat: 'Add feature', obj: 'Add objective' }[r.add as 'task']; return <tr key={`a${r.add}:${r.parent || ''}`} className="addr"><td className="rn"></td><td className="nmc" data-add={r.add} data-p={r.parent || ''} style={{ paddingLeft: 12 + r.lvl * 20 + 'px' }}><Ico n="plus" />{' ' + lab}</td><td colSpan={span}></td></tr> }
-        if (r.type === 'msh' || r.type === 'exth') { const ms = r.type === 'msh'; return <tr key={r.id} className="lane"><td className="rn"></td><td className="nmc" data-tog={r.id}><span className="gcar"><Ico n={(ms ? S.msCollapsed : S.extCollapsed) ? 'chev-right' : 'chev-down'} /></span>{ms ? 'Milestones' : 'External dependencies'}</td><td colSpan={span}><button className="glink" data-gadd={ms ? 'ms' : 'ext'}><Ico n="plus" />{`Add ${ms ? 'milestone' : 'external dependency'}`}</button></td></tr> }
-        if (r.type === 'nph') return <tr key={r.id} className="lane np"><td className="rn"></td><td className="nmc"><span className="gcar"></span>Not prioritized</td><td colSpan={span}></td></tr>;
-        n++; const it = r as Item, lvl = gsort ? 0 : lvlOf(C, it);
-        return <tr key={it.id} className={it.type}><td className="rn" data-open={it.id} title="Open in editor">{n}</td>{GCOLS.map((c, ci) => {
-          const can = canEdit(it, c.k), isSel = gsel?.id === it.id && gsel.k === c.k, editing = !!ed && ed.id === it.id && ed.k === c.k;
-          const body = editing ? <Editor S={S} C={C} it={it} ed={ed} done={done(ed)} /> : null;
-          if (ci === 0) return <td key={c.k} className={'nmc ed' + (isSel ? ' sel' : '') + (editing ? ' editing' : '')} data-id={it.id} data-k="name" style={{ paddingLeft: 8 + lvl * 20 + 'px' }}>{body ?? <>
-            <Fcs C={C} n={it} />{it.type === 'obj' || it.type === 'feat' ? <span className="gcar" data-tog={it.id}><Ico n={it.collapsed ? 'chev-right' : 'chev-down'} /></span> : <span className="gcar"></span>}<KindGlyph C={C} n={it} /><span className={'gcd' + idk(C, it.id)}>{C.lbl[it.id] || ''}</span>{it.name || <span className="muted">Untitled</span>}</>}</td>;
-          return <td key={c.k} className={(can ? 'ed' : 'ro') + (isSel ? ' sel' : '') + (editing ? ' editing' : '')} data-id={it.id} data-k={c.k}>{body ?? <Cell S={S} C={C} it={it} k={c.k} />}</td>;
-        })}</tr>;
-      })}</tbody></table> : null}
+    {on ? <table className="gt">{gridHead(gsort, nw, W)}
+      <tbody>{gridBody({ S, C, rows, gsort, gsel, ed, done })}</tbody></table> : null}
     <Hsb />
   </div>;
 }
