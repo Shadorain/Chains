@@ -1304,6 +1304,20 @@ try {
     {const sec = k => $(`#dr details[data-sec=${k}]`);
       ok($('#f-name') && $('#f-status') && $('#f-owner') && $('#f-due') && !$('#f-name').closest('details') && !$('#f-status').closest('details') && !$('#f-due').closest('details'), 'a task\'s name, status, owner and dates sit above its sections');
       ok(sec('det') && !sec('det').open && sec('det').contains($('#f-key')) && sec('det').contains($('#f-prio')) && sec('step').contains($('#dr [data-act=mvr]')) && sec('notes').contains($('#f-notes')), 'ticket key, priority, step buttons and notes sit in collapsed sections');
+      {const due = () => $('#f-due'), cal = () => due().parentElement.querySelector('[aria-label^="Choose date"]');
+        typeTo(due(), '12/24/2026'); await sleep(20); commit(due(), due().value); await sleep(30);
+        ok(due().value === '2026-12-24' && /Dec 24/.test($('#dr').textContent), 'a date typed as 12/24/2026 is taken and shown as 2026-12-24');
+        commit(due(), 'next tuesday-ish'); await sleep(30);
+        ok(due().value === '2026-12-24', 'a typed text that is not a date goes back to the last date');
+        cal().click(); await sleep(40);
+        ok($('.dcal [role=grid]') && $('.dcal td[aria-selected=true]')?.dataset.date === '2026-12-24' && d.activeElement === $('.dcal td[data-date="2026-12-24"]') && $('.dcal td.tdy')?.getAttribute('aria-current') === 'date'
+          && $$('.dcal th').map(t => t.textContent).join() === 'Mo,Tu,We,Th,Fr,Sa,Su', 'the calendar opens on the date, focused, weeks starting Monday, today marked');
+        $('.dcal td[data-date="2026-12-28"]').click(); await sleep(40);
+        ok(due().value === '2026-12-28' && !$('.dcal') && d.activeElement === due(), 'clicking a day picks it, closes the calendar and returns to the field');
+        cal().click(); await sleep(40); key('ArrowRight'); await sleep(10); key('PageDown'); await sleep(10); key('Enter'); await sleep(40);
+        ok(due().value === '2027-01-29', 'arrow keys and PageDown move through the calendar and Enter picks');
+        due().parentElement.querySelector('[aria-label="Clear date"]').click(); await sleep(30);
+        ok(due().value === '' && !due().parentElement.querySelector('[aria-label="Clear date"]'), 'the clear button empties the date')}
       sec('det').open = true; sec('det').dispatchEvent(new w.Event('toggle')); $('#dr [data-act=close]').click(); await sleep(30);
       await addTask();
       ok(sec('det').open && JSON.parse(w.localStorage.getItem('planner.edsec')).det === true, 'an editor section stays open for this viewer');

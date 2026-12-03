@@ -173,9 +173,10 @@ its slot today; any other hex shows as stored.
 
 Shared React pieces live in `web/src/ui/`: `controls.tsx` (`IconButton`,
 `PanelHeader`, `Segmented`, `CheckRow`, `LateFlag`), `fields.tsx` (`Select`,
-`Checkbox`, `NumberField`, `SwatchPicker`), `Dialog.tsx` (`DialogShell`),
+`Checkbox`, `NumberField`, `SwatchPicker`), `DateField.tsx` (`DateField`),
+`Dialog.tsx` (`DialogShell`),
 `menus.tsx` (`Menu`, `Item`, `Check`, `Sep`, `Pop`) and `Icon.tsx` (`Ico`).
-The page has no native select, checkbox, number or colour input: use these. Each renders the classes below and passes ids, `data-*`
+The page has no native select, checkbox, number, colour or date input: use these. Each renders the classes below and passes ids, `data-*`
 and `aria-*` through, so the styles and tests see the same markup. Use them
 rather than writing the markup again.
 
@@ -377,7 +378,7 @@ fill; compact `--ctl-sm` inside a `.panel` and the Grid. Hover darkens the
 border, focus draws `--focus`, disabled sits on `--pane`, a `readonly` value
 (a fixed address) sits on `--pane` with no border, `:user-invalid` or
 `aria-invalid="true"` turns it red. A `Select` draws the sprite's chevron
-(`--chev`), date pickers are themed, checkboxes (`.ck`) and radios are drawn
+(`--chev`), checkboxes (`.ck`) and radios are drawn
 (accent fill, `--chk` check), a file input's button is a `.btn`.
 `.srch` wraps a search input with the search icon. Opt out only with a class of
 your own look (`.ttl`, `.rq`, `.qf-q`).
@@ -426,6 +427,21 @@ it; a value outside min..max is clamped when it commits (blur or Enter) or
 loses focus, and a button is off at its limit. `onInput` gets each keystroke
 (for `soft()` edits), `onCommit` the settled value; `onFocus` also runs when a
 button takes focus, so a stepped edit has its Undo snapshot.
+
+### Date field `.datef`
+`<DateField value onChange onCommit>` from `ui/DateField.tsx`: a text input
+showing `YYYY-MM-DD` with a clear button (when it has a date) and a calendar
+button inside its right edge (`--ctl-xs`, `--ctl-sm` on touch screens). It
+takes a date typed the ways Import reads one (`2026-12-24`, `12/24/2026`,
+`24 Dec 2026`, `Dec 24 2026`); while typing only a whole date counts, and a
+text that isn't one goes back to the last date when the field commits.
+The calendar (`.menu.dcal`, on `@radix-ui/react-popover`) follows the WAI-ARIA
+date picker dialog: a `role="grid"` month with weeks starting Monday (as the
+Gantt's weeks), one focusable day moved by the arrows, PageUp/PageDown (Shift
+for a year) and Home/End, Enter or a click to pick, Esc to close. Today has
+the `--accent-line` ring and `aria-current="date"`, the date the `--solid`
+fill, days outside `min`/`max` are off. Day cells are `--ctl-sm`, `--ctl` on
+touch screens.
 
 ### Colour picker `.swp`
 `<SwatchPicker value onPick onHex onFocus>` in the feature editor: a `.btn`

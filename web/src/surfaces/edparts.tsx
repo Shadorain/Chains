@@ -5,6 +5,7 @@ import { lateHeld, rkTxt, tasksUnder, upOf } from '../model/compute';
 import type { Computed, Item, Link, Plan, RelStat } from '../model/types';
 import { beginEdit, soft } from '../state/store';
 import { go } from '../state/items';
+import { DateField } from '../ui/DateField';
 import { featDone, featLate, KindGlyph } from './rowbits';
 
 /** Children with neighbouring strings joined into one, so each run of text is one text node as in the classic markup
@@ -81,12 +82,9 @@ function pairFocus(b: HTMLButtonElement) {
 }
 /** A step or gate button: after its action, focus moves to its pair if a re-render disabled it. */
 export const act = (a: string, fn: () => void) => (e: React.MouseEvent<HTMLButtonElement>) => { const b = e.currentTarget; fn(); if (PAIR[a]) pairFocus(b) };
-const isoOk = (v: string) => /^\d{4}-\d\d-\d\d$/.test(v) && +v.slice(0, 4) >= 1900 && +v.slice(0, 4) <= 2200;
-/** A date field. Chrome reports half-typed years while typing, so only a full plausible date (or blank) is taken, and
- * the field is uncontrolled so a refused value doesn't reset its segments mid-typing. */
-export function DateIn({ value, set, ...rest }: { value: string; set: (S: Plan, v: string) => void } & React.InputHTMLAttributes<HTMLInputElement> & Record<`data-${string}`, string>) {
-  return <CommitInput type="date" value={value} onFocus={beginEdit} onChange={e => { const v = e.currentTarget.value; if ((!v || isoOk(v)) && v !== value) soft(S => set(S, v)) }}
-    onBlur={e => { const el = e.currentTarget; if (el.value && !isoOk(el.value)) el.value = value }} onCommit={() => {}} {...rest} />;
+/** A plan date field: typing a whole date or picking one edits softly, after the undo snapshot taken on focus. */
+export function DateIn({ value, set, ...rest }: { value: string; set: (S: Plan, v: string) => void; id?: string; 'aria-describedby'?: string } & Record<`data-${string}`, string>) {
+  return <DateField value={value} onFocus={beginEdit} onChange={v => soft(S => set(S, v))} {...rest} />;
 }
 /** A button that asks for a second click before it fires (Delete). */
 export function Arm({ label, armed: alabel, onFire, ...rest }: { label: string; armed: string; onFire: () => void } & React.ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string>) {
