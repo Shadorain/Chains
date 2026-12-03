@@ -23,6 +23,11 @@
 .lnk:hover{text-decoration:underline}
 .lnk:is(.inl,.rlp){display:inline;flex:none;padding:0;font-size:inherit;text-decoration:underline;white-space:normal}
 .lnk.rlp[aria-expanded=true]{font-weight:var(--w-bold)}
+/* .bare: words inside a line of text (a table head, a lane band), with no padding or size of their own; .accent: in the
+   accent colour. Pressed shows in the accent too. */
+.lnk.bare{flex:none;display:inline-flex;align-items:center;gap:var(--s2);padding:0;font:inherit;overflow:visible}
+.lnk.accent,.lnk.bare[aria-pressed=true]{color:var(--accent)}
+.lnk.accent{font-weight:var(--w-medium)}
 .lnk.bad{color:var(--red)}.lnk.late{color:var(--late);font-weight:var(--w-bold)}
 
 /* Segmented control: one choice of a few (view tabs, zoom, Gantt scale, theme, History's two lists). The chosen button

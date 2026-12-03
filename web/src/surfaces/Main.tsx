@@ -1,8 +1,7 @@
 // The main column: app bar, plan summary, sample note, toolbar (view tabs, Rows, Filter, View, Add, Undo, zoom,
 // Legend, full screen), filter summary and the four view panels. Ported from index.html's <main>, map.js renderStats,
 // views.js renderView, wiring.js renderFlt and the toolbar handlers in handlers.js.
-import * as PO from '@radix-ui/react-popover';
-import { useRef, type KeyboardEvent } from 'react';
+import { useRef, useState, type KeyboardEvent } from 'react';
 import { Gantt } from './Gantt';
 import { Grid } from './Grid';
 import { Releases } from './Releases';
@@ -15,8 +14,9 @@ import { addHome, addItem, addRel, collapseFeatures, expandAll, toggleFocus, unn
 import { download, fileSafe } from '../state/api';
 import { usePlan, useStore, useView } from '../state/hooks';
 import { archivePlan, beginEdit, store, canUndo, dismissNote, duplicatePlan, setFlt, setLines, setPrioRows, setTags, setView, soft, undo, ZMAX, ZMIN, type ViewState } from '../state/store';
+import { CheckRow, IconButton, Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
-import { Check, inFlow, Item, Menu, Pop, Sep } from '../ui/menus';
+import { Check, Item, Menu, Pop, Sep } from '../ui/menus';
 import { MapView } from './Map';
 import legendHtml from './legend.html' with { type: 'text' };
 
@@ -26,7 +26,7 @@ function AppBar() {
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (set)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk are worked out as of this date. Click to change it';
   const dl = (ext: string, text: string, type?: string) => download('relyk-chains-' + fileSafe(S.title) + ext, text, type);
   return <header className="appbar">
-    <button className="btn icon" id="rail-tg" aria-label="Show plans" title="Show plans" onClick={() => setView({ railOpen: !store.get().v.railOpen })}><Ico n="menu" /></button>
+    <IconButton icon="menu" id="rail-tg" label="Show plans" onClick={() => setView({ railOpen: !store.get().v.railOpen })} />
     <input id="ttl" className="ttl" aria-label="Plan name" value={S.title} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { S.title = v }) }}
       onBlur={e => { if (!e.target.value.trim()) soft(S => { S.title = 'Untitled plan' }) }} />
     <span id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} role="status" title={save.tip}>{save.text}</span>
@@ -110,29 +110,30 @@ function Filter({ C, v }: { C: Computed; v: ViewState }) {
   return <Pop id="flt" className="menu fl" label="Filter by status"
     trigger={<button className="btn quiet" id="flt-btn" aria-haspopup="true" aria-pressed={on} hidden={rv} disabled={rv}><Ico n="filter" /><span className="tbl">{on ? `Filter (${v.flt.hide.length})` : 'Filter'}</span><Ico n="chev-down" c="cv" /></button>}>
     <p className="fh">Show tasks that are</p>
-    {FST.map(([k, l]) => <label key={k} className="fo"><input type="checkbox" data-fs={k} checked={!v.flt.hide.includes(k)} onChange={e => hideSet(k, e.target.checked)} /><span className={'dot ' + k}></span><span className="fl1">{l}</span><span className="fc">{c[k] || 0}</span></label>)}
+    {FST.map(([k, l]) => <CheckRow key={k} cls="fo" data-fs={k} checked={!v.flt.hide.includes(k)} onChange={e => hideSet(k, e.target.checked)} inner={<><span className={'dot ' + k}></span><span className="fl1">{l}</span><span className="fc">{c[k] || 0}</span></>} />)}
     <div className="fq" role="group" aria-label="Quick picks"><button className="btn sm" data-fp="done" onClick={() => pick('done')}>Hide done</button><button className="btn sm" data-fp="stuck" onClick={() => pick('stuck')}>Blocked and waiting</button><button className="btn sm" data-fp="all" disabled={!on} onClick={() => pick('all')}>Show all</button></div>
     <p className="fn">Done also hides reached milestones and delivered externals. The open item always shows.</p>
     <p className="fh">On the map</p>
-    <label className="fo"><input type="checkbox" data-fc="" checked={v.flt.compact} onChange={e => setFlt({ ...v.flt, compact: e.target.checked })} /><span className="fl1">Close up empty steps</span></label>
+    <CheckRow cls="fo" data-fc="" checked={v.flt.compact} onChange={e => setFlt({ ...v.flt, compact: e.target.checked })} inner={<span className="fl1">Close up empty steps</span>} />
   </Pop>;
 }
 
 function Legend({ view }: { view: View }) {
-  return <PO.Root>
-    <PO.Trigger asChild aria-controls="lgd"><button className="btn quiet icon" id="lgd-btn" aria-haspopup="dialog" aria-label="Legend" title="Legend: what each colour, shape and tag means"><Ico n="info" /></button></PO.Trigger>
-    <PO.Portal>
-      {/* Swatches use the classes the views draw with, so they can't drift. data-v lists the views an entry applies to. */}
-      <PO.Content id="lgd" className="lgd" aria-labelledby="lgd-h" tabIndex={-1} data-view={view === 'map' || view === 'gantt' ? view : 'list'} side="bottom" align="start" sideOffset={6} collisionPadding={8} sticky="always" style={inFlow('popover')}
-        onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}>
-        <div className="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on">{{ map: 'Dependency map', grid: 'Grid', gantt: 'Gantt', rel: 'Releases' }[view]}</span><PO.Close asChild><button className="btn icon" id="lgd-x" aria-label="Close legend" title="Close"><Ico n="x" /></button></PO.Close></div>
+  const [open, setOpen] = useState(false);
+  // Swatches use the classes the views draw with, so they can't drift. data-v lists the views an entry applies to.
+  return <Pop id="lgd" className="lgd" labelledBy="lgd-h" data={{ 'data-view': view === 'map' || view === 'gantt' ? view : 'list' }} open={open} onOpenChange={setOpen}
+    trigger={<IconButton icon="info" className="quiet" id="lgd-btn" aria-haspopup="dialog" label="Legend" title="Legend: what each colour, shape and tag means" />}>
+        <div className="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on">{{ map: 'Dependency map', grid: 'Grid', gantt: 'Gantt', rel: 'Releases' }[view]}</span><IconButton icon="x" id="lgd-x" label="Close legend" title="Close" onClick={() => setOpen(false)} /></div>
         {/* Static markup from the classic index.html, no plan data, so React needn't build it node by node. */}
         {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- legend.html is static, no plan data (hard rule 6) */}
         <div className="lgd-bd" dangerouslySetInnerHTML={{ __html: legendHtml }} />
-      </PO.Content>
-    </PO.Portal>
-  </PO.Root>;
+  </Pop>;
 }
+
+const ROWS = [
+  { v: 'tree', label: <><Ico n="tree" /><span className="tbl">Breakdown</span></>, title: 'Rows: Breakdown. Tasks grouped under their objectives and features' },
+  { v: 'prio', label: <><Ico n="rank" /><span className="tbl">Priority</span></>, title: 'Rows: Priority. One row per task, in priority order. Steps and links stay the same' },
+] as const;
 
 function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
   const rv = v.view === 'rel', map = v.view === 'map', pr = map && v.prioRows, prT = pr ? 'Priority rows have no objectives or features to expand or collapse' : undefined;
@@ -141,10 +142,7 @@ function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
   return <div className="toolbar" role="toolbar" aria-label="Plan tools">
     <Tabs view={v.view} />
     <span className="tsep" id="rows-sep" hidden={!map}></span>
-    <div className="seg" id="rows-sw" role="group" aria-label="Rows" hidden={!map}>
-      <button data-rows="tree" aria-pressed={!v.prioRows} title="Rows: Breakdown. Tasks grouped under their objectives and features" onClick={() => v.prioRows && setPrioRows(false)}><Ico n="tree" /><span className="tbl">Breakdown</span></button>
-      <button data-rows="prio" aria-pressed={v.prioRows} title="Rows: Priority. One row per task, in priority order. Steps and links stay the same" onClick={() => !v.prioRows && setPrioRows(true)}><Ico n="rank" /><span className="tbl">Priority</span></button>
-    </div>
+    <Segmented id="rows-sw" aria-label="Rows" hidden={!map} attr="data-rows" value={v.prioRows ? 'prio' : 'tree'} onPick={r => { if ((r === 'prio') !== v.prioRows) setPrioRows(r === 'prio') }} choices={ROWS} />
     <span className="tsep" id="flt-sep" hidden={rv}></span>
     <Filter C={C} v={v} />
     <Menu id="vwl" label="View options" trigger={<button className="btn quiet" id="vw-btn" hidden={rv} disabled={rv}><Ico n="view" /><span className="tbl">View</span><Ico n="chev-down" c="cv" /></button>}>
@@ -170,7 +168,7 @@ function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
       <Item data-add="ext" onSelect={() => addItem('ext')}>External dependency</Item>
       <Item data-add="rel" onSelect={addRel}>Release</Item>
     </Menu>
-    <button className="btn quiet icon" id="undo" aria-label="Undo" title="Undo (Ctrl Z)" disabled={!canUndo()} onClick={undo}><Ico n="undo" /></button>
+    <IconButton icon="undo" className="quiet" id="undo" label="Undo" title="Undo (Ctrl Z)" disabled={!canUndo()} onClick={undo} />
     <div className="zm">
       <div className="seg" role="group" aria-label="Map zoom" hidden={!map}>
         <button id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch." disabled={v.mapZ <= ZMIN + 1e-3} onClick={() => zoomBy(-1)}><Ico n="zoom-out" /></button>

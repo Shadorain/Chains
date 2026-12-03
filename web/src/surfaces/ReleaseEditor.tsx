@@ -4,7 +4,8 @@ import { RST } from '../model/core';
 import type { Computed, Release, RelStat, RelStatus } from '../model/types';
 import { moveRelGate, gateTxt } from '../state/items';
 import { beginEdit, mutate, setView, soft, type ViewState } from '../state/store';
-import { act, Arm, CheckRow, DateIn, opt, FeatDot, ItemChip, J, PanelHd, RelSay } from './edparts';
+import { CheckRow, PanelHeader } from '../ui/controls';
+import { act, Arm, DateIn, opt, FeatDot, ItemChip, J, RelSay } from './edparts';
 import { relLeft } from '../state/releases';
 import { closeEditor } from './Editor';
 
@@ -21,7 +22,7 @@ export function ReleaseEditor({ C, v, rx }: { C: Computed; v: ViewState; rx: Rel
   const rf = (f: 'name' | 'target' | 'notes', idd: string, extra: React.InputHTMLAttributes<HTMLInputElement> = {}) => <input id={idd} data-rf={f} value={r[f]} onFocus={beginEdit} onChange={e => setR(f, e.target.value)} {...extra} />;
   const chips = (ids: string[], all = true) => ids.map(d => <ItemChip key={d} C={C} d={d} all={all} />);
   return <>
-    <PanelHd title="Release" label="Close editor" onClose={closeEditor} />
+    <PanelHeader title="Release" close={{ label: 'Close editor', 'data-act': 'close', onClick: closeEditor }} />
     <div className={'info' + (rx.ts.length && !lp.length ? ' ready' : '')}>{!rx.ts.length ? J(<b>No tasks yet</b>, '. Assign a feature or task to this release to see what is left.')
       : lp.length ? J(<b>Left to release:</b>, ' ', lp.map((p, i) => [i ? ' · ' : '', <button className="lnk rlp" id={'rl-' + p.k} data-rl={p.k} aria-expanded={p.k === lk} onClick={() => setLst(p.k === lk ? null : p.k)}>{p.t}</button>]))
       : r.status === 'released' ? J(<b>Released</b>, '. Every task in it is done.') : J(<b>Ready to release</b>, '. Every task in it is done and nothing it waits on is still open.')}</div>

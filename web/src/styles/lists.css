@@ -54,8 +54,6 @@ html.gndrag,html.gndrag *{cursor:col-resize!important;user-select:none}
 .gt tr.obj td.rn,.gt tr.feat td.rn{background:var(--chrome)}
 /* Lane bands (Milestones, External dependencies): a quiet labelled divider, not a solid bar. */
 .gt tr.lane td{background:var(--chrome);color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-bold);height:32px;border-top:1px solid var(--hair);border-bottom-color:var(--hair)}
-.glink{display:inline-flex;align-items:center;gap:var(--s2);background:none;border:0;padding:0;color:var(--accent);cursor:pointer;font-weight:var(--w-medium);font-size:var(--t-sm)}
-.glink:hover{text-decoration:underline}
 .gt td.ed{cursor:cell}
 .gt td.ro{color:var(--mute)}
 .gt td.sel{box-shadow:inset 0 0 0 2px var(--accent)}
@@ -70,7 +68,6 @@ html.gndrag,html.gndrag *{cursor:col-resize!important;user-select:none}
 .gt tr.addr td.nmc{cursor:pointer}
 .gt tr.addr td.nmc:hover{text-decoration:underline}
 .gt .fcs{left:0}
-.gt .gsb{border:0;background:none;padding:0;font:inherit;color:inherit;cursor:pointer}.gt .gsb:hover{text-decoration:underline}.gt .gsb[aria-pressed=true]{color:var(--accent)}
 .gt tr.lane.np td{background:var(--pane);color:var(--mute);height:30px}
 /* history panel */
 .hv,.hc{padding:var(--s3) 0;border-bottom:1px solid var(--line);font-size:var(--t-md)}

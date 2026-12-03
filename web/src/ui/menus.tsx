@@ -45,12 +45,13 @@ export function Check({ id, checked, onSelect, disabled, title, children }: { id
 }
 export const Sep = () => <DM.Separator asChild><hr /></DM.Separator>;
 
-export function Pop(p: Common & { role?: string }) {
+/** A popover; labelledBy names its heading instead of label, data its data-* attributes (the Legend's data-view). */
+export function Pop(p: Common & { role?: string; labelledBy?: string; data?: Partial<Record<`data-${string}`, string>> }) {
   const [open, setOpen] = useOpen(p);
   return <PO.Root open={open} onOpenChange={setOpen}>
     <PO.Trigger asChild aria-controls={p.id}>{p.trigger}</PO.Trigger>
     <PO.Portal>
-      <PO.Content id={p.id} className={p.className ?? 'menu'} aria-label={p.label} role={p.role} tabIndex={-1} {...place}
+      <PO.Content {...p.data} id={p.id} className={p.className ?? 'menu'} aria-label={p.label} aria-labelledby={p.labelledBy} role={p.role} tabIndex={-1} {...place}
         style={inFlow('popover')}
         // The classic popovers focus themselves, not their first field.
         onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}>

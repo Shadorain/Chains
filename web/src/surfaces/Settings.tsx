@@ -1,7 +1,6 @@
 // App Settings (decisions 34, 40): the viewer's own preferences, kept in this browser, plus where plans are stored and the
 // server's integrations. A Radix Dialog with Radix Tabs, rendered on the classic markup (#apd.ov > .dlg.aps, one
 // section[data-apsec] per tab). The last section shown opens again (planner.apsec). Plan settings are per plan, in More.
-import * as Dialog from '@radix-ui/react-dialog';
 import * as Tabs from '@radix-ui/react-tabs';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { sample, todayIso } from '../model/core';
@@ -10,6 +9,8 @@ import { useStore } from '../state/hooks';
 import { K, LS } from '../state/prefs';
 import { resetSizes as resetAllSizes } from '../state/sizes';
 import { newPlan, setLines, setTags, setTheme, toast } from '../state/store';
+import { CheckRow, IconButton } from '../ui/controls';
+import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
 import { Integrations, useIntegrations } from './Integrations';
 import { Conn, NameInput, ThemeSeg } from './shared';
@@ -27,9 +28,9 @@ function MapPrefs() {
   const lines = useStore(s => s.v.linesOn), tags = useStore(s => s.v.tagsOn), [edmore, setEdmore] = useState(LS.get(K.edmore) === '1');
   const resetSizes = () => { resetAllSizes(); toast('Sizes and zoom are back to their defaults.') };
   return <>
-    <div className="aprow"><span>Dependency lines</span><label className="ckf"><input type="checkbox" id="ap-lines" checked={lines} onChange={e => setLines(e.target.checked)} /><span>Draw every dependency line on the map<kbd className="vkb">L</kbd></span></label></div>
-    <div className="aprow"><span>Link tags</span><label className="ckf"><input type="checkbox" id="ap-tags" checked={tags} onChange={e => setTags(e.target.checked)} /><span>Label every line with its type and lag<kbd className="vkb">T</kbd></span></label></div>
-    <div className="aprow"><span>Editor</span><label className="ckf"><input type="checkbox" id="ap-edmore" checked={edmore} onChange={e => { setEdmore(e.target.checked); LS.set(K.edmore, e.target.checked ? '1' : '0') }} /><span>Start with <i>More options</i> open</span></label></div>
+    <div className="aprow"><span>Dependency lines</span><CheckRow cls="ckf" id="ap-lines" checked={lines} onChange={e => setLines(e.target.checked)} inner={<span>Draw every dependency line on the map<kbd className="vkb">L</kbd></span>} /></div>
+    <div className="aprow"><span>Link tags</span><CheckRow cls="ckf" id="ap-tags" checked={tags} onChange={e => setTags(e.target.checked)} inner={<span>Label every line with its type and lag<kbd className="vkb">T</kbd></span>} /></div>
+    <div className="aprow"><span>Editor</span><CheckRow cls="ckf" id="ap-edmore" checked={edmore} onChange={e => { setEdmore(e.target.checked); LS.set(K.edmore, e.target.checked ? '1' : '0') }} inner={<span>Start with <i>More options</i> open</span>} /></div>
     <div className="apacts"><button className="btn" id="ap-lay" aria-describedby="ap-lay-h" onClick={resetSizes}>Reset sizes and zoom</button><p className="hint" id="ap-lay-h">Panel, column, step and timeline sizes, and the map zoom.</p></div>
   </>;
 }
@@ -61,14 +62,9 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
     const i = secs.findIndex(s => s.k === cur), n = secs[(i + d + secs.length) % secs.length]!; e.preventDefault(); pick(n.k);
     list.current?.querySelector<HTMLElement>(`[data-aps="${n.k}"]`)?.focus();
   };
-  return <Dialog.Root open={open} onOpenChange={o => { if (!o) close() }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="ov" id="apd">
-        <Dialog.Content className="dlg aps" aria-modal="true" aria-labelledby="aph" aria-describedby="aps-say"
-          // The classic dialogs close only from their buttons and Esc, never from a click on the backdrop.
-          onPointerDownOutside={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}
-          onOpenAutoFocus={e => { e.preventDefault(); document.getElementById(cur === 'gen' ? 'ap-me' : 'ap-tab-' + cur)?.focus() }}>
-          <div className="aps-hd"><h2 id="aph">Settings</h2><p className="aps-say" id="aps-say">Yours, in this browser. Plan settings are in <b>More</b>.</p><button className="btn icon" id="ap-x" aria-label="Close settings" title="Close" onClick={close}><Ico n="x" /></button></div>
+  return <DialogShell open={open} onClose={close} ovId="apd" className="aps" labelledBy="aph" describedBy="aps-say"
+    onOpenAutoFocus={e => { e.preventDefault(); document.getElementById(cur === 'gen' ? 'ap-me' : 'ap-tab-' + cur)?.focus() }}>
+          <div className="aps-hd"><h2 id="aph">Settings</h2><p className="aps-say" id="aps-say">Yours, in this browser. Plan settings are in <b>More</b>.</p><IconButton icon="x" id="ap-x" label="Close settings" title="Close" onClick={close} /></div>
           <Tabs.Root className="aps-bd" value={cur} onValueChange={pick} orientation="vertical" activationMode="automatic">
             <Tabs.List className="aps-nav" aria-label="Settings sections" ref={list} onKeyDown={key} loop>
               {/* Radix focuses a tab from script on mousedown, which Chrome rings (focus-visible) because the dialog opened by
@@ -82,8 +78,5 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
             </Tabs.Content>)}
           </Tabs.Root>
           <div className="btns aps-ft"><button className="btn pri" id="ap-done" onClick={close}>Done</button></div>
-        </Dialog.Content>
-      </Dialog.Overlay>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  </DialogShell>;
 }

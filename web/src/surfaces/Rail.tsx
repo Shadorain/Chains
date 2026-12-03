@@ -7,6 +7,7 @@ import { openRel } from '../state/actions';
 import { useStore } from '../state/hooks';
 import { K, LS } from '../state/prefs';
 import { ago, newPlan, openPlan, restorePlan, setTheme, setView, toggleArchived } from '../state/store';
+import { IconButton } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
 import { Conn, MeHint, NameInput, ThemeSeg } from './shared';
@@ -41,7 +42,7 @@ function Plans() {
           extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); void restorePlan(p.id) }}>Restore</button> : null} />)
           : <p className="pe">{showArch ? 'No archived plans.' : qv ? 'No plans match.' : 'No plans yet.'}</p>}
       </nav>
-    </RailSec><button className="btn icon sm rarch" id="show-arch" aria-pressed={showArch} aria-label={archL} title={archL} onClick={toggleArchived}><Ico n="archive" /></button></div>
+    </RailSec><IconButton icon="archive" className="sm rarch" id="show-arch" aria-pressed={showArch} label={archL} onClick={toggleArchived} /></div>
   </>;
 }
 
@@ -83,7 +84,7 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
     {/* Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. */}
     <div className="rail-ft">
       <Account openSettings={openSettings} />
-      <button className="btn icon sm" id="app-set" aria-label="Settings" title="Settings: you, this browser and the server" onClick={openSettings}><Ico n="settings" /></button>
+      <IconButton icon="settings" className="sm" id="app-set" label="Settings" title="Settings: you, this browser and the server" onClick={openSettings} />
     </div>
   </aside>;
 }

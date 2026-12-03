@@ -1,7 +1,6 @@
 // Quick find (Ctrl/Cmd+K, /, View > Find an item) and the Keyboard shortcuts panel (?), from find.js. Both are Radix
 // dialogs on the classic markup (.ov.top > .dlg.flush.qf-dlg). While one is open it takes the keys it answers, so the
 // page underneath doesn't act on them; Keys.tsx skips keys while any dialog is open.
-import * as Dialog from '@radix-ui/react-dialog';
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { KIND, LBL, RST, tkKey } from '../model/core';
 import { tasksUnder } from '../model/compute';
@@ -12,6 +11,8 @@ import { cell } from '../state/cell';
 import { usePlan, useView } from '../state/hooks';
 import { setView, store } from '../state/store';
 import { useBack } from '../ui/back';
+import { PanelHeader } from '../ui/controls';
+import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
 
 const QF_MAX = 50;
@@ -55,14 +56,8 @@ const icon = (h: Hit) => <span className="qf-ic">{h.kind === 'rel' ? <Ico n="fla
 
 function Wrap({ id, label, open, onClose, onKey, focus, children }: { id: string; label: string; open: boolean; onClose: () => void; onKey: (e: KeyboardEvent) => void; focus: () => HTMLElement | null; children: ReactNode }) {
   const back = useBack(focus);
-  return <Dialog.Root open={open} onOpenChange={o => { if (!o) onClose() }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="ov top">
-        <Dialog.Content className="dlg flush qf-dlg" id={id} aria-modal="true" aria-label={label} aria-labelledby={undefined} aria-describedby={undefined} onKeyDown={onKey}
-          onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>{children}</Dialog.Content>
-      </Dialog.Overlay>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  return <DialogShell open={open} onClose={onClose} top className="flush qf-dlg" id={id} label={label} dismiss="any" onKeyDown={onKey}
+    onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>{children}</DialogShell>;
 }
 
 export function QuickFind() {
@@ -86,12 +81,9 @@ export function QuickFind() {
     if (e.key === 'Enter') { e.preventDefault(); pick(at); return }
     if (e.key === 'Tab') e.preventDefault();
   };
-  return <Dialog.Root open={open} onOpenChange={o => { if (!o) setView({ findOpen: false }) }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="ov top">
-        <Dialog.Content className="dlg flush qf-dlg" id="qf" aria-modal="true" aria-label="Quick find" aria-labelledby={undefined} aria-describedby={undefined} onKeyDown={key}
-          // A pick moves focus to the editor; only a plain close goes back to where it was.
-          onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
+  return <DialogShell open={open} onClose={() => setView({ findOpen: false })} top className="flush qf-dlg" id="qf" label="Quick find" dismiss="any" onKeyDown={key}
+    // A pick moves focus to the editor; only a plain close goes back to where it was.
+    onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
           <input id="qf-q" ref={qref} className="qf-q" type="text" role="combobox" aria-expanded="true" aria-controls="qf-list" aria-autocomplete="list" aria-label="Find an item or release by name, ID, ticket key or owner" autoComplete="off" spellCheck={false} placeholder="Name, ID, ticket key or owner"
             aria-activedescendant={hits.length ? 'qf-o' + at : undefined} value={q} onChange={e => { setQ(e.target.value); setAt(0) }} />
           <ul id="qf-list" className="qf-list" role="listbox" aria-label="Matches" onMouseDown={e => e.preventDefault()}>
@@ -101,10 +93,7 @@ export function QuickFind() {
             {all.length > QF_MAX ? <li className="qf-none" role="presentation">{`Showing the first ${QF_MAX} of ${all.length}. Type more to narrow it down.`}</li> : null}
           </ul>
           <p className="qf-foot"><span className="qf-fk"><kbd>↑</kbd><kbd>↓</kbd>{' choose · '}</span><kbd>Enter</kbd>{' open · '}<kbd>Esc</kbd>{' close · '}<kbd>?</kbd>{' all shortcuts'}</p>
-        </Dialog.Content>
-      </Dialog.Overlay>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  </DialogShell>;
 }
 
 const QF_KEYS: [string, string][] = [
@@ -128,7 +117,7 @@ export function Shortcuts() {
   const open = keysOpen.use(), x = useRef<HTMLButtonElement>(null);
   const key = (e: KeyboardEvent) => { if (e.key === 'Tab') e.preventDefault(); if (e.key === '?') { e.preventDefault(); keysOpen.set(false) } };
   return <Wrap id="qf-keys" label="Keyboard shortcuts" open={open} onClose={() => keysOpen.set(false)} onKey={key} focus={() => x.current}>
-    <div className="panel-hd"><h2>Keyboard shortcuts</h2><button className="btn icon" data-qfx="" ref={x} aria-label="Close" title="Close" onClick={() => keysOpen.set(false)}><Ico n="x" /></button></div>
+    <PanelHeader title="Keyboard shortcuts" close={{ label: 'Close', 'data-qfx': '', ref: x, onClick: () => keysOpen.set(false) }} />
     {/* A shortcut's text split at its separators: fixed for each shortcut, so a part's place is its identity. */}
     {/* eslint-disable-next-line @eslint-react/no-array-index-key */}
     <dl className="qf-kl">{QF_KEYS.map(([k, d]) => <Fragment key={k}><dt>{k.split(/(, or |, | \+ )/).map((p, i) => i % 2 ? p : <kbd key={i}>{p}</kbd>)}</dt><dd>{d}</dd></Fragment>)}</dl>

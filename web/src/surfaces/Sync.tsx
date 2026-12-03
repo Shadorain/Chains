@@ -1,7 +1,6 @@
 // A plan's live sync (sync.js): Plan settings > Live sync (LiveSync, mounted by the editor drawer), the Send changes
 // dialog (#syd), and SyncRunner (mounted by App), which takes a newer cached pull on opening a plan and every minute.
 // The server pulls and caches issues; the page runs them through the import's matcher (model/sync.ts). Never deletes.
-import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { okUrl, tkUrl } from '../model/core';
 import { syncApply, syncGone, syncPending, type Change, type SyncState } from '../model/sync';
@@ -12,6 +11,7 @@ import { usePlan, useStore } from '../state/hooks';
 import { K, LS, SS } from '../state/prefs';
 import { ago, flush, isConflicted, mutate, store, toast } from '../state/store';
 import { useBack } from '../ui/back';
+import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
 import { reloadHist } from './History';
 import { Chip, type Intg } from './Integrations';
@@ -92,20 +92,13 @@ async function send() {
 
 function SendChanges() {
   const o = out.use(), back = useBack(() => document.getElementById('syd-go'));
-  return <Dialog.Root open={!!o} onOpenChange={v => { if (!v) out.set(null) }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="ov" id="syd">
-        <Dialog.Content className="dlg" aria-modal="true" aria-labelledby="sydh" aria-describedby={undefined} onPointerDownOutside={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}
-          onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
+  return <DialogShell open={!!o} onClose={() => out.set(null)} ovId="syd" labelledBy="sydh" onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
           {o ? <><h2 id="sydh">{'Send changes to ' + o.label}</h2><p id="syd-say">{`${o.say.length} ${o.say.length === 1 ? 'change goes' : 'changes go'} to ${o.label}, as you. Each one is added to History.`}</p>
             {/* A read-only summary of the changes to send, built once per opening. */}
             {/* eslint-disable-next-line @eslint-react/no-array-index-key */}
             <ul id="syd-l" className="hint">{o.say.map((s, i) => <li key={i}>{s}</li>)}</ul></> : null}
           <div className="btns"><button className="btn pri" id="syd-go" onClick={send}>Send</button><button className="btn" id="syd-x" onClick={() => out.set(null)}>Cancel</button></div>
-        </Dialog.Content>
-      </Dialog.Overlay>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  </DialogShell>;
 }
 
 const Appset = () => <button className="lnk inl" data-appset="" onClick={() => openSettings()}>Settings</button>;

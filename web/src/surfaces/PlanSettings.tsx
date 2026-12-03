@@ -4,7 +4,8 @@ import type { Plan } from '../model/types';
 import { mutate } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { LiveSync } from './Sync';
-import { CommitInput, J, PanelHd } from './edparts';
+import { PanelHeader } from '../ui/controls';
+import { CommitInput, J } from './edparts';
 import { closeEditor } from './Editor';
 
 // ------------------------------------------------------------------ Plan settings
@@ -13,7 +14,7 @@ export function PlanSettings({ S, openSettings }: { S: Plan; openSettings: () =>
   const tw = S.taskW, kl = S.taskLabel === 'key', n = Object.keys(S.stepW || {}).length;
   const set = (fn: (S: Plan) => void) => mutate(fn);
   return <>
-    <PanelHd title="Plan settings" label="Close plan settings" onClose={closeEditor} />
+    <PanelHeader title="Plan settings" close={{ label: 'Close plan settings', 'data-act': 'close', onClick: closeEditor }} />
     <p className="dsay scope"><Ico n="info" /><span>{'For everyone on this plan. Your own name, theme and map preferences are in '}<button className="lnk inl" data-appset="" onClick={openSettings}>Settings</button>{' at the foot of the sidebar.'}</span></p>
     <p className="dsay">Late starts, overdue work and risks are worked out as of the status date.</p>
     <label className="field">Status date{S.cal.asof ? null : <span className="muted">{` · blank, so today (${fd(dn(todayIso())!)})`}</span>}<CommitInput id="c-asof" data-cf="asof" type="date" value={S.cal.asof} onCommit={v => set(S => { S.cal.asof = okd(v) })} /></label>

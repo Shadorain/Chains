@@ -1,13 +1,14 @@
 // The History panel (history.js) and Save version (wiring.js verOpen, #vdl): the change log and the saved versions of the
 // open plan, restore and download a version, and name the current point. aside#hp is always there; it has content only
 // while v.histOpen, as the classic renderHist() emptied it.
-import * as Dialog from '@radix-ui/react-dialog';
 import { useEffect, useRef, useState } from 'react';
 import { api, ApiError, download, fileSafe } from '../state/api';
 import { cell } from '../state/cell';
 import { usePlan, useStore, useView } from '../state/hooks';
 import { conflict, dtFmt, flush, restored, setView, store, toast, versionSaved } from '../state/store';
 import { useBack } from '../ui/back';
+import { PanelHeader, Segmented } from '../ui/controls';
+import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
 import { go } from '../state/items';
 
@@ -94,9 +95,9 @@ export function History() {
   const open = useView().histOpen, t = tab.use();
   useOutsideClose(open);
   return <aside id="hp" className={'panel aux' + (open ? ' open' : '')} aria-label="History">{open ? <>
-    <div className="panel-hd"><h2>History</h2><button className="btn icon" data-hp="close" aria-label="Close history" title="Close" onClick={close}><Ico n="x" /></button></div>
+    <PanelHeader title="History" close={{ label: 'Close history', 'data-hp': 'close', onClick: close }} />
     <p className="dsay">Every save is recorded. Autosaves from one person within two minutes are grouped into one version.</p>
-    <div className="btns"><span className="seg" role="group" aria-label="Show">{([['changes', 'Change log'], ['versions', 'Versions']] as const).map(([k, l]) => <button key={k} data-ht={k} aria-pressed={t === k} onClick={() => tab.set(k)}>{l}</button>)}</span><span className="grow"></span><button className="btn" id="ver-btn" title="Name this point so you can find it here and restore it later" onClick={verOpen}>Save version</button></div>
+    <div className="btns"><Segmented aria-label="Show" attr="data-ht" value={t} onPick={tab.set} choices={[{ v: 'changes', label: 'Change log' }, { v: 'versions', label: 'Versions' }]} /><span className="grow"></span><button className="btn" id="ver-btn" title="Name this point so you can find it here and restore it later" onClick={verOpen}>Save version</button></div>
     <HistList />
   </> : null}</aside>;
 }
@@ -133,16 +134,9 @@ export function SaveVersion() {
       if (store.get().v.histOpen) { tab.set('versions'); reloadHist(); setTimeout(() => document.getElementById('ver-btn')?.focus()) }
     } catch (e) { const err = e as ApiError; if (err.status === 409) conflict(err.body); else toast('Could not save the version: ' + err.message) }
   };
-  return <Dialog.Root open={open} onOpenChange={o => { if (!o) vdl.set(false) }}>
-    <Dialog.Portal>
-      <Dialog.Overlay className="ov" id="vdl">
-        <Dialog.Content className="dlg" aria-modal="true" aria-labelledby="vdh" aria-describedby={undefined} onPointerDownOutside={e => e.preventDefault()} onInteractOutside={e => e.preventDefault()}
-          onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
+  return <DialogShell open={open} onClose={() => vdl.set(false)} ovId="vdl" labelledBy="vdh" onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
           <h2 id="vdh">Save a named version</h2><p>Name this point so you can find it in History and restore it later.</p>
           <label className="field">Version name<input id="vdn" ref={ref} placeholder="e.g. Baseline after PI planning" onKeyDown={e => { if (e.key === 'Enter') void save() }} /></label>
           <div className="btns"><button className="btn pri" id="vd-save" onClick={save}>Save version</button><button className="btn" id="vd-close" onClick={() => vdl.set(false)}>Cancel</button></div>
-        </Dialog.Content>
-      </Dialog.Overlay>
-    </Dialog.Portal>
-  </Dialog.Root>;
+  </DialogShell>;
 }

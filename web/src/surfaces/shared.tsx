@@ -3,6 +3,7 @@ import type { Ref } from 'react';
 import { useStore } from '../state/hooks';
 import type { Theme } from '../state/prefs';
 import { saveMe, typeMe } from '../state/store';
+import { Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 
 /** Where plans are kept: one line in the account menu and in Settings (every .conn). store.js connSet(). */
@@ -13,11 +14,9 @@ export function Conn({ id }: { id: string }) {
   </div>;
 }
 
-const THEMES: [Theme, string, string][] = [['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']];
+const THEMES = ([['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']] as const).map(([v, icon, l]) => ({ v, label: <><Ico n={icon} />{l}</> }));
 export function ThemeSeg({ labelledBy, theme, onPick }: { labelledBy: string; theme: Theme; onPick: (t: Theme) => void }) {
-  return <div className="seg thm" role="group" aria-labelledby={labelledBy}>
-    {THEMES.map(([v, icon, l]) => <button key={v} data-thm={v} aria-pressed={theme === v} onClick={() => onPick(v)}><Ico n={icon} />{l}</button>)}
-  </div>;
+  return <Segmented className="thm" aria-labelledby={labelledBy} attr="data-thm" choices={THEMES} value={theme} onPick={onPick} />;
 }
 
 /** Your name: typed into either field (account menu, Settings) both show it; saved when the field commits (change). */
