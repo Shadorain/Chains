@@ -1,0 +1,167 @@
+// The request handler: security headers on every reply, the Host/Origin/Content-Type gate, body limits, the page's
+// static files, and dispatch to the plan and integration endpoints (server.py's Api class).
+import type { Server } from "bun";
+import { CFG, MAX_BODY, VERSION, WRITE_METHODS } from "./config";
+import { tx } from "./db";
+import { routeInt } from "./integrations/routes";
+import { dumps, head, isDict, loads, lstripChars, parseQs, pyInt, strftime, strip, unquote, urlparse, ValueErr, type Dict } from "./py";
+import { route, type Reply } from "./routes";
+import { blocked } from "./security";
+import { contentType, type StaticFiles } from "./static";
+
+const SERVER = "Relyk-Chains/" + VERSION;
+const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"];
+
+function log(line: string): void {
+  if (process.env.PLANNER_QUIET) return;
+  process.stderr.write(`${strftime("%H:%M:%S")} ${line}\n`);
+}
+
+function sendBytes(code: number, data: Uint8Array | string, ctype: string, cache = "no-store", close = false): Response {
+  const h: Record<string, string> = {
+    Server: SERVER,
+    "Content-Type": ctype,
+    "Cache-Control": cache,
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "no-referrer",
+    "Content-Security-Policy": CFG.csp,
+  };
+  if (close) h.Connection = "close";
+  return new Response(data, { status: code, headers: h });
+}
+
+
+/** BaseHTTPRequestHandler's reply to a method it has no do_ handler for. */
+function unsupported(method: string): Response {
+  const esc = method.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#x27;");
+  const body = `<!DOCTYPE HTML>
+<html lang="en">
+    <head>
+        <meta charset="utf-8">
+        <title>Error response</title>
+    </head>
+    <body>
+        <h1>Error response</h1>
+        <p>Error code: 501</p>
+        <p>Message: Unsupported method (&#x27;${esc}&#x27;).</p>
+        <p>Error code explanation: 501 - Server does not support this operation.</p>
+    </body>
+</html>
+`;
+  return new Response(method === "HEAD" ? null : body, {
+    status: 501, headers: { Server: SERVER, Connection: "close", "Content-Type": "text/html;charset=utf-8" },
+  });
+}
+
+/** The first UTF-8 error in b, worded as Python's UnicodeDecodeError, or null. */
+export function utf8Error(b: Uint8Array): string | null {
+  const cont = (i: number, lo = 0x80, hi = 0xbf) => i < b.length && b[i]! >= lo && b[i]! <= hi;
+  for (let i = 0; i < b.length;) {
+    const c = b[i]!;
+    let need = 0, lo = 0x80, hi = 0xbf;
+    if (c < 0x80) { i++; continue; }
+    if (c >= 0xc2 && c <= 0xdf) need = 1;
+    else if (c >= 0xe0 && c <= 0xef) { need = 2; if (c === 0xe0) lo = 0xa0; if (c === 0xed) hi = 0x9f; }
+    else if (c >= 0xf0 && c <= 0xf4) { need = 3; if (c === 0xf0) lo = 0x90; if (c === 0xf4) hi = 0x8f; }
+    const msg = (n: number, why: string) => (n > 1
+      ? `'utf-8' codec can't decode bytes in position ${i}-${i + n - 1}: ${why}`
+      : `'utf-8' codec can't decode byte 0x${c.toString(16).padStart(2, "0")} in position ${i}: ${why}`);
+    if (!need) return msg(1, "invalid start byte");
+    for (let k = 1; k <= need; k++) {
+      if (i + k >= b.length) return msg(b.length - i, "unexpected end of data");
+      if (!cont(i + k, k === 1 ? lo : 0x80, k === 1 ? hi : 0xbf)) return msg(k, "invalid continuation byte");
+    }
+    i += need + 1;
+  }
+  return null;
+}
+
+async function readBody(req: Request): Promise<Dict> {
+  const cl = req.headers.get("content-length");
+  let n: number;
+  try {
+    n = cl ? pyInt(cl) : 0;
+  } catch {
+    throw new ValueErr("Bad Content-Length");
+  }
+  if (n < 0) throw new ValueErr("Bad Content-Length");
+  if (n > MAX_BODY) throw new ValueErr("Request is too large");
+  const raw = n ? new Uint8Array(await req.arrayBuffer()) : new Uint8Array();
+  const bad = utf8Error(raw);
+  if (bad) throw new ValueErr(bad);
+  const b = loads(new TextDecoder().decode(raw) || "{}");
+  if (!isDict(b)) throw new ValueErr("Body must be a JSON object");
+  return b;
+}
+
+/** The request target: path and query as the client sent them (Bun has already resolved dot segments), with a
+ * leading "//" reduced to "/" as http.server does, so it never reads as a host name. */
+function target(url: string): string {
+  const at = url.indexOf("/", url.indexOf("//") + 2);
+  const t = at < 0 ? "/" : url.slice(at);
+  return t.startsWith("//") ? "/" + lstripChars(t, "/") : t;
+}
+
+export function makeHandler(files: StaticFiles) {
+
+  return async function handle(req: Request, server: Server<unknown>): Promise<Response> {
+    const method = req.method;
+    const path = target(req.url);
+    const res = await handleAny(req, server, method, path);
+    log(`"${method} ${path} HTTP/1.1" ${res.status} -`);
+    return res;
+  };
+
+  async function handleAny(req: Request, server: Server<unknown>, method: string, path: string): Promise<Response> {
+    if (!METHODS.includes(method)) return unsupported(method);
+    // http.server answers "Connection: close" when the client asked for it, as well as when it will close itself.
+    const clientClose = strip(req.headers.get("connection") ?? "").toLowerCase() === "close";
+    const sendJson = (obj: unknown, code = 200, close = false) =>
+      sendBytes(code, dumps(obj), "application/json; charset=utf-8", "no-store", close || clientClose);
+    // close: the request body (if any) was not read, so the connection can't be reused.
+    const fail = (code: number, msg: string, close = false) => sendJson({ error: msg }, code, close);
+    const url = urlparse(path);
+    const q = parseQs(url.query);
+    const parts = url.path.split("/").filter(p => p);
+    const stop = blocked(method, req.headers);
+    if (stop) return fail(stop[0], stop[1], true);
+    if (!parts.length || parts[0] !== "api") {
+      if (method !== "GET") return fail(405, "Method not allowed", true);
+      const got = files.resolve(lstripChars(url.path, "/") || "index.html");
+      if (!got) return fail(404, "Not found");
+      return sendBytes(200, got.data, contentType(got.name), "no-cache", clientClose);
+    }
+    // Read the body before touching the database, and answer after, so one slow client can't stall everyone.
+    let b: Dict = {};
+    if (WRITE_METHODS.includes(method)) {
+      try {
+        b = await readBody(req);
+      } catch (e) {
+        if (e instanceof SyntaxError) return fail(400, "Body is not valid JSON", true);
+        if (e instanceof RangeError) return fail(400, "Body is nested too deeply", true);
+        if (e instanceof ValueErr) return fail(400, e.message, true);
+        throw e;
+      }
+    }
+    const user = head(strip(unquote(req.headers.get("x-user") ?? "")) || "unknown", 80);
+    let res: Reply;
+    try {
+      // Integration calls wait on outside servers, so they run their own short transactions between calls.
+      if (parts[1] === "integrations" || (parts.length === 4 && parts[1] === "plans" && (parts[3] === "sync" || parts[3] === "push"))) {
+        const ip = server.requestIP(req)?.address ?? "";
+        res = await routeInt(method, parts.slice(1), b, user, ip.startsWith("::ffff:") ? ip.slice(7) : ip, req.headers.get("x-admin-token") ?? "");
+      } else {
+        res = tx(con => route(method, parts.slice(1), q, b, con, user));
+      }
+    } catch (e) {
+      // A stored blob that doesn't parse is json.loads's ValueError in server.py.
+      if (e instanceof ValueErr || e instanceof SyntaxError) res = [{ error: e.message }, 400];
+      else { // keep the server up; details go to the log, not the client
+        log(`error: ${e instanceof Error ? `${e.constructor.name}(${JSON.stringify(e.message)})` : String(e)}`);
+        res = [{ error: "Server error" }, 500];
+      }
+    }
+    return sendJson(res[0], res[1]);
+  }
+}

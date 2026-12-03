@@ -29,13 +29,17 @@ checkout's root (gitignored). Read it if it exists.
 
 ## Hard rules
 
-1. **No runtime dependencies.** `server.py` is Python 3.8+ standard library
-   only. The page is plain HTML, CSS and classic scripts: no frameworks,
-   packages, modules, build step, CDN, web fonts or outside assets. Dev
-   tooling under `tests/` is fine.
+1. **No runtime dependencies.** The server is TypeScript on Bun in `server/`,
+   using only Bun's built-ins (`Bun.serve`, `bun:sqlite`), and ships as one
+   compiled binary per platform (`bun run build`; decision 45). `server.py`,
+   Python 3.8+ standard library only, stays until the cutover (R3) and must
+   keep matching it: a server change goes into both, and the Python tests pass
+   against both. The page is plain HTML, CSS and classic scripts: no
+   frameworks, packages, modules, build step, CDN, web fonts or outside assets.
+   Dev tooling (`tests/`, `package.json` devDependencies) is fine.
 2. **Never touch real data.** `data/` holds the owner's live `planner.db`.
    Don't read, change or commit it. Use your own folder:
-   `python3 server.py --port 8090 --data .data-dev`.
+   `bun run server/main.ts --port 8090 --data .data-dev`.
 3. **Old plans must keep loading.** Plan JSON is stored as is, in SQLite and
    in people's backup files. New fields are optional with a default in
    `norm()`; never rename or repurpose one. Schema changes are additive
@@ -56,7 +60,8 @@ checkout's root (gitignored). Read it if it exists.
 ## Run it
 
 ```sh
-python3 server.py --port 8090 --data .data-dev   # one port and folder per checkout
+bun run server/main.ts --port 8090 --data .data-dev   # one port and folder per checkout
+python3 server.py --port 8090 --data .data-dev        # the legacy server, same flags
 ```
 
 Open `http://localhost:8090`, then *Settings* (gear at the foot of the sidebar) > *New sample plan*. The sample
@@ -65,7 +70,10 @@ are gitignored.
 
 ## Check before a PR
 
-1. `python3 -m unittest discover -s tests`: server API tests.
+1. `python3 -m unittest discover -s tests`: server API tests, against
+   `server.py`; then again with
+   `PLANNER_SERVER_CMD="bun run server/main.ts"` against the Bun server. After a
+   server change also `bun test server` (its unit tests) and `bun run typecheck`.
 2. `cd tests/ui && npm install && npm test`: jsdom smoke test (Node 18+), then
    the type check (`npm run typecheck`, also on its own: tsc over static/js with
    `checkJs`, about 2s). The smoke test runs its own server. Add one or two
@@ -164,7 +172,7 @@ status filter, `Store.cur` the open plan's id and rev.
   `conflicted` is set, autosave stops until the user picks *Load* or *Keep*.
   `flush()` waits for a save in flight. Test any change to
   `save`/`flush`/`openPlan` with two tabs open on one plan.
-- A save that changes only view state (`VIEW_KEYS` in `server.py`, plus each
+- A save that changes only view state (`VIEW_KEYS` in `server/config.ts` and `server.py`, plus each
   item's `collapsed`) is kept without a new rev, so browsing never causes
   conflicts. A new view-only plan field belongs in `VIEW_KEYS`.
 - Writes must be `Content-Type: application/json` from an allowed Host and
@@ -217,7 +225,7 @@ status filter, `Store.cur` the open plan's id and rev.
 - Visual choices are iterated with the owner. When one is open, pick what's
   most consistent with what's there and say so in the PR.
 - No telemetry, analytics or logins. No calls to outside hosts, with one
-  exception: integrations (decision 37), made only by `server.py`, only when
+  exception: integrations (decision 37), made only by the server, only when
   it is started with `--integrations`, only to the base URL an admin typed
   (or GitHub.com's and GitLab.com's fixed API addresses, when an admin picks
   that tab).
@@ -231,5 +239,5 @@ status filter, `Store.cur` the open plan's id and rev.
 - One issue per branch; note other findings in the PR instead of fixing them.
 - Commits: short imperative subject. PRs use the template and say
   `Closes #<n>`.
-- Never commit `data/`, `.data-*/`, `backups/`, `*.db*`, `node_modules/`,
+- Never commit `data/`, `.data-*/`, `backups/`, `*.db*`, `node_modules/`, `dist/`,
   `.wt/` or `AGENTS.local.md`.

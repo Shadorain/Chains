@@ -1,4 +1,4 @@
-"""Integration tests: server.py against fake trackers on localhost. Standard library only.
+"""Integration tests: the server (server.py, or PLANNER_SERVER_CMD) against fake trackers on localhost. Standard library only.
 
     python3 -m unittest discover -s tests -v
 
@@ -21,7 +21,7 @@ import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from test_server import ROOT, start_server, stop_server
+from test_server import ROOT, server_cmd, start_server, stop_server
 
 TOKEN = "s3cret-token-never-echoed"
 ADM = "adm-test-token-0123"
@@ -846,8 +846,9 @@ class AdminTokenTest(Base):
     def test_integrations_need_an_admin_token_to_start(self):
         import subprocess
         import sys
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "server.py"), "--port", "0", "--data", self.tmp, "--integrations"],
-                           capture_output=True, text=True, timeout=20, env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
+        r = subprocess.run(server_cmd() + ["--port", "0", "--data", self.tmp, "--integrations"],
+                           capture_output=True, text=True, timeout=20, cwd=ROOT,
+                           env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("--integrations-admin-token", r.stderr)
 
@@ -1020,9 +1021,9 @@ class AdminTokenSourceTest(unittest.TestCase):
             self.assertEqual((j["admin_ok"], j["admin_from"]), (True, "file"))
         finally:
             stop_server(proc)
-        r = subprocess.run([sys.executable, os.path.join(ROOT, "server.py"), "--port", "0", "--data", os.path.join(tmp, "d2"),
+        r = subprocess.run(server_cmd() + ["--port", "0", "--data", os.path.join(tmp, "d2"),
                             "--integrations", "--integrations-admin-token", "short"], capture_output=True, text=True, timeout=20,
-                           env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
+                           cwd=ROOT, env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=""))
         self.assertNotEqual(r.returncode, 0)
         self.assertIn("shows the token", r.stderr)
         self.assertIn("16 characters", r.stderr)
@@ -1031,8 +1032,8 @@ class AdminTokenSourceTest(unittest.TestCase):
         tmp = tempfile.mkdtemp(prefix="planner-int-")
         self.addCleanup(shutil.rmtree, tmp, True)
         start = lambda tok: subprocess.run(
-            [sys.executable, os.path.join(ROOT, "server.py"), "--port", "0", "--data", tmp, "--integrations", "--backups", "0",
-             "--host", "127.0.0.1"], capture_output=True, text=True, timeout=5,
+            server_cmd() + ["--port", "0", "--data", tmp, "--integrations", "--backups", "0",
+             "--host", "127.0.0.1"], capture_output=True, text=True, timeout=5, cwd=ROOT,
             env=dict(os.environ, PLANNER_INTEGRATIONS_ADMIN_TOKEN=tok, PLANNER_QUIET="1"))
         r = start("twelve-chars")
         self.assertIn("16 characters", r.stderr)  # a new install

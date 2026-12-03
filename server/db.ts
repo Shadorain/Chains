@@ -1,0 +1,153 @@
+// planner.db (schema, upgrades, one connection) and the owner-only secrets file that holds tracker tokens.
+import { Database } from "bun:sqlite";
+import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
+import { join } from "node:path";
+import { CFG } from "./config";
+import { dumps, truthy, type Dict } from "./py";
+
+const SCHEMA = `
+CREATE TABLE IF NOT EXISTS plans(
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, created REAL, updated REAL,
+  updated_by TEXT, rev INTEGER NOT NULL DEFAULT 0,
+  archived INTEGER NOT NULL DEFAULT 0, data TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS versions(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  rev INTEGER, ts REAL, user TEXT, note TEXT, nchanges INTEGER DEFAULT 0,
+  data TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_versions_plan ON versions(plan_id, id);
+CREATE TABLE IF NOT EXISTS changes(
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  plan_id TEXT NOT NULL REFERENCES plans(id) ON DELETE CASCADE,
+  rev INTEGER, ts REAL, user TEXT, item_id TEXT, item_type TEXT,
+  item_name TEXT, field TEXT, old TEXT, new TEXT);
+CREATE INDEX IF NOT EXISTS ix_changes_plan ON changes(plan_id, id);
+CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(plan_id, item_id, id);
+`;
+
+const INT_SCHEMA = `
+CREATE TABLE IF NOT EXISTS integrations(
+  id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, can_write INTEGER NOT NULL DEFAULT 0,
+  can_create INTEGER NOT NULL DEFAULT 0, interval INTEGER NOT NULL DEFAULT 0, cfg TEXT NOT NULL DEFAULT '{}',
+  token TEXT NOT NULL DEFAULT '', updated REAL, updated_by TEXT, tested TEXT);
+CREATE TABLE IF NOT EXISTS int_pulls(
+  int_id TEXT NOT NULL, scope TEXT NOT NULL, ts REAL, records TEXT, error TEXT, error_ts REAL,
+  PRIMARY KEY(int_id, scope));
+CREATE TABLE IF NOT EXISTS int_follow(
+  int_id TEXT NOT NULL, scope TEXT NOT NULL, first_ts REAL NOT NULL, PRIMARY KEY(int_id, scope));
+`;
+
+// Integration tokens live here, not in planner.db, so copies of the database (backups, a file sent for support)
+// never carry them. {"tokens": {kind: token}, "admin": sha256 of a grandfathered short admin token}.
+const SECRETS_FILE = "secrets.json";
+export let SECRETS: { tokens: Record<string, string>; admin?: string } = { tokens: {} };
+
+// One connection for the process. bun:sqlite calls are synchronous on the one JS thread, so each request's
+// statements run without interleaving, which is what server.py's LOCK gave it.
+let con: Database | null = null;
+
+export function db(): Database {
+  if (!con) {
+    con = new Database(join(CFG.data, "planner.db"), { create: true });
+    con.run("PRAGMA busy_timeout=30000");
+    con.run("PRAGMA foreign_keys=ON");
+  }
+  return con;
+}
+
+/** Run fn in one transaction: committed when it returns, rolled back when it throws (server.py's `with con:`). */
+export function tx<T>(fn: (c: Database) => T): T {
+  const c = db();
+  return c.transaction(() => fn(c))();
+}
+
+/** Owner-only. The umask covers new files; this fixes ones made before it was set, and by older versions. */
+export function privateFile(path: string): void {
+  try {
+    chmodSync(path, 0o600);
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
+}
+
+/** Write the secrets file atomically, mode 600, then make it current. */
+export function secretsSave(next: typeof SECRETS): void {
+  const path = join(CFG.data, SECRETS_FILE);
+  const tmp = path + ".part";
+  const fd = openSync(tmp, "w", 0o600);
+  try {
+    writeSync(fd, dumps(next));
+  } finally {
+    closeSync(fd);
+  }
+  privateFile(tmp); // the mode above only applies when the file is new
+  renameSync(tmp, path);
+  SECRETS = next;
+}
+
+export const secretToken = (kind: string) => SECRETS.tokens[kind] ?? "";
+
+export function setSecretToken(kind: string, tok: string): void {
+  if (tok !== secretToken(kind)) {
+    const toks: Record<string, string> = {};
+    for (const [k, v] of Object.entries(SECRETS.tokens)) if (k !== kind) toks[k] = v;
+    if (tok) toks[kind] = tok;
+    secretsSave({ ...SECRETS, tokens: toks });
+  }
+}
+
+/** Create or upgrade planner.db and load the secrets file. Returns true for an install that used integrations
+ * before tokens moved out of the database (its admin token may predate the 16-character minimum). */
+export function initDb(): boolean {
+  mkdirSync(CFG.data, { recursive: true });
+  const path = join(CFG.data, SECRETS_FILE);
+  let fresh: boolean;
+  let raw: string | null = null;
+  try {
+    raw = readFileSync(path, "utf-8");
+  } catch (e) {
+    if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  }
+  if (raw !== null) {
+    const s = JSON.parse(raw) as Dict;
+    const toks: Record<string, string> = {};
+    const t = s.tokens;
+    if (t && typeof t === "object") {
+      for (const [k, v] of Object.entries(t)) if (typeof v === "string" && v) toks[k] = v;
+    }
+    SECRETS = { tokens: toks, admin: truthy(s.admin) ? (s.admin as string) : "" };
+    fresh = false;
+  } else {
+    SECRETS = { tokens: {} };
+    fresh = true;
+  }
+  const c = db();
+  let old: Record<string, string> = {};
+  let used = false;
+  c.run("PRAGMA journal_mode=WAL");
+  c.transaction(() => {
+    c.run(SCHEMA);
+    c.run(INT_SCHEMA);
+    // When a version row was first made, so autosave merging can't slide forever.
+    const cols = c.query("PRAGMA table_info(versions)").all() as { name: string }[];
+    if (!cols.some(x => x.name === "created")) c.run("ALTER TABLE versions ADD COLUMN created REAL");
+    old = {};
+    for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
+      old[r.id] = r.token;
+    }
+    used = fresh && c.query("SELECT 1 FROM integrations LIMIT 1").get() != null;
+  })();
+  if (Object.keys(old).length) {
+    // Move tokens to the secrets file first, so a crash in between loses nothing; a token already there is newer.
+    secretsSave({ ...SECRETS, tokens: { ...old, ...SECRETS.tokens } });
+    c.transaction(() => c.run("UPDATE integrations SET token=''"))();
+    // Rewrite the file so the old token bytes don't linger in free pages or the WAL.
+    c.run("VACUUM");
+    c.run("PRAGMA wal_checkpoint(TRUNCATE)");
+  } else if (fresh) {
+    secretsSave(SECRETS);
+  }
+  for (const suffix of ["", "-wal", "-shm"]) privateFile(join(CFG.data, "planner.db" + suffix));
+  privateFile(path);
+  return used;
+}

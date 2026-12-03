@@ -2,11 +2,12 @@
 
     python3 -m unittest discover -s tests -v
 
-Each run starts server.py on a free port with a throwaway data folder, so it
+Each run starts the server (server.py, or PLANNER_SERVER_CMD) on a free port with a throwaway data folder, so it
 never touches data/planner.db.
 """
 import json
 import os
+import shlex
 import shutil
 import socket
 import subprocess
@@ -19,6 +20,13 @@ import urllib.error
 import urllib.request
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def server_cmd():
+    """The command that starts the server under test, run from the repo root: PLANNER_SERVER_CMD (for example
+    "bun run server/main.ts" or a built binary such as dist/relyk-chains-linux-x64), or server.py by default."""
+    cmd = os.environ.get("PLANNER_SERVER_CMD")
+    return shlex.split(cmd) if cmd else [sys.executable, os.path.join(ROOT, "server.py")]
 
 
 def free_port():
@@ -40,12 +48,12 @@ def plan(name="Obj", status="todo"):
 
 
 def start_server(data, *args, env=None):
-    """Start server.py on a free port with its own data folder; return (process, port). env adds variables."""
+    """Start the server on a free port with its own data folder; return (process, port). env adds variables."""
     port = free_port()
     env = dict(os.environ, PLANNER_QUIET="1", **(env or {}))
     proc = subprocess.Popen(
-        [sys.executable, os.path.join(ROOT, "server.py"), "--port", str(port), "--data", data] + list(args),
-        env=env, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+        server_cmd() + ["--port", str(port), "--data", data] + list(args),
+        env=env, cwd=ROOT, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
     for _ in range(50):
         try:
             with urllib.request.urlopen("http://127.0.0.1:%d/api/health" % port, timeout=5):

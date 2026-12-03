@@ -1,0 +1,143 @@
+// Relyk Chains: an offline dependency planner. One server, one SQLite file, no internet needed.
+//
+//     relyk-chains                      # http://127.0.0.1:8080
+//     relyk-chains --port 9000 --data /srv/planner-data
+//     relyk-chains --host 0.0.0.0       # let other machines on the network in
+//     relyk-chains --open               # also open it in the default browser
+//     relyk-chains --integrations       # allow live links to Jira (the only outside calls it ever makes)
+//
+// From source: bun run server/main.ts. Environment variables PLANNER_HOST, PLANNER_PORT, PLANNER_DATA,
+// PLANNER_COALESCE_SECONDS, PLANNER_BACKUPS, PLANNER_INTEGRATIONS=1 and PLANNER_INTEGRATIONS_ADMIN_TOKEN do the
+// same. They and the planner.db file name keep the app's old name on purpose, so existing installs carry on working.
+import { createHash } from "node:crypto";
+import { lookup, lookupService } from "node:dns/promises";
+import { readFileSync, statSync } from "node:fs";
+import { hostname } from "node:os";
+import { dirname, join, resolve } from "node:path";
+import { backupLoop, backupSafely } from "./backups";
+import { CFG, parseArgs, VERSION } from "./config";
+import { initDb, SECRETS, secretsSave } from "./db";
+import { makeHandler, utf8Error } from "./http";
+import { pollLoop } from "./integrations/sync";
+import { strip } from "./py";
+import { inlineScriptCsp } from "./security";
+import { diskFiles, embeddedFiles } from "./static";
+
+const embedded = globalThis.__RELYK_EMBED;
+// server.py's ROOT: the folder of the program, so the default data folder sits beside it.
+const ROOT = embedded ? dirname(process.execPath) : resolve(import.meta.dir, "..");
+
+/** sys.exit(msg): the message on stderr, status 1. */
+function exit(msg: string): never {
+  process.stderr.write(msg + "\n");
+  process.exit(1);
+}
+
+const ERRNO: Record<string, [number, string]> = {
+  ENOENT: [2, "No such file or directory"], EACCES: [13, "Permission denied"], EISDIR: [21, "Is a directory"],
+  EPERM: [1, "Operation not permitted"], ENOTDIR: [20, "Not a directory"],
+};
+
+/** socket.getfqdn(): the name the resolver gives this machine's address, else the plain host name. */
+async function getfqdn(name: string): Promise<string> {
+  const ask = (async () => {
+    try {
+      const { address } = await lookup(name);
+      return (await lookupService(address, 0)).hostname || name;
+    } catch {
+      return name;
+    }
+  })();
+  return Promise.race([ask, Bun.sleep(3000).then(() => name)]);
+}
+
+function openBrowser(url: string): void {
+  const cmd = process.platform === "darwin" ? ["open", url] : process.platform === "win32" ? ["cmd", "/c", "start", "", url] : ["xdg-open", url];
+  try {
+    Bun.spawn(cmd, { stdout: "ignore", stderr: "ignore" });
+  } catch {
+    // no browser to open: the address is printed above
+  }
+}
+
+async function main(): Promise<void> {
+  const argv = process.argv.slice(2);
+  const a = parseArgs(argv, ROOT);
+  // Everything the server writes (planner.db, its WAL, backups, the secrets file) is for its own account only.
+  process.umask(0o077);
+  CFG.data = resolve(a.data);
+  CFG.coalesce = a.coalesce;
+  const extra = new Set(a.allowed_hosts.split(",").map(h => strip(h).toLowerCase()).filter(h => h));
+  CFG.any_host = extra.has("*");
+  extra.delete("*");
+  const host = hostname();
+  CFG.allowed = new Set([...extra, host.toLowerCase(), (await getfqdn(host)).toLowerCase()]);
+  CFG.backups = a.backups;
+  const files = embedded ? embeddedFiles(embedded) : diskFiles(join(ROOT, "static"));
+  CFG.csp = inlineScriptCsp(files.read("index.html"));
+  CFG.integrations = a.integrations;
+  CFG.admin_token = strip(a.integrations_admin_token);
+  const flag = argv.some(x => x === "--integrations-admin-token" || x.startsWith("--integrations-admin-token="));
+  if (a.integrations_admin_token_file) {
+    if (CFG.admin_token) exit("Give the admin token one way: --integrations-admin-token-file, or the token itself, not both.");
+    const f = a.integrations_admin_token_file;
+    let loose = false;
+    try {
+      const raw = readFileSync(f);
+      const bad = utf8Error(raw);
+      if (bad) exit(`Can't read the admin token file ${f}: ${bad}`);
+      CFG.admin_token = strip(new TextDecoder().decode(raw));
+      loose = process.platform !== "win32" && (statSync(f).mode & 0o077) !== 0;
+    } catch (e) {
+      const code = (e as NodeJS.ErrnoException).code ?? "";
+      const [n, why] = ERRNO[code] ?? [0, String(e)];
+      exit(`Can't read the admin token file ${f}: [Errno ${n}] ${why}: '${f}'`);
+    }
+    if (loose) process.stderr.write(`warning: ${f} can be read by other users; chmod 600 it.\n`);
+  } else if (flag) {
+    process.stderr.write("warning: --integrations-admin-token shows the token to every user of this machine in the process "
+      + "list. Use PLANNER_INTEGRATIONS_ADMIN_TOKEN or --integrations-admin-token-file instead.\n");
+  }
+  CFG.admin_from = a.integrations_admin_token_file ? "file" : flag ? "flag" : CFG.admin_token ? "env" : "";
+  CFG.pull_timeout = Math.max(5, a.integrations_pull_timeout);
+  CFG.sync_gap = Math.max(0, a.integrations_sync_gap);
+  const short = "--integrations needs an admin token of at least 16 characters, from PLANNER_INTEGRATIONS_ADMIN_TOKEN or "
+    + "--integrations-admin-token-file (--integrations-admin-token also works, but shows it in the process list). "
+    + "Without it anyone who can open the app could point the server at another address or turn writing on. "
+    + "Make one with: openssl rand -base64 24";
+  if (a.integrations && Array.from(CFG.admin_token).length < 8) exit(short);
+  const used = initDb();
+  if (a.integrations && Array.from(CFG.admin_token).length < 16) {
+    // Tokens of 8 to 15 characters were allowed before; an install that already used integrations keeps the
+    // one it had (remembered by hash), but a new or changed token must be 16 or more.
+    const h = createHash("sha256").update(CFG.admin_token, "utf8").digest("hex");
+    if (used) secretsSave({ ...SECRETS, admin: h });
+    if (SECRETS.admin !== h) exit(short);
+    process.stderr.write("warning: the integrations admin token is shorter than 16 characters. Replace it with a longer one.\n");
+  }
+  if (a.backups > 0) {
+    backupSafely();
+    backupLoop();
+  }
+  if (a.integrations) void pollLoop();
+  // System CAs as well as Bun's bundled ones, as Python's OpenSSL used the system store. SSL_CERT_FILE, when set,
+  // is honoured by Bun itself, as it was by OpenSSL.
+  process.env.NODE_USE_SYSTEM_CA ??= "1";
+  const handle = makeHandler(files);
+  Bun.serve({
+    hostname: a.host,
+    port: a.port,
+    // A stalled client must not hold a connection forever.
+    idleTimeout: 30,
+    // The handler refuses bodies over MAX_BODY itself (by Content-Length, before reading), with server.py's 400.
+    maxRequestBodySize: Number.MAX_SAFE_INTEGER,
+    development: false,
+    fetch: handle,
+  });
+  const shown = a.host === "127.0.0.1" || a.host === "0.0.0.0" ? "localhost" : a.host;
+  process.stdout.write(`Relyk Chains ${VERSION} running at http://${shown}:${a.port}  (data: ${CFG.data})\n`);
+  process.stdout.write("Press Ctrl+C to stop.\n");
+  if (a.open) openBrowser(`http://${shown}:${a.port}/`);
+}
+
+await main();

@@ -3,19 +3,45 @@
 ## Repository layout
 
 ```
-server.py              Python 3.8+ stdlib HTTP server + SQLite storage + JSON API
+server/                The server in TypeScript on Bun (below); `scripts/build.ts` compiles it into dist/
+server.py              The Python 3.8+ stdlib server it replaces, kept until the cutover (R3)
 static/index.html      Page markup and the icon sprite; loads app.css and js/*.js
 static/app.css         All styles (tokens first; see DESIGN.md)
 static/js/             The app script as classic scripts, loaded in order (below)
 data/                  Live data (planner.db, backups/). Gitignored. Never touch.
-tests/test_server.py   API tests (unittest, stdlib)
+tests/test_*.py        Black-box API tests (unittest, stdlib); PLANNER_SERVER_CMD picks the server
+server/**/*.test.ts    Unit tests for the Bun server's internals (bun test)
 tests/ui/              jsdom smoke test and the type check (dev-only, npm)
 tests/types/           tsconfig.json and globals.d.ts for the type check (dev-only)
 docs/                  This file, DECISIONS.md, BACKLOG.md, DESIGN.md, design-gallery.html
 Dockerfile, docker-compose.yml, start.sh, start.bat
 ```
 
-## Server (`server.py`)
+## Server (`server/`, ported from `server.py`)
+
+The server is being moved from Python to TypeScript on Bun (decision 45). Both
+give the same API, files and flags, and the Python tests run against either
+(`PLANNER_SERVER_CMD="bun run server/main.ts"` or a built binary). The
+description below names `server.py`'s functions; the Bun modules keep the same
+names in camelCase:
+
+| Module | What's there |
+|---|---|
+| `main.ts` | the command line, start-up checks (admin token, umask 077), starting `Bun.serve`, backups and the poll |
+| `config.ts` | `CFG`, constants (`VIEW_KEYS`, `MAX_BODY`), argparse-compatible flags and `PLANNER_*` defaults |
+| `py.ts` | Python semantics the API depends on: `json.dumps` formatting, key order, `str()`, `strip()`, `urlparse`, `int()` |
+| `db.ts` | one `bun:sqlite` connection, schema and upgrades, `tx()`, the `secrets.json` file and its migration |
+| `backups.ts` | daily copy (`VACUUM INTO`) and pruning |
+| `plans.ts`, `diff.ts` | validation, saving, version coalescing, view-only saves; the change log |
+| `routes.ts` | the plan endpoints |
+| `http.ts`, `security.ts`, `static.ts` | the request handler, Host/Origin/CSP/limits and the admin lockout, the page's files (from disk, or embedded in the binary) |
+| `integrations/` | `http.ts` (every outside call), `common.ts`, `jira.ts`, `github.ts`, `gitlab.ts`, `registry.ts` (settings), `sync.ts` (pulls, scopes, polling), `routes.ts` |
+
+Bun runs requests on one thread and `bun:sqlite` is synchronous, so each
+request's statements run in one transaction without interleaving, which is what
+`server.py`'s `LOCK` gave it; tracker calls are awaited between transactions.
+
+### How `server.py` works
 
 - `ThreadingHTTPServer`. Each API request reads its body first, then runs
   under one global `LOCK` with its own SQLite connection (WAL) and one

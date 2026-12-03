@@ -5,14 +5,35 @@ laid out by typed dependencies (FS, SS, FF, SF), with milestones, external team
 dependencies, releases, dates, a Grid view and a Gantt view. Plans, every saved
 version and a change log live in one SQLite file on disk.
 
-Nothing is downloaded at install or run time. The server uses only the Python 3
-standard library (3.8 or newer), and the page uses system fonts and no outside
-scripts.
+Nothing is downloaded at install or run time. The server is one program file
+with the page built in, and the page uses system fonts and no outside scripts.
 
-## Air-gapped / offline install
+## Run it
 
-The only thing the machine needs is Python 3.8 or newer (Windows: the offline
-installer from python.org). Nothing else is downloaded, ever.
+Take the file for your machine (from a release, or `bun run build` into
+`dist/`) and run it. There is nothing to install.
+
+| Machine | File |
+|---|---|
+| Linux (Intel/AMD, ARM) | `relyk-chains-linux-x64`, `relyk-chains-linux-arm64` |
+| Windows | `relyk-chains-windows-x64.exe` |
+| macOS (Apple silicon, Intel) | `relyk-chains-darwin-arm64`, `relyk-chains-darwin-x64` |
+
+```sh
+./relyk-chains-linux-x64 --data ./data     # http://localhost:8080
+```
+
+Plans are saved in `planner.db` in the `--data` folder (by default a `data`
+folder next to the program). An existing `data/` folder, `secrets.json` and
+`backups/` from the Python version load as they are. On macOS, a file copied
+from another machine may need `xattr -d com.apple.quarantine <file>` before it
+will start.
+
+### Python (legacy, until the cutover)
+
+`server.py` still works the same way and needs only Python 3.8 or newer
+(Windows: the offline installer from python.org). It goes away when the new
+page replaces the old one.
 
 1. **Copy**: on a connected machine, run `python3 scripts/make-bundle.py` (or
    take the zip from a release). Carry `relyk-chains-<version>.zip` across on a
@@ -22,7 +43,7 @@ installer from python.org). Nothing else is downloaded, ever.
 3. **Open**: your browser opens http://localhost:8080 by itself. Plans are saved
    in `data/planner.db` in that folder.
 
-No Python at all? Open `static/index.html` in a browser. It works for one person,
+No server at all? Open `static/index.html` in a browser. It works for one person,
 but plans stay in that browser and there is no version history.
 
 To keep it running in the background, starting by itself:
@@ -33,7 +54,8 @@ To keep it running in the background, starting by itself:
 
 ## Options
 
-`python3 server.py` takes these; `start.sh` and `start.bat` pass them along.
+The program and `python3 server.py` take the same flags; `start.sh` and
+`start.bat` pass them along.
 
 | Flag | Variable | Default | What it does |
 |---|---|---|---|
@@ -184,8 +206,8 @@ feature that talks to another system, so it is **off until an administrator
 turns it on**:
 
 ```sh
-python3 -c "import secrets; print(secrets.token_urlsafe(24))" > admin-token && chmod 600 admin-token
-python3 server.py --integrations --integrations-admin-token-file admin-token
+openssl rand -base64 24 > admin-token && chmod 600 admin-token
+./relyk-chains-linux-x64 --integrations --integrations-admin-token-file admin-token
 ```
 
 - **The server makes every call, never the browser.** Without `--integrations`
@@ -313,9 +335,13 @@ agents alike. Then read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ```sh
-python3 server.py --port 8090 --data .data-dev   # a dev copy that never touches data/
-python3 -m unittest discover -s tests -v         # API tests, no installs
-cd tests/ui && npm install && npm test           # optional UI smoke test (Node 18+)
+bun install                                      # dev tools only (TypeScript types); the server has no packages
+bun run dev                                      # server from source on :8090 with .data-dev, restarts on edits
+bun test server                                  # unit tests for the server's internals
+bun run build                                    # the binaries, into dist/
+python3 -m unittest discover -s tests -v         # API tests against server.py
+PLANNER_SERVER_CMD="bun run server/main.ts" python3 -m unittest discover -s tests   # the same against the Bun server
+cd tests/ui && npm install && npm test           # optional UI smoke test (Node 18+); takes PLANNER_SERVER_CMD too
 ```
 
 ## API
