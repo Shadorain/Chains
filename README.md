@@ -432,7 +432,7 @@ bun test server                                  # unit tests for the server's i
 bun run build                                    # the binaries, into dist/
 python3 -m unittest discover -s tests -v         # API tests against server.py
 PLANNER_SERVER_CMD="bun run server/main.ts" python3 -m unittest discover -s tests   # the same against the Bun server
-cd tests/ui && npm install && npm test           # optional UI smoke test (Node 18+); takes PLANNER_SERVER_CMD too
+cd tests/ui && npm ci --ignore-scripts && npm test           # optional UI smoke test (Node 18+); takes PLANNER_SERVER_CMD too
 ```
 
 ## API

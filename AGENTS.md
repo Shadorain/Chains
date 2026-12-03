@@ -92,7 +92,7 @@ are gitignored.
    `server.py`; then again with
    `PLANNER_SERVER_CMD="bun run server/main.ts"` against the Bun server. After a
    server change also `bun test server` (its unit tests) and `bun run typecheck`.
-2. `cd tests/ui && npm install && npm test`: jsdom smoke test (Node 18+), then
+2. `cd tests/ui && npm ci --ignore-scripts && npm test`: jsdom smoke test (Node 18+), then
    the type check (`npm run typecheck`, also on its own: tsc over static/js with
    `checkJs`, about 2s). The smoke test runs its own server. Add one or two
    `ok(...)` lines for each new feature. A type error means a wrong name or

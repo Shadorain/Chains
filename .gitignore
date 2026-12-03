@@ -9,7 +9,6 @@ backups/
 
 # Dev tooling
 node_modules/
-tests/ui/package-lock.json
 __pycache__/
 *.pyc
 
