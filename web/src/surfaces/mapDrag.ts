@@ -12,7 +12,7 @@ import { hsBusyWhen, hsGet, hsSet } from '../state/hscroll';
 import { edLk, go, moveGate, moveRelGate, moveTo, placeItem } from '../state/items';
 import { relShow } from '../state/releases';
 import { setLbW, setStDef, setStLive, setTlH, sizes, stMin, tlBody } from '../state/sizes';
-import { editView, mutate, setFlt, setView, store, toast, zClamp } from '../state/store';
+import { editView, mutate, pollBusyWhen, setFlt, setView, store, toast, zClamp } from '../state/store';
 import { zoomTo } from '../state/actions';
 import type { Geo, GeoLine } from './mapLayout';
 import { rowPad } from './mapLayout';
@@ -45,6 +45,7 @@ let stD: { x0: number; ci: number; k: number; all: boolean; own: boolean; mb: nu
 let tz: { y0: number; h0: number; h: number; prev: number | null; on: boolean } | null = null;
 /** Any map drag or resize in progress (zoom and touch swipes wait for it). */
 export const mapBusy = () => !!(drag || ld || lnd?.on || pan?.on || lb || stD || tz || rowMv?.on || tdActive());
+pollBusyWhen(mapBusy);
 hsBusyWhen(() => !!(drag || ld || lnd || pan || lb || stD || rowMv?.on || tdActive()));
 /** The click that ends a drag is swallowed. After Esc the button is still down, so the click after its release too. */
 function dragNoClick(esc?: boolean) {

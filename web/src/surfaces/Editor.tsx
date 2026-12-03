@@ -48,7 +48,7 @@ function pairFocus(b: HTMLButtonElement) {
 function useOutsideClose() {
   useEffect(() => {
     let press: { x: number; y: number } | null = null;
-    const inPanel = (t: Element) => !t.isConnected || !!t.closest('#dr,#hp,.drh,.ov,.lnh,.hsb,[role=dialog]');
+    const inPanel = (t: Element) => !t.isConnected || !!t.closest('#dr,#hp,.drh,.gnw,.ov,.lnh,.hsb,[role=dialog]');
     const sig = () => { const v = store.get().v; return [v.sel, v.selRel, v.calOpen, v.histOpen].join() };
     const down = (e: PointerEvent) => { press = e.button === 0 && e.isPrimary !== false && !inPanel(e.target as Element) ? { x: e.clientX, y: e.clientY } : null };
     const up = () => setTimeout(() => { press = null }, 0), cancel = () => { press = null };

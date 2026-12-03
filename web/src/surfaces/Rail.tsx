@@ -9,7 +9,7 @@ import { K, LS } from '../state/prefs';
 import { ago, newPlan, openPlan, restorePlan, setTheme, setView, toggleArchived } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
-import { Conn, NameInput, ThemeSeg } from './shared';
+import { Conn, MeHint, NameInput, ThemeSeg } from './shared';
 
 /** A sidebar list row (plans, releases): one anatomy, one CSS rule (.rli). Core.railRow in the classic page. */
 function RailRow({ on, dot, name, trail, extra, ...rest }: { on?: boolean; dot?: string; name: string; trail?: string; extra?: ReactNode } & Record<string, unknown>) {
@@ -58,12 +58,12 @@ function Releases() {
 
 /** The account button: initials and name, or a person icon and "Add your name" (with a nudge dot) while none is set. */
 function Account({ openSettings }: { openSettings: () => void }) {
-  const me = useStore(s => s.me), theme = useStore(s => s.theme), [open, setOpen] = useState(false);
-  const n = me.trim(), ini = n.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(), tip = n ? `${n}: your name, theme and connection` : 'Add your name, and choose a theme';
+  const me = useStore(s => s.me), si = useStore(s => s.signin) !== null, theme = useStore(s => s.theme), [open, setOpen] = useState(false);
+  const n = me.trim(), ini = n.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(), tip = n ? (si ? `Signed in as ${n}: theme and connection` : `${n}: your name, theme and connection`) : 'Add your name, and choose a theme';
   return <Pop id="acct" className="menu acct" label="You, in this browser" open={open} onOpenChange={setOpen}
     trigger={<button className={'rail-me' + (n ? '' : ' nudge')} id="acct-btn" aria-haspopup="true" aria-label={tip} title={tip}><span className="avi" id="avi">{ini || <Ico n="user" />}</span><span className="rail-mn" id="me-n">{n || 'Add your name'}</span><Ico n="chev-up" c="cv" /></button>}>
     <label className="field">Your name<NameInput id="me" placeholder="Shown in history" /></label>
-    <p className="hint">Shown next to your changes in History.</p>
+    <MeHint id="me-h" />
     <p className="fh" id="thm-l">Theme</p>
     <ThemeSeg labelledBy="thm-l" theme={theme} onPick={setTheme} />
     <hr /><Conn id="conn" />
