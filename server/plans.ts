@@ -1,0 +1,129 @@
+// Plans and their versions: validation, storage, autosave coalescing and view-only saves.
+import type { Database } from "bun:sqlite";
+import { CFG, VIEW_KEYS } from "./config";
+import { clip, diff } from "./diff";
+import { dumps, get, head, isDict, loads, now, or, ValueErr, type Dict } from "./py";
+
+const scalar = (v: unknown) => v === null || v === undefined || typeof v === "string" || typeof v === "number";
+
+/** Throw ValueErr unless d has the shape diff() and storage rely on. */
+export function checkPlan(d: unknown): Dict {
+  if (!isDict(d)) throw new ValueErr("Plan data must be an object");
+  const title = get(d, "title", "");
+  if (!(typeof title === "string" || title === null)) throw new ValueErr("Plan title must be text");
+  for (const key of ["items", "releases"]) {
+    if (Object.hasOwn(d, key) && !Array.isArray(d[key])) throw new ValueErr(`Plan ${key} must be a list`);
+  }
+  for (const i of get(d, "items", []) as unknown[]) {
+    if (!isDict(i)) throw new ValueErr("Each item must be an object");
+    for (const f of ["id", "type", "parent", "rel", "status"]) {
+      if (!scalar(get(i, f))) throw new ValueErr(`Item ${f} must be text`);
+    }
+    const deps = get(i, "deps", []);
+    if (!Array.isArray(deps)) throw new ValueErr("Item links must be a list");
+    for (const dep of deps) {
+      if (!isDict(dep) || !scalar(get(dep, "id"))) throw new ValueErr("Each link must be an object with an id");
+      const lag = get(dep, "lag");
+      if (lag !== null && typeof lag !== "number") throw new ValueErr("Link lag must be a number");
+    }
+  }
+  for (const r of get(d, "releases", []) as unknown[]) {
+    if (!isDict(r) || !scalar(get(r, "id"))) throw new ValueErr("Each release must be an object with an id");
+  }
+  return d;
+}
+
+export function text<T>(v: T, what: string): T {
+  if (v !== null && v !== undefined && typeof v !== "string") throw new ValueErr(`${what} must be text`);
+  return v;
+}
+
+export function rev(v: unknown): number {
+  if (typeof v !== "number" || !Number.isInteger(v)) throw new ValueErr("base_rev must be a whole number");
+  return v;
+}
+
+export interface PlanRow { id: string; name: string; created: number; updated: number; updated_by: string; rev: number; archived: number; data: string }
+
+export function planRow(r: PlanRow, withData = false): Dict {
+  const p: Dict = { id: r.id, name: r.name, created: r.created, updated: r.updated, updated_by: r.updated_by, rev: r.rev,
+    archived: !!r.archived };
+  if (withData) p.data = loads(r.data);
+  return p;
+}
+
+export const planById = (con: Database, pid: string) => con.query("SELECT * FROM plans WHERE id=?").get(pid) as PlanRow | null;
+
+const CHANGE_SQL = "INSERT INTO changes(plan_id,rev,ts,user,item_id,item_type,item_name,field,old,new) VALUES(?,?,?,?,?,?,?,?,?,?)";
+
+export function logChange(con: Database, row: unknown[]): void {
+  con.query(CHANGE_SQL).run(...(row as never[]));
+}
+
+export function createPlan(con: Database, name: string | null, dataIn: unknown, user: string): string {
+  const pid = crypto.randomUUID().replace(/-/g, "").slice(0, 12);
+  const ts = now();
+  const data: Dict = isDict(dataIn) ? dataIn : {};
+  data.title = head(or(name, or(get(data, "title"), "Untitled plan")), 200);
+  const blob = dumps(data, { compact: true });
+  con.query("INSERT INTO plans(id,name,created,updated,updated_by,rev,archived,data) VALUES(?,?,?,?,?,1,0,?)")
+    .run(pid, data.title as string, ts, ts, user, blob);
+  con.query("INSERT INTO versions(plan_id,rev,ts,user,note,nchanges,data,created) VALUES(?,?,?,?,?,?,?,?)")
+    .run(pid, 1, ts, user, "Created", 0, blob, ts);
+  logChange(con, [pid, 1, ts, user, "plan", "plan", data.title, "Plan created", "", data.title]);
+  return pid;
+}
+
+interface VersionRow { id: number; user: string; note: string | null; created: number | null; ts: number }
+
+export function savePlan(con: Database, pid: string, data: Dict, user: string, note: string | null = null,
+  forceVersion = false): [number, number, number] {
+  const r = planById(con, pid)!;
+  const old = loads(r.data) as Dict;
+  const nrev = r.rev + 1;
+  const ts = now();
+  const changes = diff(old, data);
+  const blob = dumps(data, { compact: true });
+  const name = head(or(get(data, "title"), or(r.name, "Untitled plan")), 200);
+  con.query("UPDATE plans SET name=?,updated=?,updated_by=?,rev=?,data=? WHERE id=?").run(name, ts, user, nrev, blob, pid);
+  const ins = con.query(CHANGE_SQL);
+  for (const c of changes) {
+    ins.run(...([pid, nrev, ts, user, c[0], c[1], clip(c[2], 200), c[3], clip(c[4]), clip(c[5])] as never[]));
+  }
+  const last = con.query("SELECT * FROM versions WHERE plan_id=? ORDER BY id DESC LIMIT 1").get(pid) as VersionRow | null;
+  // The window runs from when the merged version was created (rows from before the column fall back to ts),
+  // so a long session still leaves a restore point every `coalesce` seconds.
+  if (!forceVersion && !note && last !== null && !last.note && last.user === user && ts - (last.created || last.ts) < CFG.coalesce) {
+    con.query("UPDATE versions SET rev=?,ts=?,nchanges=nchanges+?,data=?,created=COALESCE(created,ts) WHERE id=?")
+      .run(nrev, ts, changes.length, blob, last.id);
+  } else {
+    con.query("INSERT INTO versions(plan_id,rev,ts,user,note,nchanges,data,created) VALUES(?,?,?,?,?,?,?,?)")
+      .run(pid, nrev, ts, user, note, changes.length, blob, ts);
+  }
+  return [nrev, ts, changes.length];
+}
+
+export function viewStrip(d: Dict): Dict {
+  const out: Dict = Object.fromEntries(Object.entries(d).filter(([k]) => !VIEW_KEYS.includes(k)));
+  if (Array.isArray(out.items)) {
+    out.items = out.items.map(i => (isDict(i) ? Object.fromEntries(Object.entries(i).filter(([k]) => k !== "collapsed")) : i));
+  }
+  return out;
+}
+
+/** The stored plan with only the view state taken from new. */
+export function viewMerge(stored: Dict, nw: Dict): Dict {
+  for (const k of VIEW_KEYS) {
+    if (Object.hasOwn(nw, k)) stored[k] = nw[k];
+    else delete stored[k];
+  }
+  const col = new Map<unknown, unknown>();
+  for (const i of get(nw, "items", []) as Dict[]) if (Object.hasOwn(i, "collapsed")) col.set(get(i, "id"), i.collapsed);
+  for (const i of get(stored, "items", []) as unknown[]) {
+    if (isDict(i)) {
+      if (col.has(get(i, "id"))) i.collapsed = col.get(get(i, "id"));
+      else delete i.collapsed;
+    }
+  }
+  return stored;
+}

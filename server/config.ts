@@ -1,0 +1,169 @@
+// Settings shared by every module (server.py's CFG and constants) and the command line, which keeps argparse's
+// flags, PLANNER_* defaults, abbreviations and error wording.
+import { join } from "node:path";
+import { pyInt, repr } from "./py";
+
+export const VERSION = "1.0.0";
+export const MAX_BODY = 25 * 1024 * 1024;
+export const WRITE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
+// Plan keys that are only how one viewer looks at the plan; changing them alone is not an edit.
+export const VIEW_KEYS = ["view", "relOpen", "msCollapsed", "extCollapsed", "relCollapsed", "tl", "sample"];
+
+export const CFG = {
+  data: "",
+  coalesce: 120,
+  allowed: new Set<string>(),
+  any_host: false,
+  backups: 14,
+  csp: "",
+  integrations: false,
+  admin_token: "",
+  admin_from: "",
+  pull_timeout: 120,
+  sync_gap: 30,
+  /** --trust-user-header: the sign-in proxy's header names each request's user; "" takes the page's X-User. */
+  user_header: "",
+  /** --users: lower-cased sign-in name -> display name. */
+  users: new Map<string, string>(),
+};
+
+export interface Args {
+  host: string;
+  port: number;
+  data: string;
+  coalesce: number;
+  backups: number;
+  allowed_hosts: string;
+  open: boolean;
+  integrations: boolean;
+  integrations_admin_token: string;
+  integrations_admin_token_file: string;
+  integrations_pull_timeout: number;
+  integrations_sync_gap: number;
+  trust_user_header: string;
+  users: string;
+}
+
+interface Opt { flag: string; key: keyof Args | "help"; kind: "str" | "int" | "bool" | "help"; def: string | boolean; help?: string }
+
+const env = (k: string, d: string) => process.env[k] ?? d;
+
+function options(root: string): Opt[] {
+  return [
+    { flag: "--help", key: "help", kind: "help", def: false },
+    { flag: "--host", key: "host", kind: "str", def: env("PLANNER_HOST", "127.0.0.1"),
+      help: "Address to listen on. 127.0.0.1 keeps it to this machine; 0.0.0.0 opens it to the network." },
+    { flag: "--port", key: "port", kind: "int", def: env("PLANNER_PORT", "8080") },
+    { flag: "--data", key: "data", kind: "str", def: env("PLANNER_DATA", join(root, "data")), help: "Folder for planner.db" },
+    { flag: "--coalesce", key: "coalesce", kind: "int", def: env("PLANNER_COALESCE_SECONDS", "120"),
+      help: "Seconds within which one person's autosaves merge into one version" },
+    { flag: "--backups", key: "backups", kind: "int", def: env("PLANNER_BACKUPS", "14"),
+      help: "Daily copies of planner.db to keep in <data>/backups (0 turns backups off)" },
+    { flag: "--allowed-hosts", key: "allowed_hosts", kind: "str", def: env("PLANNER_ALLOWED_HOSTS", ""),
+      help: "Comma list of extra host names the server answers to (e.g. behind a proxy); * allows any" },
+    { flag: "--open", key: "open", kind: "bool", def: false, help: "Open the app in the default browser once it is running" },
+    { flag: "--integrations", key: "integrations", kind: "bool", def: process.env.PLANNER_INTEGRATIONS === "1",
+      help: "Allow live links to Jira and other trackers. Off by default: without it the server makes no outside calls" },
+    { flag: "--integrations-admin-token", key: "integrations_admin_token", kind: "str", def: env("PLANNER_INTEGRATIONS_ADMIN_TOKEN", ""),
+      help: "Required with --integrations: changing integration settings (and turning on writing) needs this token. "
+        + "Prefer PLANNER_INTEGRATIONS_ADMIN_TOKEN or --integrations-admin-token-file: a flag shows in the process list" },
+    { flag: "--integrations-admin-token-file", key: "integrations_admin_token_file", kind: "str",
+      def: env("PLANNER_INTEGRATIONS_ADMIN_TOKEN_FILE", ""),
+      help: "Read the admin token from this file (keep it readable only by the account running the server)" },
+    { flag: "--integrations-pull-timeout", key: "integrations_pull_timeout", kind: "int",
+      def: env("PLANNER_INTEGRATIONS_PULL_TIMEOUT", "120"), help: "Seconds one sync may take in total before the server gives up on it" },
+    { flag: "--integrations-sync-gap", key: "integrations_sync_gap", kind: "int", def: env("PLANNER_INTEGRATIONS_SYNC_GAP", "30"),
+      help: "Seconds between two manual syncs of the same issues" },
+    { flag: "--trust-user-header", key: "trust_user_header", kind: "str", def: env("PLANNER_USER_HEADER", ""),
+      help: "Take each person's name from this header, set by a sign-in proxy (e.g. Remote-User), instead of the "
+        + "name typed in the page; requests without it get 401. Only safe when nothing but that proxy can reach "
+        + "the server, and the proxy replaces any copy of the header a browser sends" },
+    { flag: "--users", key: "users", kind: "str", def: env("PLANNER_USERS", ""),
+      help: "With --trust-user-header: a JSON file of sign-in names to display names, "
+        + "{\"alex@agency.mil\": \"Alex Kim\"}; anyone not in it is shown by their sign-in name" },
+  ];
+}
+
+const PROG = "relyk-chains";
+
+function usage(opts: Opt[]): string {
+  const parts = ["[-h]", ...opts.filter(o => o.kind !== "help").map(o => (o.kind === "bool" ? `[${o.flag}]` : `[${o.flag} ${o.key.toUpperCase()}]`))];
+  return `usage: ${PROG} ${parts.join(" ")}`;
+}
+
+/** Exit like argparse's error(): usage and the message on stderr, status 2. */
+function fail(opts: Opt[], msg: string): never {
+  process.stderr.write(`${usage(opts)}\n${PROG}: error: ${msg}\n`);
+  process.exit(2);
+}
+
+function intArg(opts: Opt[], o: Opt, v: string): number {
+  try {
+    return pyInt(v);
+  } catch {
+    fail(opts, `argument ${o.flag}: invalid int value: ${repr(v)}`);
+  }
+}
+
+/** argparse over argv: --flag value, --flag=value, unique prefixes, the last value of a repeated flag. */
+export function parseArgs(argv: string[], root: string): Args {
+  const opts = options(root);
+  const out: Partial<Record<keyof Args | "help", unknown>> = {};
+  for (const o of opts) {
+    if (o.kind === "help") continue;
+    // argparse converts a string default with the option's type when the option isn't given; a bad env value
+    // fails then, just as int(os.environ[...]) failed while the parser was built.
+    if (o.kind === "int") {
+      try {
+        out[o.key] = pyInt(o.def);
+      } catch {
+        process.stderr.write(`ValueError: invalid literal for int() with base 10: ${repr(o.def)}\n`);
+        process.exit(1);
+      }
+    } else out[o.key] = o.def;
+  }
+  const extra: string[] = [];
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i]!;
+    if (a === "-h") { printHelp(opts); process.exit(0); }
+    if (!a.startsWith("--") || a === "--") { extra.push(a); continue; }
+    const eqAt = a.indexOf("=");
+    const name = eqAt >= 0 ? a.slice(0, eqAt) : a;
+    const exact = opts.find(o => o.flag === name);
+    const hits = exact ? [exact] : opts.filter(o => o.flag.startsWith(name));
+    if (hits.length > 1) {
+      fail(opts, `ambiguous option: ${name} could match ${hits.map(o => o.flag).join(", ")}`);
+    }
+    const o = hits[0];
+    if (!o) { extra.push(a); continue; }
+    if (o.kind === "help") { printHelp(opts); process.exit(0); }
+    const key = o.key as keyof Args;
+    if (o.kind === "bool") {
+      if (eqAt >= 0) fail(opts, `argument ${o.flag}: ignored explicit argument ${repr(a.slice(eqAt + 1))}`);
+      out[key] = true;
+      continue;
+    }
+    let v: string;
+    if (eqAt >= 0) v = a.slice(eqAt + 1);
+    else {
+      const next = argv[i + 1];
+      if (next === undefined || (next.startsWith("-") && !/^-\d+$|^-\d*\.\d+$/.test(next))) {
+        fail(opts, `argument ${o.flag}: expected one argument`);
+      }
+      v = next;
+      i++;
+    }
+    out[key] = o.kind === "int" ? intArg(opts, o, v) : v;
+  }
+  if (extra.length) fail(opts, `unrecognized arguments: ${extra.join(" ")}`);
+  return out as unknown as Args;
+}
+
+function printHelp(opts: Opt[]): void {
+  const lines = [usage(opts), "", "Relyk Chains: offline dependency planner", "", "options:", "  -h, --help            show this help message and exit"];
+  for (const o of opts.filter(o => o.kind !== "help")) {
+    const left = o.kind === "bool" ? `  ${o.flag}` : `  ${o.flag} ${o.key.toUpperCase()}`;
+    lines.push(o.help ? (left.length < 24 ? left.padEnd(24) + o.help : left + "\n" + " ".repeat(24) + o.help) : left);
+  }
+  process.stdout.write(lines.join("\n") + "\n");
+}

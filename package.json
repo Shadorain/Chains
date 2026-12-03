@@ -1,0 +1,18 @@
+{
+  "name": "relyk-chains",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Relyk Chains: an offline dependency planner. One server binary; these scripts are for development only.",
+  "type": "module",
+  "scripts": {
+    "dev": "bun --watch server/main.ts --port 8090 --data .data-dev",
+    "test": "bun test server && python3 -m unittest discover -s tests",
+    "test:bun-server": "PLANNER_SERVER_CMD='bun run server/main.ts' python3 -m unittest discover -s tests",
+    "typecheck": "tsc -p tsconfig.json",
+    "build": "bun scripts/build.ts"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.3.0",
+    "typescript": "^5.9.0"
+  }
+}
