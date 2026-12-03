@@ -133,7 +133,7 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 ## Adding checks
 
 - Model: a case in `test/golden.test.ts`. Load the classic function into the vm context (`classic()`, or slice it from
-  its file as `classicExport()` does) and compare canonical output with `toEqual`.
+  its file as `slice()` in `test/import.test.ts` does) and compare canonical output with `toEqual`.
 - Deliberate divergences from the classic code, each with its own test instead of a golden comparison:
   - Import and Live sync key lookups by names from the file or tracker (objectives, features, releases, rows) in `Map`s.
     Classic `import.js` uses plain `{}`, so a row named `__proto__` writes onto `Object.prototype`

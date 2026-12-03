@@ -65,15 +65,17 @@ function Summary({ S, C, v }: { S: Plan; C: Computed; v: ViewState }) {
   // Three problems show as compact chips (blocked, late, at risk); every problem, with its full counts, and the
   // milestones and externals progress sit behind Details. All of them toggle the same highlight.
   const chip = (k: string, cls: string, n: number, word: string, tip: string) => <button key={k} className={'chip alert ' + cls} {...pr(k)} title={tip + '. Click to highlight them'}><span><b>{n}</b>{' ' + word}</span></button>;
-  const probs: [string, string, number, string, string, string][] = [
-    ['blocked', 'a-red', c.blocked || 0, 'blocked', `blocked${down ? ` · ${down} held up` : ''}`, 'Blocked tasks and the tasks held up behind them'],
-    ['late', 'a-late', nl, 'late', `late${no ? ` · ${no} overdue` : ''}${lh ? ` · ${lh} held up` : ''}`, 'Late or overdue items and the ones held up by overdue work'],
-    ['risk', 'a-risk', nr, 'at risk', 'at risk', 'Items at risk of missing their date'],
-    ['warn', 'a-red', nw, '', s(nw, 'link conflict', 'link conflicts'), 'Tasks whose status breaks a link: started or finished before what they wait on'],
-    ['bklink', 'a-red', bl, '', 'blocked ' + s(bl, 'link', 'links'), `${bl} of ${all.length} links are marked blocked`],
-    ['ext', 'a-late', xbad ? xo.length : 0, '', `${s(xo.length, 'external', 'externals')} not delivered`, 'External items not yet delivered, some overdue or at risk, and the work that waits on them'],
+  // [key, class, count, chip word (blocked, late, at risk only), full words, tooltip, shown]. Blocked shows when only
+  // held-up work is left, late when only work held up by overdue items is.
+  const probs: [string, string, number, string, string, string, number][] = [
+    ['blocked', 'a-red', c.blocked || 0, 'blocked', `blocked${down ? ` · ${down} held up` : ''}`, 'Blocked tasks and the tasks held up behind them', (c.blocked || 0) + down],
+    ['late', 'a-late', nl, 'late', `late${no ? ` · ${no} overdue` : ''}${lh ? ` · ${lh} held up` : ''}`, 'Late or overdue items and the ones held up by overdue work', nl + lh],
+    ['risk', 'a-risk', nr, 'at risk', 'at risk', 'Items at risk of missing their date', nr],
+    ['warn', 'a-red', nw, '', s(nw, 'link conflict', 'link conflicts'), 'Tasks whose status breaks a link: started or finished before what they wait on', nw],
+    ['bklink', 'a-red', bl, '', 'blocked ' + s(bl, 'link', 'links'), `${bl} of ${all.length} links are marked blocked`, bl],
+    ['ext', 'a-late', xbad ? xo.length : 0, '', `${s(xo.length, 'external', 'externals')} not delivered`, 'External items not yet delivered, some overdue or at risk, and the work that waits on them', xbad ? xo.length : 0],
   ];
-  const more = probs.filter(p => p[2]), top = more.filter(p => p[3]).map(p => chip(p[0], p[1], p[2], p[3], p[5]));
+  const more = probs.filter(p => p[6]), top = more.filter(p => p[3]).map(p => chip(p[0], p[1], p[2], p[3] + (p[2] ? '' : p[4].slice(p[3].length)), p[5]));
   const ms = C.mss.length ? `${mr} of ${C.mss.length} milestones` : '', xb = C.exts.length ? <button className="pmx" {...pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">{`${xd} of ${C.exts.length} externals delivered`}</button> : null;
   // The status date sits in the header; phones hide that, so the summary carries its own copy.
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (set)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk are worked out as of this date. Click to change it';

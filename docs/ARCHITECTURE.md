@@ -200,8 +200,8 @@ formatting, key order, error texts), `py.ts` supplies the Python semantics.
   in the binary) with a path-traversal guard; `.js` and `.css` types are
   pinned; extensionless unknown paths fall back to `index.html`. The CSP
   allows scripts from the server only, plus `index.html`'s inline theme
-  script by a hash computed at start-up. Routes and options are listed in
-  README.md.
+  script by its hash, recomputed whenever the page served changes
+  (`refreshCsp`). Routes and options are listed in README.md.
 
 ## Page (`web/`)
 
@@ -302,7 +302,7 @@ selectors) and rewrites every reference to it.
 - **Ticket links**: `tkUrl(it)` is `url`, else `ticketUrl` + the encoded key
   (`ref` for externals; a `ref` that is a URL is used as is). `okUrl()` passes
   only `http(s)`. Map row labels and the Grid's Ticket column link
-  (`tkHtml()`, `a.tkl`); the editor shows "Open"; task bars never
+  (the `Tk` component in `rowbits.tsx`, `a.tkl`); the editor shows "Open"; task bars never
   link.
 - **Links**: `C.links(task)` is the task's deps plus its feature's deps.
 - **Steps** (`C.step`): a task occupies `(step-1, step]`. A link's bound is
