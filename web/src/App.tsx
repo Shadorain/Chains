@@ -44,10 +44,10 @@ export function App() {
     </div>
     <Editor openSettings={() => setSettings(true)} />
     <QuickEdit />
-    <BulkBar />
     <PanelEdge pw="drw" controls="dr" label="Editor width" />
     <History />
     <PanelEdge pw="hpw" controls="hp" label="History width" />
+    <BulkBar />
     <Settings open={settings} onClose={() => setSettings(false)} />
     <Import />
     <SaveVersion />
