@@ -1,5 +1,5 @@
-// The page: the classic index.html's body as components, with the same ids and classes. Surfaces not yet ported render
-// their empty container (web/ARCHITECTURE.md, Port checklist).
+// The page: the rail, the main column, the side panels and every dialog, with the ids and classes the styles and tests
+// select on (web/ARCHITECTURE.md).
 import { useState } from 'react';
 import { useStore, useView } from './state/hooks';
 import { conflictKeep, conflictLoad, setView } from './state/store';

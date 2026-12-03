@@ -1,4 +1,4 @@
-// The one place the server calls out: a provider request with server.py's guards (integrations on, https unless
+// The one place the server calls out: a provider request with the Python server's guards (integrations on, https unless
 // allowed, TLS checked against the system or an admin's CA bundle, same-host redirects only, a deadline for the
 // whole sync, a size cap) and its error wording, which never quotes the token.
 import { X509Certificate } from "node:crypto";

@@ -1,23 +1,76 @@
 # Architecture
 
+How Relyk Chains is built: the server, the page, how data flows between them,
+and how steps, states and dates are computed. `web/ARCHITECTURE.md` holds the
+page's coding conventions (reading and changing state, Radix patterns, markup,
+adding checks); `docs/DESIGN.md` the look.
+
 ## Repository layout
 
 ```
 server/                The server in TypeScript on Bun (below)
 web/                   The page: React 19 + TypeScript, Radix primitives (web/ARCHITECTURE.md)
-  src/styles/          All styles: Radix scales, tokens, then one file per part (see DESIGN.md)
+  src/model/           Pure TypeScript: the plan model, compute, link routing, import, export, live sync
+  src/state/           The store, hooks, actions, sizes, sideways scrolling, the HTTP API, preferences
+  src/surfaces/        One component per surface (map, Grid, Gantt, editor, History…)
+  src/ui/              Shared pieces: dialog shell, menus, icon, small controls
+  src/styles/          All styles: Radix scales, tokens, then one file per part (docs/DESIGN.md)
+  scripts/build.ts     Bun.build → web/dist; scripts/radix.ts generates src/styles/radix.css
   dist/                The build the server serves and embeds (gitignored)
 scripts/build.ts       Builds web/dist, then the five binaries and SHA256SUMS into dist/ (gitignored)
+scripts/start-issue.sh Branch for an issue (AGENTS.md)
 data/                  Live data (planner.db, backups/). Gitignored. Never touch.
-tests/test_*.py        The API contract suite: black-box HTTP tests (unittest, stdlib; dev-only)
 server/**/*.test.ts    Unit tests for the server's internals (bun test)
-web/test/              Golden tests: the TS model against the classic model frozen in web/test/classic/
+web/test/              Golden tests (the TS model against the classic model frozen in web/test/classic/), style tests
+tests/test_*.py        The API contract suite: black-box HTTP tests (unittest, stdlib; dev-only)
 tests/ui/smoke.mjs     jsdom smoke test of the page against a real server (dev-only, npm)
 tests/visual/shoot.ts  Screenshot comparison between two servers (dev-only)
 deploy/                systemd unit, launchd plist, Windows logon task
 docs/                  This file, DECISIONS.md, BACKLOG.md, DESIGN.md, design-gallery.html
 Dockerfile, docker-compose.yml
 ```
+
+## How data flows
+
+1. The browser loads `index.html`, `app.js` and `app.css` from the server
+   (`server/static.ts`). `web/src/main.tsx` mounts `<App />` and calls
+   `boot()` (`state/store.ts`), which reads `/api/health` and the plan list
+   (creating the sample plan when there is none) and opens the last plan.
+2. The plan is held in the store as `S` (the plan JSON, edited in place) and
+   `C` (everything computed from it: `recalc()` in `model/compute.ts`),
+   with the view state `v` beside them. Components subscribe through the
+   hooks in `state/hooks.ts` (`useSyncExternalStore`) and re-render when the
+   piece they selected changes.
+3. An edit calls `mutate()` (or `beginEdit()` + `soft()` while typing): it
+   takes an Undo snapshot, edits `S`, recomputes `C`, publishes, and schedules
+   a save.
+4. `save()` sends `PUT /api/plans/{id}` with `{data, base_rev}`. The server
+   (`server/routes.ts`, `plans.ts`) checks the shape and the rev, stores the
+   plan, coalesces versions and writes the field-level change log
+   (`diff.ts`). A 409 opens the conflict dialog.
+5. `poll()` fetches the plan list every 10 s and loads another person's newer
+   save into the store (`pullIn()`).
+
+## Build, binary and tests
+
+- `web/scripts/build.ts` builds the page with `Bun.build` into `web/dist`:
+  `app.js` (one classic script, `format: 'iife'`, React and Radix bundled),
+  `app.css` (the parts in `src/styles/index.css` joined in order) and
+  `index.html` (the icon sprite from `src/sprite.svg` inlined). `--watch
+  --dev` rebuilds on change in development mode under `<StrictMode>`
+  (`bun run dev`). Why not Bun's HTML imports: `web/README.md`.
+- `scripts/build.ts` runs that build, then `bun build --compile` for each
+  target (Linux x64/arm64, Windows x64, macOS arm64/x64; x64 on Bun's
+  baseline runtime) with every `web/dist` file embedded, and writes
+  `dist/SHA256SUMS`. `bun scripts/build.ts linux-x64` builds one target. The
+  binary sets `__RELYK_EMBED`, so `static.ts` serves the embedded copies;
+  from source it reads `web/dist` from disk.
+- Tests, from fastest: `bun run test` (server unit tests, the page's golden
+  and style tests), `bun run test:api` (the Python contract suite against
+  the server from source, or a binary with `PLANNER_SERVER_CMD`),
+  `bun run test:ui` (jsdom smoke test; builds the page and starts its own
+  server), and `tests/visual/shoot.ts` (screenshots; `web/README.md`).
+  AGENTS.md lists the commands to run before a PR.
 
 ## Server (`server/`)
 
@@ -48,9 +101,6 @@ formatting, key order, error texts), `py.ts` supplies the Python semantics.
 - Transactions start with `BEGIN IMMEDIATE`, which takes SQLite's write lock
   before the first read, so the `rev` a save checks is still current when it
   writes, even with a second server on the same data folder.
-- With `--trust-user-header`, each request's name comes from the sign-in
-  proxy's header (decision 45). Bun joins repeated request headers with ", ",
-  so a header holding ", " is refused (401) like two copies of it are.
 - Tables:
   - `plans(id, name, created, updated, updated_by, rev, archived, data)`:
     `data` is the plan JSON, stored whole.
@@ -58,6 +108,7 @@ formatting, key order, error texts), `py.ts` supplies the Python semantics.
     full snapshots; `created` is when the version was first written.
   - `changes(id, plan_id, rev, ts, user, item_id, item_type, item_name, field, old, new)`:
     one row per changed field.
+  - `integrations`, `int_pulls` and `int_follow`: below.
 - **Request checks** (`blocked()`, before anything is read): the `Host` must
   be an IP address, `localhost`, this machine's name or in `--allowed-hosts`
   (`*` turns the check off), else 403; this stops DNS-rebinding pages. Writes
@@ -65,10 +116,10 @@ formatting, key order, error texts), `py.ts` supplies the Python semantics.
   `Host` nor an allowed name get 403, and writes must be
   `Content-Type: application/json` (415). Every response carries
   `nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: no-referrer` and a CSP
-  (`inline_script_csp()` hashes the inline theme script in `index.html`).
-- **Validation**: `check_plan()` rejects plan data of the wrong shape (items,
+  (`inlineScriptCsp()` hashes the inline theme script in `index.html`).
+- **Validation**: `checkPlan()` rejects plan data of the wrong shape (items,
   links, releases not lists or objects, non-scalar ids, non-number lag) with
-  400, as does a `base_rev` that isn't an integer (`_rev()`).
+  400, as does a `base_rev` that isn't an integer.
 - **Saving** (`PUT /api/plans/{id}` with `{data, base_rev}`):
   - If only view state changed (`VIEW_KEYS`: tab, collapsed sections, timeline,
     `sample`, plus each item's `collapsed`), it is merged in without a new rev,
@@ -88,62 +139,63 @@ formatting, key order, error texts), `py.ts` supplies the Python semantics.
     updates that version instead of adding one.
   - `POST …/versions` (Save version) takes `{note, base_rev}` and answers 409
     when `base_rev` is stale.
-- **Backups**: `backup_now()` copies the database with SQLite's backup API to
+- **Backups**: `backupNow()` copies the database with `VACUUM INTO` to
   `<data>/backups/planner-YYYY-MM-DD.db` at startup and then hourly if today's
   copy is missing, keeping the newest `--backups` (default 14; 0 = off).
-- **Attribution**: `Api.user()`, from the `X-User` header (URL-encoded) the
-  page fills from the account menu's name. With `--trust-user-header`
-  (`CFG["user_header"]`) it is that header's value instead, set by a sign-in
-  proxy and renamed through the `--users` file (`CFG["users"]`, keys
-  lower-case); `handle_any()` answers 401 to every `/api` request but
-  `health` that lacks exactly one copy, and `/api/health` adds `signin` and
-  `user`, which `Store.db.init()` reads so `Wiring.meLoad()` shows the name
+- **Attribution**: `userOf()` (`http.ts`) reads the `X-User` header
+  (URL-encoded) the page fills from *Your name*. With `--trust-user-header`
+  (`CFG.user_header`, decision 45) it is that header's value instead, set by a
+  sign-in proxy and renamed through the `--users` file (`CFG.users`, keys
+  lower-case); `handleAny()` answers 401 to every `/api` request but `health`
+  that lacks exactly one copy. Bun joins repeated request headers with ", ",
+  so a value holding ", " is refused like two copies are. `/api/health` adds
+  `signin` and `user`, which `boot()` reads so *Your name* shows that name
   read only.
 - **Integrations** (decision 37; README *Integrations*): off unless started
-  with `--integrations` (`CFG["integrations"]`; `_http()` checks it on every
-  call). `INT_KINDS` maps a kind (`jira`, `github`, `gitlab`) to a provider
-  class with `deployments` (its cloud and on-premises tabs), `cloud_base` (a
-  fixed cloud API address, or None when typed), `cloud_hosts` (to guess the tab
-  for older settings), `fields`/`hints` (what its Settings card shows),
-  `test(cfg)`,
-  `pull(cfg, scope)` returning normalized records `{key, url, title, type,
-  status, status_category, assignee, due, start, done, parent_key, blocks,
-  labels, release}`, `owns(cfg)` (plan fields the tracker decides), and
-  `push(cfg, change)` / `create(cfg, item)`. Tables `integrations(id = kind,
-  enabled, can_write, can_create, interval, cfg, …)` (its `token` column is
-  always empty: tokens live in `<data>/secrets.json`, mode 600, read through
-  `secret_token()`; `init_db()` moves old ones there) and
+  with `--integrations` (`CFG.integrations`; `http()` in
+  `integrations/http.ts` checks it on every call). `INT_KINDS`
+  (`registry.ts`) maps a kind (`jira`, `github`, `gitlab`) to a `Provider`
+  with `deployments` (its cloud and on-premises tabs), `cloud_base` (a fixed
+  cloud API address, or null when typed), `cloud_hosts` (to guess the tab for
+  older settings), `fields`/`hints` (what its Settings card shows),
+  `test(cfg)`, `pull(cfg, scope)` returning normalized records `{key, url,
+  title, type, status, status_category, assignee, due, start, done,
+  parent_key, blocks, labels, release}`, `owns(cfg)` (plan fields the tracker
+  decides), and `push(cfg, change)` / `create(cfg, item)`. Tables
+  `integrations(id = kind, enabled, can_write, can_create, interval, cfg, …)`
+  (its `token` column is always empty: tokens live in `<data>/secrets.json`,
+  mode 600, read through `secretToken()`; `initDb()` moves old ones there) and
   `int_pulls(int_id, scope, ts, records, error, error_ts)`, the cached pull.
-  `route_int()` handles `/api/integrations…` and `/api/plans/{id}/sync|push`
-  outside `LOCK`, taking it only around its own reads and writes; `int_public()`
-  never returns the token. The stored `cfg` keeps both tabs' values;
-  `int_effective()` (via `int_cfg()`) gives calls only the chosen deployment's,
-  so a cloud never gets a CA bundle, self-signed or http option. Nothing calls
-  out for a disabled row. `poll_loop()` pulls each scope an open plan links
-  to every `interval` minutes. Redirects to another host are refused so the
-  token can't leak; an admin token (16+ characters, from the environment,
+  `routeInt()` handles `/api/integrations…` and `/api/plans/{id}/sync|push`,
+  calling trackers between transactions; `intPublic()` never returns the
+  token. The stored `cfg` keeps both tabs' values; `intEffective()` (via
+  `intCfg()`) gives calls only the chosen deployment's, so a cloud never gets
+  a CA bundle, self-signed or http option. Nothing calls out for a disabled
+  row. `pollLoop()` pulls each scope an open plan links to every `interval`
+  minutes. Redirects to another host are refused so the token can't leak; an
+  admin token (16+ characters, from the environment,
   `--integrations-admin-token-file` or the flag) is required with
   `--integrations` and guards the settings PUT (`X-Admin-Token`, compared with
-  `hmac.compare_digest`; `admin_check()` locks a client out after 10 distinct
-  wrong tokens in 15 minutes). Each successful push writes a `changes` row ("Sent
+  `timingSafeEqual`; `adminCheck()` locks a client out after 10 distinct wrong
+  tokens in 15 minutes). Each successful push writes a `changes` row ("Sent
   to Jira: Status", "Created in Jira").
-- **Integration limits**: `int_settings()` requires `https` (unless
+- **Integration limits**: `intSettings()` requires `https` (unless
   `allow_http`), rejects control characters in token and email, and the PUT
   drops a stored token when the base URL's scheme or host changes. The
-  admin's allow-list (`cfg["allow"]`, `_allow()`) bounds every pull (Jira:
-  `Jira.jql()` wraps the plan's JQL as `project in (…) AND (…)` and refuses
-  unbalanced brackets, then filters keys). `int_pull()` runs one pull per
-  (kind, scope) at a time (`INT_RUNNING`), spaces manual syncs by
-  `CFG["sync_gap"]`, gives the whole pull `CFG["pull_timeout"]` seconds
-  (`cfg["_deadline"]`, checked by `_http()` between chunks), caps pages
-  (`INT_PAGES`) and caches any provider failure as an error. `int_links()`
-  follows at most `INT_SCOPES` scopes per kind, first come first served
-  (`int_follow` keeps when each was first followed; a slot frees only when no
-  open plan links it); `int_prune()` drops cached pulls no open plan follows.
-  Push takes each key from the plan item and re-checks it against the current
-  allow-list (`key_ok()`), and
-  refuses keys or Blocks targets the plan's last pull didn't return, checking
-  everything before the first call.
+  admin's allow-list (`cfg.allow`, `allow()` in `common.ts`) bounds every
+  pull (Jira: `jql()` wraps the plan's JQL as `project in (…) AND (…)` and
+  refuses unbalanced brackets, then filters keys). `intPull()` runs one pull
+  per (kind, scope) at a time (`INT_RUNNING`), spaces manual syncs by
+  `CFG.sync_gap`, gives the whole pull `CFG.pull_timeout` seconds
+  (`cfg._deadline`, checked by `http()` between chunks), caps pages
+  (`INT_PAGES`), issues (`INT_MAX`) and reply bytes, and caches any provider
+  failure as an error. `intLinks()` follows at most `INT_SCOPES` scopes per
+  kind, first come first served (`int_follow` keeps when each was first
+  followed; a slot frees only when no open plan links it); `intPrune()` drops
+  cached pulls no open plan follows. Push takes each key from the plan item
+  and re-checks it against the current allow-list, and refuses keys or Blocks
+  targets the plan's last pull didn't return, checking everything before the
+  first call.
 - **Static files** are the page build (`web/dist`, or the copies embedded
   in the binary) with a path-traversal guard; `.js` and `.css` types are
   pinned; extensionless unknown paths fall back to `index.html`. The CSP
@@ -153,15 +205,52 @@ formatting, key order, error texts), `py.ts` supplies the Python semantics.
 
 ## Page (`web/`)
 
-React 19 in TypeScript, built by `web/scripts/build.ts` into three plain files
-(`index.html` with the icon sprite inline, `app.js` as one classic script,
-`app.css`). `web/ARCHITECTURE.md` has the layout, how state is read and
-changed, the Radix patterns and where each surface lives. In short:
-`src/model/` is pure TypeScript (the plan model, `compute`/`recalc`, link
-routing, imports, exports), `src/state/store.ts` holds the plan `S`, the
-computed results `C` and the view state, and `src/surfaces/` has one component
-per surface. The model kept the classic function names (`norm`, `compute`,
-`calc`, `recalc`, `rowsVisible`, `syncApply`…), which the sections below use.
+React 19 in TypeScript. `web/ARCHITECTURE.md` has the file layout and the
+rules for reading and changing state; this section is what each part does.
+
+- **Model** (`src/model/`, pure, no React or DOM): `core.ts` (constants,
+  dates, `norm()`, `sample()`), `compute.ts` (`compute`, `calc`, `recalc`,
+  the filter, `rowsVisible`, `selChain`, `focusSet`), `links.ts` (map link
+  routing), `items.ts` (structure edits such as `placeItem` and `del`),
+  `import.ts`, `export.ts` and `sync.ts`. It was ported from the classic
+  page's scripts and kept their function names, which the sections below use;
+  `web/test/golden.test.ts` runs the frozen classic code
+  (`web/test/classic/`) beside it and asserts both give the same results.
+- **Store** (`src/state/store.ts`): one module-level store holding the plan
+  `S`, the computed `C`, the view state `v` (selection, view, filter, zoom,
+  open panels), the open plan `cur`, the plan list, the save status and the
+  toast. `commit()` recomputes (`recalc()` also clears a selection that no
+  longer exists) and publishes a new state object. Changing it:
+  `mutate(fn)` for every plan edit (an Undo snapshot, at most 80 kept, then
+  recompute and save); `beginEdit()` on a field's focus and `soft(fn)` on
+  each keystroke (the value shows at once, `C` is recomputed 180 ms later,
+  one Undo step per field visit); `editView(fn)` for view fields stored in
+  the plan (saved, no Undo); `setView(patch)` for view state (never saved).
+  Per-browser preferences go through setters that write the `planner.*`
+  keys in `prefs.ts`; panel, column and step sizes live in `state/sizes.ts`
+  (`useSizes()`).
+- **Surfaces** (`src/surfaces/`): `App.tsx` lays out the rail (`Rail.tsx`),
+  the main column (`Main.tsx`: app bar, summary, toolbar, the four views),
+  the editor drawer (`Editor.tsx` choosing `ItemEditor`, `ReleaseEditor` or
+  `PlanSettings`), History, Settings, Import, Quick find, the page keys
+  (`Keys.tsx`), the live-sync runner and the conflict dialog. Views:
+  `Map.tsx`, `Grid.tsx`, `Gantt.tsx` (with `Timeline.tsx`, also the map's
+  timeline) and `Releases.tsx`. Each renders the ids and classes the styles
+  and tests select on.
+- **The map's imperative layer**: `Map.tsx` calls `layoutMap()`
+  (`mapLayout.tsx`) on every render; it returns the `#grid` content and the
+  geometry `geo` (step edges, bar positions `pt`, every drawn link's `draw`
+  function). `installMap()` (`mapDrag.ts`) wires every pointer interaction to
+  `#board` once and reads `geo` through a ref. While a drag runs, previews
+  move the drawn elements straight in the DOM, at most once an animation
+  frame; nothing in the store changes until the drop, which makes one
+  `mutate()` (one Undo step, one save). Esc cancels a drag and restores the
+  drawing. `pollBusyWhen()` (`store.ts`) holds another person's save back
+  while a drag is on.
+- **Sideways scrolling** (`state/hscroll.ts`) and sizes are also set
+  straight on a few elements, outside React's render, for the same reason.
+- **Talking to the server**: `state/api.ts` (unchanged paths and shapes,
+  `X-User` on every request).
 
 ### Data model (plan JSON, `S`)
 
@@ -213,7 +302,7 @@ selectors) and rewrites every reference to it.
 - **Ticket links**: `tkUrl(it)` is `url`, else `ticketUrl` + the encoded key
   (`ref` for externals; a `ref` that is a URL is used as is). `okUrl()` passes
   only `http(s)`. Map row labels and the Grid's Ticket column link
-  (`tkHtml()`, `a.tkl`); the editor shows "Open" (`tkSay()`); task bars never
+  (`tkHtml()`, `a.tkl`); the editor shows "Open"; task bars never
   link.
 - **Links**: `C.links(task)` is the task's deps plus its feature's deps.
 - **Steps** (`C.step`): a task occupies `(step-1, step]`. A link's bound is
@@ -252,8 +341,8 @@ selectors) and rewrites every reference to it.
   `overflow: clip`, so its header (`.hdr`, Grid `th`, Gantt `.tla`) is
   `position: sticky` at `top: var(--stk)` under the app bar and toolbar
   (`stickTops()` measures `--ab` and `--stk`). Sideways, `hsSet(view, x)`
-  clamps `x`, translates the content left and the pinned columns (`HSPIN`)
-  back. `HSV[view].x` survives re-renders; each render ends with `hsFit()`,
+  clamps `x`, translates the content left and the pinned columns back; the
+  offset survives re-renders, and each render ends with `hsFit()`,
   which sizes the sticky `.hsb` scrollbar. Wheel, Shift+wheel, the scrollbar
   and sideways swipes (`touch-action: pan-y`) all go through `hsSet`. Nothing
   reads a box's `scrollLeft`/`scrollTop`; code uses `hsGet`/`hsSet` and
@@ -273,9 +362,9 @@ selectors) and rewrites every reference to it.
   divider (`{id:'__np', type:'nph'}`), then the unranked tasks in `C.order`.
   Collapse state doesn't apply; the filter and *Hide the rest* do.
 
-#### Map (`renderBoard`)
+#### Map (`Map.tsx`, `mapLayout.tsx`, `mapDrag.ts`)
 
-- **Summary** (`renderStats()` → `#tal`): a status bar (`.pbs` per non-zero
+- **Summary** (`Summary` in `Main.tsx` → `#tal`): a status bar (`.pbs` per non-zero
   task status), "N of M tasks done · %", muted milestone and external counts,
   and in `.att` one `.chip.alert` per non-zero problem (coloured text with a
   dot, spaced apart; decision 33). Bar parts, problems and the externals count
@@ -298,14 +387,14 @@ selectors) and rewrites every reference to it.
   markup in `geo.lines[i].th` and `tgShow()` adds it on hover of `.lnh` or
   `.tgh`. A link ending inside a collapsed row draws to that row without a tag.
 - **Dependency lines** are on by default (`linesOn`, *Dependency lines* or
-  **L**, map only, `planner.lines`, `'0'` off). Off, `renderBoard()` skips
+  **L**, map only, `planner.lines`, `'0'` off). Off, `layoutMap()` skips
   (doesn't hide) every link `off()` rejects: all of them, except a selected
   item's chain links (rank > 0) or the links between a selected release's
   needed work. Skipped links take no lane, tag, critical underlay or nudge
   band. *Link tags* is disabled meanwhile, keeping `tagsOn`. Gate lines (`.g`,
   `.rgl`) and bar styling don't change.
 - **Priority rows** (#73, `prioRows`, the toolbar's *Breakdown | Priority*
-  `.seg#rows-sw`, map only): `renderBoard()` takes `rowsVisible({prio:true})`;
+  `.seg#rows-sw`, map only): `layoutMap()` takes `rowsVisible({prio:true})`;
   steps, bars, links, nudges, critical path and focus are unchanged. Rows have
   no indent; a task shows its rank (`.prk`) and a feature pill (`.fpl`), the
   divider is `.lr.nph`. A feature's links draw to each of its tasks shown.
@@ -313,7 +402,7 @@ selectors) and rewrites every reference to it.
   task, after the last, under the divider to unrank) and the drop calls
   `prioPut()`; the editor's *Move up*/*Move down* call `prioMove()`. *Expand
   all* and *Collapse features* are disabled. The Grid's *Priority* column
-  edits the rank (`setCell` → `prioPut()`); its header (`.gsb`, `gsort`)
+  edits the rank (`setCell` → `prioPut()`); its header button (`data-gsort`)
   sorts the Grid by priority, view only.
 - **Geometry** (`geo`: `LW`, `CW`, `CW0`, `w0`, `ex`, `N`, `vs`, `cu`, `cx`,
   `pt`, `lines`, `HH`): `ex[ci]` is visible column `ci`'s left x (`ex[NC]` the
@@ -325,12 +414,12 @@ selectors) and rewrites every reference to it.
   column `j` (`2P` with filling bars). With `taskLabel: 'key'` bars show
   `tkKey(it)` or `C.lbl`.
 - **Header** (`.hdr`, sticky): step headers (`.hst`), the timeline (`.tl`,
-  `renderTimeline()`, #52), and the Releases row when there are releases.
+  `Timeline.tsx`, #52), and the Releases row when there are releases.
   Its measured height goes to `geo.HH`, the chart `top` and `--hh`. The open
   timeline's rows sit in `.tlb`, which scrolls both ways on its own; its
   height is automatic (max `TLAUTO`) or the viewer's (`tlH` ≥ `TLMIN`), always
   within `tlMax()` (70% of the window under the toolbar). Resize by dragging
-  `.tlrz` (`tzMove`/`tzEnd`), Up/Down, or double-click reset (`tlSet`).
+  `.tlrz` (`tzEnd`), Up/Down, or double-click reset (`setTlH`).
 - **Releases row** (`.hrl`, decision 22): each release with tasks is a `.rmk`
   triangle (`planned`/`active`/`released`, `late`, `risk`) on the gate after
   its landing step (`land`) or its pinned later `gate`; same-gate triangles sit
@@ -347,8 +436,8 @@ selectors) and rewrites every reference to it.
   middle once it is more than half a row away; the `.rdl` drop line shows in
   the labels (with the hint) and across the chart. The drop passes the row
   change (`rowPut`) to `moveTo`/`moveGate` as `also`, so step and row are one
-  `mut()`. `dragAt` auto-scrolls at all four edges. Edge handles (`lkShow`) drag a new link
-  (`lkMove`/`lkEnd`, hit test `lkHit` on `geo.pt`): dragged edge = predecessor
+  `mutate()`. `dragAt` auto-scrolls at all four edges. Edge handles (`lkShow`) drag a new link
+  (`lkEnd`, hit test `lkHit` on `geo.pt`): dragged edge = predecessor
   side, drop edge = successor side (end→start FS, start→start SS, end→end
   FF, start→end SF). Duplicates and loops (`downOf`, `lkWhy`) are refused.
 - **Link layout** (decision 21), two passes. Pass 1 collects every drawn link
@@ -366,8 +455,8 @@ selectors) and rewrites every reference to it.
   `ks` (`s`/`e` stubs, `x` channel, `a`/`b` detour channels, `y` detour, `''`
   fixed) and `[auto, lo, hi]` limits `lim`. A link's `nudge` offsets pieces
   (× `mapZ`), clamped; ends stay on their bar (`c ± sl`). Hit bands `.lnh` (in
-  `svg.lnhs`) drag via `lnMove`/`lnEnd`, redrawing live from
-  `geo.lines[i].draw` and saving once with `mut()`. Identical paths draw once
+  `svg.lnhs`) drag via `lnDraw`/`lnEnd`, redrawing live from
+  `geo.lines[i].draw` and saving once with `mutate()`. Identical paths draw once
   unless nudged.
 - **Zoom** (`mapZ`, 0.5–2) is a redraw, not a transform: geometry is
   multiplied by `mapZ`, `--z` is set on `#grid`, map CSS sizes are
@@ -380,13 +469,14 @@ selectors) and rewrites every reference to it.
 - **Step widths** (#53, decision 25): `S.stepW` per step; others use `CW0`,
   the viewer's `stDef` or automatic (room after labels, ≥ 146px, 126px under
   600px wide, ≥ `keyW()` + 68 with filling bars). Minimum `stMin()` (task box
-  width + 28, else `STMIN` 60). Drag `.stw` in `.hst` (`stMove`/`stEnd`,
-  live via `stLive`/`stOwn()`, saved by `stPut` in one `mut()`); Shift+drag sets
+  width + 28, else `STMIN` 60). Drag `.stw` in `.hst` (`stEnd`;
+  the width being dragged is `setStLive()` in `state/sizes.ts`, read by
+  `stOwn()`; saved by `stPut` in one `mutate()`); Shift+drag sets
   `stDef` (`stSet`); Left/Right and double-click as for labels; *Plan
   settings → Reset step widths* clears `S.stepW`.
-- **Panning** (`panMove`/`panEnd`, view only): pressing empty map space and
+- **Panning** (`panning`/`panEnd`, view only): pressing empty map space and
   moving 6px scrolls sideways (`hsSet`) and vertically (`scrollTo`). Capture
-  phase; with Space held (`spaceOn`) it starts over bars too.
+  phase; with Space held (`spacePan`) it starts over bars too.
 - **Row reorder** (`rowMvStart`/`rowMvAt`/`rowMvEnd`): dragging a `.labels`
   row 6px vertically; `rowSlots` lists legal drops (same type before/after,
   or into a parent with none of that type; markers only among siblings).
@@ -398,18 +488,18 @@ selectors) and rewrites every reference to it.
 
 #### Grid, Gantt, Releases
 
-- **Grid** (`renderGrid`): columns `GCOLS`, editable cells per type `GEDIT`,
+- **Grid** (`Grid.tsx`): columns `GCOLS`, editable cells per type `GEDIT`,
   spreadsheet keys; "Depends on" takes `1.2.3 SS+1, M2` (`parseDeps`).
   Name column width (#91, `gnW`; `null` = 320px): `--gnw` on `#gridv`, set
-  by `gnApply()` after each render; drag `.gnw` in `th.nmc` (only the
-  variable changes, no re-render), Left/Right, double-click reset (`gnSet`);
+  from `state/sizes.ts`; drag `.gnw` in `th.nmc` (`gnEnd`), Left/Right,
+  double-click reset;
   `gnWidth()` clamps to 160px … 70% of the Grid's width. Longer names end in "…".
-- **Gantt** (`renderGantt` → `renderTimeline(…, true)`): dates only; drag or
-  resize bars to change `startBy`/`due`. `tlReset` centres today on open.
+- **Gantt** (`Gantt.tsx` → `Timeline.tsx`): dates only; drag or
+  resize bars to change `startBy`/`due`. Opening it centres today.
   Timelines clamp to ±10 years around the status date.
-- **Releases** (`renderRelv`): the list, or a release page when `relPage` is
+- **Releases** (`Releases.tsx`): the list, or a release page when `relPage` is
   set. *Edit release* opens the drawer (`selRel`); *Show on map* switches to
-  the map with it selected. The rail lists them too (`renderRailRels`).
+  the map with it selected. The rail lists them too (`Rail.tsx`).
 
 ### Toolbar and panels
 
@@ -419,25 +509,26 @@ selectors) and rewrites every reference to it.
   an item), then what you change: *Add* (objective, feature, task, milestone,
   external, release) and Undo, then zoom (map only), Legend and Full screen
   (decision 36). It never wraps;
-  it scrolls sideways, so menus are `position: fixed` via `placeMenu()`.
+  it scrolls sideways, so menus are `position: fixed`, placed by Radix
+  (`ui/menus.tsx`).
 - *Add > Feature/Task* go under the selection, else the last objective or
-  feature (`addHome()`); `addState()` shows where, or disables with a hint.
+  feature (`addHome()`); the *Add* menu shows where, or disables with a hint.
   `addItem()` expands ancestors and toasts if the filter hides the new task.
 - "Showing X of Y tasks" (`#fltsum`) sits under the toolbar only while a
   filter is on. In Releases, Filter and View are disabled; zoom shows only on
   the map.
 - Every popover (More, account `#acct`, Filter, Add, View, Legend `#lgd`)
-  opens through `menuSet(id, open)`; one at a time (`menuOn`). The Legend's
+  is a Radix menu or popover (`ui/menus.tsx`), one open at a time. The Legend's
   markup is static and every swatch is a real view element; entries carry
-  `data-v` and `renderView()` sets `#lgd[data-view]` so CSS shows only what
+  `data-v` and `Main.tsx` sets `#lgd[data-view]` so CSS shows only what
   applies.
-- *Full screen* (`fullScreen()`) adds `.fullmap` to `#app` (hides rail,
+- *Full screen* (`FullScreen` in `Main.tsx`) adds `.fullmap` to `#app` (hides rail,
   header, summary) and requests browser full screen; the class alone is the
   fallback; Esc exits.
 - The drawer `#dr` (editor, Plan settings, Release) and History `#hp` close on
   a click outside: a capture-phase `pointerdown` notes a press outside panels,
   dialogs (`.ov`) and `.lnh`; the `click` runs its own handlers, then closes
-  unless `panelSig()` changed. Drags, presses that moved > 6px and keyboard
+  unless the open panel changed meanwhile (`Editor.tsx`, `History.tsx`). Drags, presses that moved > 6px and keyboard
   clicks keep it open. Every editor close goes through `closeEditor()`, which
   blurs the focused field first so its change commits.
 - **Re-rendering panels**: React updates the drawer, menus, summary, History,
@@ -462,24 +553,24 @@ selectors) and rewrites every reference to it.
   `buildImport(src)` and `impApply()` (`model/import.ts`) match and add exactly as a
   Jira CSV import does; `syncApply()` then sets the `owns` fields even when
   blank and fills a missing `url`. `syncRun()` applies on a copy first and
-  calls `mut()` only when something changed; `syncGone()` lists keyed items
+  calls `mutate()` only when something changed; `syncGone()` lists keyed items
   missing from the pull (never deleted).
-- `syncCheck()` runs on `openPlan()` and every minute: a cached pull whose
+- `syncCheck()` (`SyncRunner`) runs on opening a plan and every minute: a cached pull whose
   `ts` differs from `planner.syncseen.<planId>` is applied, unless a field has
   focus. Two tabs open on one plan can both apply a pull and then conflict.
 - `syncPending()` compares keyed tasks with the pull for *Send changes*
-  (`#syd`). Settings cards: `intRender()`/`intCard()` in `#ap-intb`; the admin
+  (`#syd`). Settings cards: `Integrations.tsx` in `#ap-intb`; the admin
   token lives in `sessionStorage` (`planner.intadmin`).
 
 ### Saving (`state/store.ts`)
 
-- Plans live on the server only (no `file://` or localStorage mode;
-  decision 49).
+- Plans live on the server only (no opening from disk and no localStorage
+  mode; decision 49).
 - `save()` debounces; `flush()` saves and returns a promise (`savingP`). A 409
   sets `conflicted` (autosave pauses) and opens the conflict dialog: *load
   theirs* or *keep mine* (forced save). A 404 marks the plan gone (`goneId`)
   and stops saving it.
-- Other people's saves (#56): in server mode `poll()` runs every 10 s
+- Other people's saves (#56): `poll()` runs every 10 s
   (`setTimeout`, so slow replies don't stack) while the tab is visible, and
   on `visibilitychange` back to visible. It fetches the plan list (no plan
   data; also refreshes the sidebar) and fetches the open plan only when its
@@ -503,13 +594,16 @@ selectors) and rewrites every reference to it.
   `planner.drw` (drawer width) / `planner.hpw` (History width; dragged on
   `.drh`, applied as `--drw`/`--hpw`), `planner.theme`, `planner.edmore`,
   `planner.plansrail` / `planner.relrail` (rail sections collapsed),
-  `planner.namehint`, `planner.notex.<planId>` (sample note dismissed), `planner.syncseen.<planId>` (last live-sync pull applied). Local
-  mode stores plans in `planner.index` and `planner.plan.<id>`.
-- *Settings* (`#set-btn`) opens *Plan settings* (`calForm()`): saved in the
-  plan, for everyone. Per-viewer options (name, theme) and the connection
-  status live in the account menu `#acct` under the initials avatar
-  (`meBtn()`). New settings go wherever they are stored.
-- Theme: `setTheme()` sets `data-theme` on `<html>` (removed for System, so
+  `planner.edsec` (editor sections open), `planner.apsec` (last Settings tab),
+  `planner.namehint`, `planner.notex.<planId>` (sample note dismissed),
+  `planner.syncseen.<planId>` (last live-sync pull applied); in
+  `sessionStorage`, `planner.intadmin`. Every key is listed in
+  `state/prefs.ts`.
+- *More* > *Plan settings* (`PlanSettings.tsx`) is saved in the plan, for
+  everyone; *Settings* (the gear, `Settings.tsx`) holds this browser's
+  preferences, plan storage and the integrations. Your name, theme and the connection status are also in the account menu
+  `#acct` at the foot of the sidebar (`Rail.tsx`). New settings go wherever they are stored.
+- Theme: `setTheme()` (`store.ts`) sets `data-theme` on `<html>` (removed for System, so
   `color-scheme: light dark` follows the OS). An inline script in `<head>`
   applies it before paint. Colours are `light-dark()` tokens; the rail is
   dark in both themes.

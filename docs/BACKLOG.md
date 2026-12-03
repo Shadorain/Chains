@@ -3,26 +3,13 @@
 Each item is written so it can be pasted into a GitHub issue as is. Suggested
 order is top to bottom. Finished items move to "Done" at the end.
 
-Several items change the same areas (toolbar, map) in the map and toolbar surfaces (`web/src/surfaces/Map.tsx`, `Main.tsx`), so
-run them one at a time or rebase often.
+Items that touch the map and toolbar (`web/src/surfaces/Map.tsx`,
+`mapLayout.tsx`, `mapDrag.ts`, `Main.tsx`) collide; run them one at a time or
+rebase often.
 
 ---
 
-## 6. Re-import from Jira by key (update, don't duplicate)
-
-**Do:**
-- When importing CSV or XLSX, match rows to existing items by ticket key.
-- Matched rows update status, dates, owner, parent and links. Unmatched keys
-  become new items. Existing items not in the file are left alone.
-- Show a preview before applying, for example "12 updated, 3 new, 40
-  unchanged", with an expandable list of what changes.
-- Apply the whole import as one `mut()`, so it is one Undo step and one
-  version.
-- Mapping stays the same: epics become features, stories and tasks become
-  tasks, "Blocks" links become FS dependencies.
-
-**Done when:** importing the same export twice changes nothing the second
-time, and an edited export updates only what changed.
+No item is scheduled right now.
 
 ---
 
@@ -32,8 +19,6 @@ time, and an edited export updates only what changed.
   filter).
 - PI and iteration fields, with filtering and grouping.
 - Export the map as PNG or PDF for briefings.
-- Live read-only Jira sync through `server.py` (`urllib`, Personal Access
-  Token). It needs security sign-off on the target network first.
 
 ---
 
@@ -41,8 +26,8 @@ time, and an edited export updates only what changed.
 
 - **Status filter on all three views** (Nov 2026): presets, "Showing X of Y",
   closed-up empty steps, open item kept visible.
-- **Split `index.html`** (Nov 2026): `static/app.css` plus classic scripts in
-  `static/js/`.
+- **Split `index.html`** (Nov 2026) into a stylesheet and classic scripts;
+  since replaced by the React page (rewrite, #114 to #116).
 - **One toolbar row, one Add menu, a Releases tab** (Nov 2026), with a page
   per release linked from the sidebar.
 - **Done work is translucent green on the map** (Nov 2026).
@@ -72,3 +57,12 @@ time, and an edited export updates only what changed.
   `?` lists shortcuts.
 - **Automatic daily backup** (Dec 2026) of `planner.db` into
   `data/backups/`, keeping 14 (`--backups`).
+- **Re-import from Jira by key** (Dec 2026): *Import into* > *This plan*
+  matches rows by ticket key (or the app's own id), updates them and adds the
+  rest, as one Undo step; items not in the file are left alone.
+- **Live sync with Jira, GitHub and GitLab** (Dec 2026, decision 37): the
+  server pulls and caches issues only when started with `--integrations`;
+  *Send changes* writes back once an admin allows it.
+- **One binary and a React page** (Dec 2026, decisions 46 to 50): the Bun
+  server in `server/` with the React page from `web/` embedded; the Python
+  server and the classic page are gone.
