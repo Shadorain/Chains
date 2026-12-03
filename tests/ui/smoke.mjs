@@ -657,6 +657,10 @@ try {
     ok(!qe() && !isOpen(), 'a click outside closes quick edit');
     pc(barOf('2.1.3')); await sleep(60); $('#qe-full').click(); await sleep(60);
     ok(!qe() && isOpen() && $('#f-name').value === n0 && d.activeElement === $('#f-name'), 'Open in panel swaps quick edit for the drawer on the same item');
+    $('#dr [data-act=close]').click(); await sleep(30); $('#hist-btn').click(); await sleep(60); pc(barOf('2.1.3')); await sleep(60);
+    ok(qe() && $('#hist-btn').getAttribute('aria-pressed') === 'true', 'quick edit leaves History open');
+    $('#qe-full').click(); await sleep(60);
+    ok(isOpen() && $('#hist-btn').getAttribute('aria-pressed') === 'false', 'moving it to the drawer closes History');
     $('#dr [data-act=close]').click(); await sleep(30);
     pc(barOf('2.1.3'), {ctrlKey: true}); await sleep(60);
     ok(!qe() && isOpen() && $('#f-name').value === n0, 'Ctrl+click opens the drawer directly');
@@ -731,6 +735,13 @@ try {
     ok(P.items.length === n0 - 3 && !$('#bulk'), 'the second click deletes all three and clears the selection');
     await undo(); P = await pdata();
     ok(P.items.length === n0, 'one Undo brings all three back');
+    {press('Escape'); await sleep(30);
+      const T = P.items.filter(i => i.type === 'task' && $(`#grid .b[data-id="${i.id}"]`)), X = T.find(i => i.deps.some(l => T.some(t => t.id === l.id))), Y = X.deps.find(l => T.some(t => t.id === l.id)).id;
+      const Z = T.find(i => i.id !== X.id && i.id !== Y && !i.deps.length && !T.some(t => t.deps.some(l => l.id === i.id))).id, bb = id => $(`#grid .b[data-id="${id}"]`);
+      for (const id of [X.id, Z, Y]) {sc(bb(id)); await sleep(30)}
+      $('#bulk-chain').click(); await sleep(60); const say = $('#toast')?.textContent || ''; const Q = await pdata();
+      ok(byId(Q, Z).deps.some(l => l.id === X.id) && !byId(Q, Y).deps.some(l => l.id === Z) && say.includes('loop'), 'Link in order skips a link that would close a loop through one it just added (' + say + ')');
+      await undo(); press('Escape'); await sleep(30)}
     sc(barOf('2.1.1')); await sleep(30); press('Escape'); await sleep(30);
     ok(!$('#bulk') && !$$('#grid .msel').length, 'Esc clears the selection');
     press('a', d, {ctrlKey: true}); await sleep(40);

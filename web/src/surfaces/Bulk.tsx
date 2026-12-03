@@ -53,12 +53,14 @@ function shiftAll(ids: string[], n: number) {
 }
 /** Links each picked item to the one before it (finish to start), in the order picked; a link that would close a loop is skipped. */
 export function chainAll(ids: string[]) {
-  const C = store.get().plan.C; let made = 0, loop = 0;
+  const C = store.get().plan.C, added: Record<string, string[]> = {}; let made = 0, loop = 0;
+  // What waits on id, through the plan's links and the ones this pass has added (C is from before the edit).
+  const waits = (id: string) => { const s = new Set<string>(), stk = [id]; while (stk.length) { const x = stk.pop()!; for (const d of [...downOf(C, [x]), ...(added[x] || [])]) if (!s.has(d)) { s.add(d); stk.push(d) } } return s };
   mutate((_, C2) => {
     for (let i = 1; i < ids.length; i++) {
       const a = ids[i - 1]!, b = C2.map[ids[i]!]; if (!b || !C2.map[a] || b.deps.some(l => l.id === a)) continue;
-      if (downOf(C, [b.id]).has(a)) { loop++; continue }
-      b.deps.push(link(a, 'FS')); made++;
+      if (b.id === a || waits(b.id).has(a)) { loop++; continue }
+      b.deps.push(link(a, 'FS')); (added[a] ??= []).push(b.id); made++;
     }
   });
   toast(`${made} ${made === 1 ? 'link' : 'links'} added${loop ? `; ${loop} skipped, ${loop === 1 ? 'it' : 'they'} would make a loop` : ''}.`);
