@@ -1,5 +1,5 @@
 /* ======================================================================= legend contents */
-/* legend: a panel over the view, opened with Legend in the toolbar and placed by placeMenu(). Its swatches are the
+/* legend: a panel over the view, opened with Legend in the toolbar and placed by Radix (Pop in ui/menus.tsx). Its swatches are the
    views' own elements (.b, .dot, .mk, .tk ...) taken out of absolute positioning, so they always match what's drawn. */
 .lgd-bd{isolation:isolate;padding:var(--s1) var(--s5) var(--s5)}
 .lgc{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,260px),1fr));gap:var(--s2) var(--s6);align-items:start}
@@ -36,5 +36,5 @@
 .lgv>*{left:11px}
 .lgv>.tlw{left:3px;width:18px}
 .lgl{flex:none;overflow:visible}
-/* only the entries that apply to the current view (renderView sets data-view) */
+/* only the entries that apply to the current view (Main.tsx sets data-view) */
 .lgd[data-view=map] [data-v]:not([data-v~=map]),.lgd[data-view=gantt] [data-v]:not([data-v~=gantt]),.lgd[data-view=list] [data-v]:not([data-v~=list]){display:none}

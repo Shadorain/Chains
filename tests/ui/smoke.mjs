@@ -76,7 +76,7 @@ try {
     const got = Object.getOwnPropertyNames(w).filter(k => !own.has(k) && !d.getElementById(k) && !k.startsWith('__REACT'));
     ok(!got.length, 'the page adds no globals' + (got.length ? ': ' + got.join(' ') : ''))}
   ok($$('#plans [data-plan]').length === 1 && $('#ttl').value === 'Sample plan', 'an empty server gets the sample plan, which opens');
-  ok(/^6 of 22 tasks done · \d+%$/.test($('#tal .ptx').textContent) && $$('#tal .pbs').length >= 4 && $$('#tal .pbs').every(b => /^[1-9]\d* /.test(b.getAttribute('aria-label'))), 'the summary shows task progress and a bar split by status, labelled with counts');
+  ok(/^6 of 22 done · \d+%$/.test($('#tal .ptx').textContent) && $$('#tal .pbs').length >= 4 && $$('#tal .pbs').every(b => /^[1-9]\d* /.test(b.getAttribute('aria-label'))), 'the summary shows task progress and a bar split by status, labelled with counts');
   ok(!$('#note').hidden, 'the sample note shows on the sample plan');
 
   // More holds only this plan; app-scoped actions sit in Settings > Plans (decision 36)
@@ -96,6 +96,14 @@ try {
     ok(pressed() === 'chip alert a-red,pbs blocked', 'clicking a chip presses the chip and its bar part');
     chip('blocked').click(); await sleep(30);
     ok(pressed() === '', 'clicking it again clears the highlight');
+    ok($$('#tal .chip.alert').every(b => ['blocked', 'late', 'risk'].includes(b.dataset.focus)), 'the line shows at most blocked, late and at risk');
+    $('#smd-btn').click(); await sleep(30);
+    ok($('#smd .chip.alert[data-focus=warn]') && $('#smd .chip.alert[data-focus=bklink]') && /held up/.test($('#smd [data-focus=blocked]').textContent) && /milestones/.test($('#smd').textContent), 'Details lists every problem at full count, and milestones and externals');
+    $('#smd [data-focus=warn]').click(); await sleep(30);
+    ok($('#smd [data-focus=warn]').getAttribute('aria-pressed') === 'true', 'a problem in Details highlights like a chip');
+    $('#smd [data-focus=warn]').click(); key('Escape'); await sleep(30);
+    ok(!$('#smd'), 'Esc closes Details');
+    ok($('#save').getAttribute('role') === 'status' && $('#save').tabIndex === 0 && /^Saved \w+ \d+ /.test($('#save').getAttribute('aria-label')) && $('#save').nextElementSibling === $('#hist-btn'), 'the save state is a focusable status dot left of History, its date and time in its label');
     ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent), 'the app bar shows the status date');
     $('#asof-btn').click(); await sleep(60);
     ok(isOpen() && $('#c-asof') && $('#dr .panel-hd h2').textContent === 'Plan settings', 'As of in the header opens the status date in Plan settings');

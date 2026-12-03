@@ -17,10 +17,13 @@
     safety yellow, the same in both themes. --raised/--raised2: the ground and inner ground of menus, dialogs and
     side panels, which sit a step above the page in dark mode (shadows barely show there); see .menu. --rim: their
     border, 3:1 against the dark page. --shade: shadow colour, the elevation tokens mix it down to their own strength. */
- --bg:var(--slate-1);--chrome:var(--slate-2);
+ /* Dark: the page sits on Slate 2, not near-black 1, and the chrome and bands share step 3, so fewer greys compete. */
+ --bg:light-dark(var(--slate-1),var(--slate-2));--chrome:light-dark(var(--slate-2),var(--slate-3));
  --pane:var(--slate-3);--raised:light-dark(var(--slate-1),var(--slate-3));
  --raised2:light-dark(var(--slate-3),var(--slate-4));--rim:light-dark(var(--slate-7),var(--slate-8));
  --ink:var(--slate-12);--mute:var(--slate-11);
+ /* --mark: ink as a shape (glyph fills and outlines, the plain link line), a step softer in dark so marks don't glare. */
+ --mark:light-dark(var(--slate-12),var(--slate-11));
  --line:var(--slate-6);--hair:var(--slate-7);
  --edge:var(--slate-9);--conc:var(--slate-7);
  --accent:var(--indigo-11);--accent-soft:var(--indigo-3);--accent-line:var(--indigo-6);
@@ -28,18 +31,23 @@
  /* --onyel is light Slate 12 in both themes (safety yellow doesn't change), so it is written out. */
  --yel:var(--yellow-9);--yel-soft:var(--yellow-3);--onyel:#1c2024;--onfill:light-dark(#fff,var(--slate-1));
  /* -soft: a state's tinted ground (step 3) for callouts and ghosts; the state colour stays for text and borders. */
- --red:var(--red-11);--red-soft:var(--red-3);--ok-soft:var(--grass-3);
- --ok:var(--grass-11);--late:light-dark(var(--brown-11),var(--orange-11));
- --doing:var(--blue-11);--todo:light-dark(var(--slate-9),var(--slate-10));
- --FS:var(--ink);--SS:light-dark(color-mix(in srgb,var(--teal-11) 80%,var(--teal-12)),var(--teal-11));--FF:var(--violet-11);
+ /* Dark state colours are step 11 mixed a fifth of the way to Slate 11: still 4.5:1 text, without the pastel neon of
+    raw dark step 11 on a dark ground. */
+ --red:light-dark(var(--red-11),color-mix(in oklab,var(--red-11) 80%,var(--slate-11)));--red-soft:var(--red-3);--ok-soft:var(--grass-3);
+ --ok:light-dark(var(--grass-11),color-mix(in oklab,var(--grass-11) 80%,var(--slate-11)));
+ --late:light-dark(var(--brown-11),color-mix(in oklab,var(--orange-11) 80%,var(--slate-11)));
+ --doing:light-dark(var(--blue-11),color-mix(in oklab,var(--blue-11) 80%,var(--slate-11)));--todo:light-dark(var(--slate-9),var(--slate-10));
+ --FS:var(--mark);--SS:light-dark(color-mix(in srgb,var(--teal-11) 80%,var(--teal-12)),var(--teal-11));--FF:var(--violet-11);
  --SF:var(--plum-11);
  /* Roles. --plan/--planb: timeline plan bars. --hover: Slate's alpha step 4, so it shows on any ground. */
  --plan:var(--slate-4);--planb:var(--slate-8);
  --hover:var(--slate-a4);
+ /* The sample-plan note: a soft indigo band in light, a plain band in dark. */
+ --note:light-dark(var(--indigo-3),var(--slate-3));
  --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:light-dark(rgb(0 0 0/.4),rgb(0 0 0/.6));
  /* The rail (sidebar) is dark in both themes (.rail is color-scheme:dark, so these take the dark steps there): Indigo's
     grounds (2-4) under Slate's borders and text. --brand is Indigo 9 (also the logo), --railacc the accent. */
- --rail:var(--indigo-2);--railhi:var(--indigo-3);--railon:var(--indigo-4);--railline:var(--slate-9);
+ --rail:var(--indigo-2);--railedge:transparent;--railhi:var(--indigo-3);--railon:var(--indigo-4);--railline:var(--slate-9);
  --railmute:var(--slate-11);--railink:var(--slate-12);--railfield:var(--slate-1);
  --railstrong:#fff;--railacc:var(--indigo-11);--brand:var(--indigo-9);--brandhi:var(--indigo-10);
  /* The logo's ground (also the favicon's, written out in index.html). */
@@ -83,6 +91,7 @@
  --chev-l:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2360646c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
  --chev-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b4ba' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
  --chev:var(--chev-l)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--chev:var(--chev-d)}
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--chev:var(--chev-d)}}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--chev:var(--chev-d);--rail:var(--slate-1);--railhi:var(--slate-3);--railon:var(--slate-4);--railedge:var(--slate-5)}
+/* A dark page takes a neutral rail a step below it, not the navy one that frames the light page. */
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--chev:var(--chev-d);--rail:var(--slate-1);--railhi:var(--slate-3);--railon:var(--slate-4);--railedge:var(--slate-5)}}
 @media(prefers-reduced-motion:reduce){:root{--dur:0s}}

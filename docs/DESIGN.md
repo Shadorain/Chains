@@ -58,7 +58,7 @@ them.
 |---|---|---|
 | Ground | `--bg` page, `--chrome` toolbar and table heads, `--pane` light band, `--raised` ground of menus, the legend, dialogs and side panels (a step above the page in dark), `--raised2` a band inside them, `--conc` concrete fill | surfaces |
 | Lines | `--line` row rules and menu dividers, `--hair` borders of buttons and cards, `--rim` the border of menus, the legend, dialogs and side panels (3:1 against the dark page), `--edge` field and checkbox borders (3:1) | borders |
-| Text | `--ink`, `--mute` | body and secondary text |
+| Text | `--ink`, `--mute`; `--mark` ink as a shape (glyph fills and outlines, the plain link line), Slate 11 in dark so marks don't glare | body and secondary text |
 | Accent | `--accent` text, `--accent-soft` ground, `--accent-line` border of a selected or pressed control; `--solid`, `--solid-hover`, `--on-solid` | the accent (step 11) for selection, focus and links; the soft ground (step 3) and its border (step 6) for anything selected; the solid fill (step 9, white text) only for the main action and a ticked box |
 | States | `--yel` ready/critical, `--todo` waiting on a link, `--doing` in progress, `--red` blocked, `--ok` done/satisfied, `--late` overdue/late; `--yel-soft`, `--red-soft`, `--ok-soft` their tinted grounds; `--onyel`, `--onfill` text on a state fill | status colours; a task box is its state mixed into the ground (`--doing` 24%, `--todo` 16%) under a border in the full colour |
 | Links | `--FS` ink, `--SS` teal, `--FF` violet, `--SF` plum | link type colours; none is blue, so a line never reads as in-progress work |
@@ -111,8 +111,8 @@ tokens follow it: 1-2 grounds, 3-5 component grounds and hover, 6-8 borders,
 
 | Token | Scale | Light step | Dark step |
 |---|---|---|---|
-| `--bg` | Slate | 1 | 1 |
-| `--chrome` | Slate | 2 | 2 |
+| `--bg` | Slate | 1 | 2 |
+| `--chrome` | Slate | 2 | 3 |
 | `--pane` | Slate | 3 | 3 |
 | `--raised` (menus, dialogs, panels) | Slate | 1 | 3 |
 | `--raised2` (a band inside them) | Slate | 3 | 4 |
@@ -143,6 +143,14 @@ and dark `--late` is Orange 11 because dark Amber 11 is yellow and would read
 as ready. Blue 9 fails 4.5:1 under white text, so the accent is Indigo, whose
 step 9 passes in both themes. `--onyel` is light Slate 12 in both themes,
 since safety yellow doesn't change.
+
+Dark mode is tuned to read as calmly as light: the page sits on Slate 2 rather
+than near-black, chrome and bands share step 3, marks use `--mark` (Slate 11),
+the state colours (`--red`, `--late`, `--ok`, `--doing`) are their step 11
+mixed a fifth of the way to Slate 11 (still 4.5:1, without the pastel neon),
+the sample note is a plain band (`--note`), and the rail turns neutral Slate 1
+with a hairline edge instead of navy. Solid fills stay on step 9 for the main
+action only.
 
 Menus, the legend, dialogs and side panels redefine `--bg`, `--pane` and
 `--chrome` to `--raised` and `--raised2`, so in dark mode they sit a step
@@ -204,6 +212,23 @@ zoom uses the `.seg` frame for three plain buttons.
 ```tsx
 <Segmented aria-label="Show" attr="data-ht" value={t} onPick={setT} choices={[{ v: 'changes', label: 'Change log' }, { v: 'versions', label: 'Versions' }]} />
 ```
+
+### Plan summary `#tal`
+One quiet line under the app bar: the status bar (each part a button that
+highlights its tasks), "6 of 22 done · 27%", then at most three problems as
+compact chips, blocked, late and at risk (`.chip.alert`: a dot and a bold count
+in the problem's colour, plain words), or one all-clear. Everything else is on
+demand behind **Details** (`#smd-btn`, a `Pop` `#smd`): every problem at full
+count (held up, overdue, link conflicts, blocked links, externals) and the
+milestones and externals progress. Every item toggles the same highlight
+(`data-focus`, `aria-pressed`), wherever it sits.
+
+### Save state `#save`
+A single dot left of History, coloured by state: saved `--ok`, saving
+`--doing`, unsaved `--todo`, not saved `--red`, changed elsewhere `--late`.
+Its words ("Saved Dec 2 3:07 PM", by whom when loaded) are its tooltip and
+`aria-label`; it is focusable and `role="status"`, with the words in a
+visually hidden `.vh` span so screen readers hear each change.
 
 ### Toolbar `.toolbar`
 The one row of plan tools above the view (decision 16): view tabs, the map's

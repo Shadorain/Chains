@@ -29,9 +29,10 @@ function AppBar() {
     <IconButton icon="menu" id="rail-tg" label="Show plans" onClick={() => setView({ railOpen: !store.get().v.railOpen })} />
     <input id="ttl" className="ttl" aria-label="Plan name" value={S.title} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { S.title = v }) }}
       onBlur={e => { if (!e.target.value.trim()) soft(S => { S.title = 'Untitled plan' }) }} />
-    <span id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} role="status" title={save.tip}>{save.text}</span>
     <button className="btn quiet asof" id="asof-btn" data-cal="0" title={asTip} onClick={openPlanSettings}><Ico n="calendar" />{asTx}</button>
     <span className="grow"></span>
+    {/* The save state as one dot; its words are the tooltip, the accessible name and (read out) the live region's text. */}
+    <span id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} role="status" tabIndex={save.text ? 0 : -1} aria-label={save.tip || save.text} title={save.tip || save.text} hidden={!save.text}><span className="vh">{save.text}</span></span>
     <button className="btn quiet" id="hist-btn" aria-label="History" aria-pressed={histOpen} title="Change log and saved versions" disabled={!cur} onClick={() => setView({ histOpen: !histOpen, ...(histOpen ? {} : { sel: null, selRel: null, calOpen: false }) })}><Ico n="history" /><span className="bl">History</span></button>
     <Menu id="more" label="More" trigger={<button className="btn quiet icon" id="more-btn" aria-label="More" title="More: plan settings, copy, download, archive"><Ico n="more" /></button>}>
       <Item data-m="plan" onSelect={() => { openPlanSettings(); requestAnimationFrame(() => setTimeout(() => document.getElementById('c-ids')?.focus())) }}><Ico n="settings" />Plan settings</Item>
@@ -61,27 +62,31 @@ function Summary({ S, C, v }: { S: Plan; C: Computed; v: ViewState }) {
   const pr = (k: string) => ({ 'data-focus': k, 'aria-pressed': v.focus === k, onClick: () => toggleFocus(k) });
   const s = (x: number, one: string, many: string) => x === 1 ? one : many;
   const segs = ([['done', 'done'], ['doing', 'in progress'], ['ready', 'ready now'], ['waiting', 'waiting'], ['blocked', 'blocked']] as const).filter(([k]) => c[k]);
-  const chip = (k: string, cls: string, body: React.ReactNode, tip: string) => <button key={k} className={'chip alert ' + cls} {...pr(k)} title={tip + '. Click to highlight them'}><span>{body}</span></button>;
-  const chips = [
-    c.blocked || down ? chip('blocked', 'a-red', <><b>{c.blocked || 0}</b>{` blocked${down ? ` · ${down} held up` : ''}`}</>, 'Blocked tasks and the tasks held up behind them') : null,
-    nl || lh ? chip('late', 'a-late', <><b>{nl}</b>{` late${no ? ` · ${no} overdue` : ''}${lh ? ` · ${lh} held up` : ''}`}</>, 'Late or overdue items and the ones held up by overdue work') : null,
-    nr ? chip('risk', 'a-risk', <><b>{nr}</b>{' at risk'}</>, 'Items at risk of missing their date') : null,
-    nw ? chip('warn', 'a-red', <><b>{nw}</b>{' ' + s(nw, 'link conflict', 'link conflicts')}</>, 'Tasks whose status breaks a link: started or finished before what they wait on') : null,
-    bl ? chip('bklink', 'a-red', <><b>{bl}</b>{' blocked ' + s(bl, 'link', 'links')}</>, `${bl} of ${all.length} links are marked blocked`) : null,
-    xbad ? chip('ext', 'a-late', <><b>{xo.length}</b>{` ${s(xo.length, 'external', 'externals')} not delivered`}</>, 'External items not yet delivered, some overdue or at risk, and the work that waits on them') : null,
-  ].filter(Boolean);
+  // Three problems show as compact chips (blocked, late, at risk); every problem, with its full counts, and the
+  // milestones and externals progress sit behind Details. All of them toggle the same highlight.
+  const chip = (k: string, cls: string, n: number, word: string, tip: string) => <button key={k} className={'chip alert ' + cls} {...pr(k)} title={tip + '. Click to highlight them'}><span><b>{n}</b>{' ' + word}</span></button>;
+  const probs: [string, string, number, string, string, string][] = [
+    ['blocked', 'a-red', c.blocked || 0, 'blocked', `blocked${down ? ` · ${down} held up` : ''}`, 'Blocked tasks and the tasks held up behind them'],
+    ['late', 'a-late', nl, 'late', `late${no ? ` · ${no} overdue` : ''}${lh ? ` · ${lh} held up` : ''}`, 'Late or overdue items and the ones held up by overdue work'],
+    ['risk', 'a-risk', nr, 'at risk', 'at risk', 'Items at risk of missing their date'],
+    ['warn', 'a-red', nw, '', s(nw, 'link conflict', 'link conflicts'), 'Tasks whose status breaks a link: started or finished before what they wait on'],
+    ['bklink', 'a-red', bl, '', 'blocked ' + s(bl, 'link', 'links'), `${bl} of ${all.length} links are marked blocked`],
+    ['ext', 'a-late', xbad ? xo.length : 0, '', `${s(xo.length, 'external', 'externals')} not delivered`, 'External items not yet delivered, some overdue or at risk, and the work that waits on them'],
+  ];
+  const more = probs.filter(p => p[2]), top = more.filter(p => p[3]).map(p => chip(p[0], p[1], p[2], p[3], p[5]));
   const ms = C.mss.length ? `${mr} of ${C.mss.length} milestones` : '', xb = C.exts.length ? <button className="pmx" {...pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">{`${xd} of ${C.exts.length} externals delivered`}</button> : null;
-  // The status date sits in the header next to Last saved; phones hide that, so the summary carries its own copy.
+  // The status date sits in the header; phones hide that, so the summary carries its own copy.
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (set)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk are worked out as of this date. Click to change it';
-  return <div id="tal" className={'smry' + (v.smryOpen ? ' open' : '')} role="region" aria-label="Plan summary">
-    <div className="tpg">
-      {n ? <div className="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">{segs.map(([k, l]) => <button key={k} className={'pbs ' + k} style={{ flexGrow: c[k] }} {...pr(k)} title={`${c[k]} ${l}`} aria-label={`${c[k]} ${l}`}></button>)}</div> : null}
-      <span className="ptx">{n ? <><b>{`${nd} of ${n}`}</b>{` ${s(n, 'task', 'tasks')} done · ${pct}%`}</> : 'No tasks yet'}</span>
-      {ms || xb ? <span className="pmeta"><span>{ms && xb ? ms + ' · ' : ms}{xb}</span></span> : null}
-      <button className="pmx asof" data-cal="0" title={asTip} onClick={openPlanSettings}>{asTx}</button>
-    </div>
-    {chips.length ? <button className="chip amore" aria-expanded={v.smryOpen} aria-controls="att" onClick={() => setView({ smryOpen: !v.smryOpen })}>{`${chips.length} need attention `}<Ico n="chev-down" /></button> : null}
-    <div className={'att' + (chips.length ? ' has' : '')} id="att" role="group" aria-label="Needs attention">{chips.length ? chips : <span className="aok"><Ico n="check" />Nothing blocked or late</span>}</div>
+  return <div id="tal" className="smry" role="region" aria-label="Plan summary">
+    {n ? <div className="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">{segs.map(([k, l]) => <button key={k} className={'pbs ' + k} style={{ flexGrow: c[k] }} {...pr(k)} title={`${c[k]} ${l}`} aria-label={`${c[k]} ${l}`}></button>)}</div> : null}
+    <span className="ptx">{n ? <><b>{`${nd} of ${n}`}</b>{` done · ${pct}%`}</> : 'No tasks yet'}</span>
+    <div className="att" role="group" aria-label="Needs attention">{top.length ? top : <span className="aok"><Ico n="check" />Nothing blocked or late</span>}</div>
+    <Pop id="smd" className="menu smd" label="Plan details"
+      trigger={<button className="btn quiet sm" id="smd-btn" aria-haspopup="dialog" title="Every problem, milestones and externals">Details<Ico n="chev-down" c="cv" /></button>}>
+      {more.length ? <><p className="fh">Needs attention</p>{more.map(p => chip(p[0], p[1], p[2], p[4], p[5]))}</> : <p className="aok"><Ico n="check" />Nothing needs attention</p>}
+      {ms || xb ? <><p className="fh">Progress</p>{ms ? <p className="smd-p">{ms}</p> : null}{xb ? <p className="smd-p">{xb}</p> : null}</> : null}
+    </Pop>
+    <button className="pmx asof" data-cal="0" title={asTip} onClick={openPlanSettings}>{asTx}</button>
   </div>;
 }
 
