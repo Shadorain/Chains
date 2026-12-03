@@ -116,6 +116,10 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 - Tabs: Radix Tabs with `forceMount` and `hidden={k !== cur}` on each panel (panels keep typed values), and the classic
   ids passed explicitly (`id`, `aria-controls`, `aria-labelledby`).
 - Mounted only while open: a closed menu or dialog's id is absent. Tests check `!$('#more')`, not `.hidden`.
+- Context menus: one Radix `ContextMenu` for the page (`surfaces/ContextMenus.tsx`, `#cm`), built from `CtxItem`, `CtxSub`
+  and `CtxSep` in `ui/menus.tsx` on the `.menu` shell. A capture-phase `contextmenu` listener resolves the target
+  (`resolve()`) and opens the menu through a zero-size anchor; an unresolved target or a text field keeps the browser's
+  menu. A new right-click target is a case in `resolve()` and a body that calls actions the page already has.
 
 ## Markup parity
 

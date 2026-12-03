@@ -6,6 +6,7 @@ import { conflictKeep, conflictLoad, setView } from './state/store';
 import { Editor } from './surfaces/Editor';
 import { QuickEdit } from './surfaces/QuickEdit';
 import { BulkBar } from './surfaces/Bulk';
+import { ContextMenus } from './surfaces/ContextMenus';
 import { Main } from './surfaces/Main';
 import { PanelEdge } from './surfaces/PanelEdge';
 import { Rail } from './surfaces/Rail';
@@ -48,6 +49,7 @@ export function App() {
     <History />
     <PanelEdge pw="hpw" controls="hp" label="History width" />
     <BulkBar />
+    <ContextMenus />
     <Settings open={settings} onClose={() => setSettings(false)} />
     <Import />
     <SaveVersion />

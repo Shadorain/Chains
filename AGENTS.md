@@ -227,6 +227,9 @@ There are no page globals. Everything a component reads comes from the store
 
 ## Gotchas
 
+- **Right-click menus** live in `web/src/surfaces/ContextMenus.tsx`: a new
+  target is a case in `resolve()`, and its entries call existing actions.
+  Never open them over text fields.
 - **Short global class names collide.** Grep `web/src/styles` and
   `web/src` before adding one (`.ms` became `.mk`; `.ghost` is the map's drag
   ghost).

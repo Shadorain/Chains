@@ -244,6 +244,13 @@ other control is icon-only (its words stay in a `.tbl` span for screen readers),
 and the `.tsep` separators drop out. A control that does nothing on the current
 view is hidden, not disabled (Filter and View on Releases).
 
+### Context menu `#cm`
+`surfaces/ContextMenus.tsx` (decision 55): the `.menu` shell at the pointer (or
+under the focused element). A muted `.cm-hd` line names the target, then its
+actions, icons only where the toolbar has them; `CtxSub` opens a submenu
+(`chev-right` on the right), and the current status or link type carries a
+check. Delete is a submenu holding one red item that says what goes.
+
 ### Menu `.menu`
 A popover under its button. The button names it with `aria-haspopup` and
 `aria-controls`; `Menu`/`Pop` in `web/src/ui/menus.tsx` (Radix) open, place, focus and

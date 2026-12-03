@@ -778,6 +778,96 @@ try {
     press('Escape'); await sleep(30);
     $('[data-view=map]').click(); await sleep(60)}
 
+  // context menus: right-click (or the ContextMenu key, Shift+F10, a long press) opens the target's own actions
+  {const cm = (el, x = 40, y = 40) => {const e = new w.MouseEvent('contextmenu', {bubbles: true, cancelable: true, button: 2, clientX: x, clientY: y}); el.dispatchEvent(e); return e};
+    const hd = () => $('#cm .cm-hd')?.textContent, pick = async s => {$(s).click(); await sleep(60)}, sub = async k => {$(`#cm [data-sub=${k}]`).click(); await sleep(40)};
+    const pdata = async () => {await sleep(1300); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data};
+    const rowOf = c => $$('#grid .lr').find(r => r.querySelector('.cd')?.textContent === c);
+    w.localStorage.setItem('planner.clickopens', 'quick');
+    let e = cm(barOf('2.1.3')); await sleep(60);
+    ok(e.defaultPrevented && $('#cm') && hd() === 'Task 2.1.3' && ['quick', 'panel', 'dep', 'after', 'del'].every(k => $(`#cm [data-cm=${k}],#cm [data-sub=${k}]`)) && $('#cm [data-sub=status]') && $('#cm [data-sub=rel]'), 'right-click on a task bar opens its menu: quick edit, panel, status, add dependency, add after, release, delete');
+    await pick('#cm [data-cm=quick]'); await sleep(40);
+    ok(!$('#cm') && $('#qe') && $('#qe-h').textContent === 'Task 2.1.3', 'Quick edit in the menu opens quick edit');
+    press('Escape', $('#q-name')); await sleep(60);
+    const blk0 = barOf('2.1.3').classList.contains('blocked');
+    cm(barOf('2.1.3')); await sleep(60); await sub('status'); await pick('#cm-status [data-st=blocked]');
+    ok(barOf('2.1.3').classList.contains('blocked'), 'Status > Blocked in the menu sets it');
+    $('#undo').click(); await sleep(60);
+    ok(barOf('2.1.3').classList.contains('blocked') === blk0, 'and one Undo takes it back');
+    cm(barOf('2.1.3')); await sleep(60); await pick('#cm [data-cm=panel]'); await sleep(40);
+    ok(isOpen() && $('#dr .panel-hd h2').textContent.endsWith(' 2.1.3'), 'Open in panel opens the drawer');
+    $('#dr [data-act=close]').click(); await sleep(30);
+    let P0 = await pdata();
+    cm(barOf('2.1.3')); await sleep(60); await pick('#cm [data-cm=after]'); await sleep(40);
+    let P = await pdata(), at = P.items.findIndex(i => i.id === barOf('2.1.3').dataset.id);
+    ok(P.items.length === P0.items.length + 1 && P.items[at + 1].name === 'New task' && P.items[at + 1].parent === P.items[at].parent && isOpen() && $('#f-name').value === 'New task', 'Add a task after it puts a new task right after it, opened in the drawer');
+    $('#dr [data-act=close]').click(); $('#undo').click(); await sleep(60);
+    cm(barOf('2.1.3')); await sleep(60); await sub('del');
+    ok($('#cm-del [data-cm=del-yes]').textContent === 'Delete 2.1.3', 'Delete asks in a submenu first');
+    const gone = barOf('2.1.3').dataset.id; await pick('#cm-del [data-cm=del-yes]');
+    ok(!$(`#grid [data-id="${gone}"]`), 'and deletes from there');
+    ok(d.activeElement?.matches('#grid .lr[data-id]') && d.activeElement.dataset.id !== gone, 'focus moves to the next row, not the page');
+    {const tk = $('#grid a[href]'); if (tk) {const e2 = cm(tk); await sleep(40); ok(!e2.defaultPrevented && !$('#cm'), 'right-click on a ticket link keeps the browser menu')}}
+    $('#undo').click(); await sleep(60);
+    ok(barOf('2.1.3'), 'Undo brings it back');
+    e = cm($('#ttl')); await sleep(40);
+    ok(!e.defaultPrevented && !$('#cm'), 'right-click in a text field keeps the browser menu');
+    for (const c of ['2.1.1', '2.1.2']) {barOf(c).dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, shiftKey: true})); await sleep(30)}
+    cm(barOf('2.1.2')); await sleep(60);
+    ok(hd() === '2 selected' && $('#cm [data-cm=chain]') && $('#cm [data-cm=owner]'), 'right-click on a picked item opens the bulk actions');
+    await pick('#cm [data-cm=clear]');
+    ok(!$('#bulk'), 'Clear selection in the menu clears it');
+    const lh = $('#grid .lnh'); cm(lh); await sleep(60);
+    ok(/→/.test(hd()) && $('#cm [data-sub=type]') && $('#cm [data-cm=lag]') && $('#cm [data-cm=unlink]'), 'right-click on a dependency line offers link type, lag and delete (' + hd() + ')');
+    P0 = await pdata(); const links = Q => Q.items.reduce((n, i) => n + i.deps.length, 0);
+    await pick('#cm [data-cm=unlink]'); P = await pdata();
+    ok(links(P) === links(P0) - 1, 'Delete link removes that link');
+    $('#undo').click(); await sleep(60);
+    cm($('#grid .ch[data-step="2"]')); await sleep(60);
+    ok(hd() === 'Step 2' && $('#cm [data-cm=st-reset]') && $('#cm [data-cm=st-all]'), 'right-click on a step header offers its width actions');
+    press('Escape', $('#cm')); await sleep(40);
+    cm($('#grid .chart'), 600, 600); await sleep(60);
+    ok($('#cm [data-sub=add]') && $('#cm [data-cm=zin]') && !hd(), 'right-click on empty map space offers Add and zoom');
+    await pick('#cm [data-cm=zin]');
+    ok($('#zm-0').textContent === '110%', 'Zoom in from the menu zooms the map');
+    $('#zm-0').click(); await sleep(40);
+    const o = $$('#grid .lr.obj')[0]; cm(o); await sleep(60);
+    ok($('#cm [data-cm=add]').textContent === 'Add a feature' && $('#cm [data-cm=fold]') && !$('#cm [data-cm=quick]'), 'an objective row offers Add a feature and Collapse');
+    press('Escape', $('#cm')); await sleep(40);
+    cm($('#plans [data-plan]')); await sleep(60);
+    ok(['p-open', 'p-rename', 'p-dup', 'p-json', 'p-arch'].every(k => $(`#cm [data-cm=${k}]`)), 'right-click on a plan in the sidebar offers open, rename, duplicate, export and archive');
+    await pick('#cm [data-cm=p-rename]'); await sleep(60);
+    ok(d.activeElement === $('#ttl'), 'Rename puts the cursor in the plan name');
+    $('#ttl').blur();
+    cm($$('[data-rp]').find(b => b.dataset.rp)); await sleep(60);
+    ok(['r-page', 'r-edit', 'r-map'].every(k => $(`#cm [data-cm=${k}]`)) && $('#cm [data-sub=del]'), 'right-click on a release offers its page, edit and delete');
+    await pick('#cm [data-cm=r-page]');
+    ok(!$('#relv').hidden && $('#relv .relp'), 'Open its page shows the release page');
+    $('[data-view=map]').click(); await sleep(60);
+    const r = rowOf('2.1.3'); r.focus(); press('F10', r, {shiftKey: true}); await sleep(60);
+    ok(hd() === 'Task 2.1.3', 'Shift+F10 on a focused row opens its menu');
+    press('Escape', d.activeElement); await sleep(60);
+    ok(!$('#cm') && d.activeElement === r, 'Esc closes it and focus goes back to the row');
+    press('ContextMenu', r); await sleep(60);
+    ok(hd() === 'Task 2.1.3', 'the ContextMenu key opens it too');
+    press('Escape', d.activeElement); await sleep(60);
+    {const t = barOf('2.1.1'); const pd = new PE('pointerdown', {bubbles: true, cancelable: true, clientX: 50, clientY: 50, isPrimary: true}); if (pd.pointerType !== 'touch') Object.defineProperty(pd, 'pointerType', {value: 'touch'});
+      t.dispatchEvent(pd); await sleep(700);
+      ok(hd() === 'Task 2.1.1', 'a long press on touch opens the menu');
+      t.dispatchEvent(new PE('pointerup', {bubbles: true})); t.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true})); await sleep(40);
+      ok(hd() === 'Task 2.1.1' && !$('#qe'), 'lifting the finger after the long press keeps the menu and opens nothing');
+      press('Escape', d.activeElement); await sleep(60)}
+    $('[data-view=gantt]').click(); await sleep(60);
+    cm($('#ganttv .tk[data-id]')); await sleep(60);
+    ok(/^Task /.test(hd()), 'right-click on a Gantt bar opens its menu');
+    press('Escape', d.activeElement); await sleep(40);
+    $('[data-view=grid]').click(); await sleep(60);
+    cm($$('#gridv tr.task td[data-k=owner]')[0]); await sleep(60);
+    ok(/^Task /.test(hd()), 'right-click on a Grid row opens its menu');
+    press('Escape', d.activeElement); await sleep(40);
+    $('[data-view=map]').click(); await sleep(60);
+    w.localStorage.setItem('planner.clickopens', 'panel')}
+
   // undo
   {const name0 = $('#grid .lr.task .nm').textContent;
     $('#grid .lr.task').click(); await sleep(30);

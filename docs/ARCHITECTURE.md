@@ -548,6 +548,13 @@ selectors) and rewrites every reference to it.
   milestone and external drawn in the view, Esc clears. Each bulk action is one
   `mutate()`, so one Undo. Shift+drag stays the step-width gesture on step
   edges; Shift+Enter opens the drawer.
+- **Context menus** (`surfaces/ContextMenus.tsx`, decision 55): right-click,
+  the ContextMenu key, Shift+F10 or a 550 ms long press on touch. Targets: an
+  item (map bar or row, Gantt bar or row, Grid row), the multi-selection, a
+  dependency line (`.lnh` via `lineLink()` in `mapDrag.ts`, or its tag), a step
+  header (`.ch[data-step]`), a plan or release in the sidebar, a release marker
+  or list row, and empty map space. Deleting goes through a submenu, a second
+  deliberate step; plan actions open the plan first.
 - **Re-rendering panels**: React updates the drawer, menus, summary, History,
   Releases and the Integrations cards in place, so focus, the caret, a value
   being typed, scroll and open `<details>` survive a re-render. Give list

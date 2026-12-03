@@ -1,12 +1,12 @@
 // A release's editor in the drawer. Ported from editor.js (renderDrawer) and actions.js (relGateRow).
 import { useState } from 'react';
 import { RST } from '../model/core';
-import type { Computed, Release, RelStat, RelStatus } from '../model/types';
+import type { Computed, RelStat, RelStatus } from '../model/types';
 import { moveRelGate, gateTxt } from '../state/items';
 import { beginEdit, mutate, setView, soft, type ViewState } from '../state/store';
 import { CheckRow, PanelHeader } from '../ui/controls';
 import { act, Arm, DateIn, opt, FeatDot, ItemChip, J, RelSay } from './edparts';
-import { relLeft } from '../state/releases';
+import { delRel, relLeft } from '../state/releases';
 import { closeEditor } from './Editor';
 
 function RelGateRow({ C, x }: { C: Computed; x: RelStat }) {
@@ -37,6 +37,6 @@ export function ReleaseEditor({ C, v, rx }: { C: Computed; v: ViewState; rx: Rel
     <h3>{'Needed from outside '}<span>{rx.up.length}</span></h3><div className="ilist">{rx.up.length ? chips(rx.up) : <p className="muted">This release depends only on its own work.</p>}</div>
     {rx.xt.length ? <><h3>{'Waiting on external teams '}<span>{rx.xt.length}</span></h3><div className="ilist">{chips(rx.xt, false)}</div></> : null}
     <label className="field">Notes<textarea id="f-notes" data-rf="notes" placeholder="Scope, release criteria, links" value={r.notes} onFocus={beginEdit} onChange={e => setR('notes', e.target.value)} /></label>
-    <div className="acts"><Arm key={rid} className="btn danger" data-act="del-rel" label="Delete release" armed="Click again: tasks keep their place" onFire={() => { mutate(S => { S.releases = S.releases.filter((x: Release) => x.id !== rid); S.items.forEach(i => { if (i.rel === rid) i.rel = '' }) }); setView({ selRel: null }) }} /></div>
+    <div className="acts"><Arm key={rid} className="btn danger" data-act="del-rel" label="Delete release" armed="Click again: tasks keep their place" onFire={() => delRel(rid)} /></div>
   </>;
 }

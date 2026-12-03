@@ -263,7 +263,7 @@ function mapHeader({ C, zf, W, N, FV, LW0, LW, X0, NC, vs, ex, cws, w0, SM, stOw
   const cols = vs.map((k, ci) => {
     const gp = ci > 0 && vs[ci - 1] !== k - 1; if (gp) BG.push(<div key={'gap' + k} className="gapl" style={{ left: ex[ci]! - 1, height: H }}></div>);
     const hn = k - vs[ci - 1]! - 1;
-    return <div key={'ch' + k} className={'ch' + (gp ? ' gap' : '')} style={{ width: cws[ci] }} title={gp ? `${hn === 1 ? 'Step ' + (k - 1) + ' is' : 'Steps ' + (vs[ci - 1]! + 1) + ' to ' + (k - 1) + ' are'} hidden by the filter` : undefined}><b>{`Step ${k}`}</b><span>{`${per[k]} ${per[k] === 1 ? 'task' : 'tasks'}`}{lateS[k] ? <>{' · '}<span className="ltc">{`${lateS[k]} late`}</span></> : null}</span></div>;
+    return <div key={'ch' + k} className={'ch' + (gp ? ' gap' : '')} data-step={k} style={{ width: cws[ci] }} title={gp ? `${hn === 1 ? 'Step ' + (k - 1) + ' is' : 'Steps ' + (vs[ci - 1]! + 1) + ' to ' + (k - 1) + ' are'} hidden by the filter` : undefined}><b>{`Step ${k}`}</b><span>{`${per[k]} ${per[k] === 1 ? 'task' : 'tasks'}`}{lateS[k] ? <>{' · '}<span className="ltc">{`${lateS[k]} late`}</span></> : null}</span></div>;
   });
   const stw = vs.map((k, i) => <Sep key={'stw' + k} cls="stw" o="v" title={stTitle(k)} a={{ label: `Step ${k} width`, min: SM, now: w0[i]! }} data-ci={i} style={{ left: LW + X0 + ex[i + 1]! - 6 }} />);
   const last = vs[vs.length - 1]!, gw = LW + X0 + ex[NC]! + Math.max([...C.mss, ...C.exts].some(n => step(n.id) >= last) ? 120 : 28, RL.some(x => x.at >= last) ? 160 : 28) * zf;
