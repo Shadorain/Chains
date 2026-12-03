@@ -1,0 +1,115 @@
+// Visual parity: screenshots the same scripted states from the classic page (/) and the React page (/next/) and writes a
+// pixel diff per state, plus a summary table. Dev-only.
+//   python3 server.py --port 8730 --data <empty temp folder> &        # any planner server
+//   (cd web && bun scripts/dev.ts --port 8731 --api http://127.0.0.1:8730) &
+//   cd web && bun run shoot [-- --base http://127.0.0.1:8731 --only shell,settings-gen --admin-token <the server's>]
+// settings-int-unlocked needs the server started with --integrations and its admin token (or PLANNER_INTEGRATIONS_ADMIN_TOKEN).
+// Output: web/.shots/<state>-<theme>-<width>-{old,new,diff}.png and web/.shots/summary.md.
+//
+// Browser: headless Chromium through playwright-core (a web/ dev dependency that downloads no browser), using
+// /usr/bin/chromium or $CHROMIUM. The omp browser is WebKit-only and can't run from a script; plain Chromium flags keep
+// fonts and text rendering the same between the two pages, which is what matters here.
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { join } from 'node:path';
+import { parseArgs } from 'node:util';
+import type * as PW from 'playwright-core';
+import type { Browser, Page } from 'playwright-core';
+
+const ROOT = join(import.meta.dir, '..', '..');
+const { chromium } = createRequire(join(ROOT, 'web', 'package.json'))('playwright-core') as typeof PW;
+const { values: o } = parseArgs({ options: { base: { type: 'string', default: 'http://127.0.0.1:8731' }, out: { type: 'string', default: join(ROOT, 'web', '.shots') }, only: { type: 'string', default: '' }, threshold: { type: 'string', default: '0.1' }, 'admin-token': { type: 'string', default: process.env.PLANNER_INTEGRATIONS_ADMIN_TOKEN || '' } } });
+
+/** A state: steps run on a page that has its plan open. Both pages share ids, so one script drives both. */
+interface State { name: string; run?: (p: Page) => Promise<void> }
+const settings = (k: string): State => ({ name: 'settings-' + k, run: async p => { await p.evaluate(() => (document.getElementById('app-set') as HTMLElement).click()); await p.waitForSelector('#apd .aps'); await p.click(`[data-aps="${k}"]`); if (k === 'int') await p.waitForSelector('#ap-intb .icard, #ap-intb .ilock'); await p.waitForTimeout(150) } });
+const press = (sel: string) => async (p: Page) => { await p.evaluate(s => (document.querySelector(s) as HTMLElement).click(), sel); await p.waitForTimeout(150) };
+/** A popover from the toolbar or app bar, opened by a click like the user's (it sits in view at both widths). */
+const menu = (name: string, btn: string, pop: string): State => ({ name, run: async p => { await p.click(btn); await p.waitForSelector(pop); await p.waitForTimeout(150) } });
+const STATES: State[] = [
+  { name: 'shell' },
+  { name: 'rail', run: press('#rail-tg') },
+  menu('menu-more', '#more-btn', '#more'), menu('menu-view', '#vw-btn', '#vwl'), menu('menu-add', '#add-btn', '#add'), menu('menu-filter', '#flt-btn', '#flt'),
+  { name: 'menu-account', run: async p => { if ((p.viewportSize()?.width || 0) < 900) await press('#rail-tg')(p); await p.click('#acct-btn'); await p.waitForSelector('#acct'); await p.waitForTimeout(150) } },
+  settings('gen'), settings('map'), settings('plans'), settings('int'),
+  { name: 'settings-int-unlocked', run: async p => { await settings('int').run!(p); await p.click('[data-int="jira"] [data-ion]'); await p.waitForSelector('[data-int="jira"] [data-pane]'); await p.waitForTimeout(150) } },
+];
+const THEMES = ['light', 'dark'] as const;
+const SIZES = [[1440, 900], [390, 844]] as const;
+// Pinned: the clock (so "As of", times and "ago" agree), the viewer's preferences and fonts (Chromium flags below).
+const NOW = new Date('2026-12-03T15:00:00Z');
+// Surfaces not ported yet are hidden on both sides, so a diff means the shell or Settings differ.
+const MASK = '#views,#dr,#hp,.drh{visibility:hidden!important} #save{visibility:hidden!important}';
+
+async function shoot(b: Browser, path: string, st: State, theme: string, [w, h]: readonly [number, number]) {
+  const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme as 'light' | 'dark' });
+  await ctx.addInitScript(([t, tok]) => { localStorage.setItem('planner.user', 'Visual Test'); localStorage.setItem('planner.namehint', '1'); localStorage.setItem('planner.theme', t!); if (tok) sessionStorage.setItem('planner.intadmin', tok) }, [theme, st.name.endsWith('unlocked') ? o['admin-token']! : '']);
+  const p = await ctx.newPage(), errors: string[] = [];
+  p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()) });
+  p.on('pageerror', e => errors.push(String(e)));
+  await p.clock.setFixedTime(NOW);
+  await p.goto(o.base + path);
+  await p.waitForSelector('#plans .rli.on[data-plan]'); await p.waitForSelector('#tal .ptx');
+  await p.addStyleTag({ content: MASK });
+  await st.run?.(p);
+  await p.evaluate(() => document.fonts.ready);
+  await p.waitForTimeout(200);
+  const png = await p.screenshot();
+  await ctx.close();
+  return { png, errors };
+}
+
+/** Pixel diff in a page canvas: no image libraries needed. Returns the share of pixels that differ and a diff image. */
+async function diff(b: Browser, a: Buffer, c: Buffer) {
+  const p = await b.newPage();
+  const r = await p.evaluate(async ([x, y]) => {
+    const load = (s: string) => { const { promise, resolve } = Promise.withResolvers<HTMLImageElement>(), i = new Image(); i.onload = () => resolve(i); i.src = 'data:image/png;base64,' + s; return promise };
+    const [A, B] = await Promise.all([load(x!), load(y!)]), w = Math.max(A.width, B.width), h = Math.max(A.height, B.height);
+    const px = (i: HTMLImageElement) => { const cv = new OffscreenCanvas(w, h), g = cv.getContext('2d')!; g.drawImage(i, 0, 0); return g.getImageData(0, 0, w, h).data };
+    const da = px(A), db = px(B), cv = new OffscreenCanvas(w, h), g = cv.getContext('2d')!, out = g.createImageData(w, h);
+    const dist = (p: Uint8ClampedArray, i: number, q: Uint8ClampedArray, j: number) => Math.max(Math.abs(p[i]! - q[j]!), Math.abs(p[i + 1]! - q[j + 1]!), Math.abs(p[i + 2]! - q[j + 2]!));
+    // A pixel whose colour sits within one pixel of it in the other image, or that matches once both are averaged over 3×3
+    // pixels, is a sub-pixel shift (Radix positions popovers on whole device pixels, the classic page on fractional ones):
+    // drawn yellow, counted apart from real differences.
+    const near = (p: Uint8ClampedArray, i: number, q: Uint8ClampedArray) => { const x = (i / 4) % w, y = Math.floor(i / 4 / w); for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h && dist(p, i, q, (Y * w + X) * 4) <= 24) return true } return false };
+    // Text moved by a fraction of a pixel rasterizes differently; averaged over 3×3 pixels it's the same.
+    const box = (p: Uint8ClampedArray, i: number, c: number) => { const x = (i / 4) % w, y = Math.floor(i / 4 / w); let t = 0, k = 0; for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) { const X = x + dx, Y = y + dy; if (X >= 0 && Y >= 0 && X < w && Y < h) { t += p[(Y * w + X) * 4 + c]!; k++ } } return t / k };
+    const blurOk = (i: number) => [0, 1, 2].every(c => Math.abs(box(da, i, c) - box(db, i, c)) <= 24);
+    let n = 0, aa = 0;
+    for (let i = 0; i < da.length; i += 4) {
+      const grey = (da[i]! + da[i + 1]! + da[i + 2]!) / 3;
+      if (dist(da, i, db, i) <= 24) out.data.set([grey, grey, grey, 70], i);
+      else if ((near(da, i, db) && near(db, i, da)) || blurOk(i)) { aa++; out.data.set([255, 200, 0, 255], i) }
+      else { n++; out.data.set([255, 0, 0, 255], i) }
+    }
+    g.putImageData(out, 0, 0);
+    const blob = await cv.convertToBlob({ type: 'image/png' }), bytes = new Uint8Array(await blob.arrayBuffer());
+    let s = ''; for (const v of bytes) s += String.fromCharCode(v);
+    return { share: n / (w * h), px: n, aa, png: btoa(s), size: [A.width, A.height, B.width, B.height] };
+  }, [a.toString('base64'), c.toString('base64')]);
+  await p.close();
+  return { ...r, png: Buffer.from(r.png, 'base64') };
+}
+
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM || '/usr/bin/chromium', args: ['--font-render-hinting=none', '--disable-font-subpixel-positioning', '--disable-lcd-text', '--force-color-profile=srgb', '--hide-scrollbars'] });
+mkdirSync(o.out!, { recursive: true });
+const only = o.only ? new Set(o.only.split(',')) : null, limit = +o.threshold! / 100;
+const rows: string[] = ['| State | Theme | Width | Diff pixels | Diff % | Sub-pixel shifts | Result | Console |', '|---|---|---|---|---|---|---|---|'];
+let bad = 0;
+for (const st of STATES) {
+  if (only && !only.has(st.name)) continue;
+  for (const theme of THEMES) for (const sz of SIZES) {
+    const tag = `${st.name}-${theme}-${sz[0]}`;
+    const old = await shoot(b, '/', st, theme, sz), neu = await shoot(b, '/next/', st, theme, sz);
+    const d = await diff(b, old.png, neu.png), ok = d.share <= limit && d.size[0] === d.size[2] && d.size[1] === d.size[3];
+    writeFileSync(join(o.out!, tag + '-old.png'), old.png); writeFileSync(join(o.out!, tag + '-new.png'), neu.png); writeFileSync(join(o.out!, tag + '-diff.png'), d.png);
+    if (!ok) bad++;
+    const cons = neu.errors.length ? `${neu.errors.length} in new: ${neu.errors[0]!.slice(0, 80)}` : 'clean';
+    rows.push(`| ${st.name} | ${theme} | ${sz[0]} | ${d.px} | ${(d.share * 100).toFixed(3)} | ${d.aa} | ${ok ? 'match' : 'DIFF'} | ${cons} |`);
+    console.log(rows.at(-1));
+  }
+}
+await b.close();
+writeFileSync(join(o.out!, 'summary.md'), `Visual parity, / vs /next/ (threshold ${o.threshold}% of pixels; sub-pixel shifts, yellow in the diff images, not counted; unported view panels masked)\n\n${rows.join('\n')}\n`);
+console.log(`\n${bad ? bad + ' state(s) differ' : 'all states match'}; images and summary.md in ${o.out}`);
+process.exit(bad ? 1 : 0);

@@ -1,0 +1,159 @@
+// Settings > Integrations (sync.js intRender and friends): the admin lock and one card per tracker. The server makes every
+// outside call and keeps the tokens; this page only reads and writes GET/PUT /api/integrations.
+// Card fields are uncontrolled, as the classic cards were: what's typed stays while other cards save, lock or refresh;
+// a card's own Save or switch remounts it (its gen) from the server's values.
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { api, ApiError } from '../state/api';
+import { K, SS } from '../state/prefs';
+import { ago, store } from '../state/store';
+import { useStore } from '../state/hooks';
+import { Ico } from '../ui/Icon';
+
+export interface IntItem {
+  kind: string; label: string; enabled: boolean; can_write: boolean; can_create: boolean;
+  deployment: string; deployments: [string, string][]; fields: string[]; hints: Record<string, string>;
+  cloud_base?: string; base_url?: string; has_token?: boolean; tested?: { ok: boolean; message: string; ts: number };
+  interval: number; allow?: string; scope_hint?: string; insecure?: boolean; allow_http?: boolean;
+  [k: string]: unknown;
+}
+export interface Intg { enabled: boolean; admin: boolean; admin_ok: boolean; admin_from?: string; items: IntItem[] }
+/** The line under a card's buttons: a message (bad: an error), or with no message the last test's result. */
+interface Say { text: string; bad?: boolean }
+
+const INTIV: [number, string][] = [[0, 'Off: Sync now only'], [5, 'Every 5 minutes'], [15, 'Every 15 minutes'], [30, 'Every 30 minutes'], [60, 'Every hour'], [240, 'Every 4 hours'], [1440, 'Once a day']];
+const tok = () => SS.get(K.intAdmin);
+const intApi = <T,>(m: string, u: string, b?: unknown) => api<T>(m, u, b, tok() ? { 'X-Admin-Token': tok() } : undefined);
+
+/** Integrations state, owned by Settings so it lasts while the dialog is closed and reopened. */
+export function useIntegrations(open: boolean, showTab: () => void) {
+  const [intg, setIntg] = useState<Intg | null>(null);
+  // on: cards switched on in this tab that the server refused to turn on yet (no base URL), so they show their settings.
+  const [on, setOn] = useState<Record<string, boolean>>({});
+  const [say, setSay] = useState<Record<string, Say>>({});
+  const [gen, setGen] = useState<Record<string, number>>({});
+  const [dirty, setDirty] = useState<Record<string, boolean>>({});
+  const warned = useRef(false);
+  const load = async () => { let v: Intg | null = null; if (store.get().server.up) { try { v = await intApi<Intg>('GET', '/api/integrations') } catch { /* off or unreachable: shown as Loading… */ } } setIntg(v); return v };
+  /** Remounts one card from the server's values, with an optional line under its buttons. */
+  const redraw = (kind: string, s?: Say) => { setGen(g => ({ ...g, [kind]: (g[kind] || 0) + 1 })); setDirty(d => { const n = { ...d }; delete n[kind]; return n }); setSay(x => { const n = { ...x }; if (s) n[kind] = s; else delete n[kind]; return n }) };
+  // Opening Settings starts from the server's values: edits dropped on the last close must not come back.
+  useEffect(() => { if (!open) return; warned.current = false; setIntg(null); setSay({}); setDirty({}); setGen(g => Object.fromEntries(Object.keys(g).map(k => [k, g[k]! + 1]))); load() }, [open]);
+  return {
+    intg, on, say, gen, dirty, load, redraw, setOn, setSay, setIntg,
+    markDirty: (kind: string) => { if (!dirty[kind]) setDirty(d => ({ ...d, [kind]: true })) },
+    /** Done, × and Escape: a card with unsaved edits holds the dialog once and says so; closing again drops the edits. */
+    canClose() {
+      const k = Object.keys(dirty)[0];
+      if (k && !warned.current) {
+        warned.current = true; showTab();
+        setSay(x => ({ ...x, [k]: { text: 'Not saved. Save, or close again to drop these changes.', bad: true } }));
+        setTimeout(() => document.querySelector<HTMLElement>(`#ap-intb [data-int="${k}"] [data-ia=save]`)?.focus());
+        return false;
+      }
+      warned.current = false; setOn({}); setSay({}); return true;
+    },
+  };
+}
+export type IntApi = ReturnType<typeof useIntegrations>;
+
+function Chip({ p, on }: { p: IntItem; on: boolean }) {
+  if (!p.enabled) return <span className="chip">{on ? 'Not saved yet' : 'Off'}</span>;
+  return p.can_write ? <span className="chip late"><Ico n="alert" />Can write</span> : <span className="chip ok"><Ico n="check" />Read only</span>;
+}
+
+/** One tracker: a head row (name, chip, switch); while on, its settings in deployment panes, permissions and actions. */
+function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
+  const ref = useRef<HTMLDivElement>(null), [dep, setDep] = useState(p.deployment), [canWrite, setCanWrite] = useState(!!p.can_write);
+  const on = p.enabled || !!a.on[p.kind], h = p.hints || {}, jira = p.fields.includes('email'), s = a.say[p.kind];
+  const val = (k: string) => String(p[k] ?? '');
+  const put = async (b: Record<string, unknown>) => { const n = await intApi<IntItem>('PUT', '/api/integrations/' + encodeURIComponent(p.kind), b); a.setIntg(g => g && { ...g, items: g.items.map(x => x.kind === p.kind ? n : x) }); a.setOn(o => { const c = { ...o }; delete c[p.kind]; return c }); return n };
+  const adminLost = async (e: ApiError) => { await a.load(); a.setSay(x => ({ ...x, [p.kind]: { text: e.message } })) };
+  // The On switch saves at once. A tracker never set up opens its settings instead, and Save turns it on.
+  const toggle = async (want: boolean) => {
+    if (want && !p.base_url && !p.cloud_base) { a.setOn(o => ({ ...o, [p.kind]: true })); a.redraw(p.kind, { text: `Fill in the settings below, then Save to turn ${p.label} on.` }); return }
+    try { await put({ enabled: want }); a.redraw(p.kind) }
+    catch (err) { const e = err as ApiError; if (e.body?.admin) { await adminLost(e); return } a.setOn(o => { const c = { ...o }; if (want) c[p.kind] = true; else delete c[p.kind]; return c }); a.redraw(p.kind, { text: e.message }) }
+  };
+  const save = async () => {
+    const c = ref.current!, b: Record<string, unknown> = { enabled: c.querySelector<HTMLInputElement>('[data-ion]')!.checked, deployment: dep };
+    // Only the other deployment's pane is skipped: the card itself may sit in a hidden Settings section.
+    for (const f of c.querySelectorAll<HTMLInputElement>('[data-ik]')) { if (f.closest('[data-pane][hidden]')) continue; const k = f.dataset.ik!; b[k] = f.type === 'checkbox' ? f.checked : k === 'interval' ? +f.value : f.value.trim() }
+    if (!b.token) delete b.token;
+    try { await put(b); a.redraw(p.kind, { text: 'Saved.' }) }
+    // A refused save keeps what was typed and says why under the buttons; only a lost admin unlock reloads.
+    catch (err) { const e = err as ApiError; if (e.body?.admin) await adminLost(e); else a.setSay(x => ({ ...x, [p.kind]: { text: e.message, bad: true } })) }
+  };
+  // Testing touches only the status line, so unsaved edits in this card stay.
+  const test = async () => {
+    a.setSay(x => ({ ...x, [p.kind]: { text: 'Testing…' } }));
+    try { await intApi('POST', `/api/integrations/${encodeURIComponent(p.kind)}/test`, {}); await a.load(); a.setSay(x => { const n = { ...x }; delete n[p.kind]; return n }) }
+    catch (err) { a.setSay(x => ({ ...x, [p.kind]: { text: (err as Error).message, bad: true } })) }
+  };
+  const tf = (k: string, l: string, ph: string, ty = 'text', hint = '') => <div><label className="field">{l}<input data-ik={k} type={ty} defaultValue={val(k)} placeholder={ph} autoComplete="off" disabled={locked} /></label>{hint ? <p className="hint">{hint}</p> : null}</div>;
+  const token = (l: string, sayT: string) => <div><label className="field">{l}<input data-ik="token" type="password" defaultValue="" placeholder={p.has_token ? 'Saved. Type to replace it' : 'Paste a token'} autoComplete="new-password" disabled={locked} /></label><p className="hint">{p.has_token ? <><Ico n="check" /> A token is saved on the server. </> : null}{sayT}</p></div>;
+  const ck = (k: string, l: React.ReactNode, sayT: React.ReactNode, extra?: { disabled?: boolean; checked?: boolean; onChange?: (v: boolean) => void }) => <div className="ifw"><label className="ckf"><input type="checkbox" data-ik={k} {...(extra?.checked !== undefined ? { checked: extra.checked } : { defaultChecked: !!p[k] })} onChange={extra?.onChange && (e => extra.onChange!(e.target.checked))} disabled={extra?.disabled ?? locked} /><span>{l}<span className="hint">{sayT}</span></span></label></div>;
+  const [canCreate, setCanCreate] = useState(!!p.can_create);
+  const moved = 'Changing it forgets the saved token.';
+  const status = s ? s.text : p.tested ? <>{p.tested.ok ? <Ico n="check" /> : <Ico n="alert" />}{`${p.tested.message} (${ago(p.tested.ts)})`}</> : '';
+  const hd = <div className="icard-hd"><h4>{p.label}</h4><Chip p={p} on={!!a.on[p.kind]} /><span className="grow"></span><input type="checkbox" role="switch" className="tgl" data-ion="" aria-label={'Use ' + p.label} checked={on} disabled={locked} onChange={e => toggle(e.target.checked)} /></div>;
+  if (!on) return <div className="icard off" data-int={p.kind} ref={ref}>{hd}{s ? <p className="hint ferr" role="status">{s.text}</p> : null}</div>;
+  const pane = (k: string, body: React.ReactNode) => <div className="icard-f" data-pane={k} hidden={dep !== k}>{body}</div>;
+  return <div className="icard" data-int={p.kind} ref={ref} data-dirty={a.dirty[p.kind] ? '' : undefined}
+    onInput={e => { if ((e.target as HTMLElement).matches('[data-ik]')) a.markDirty(p.kind) }}>
+    {hd}
+    <div className="icard-dep"><span className="seg" role="group" aria-label={`${p.label} deployment`}>{p.deployments.map(([v, l]) => <button key={v} data-idep={v} aria-pressed={v === dep} onClick={() => { a.markDirty(p.kind); setDep(v) }}>{l}</button>)}</span></div>
+    {pane('cloud', <>{p.cloud_base ? <div><label className="field">API address<input type="url" defaultValue={p.cloud_base} readOnly /></label><p className="hint">{h.cloud_say}</p></div>
+      : <>{tf('base_url', 'Site URL', h.cloud_url || '', 'url', `${h.cloud_say} ${moved}`)}{tf('email', 'Email', 'name@example.com', 'email')}</>}{token(h.cloud_token_label || '', h.cloud_token || '')}</>)}
+    {pane('server', <>{tf('base_url', 'Base URL', h.base_url || '', 'url', `${h.base_say} ${moved}`)}{token(h.token_label || '', h.token || '')}
+      {tf('ca_file', 'CA bundle on the server', '/etc/pki/tls/certs/agency-ca.pem', 'text', 'A PEM file, for an in-house certificate authority.')}<div></div>
+      {ck('insecure', 'Allow self-signed certificates', 'Skips certificate checks. Test setups only.')}
+      {ck('allow_http', 'Allow plain http:// addresses', 'Sends the token unencrypted. Test setups only.')}</>)}
+    <div className="icard-f">{tf('allow', h.allow_label || '', h.allow || '', 'text', `${h.allow_say} Empty: nothing syncs.`)}
+      <div><label className="field">Check for changes<select data-ik="interval" defaultValue={String(p.interval)} disabled={locked}>{INTIV.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select></label></div></div>
+    <details className="more"><summary><Ico n="chev-right" c="cv" />{jira ? 'Fields and new issues' : 'New issues'}</summary>
+      <div className="icard-f">{jira ? <>{tf('start_field', 'Start date field', 'customfield_10015')}{tf('epic_field', 'Epic link field (Data Center)', 'customfield_10014')}<p className="hint ifw">Custom fields for start dates and old-style epic links; leave blank to skip.</p>
+        {tf('project', 'Project key for new issues', h.project || '')}{tf('issue_type', 'Issue type for new issues', 'Task')}</> : tf('project', 'Where new issues go', h.project || '')}</div>
+    </details>
+    <h5>Permissions</h5>
+    <div className="icard-f">
+      {/* Turning writing off also turns creating off; creating needs writing. */}
+      {ck('can_write', `Allow writing back to ${p.label}`, <><i>Send changes</i>{` updates ${p.kind === 'github' ? 'open or closed and assignee' : 'status, assignee, due date and Blocks links'} of issues with a key, logged in History.`}</>, { checked: canWrite, onChange: v => { setCanWrite(v); if (!v) setCanCreate(false) } })}
+      {ck('can_create', 'Also create issues for new tasks', 'For tasks without a ticket key, in the project above.', { checked: canCreate, onChange: setCanCreate, disabled: locked || !canWrite })}
+    </div>
+    <div className="btns"><button className="btn pri" data-ia="save" disabled={locked} onClick={save}>Save</button><button className="btn" data-ia="test" disabled={!p.enabled} onClick={test}>Test connection</button><p className={'hint' + (s?.bad ? ' ferr' : '')} role="status">{status}</p></div>
+  </div>;
+}
+
+/** Locked or unlocked as one slim bar: the state, why, and the token field or the button to lock again. */
+function Lock({ locked, a }: { locked: boolean; a: IntApi }) {
+  const [msg, setMsg] = useState(''), field = useRef<HTMLInputElement>(null);
+  const submit = async (e: FormEvent) => {
+    e.preventDefault(); const v = field.current!.value.trim();
+    if (!v) { setMsg('Enter the admin token.'); return }
+    SS.set(K.intAdmin, v);
+    const g = await a.load(); if (g?.admin_ok) { setMsg(''); return }
+    // A wrong token isn't kept: the next request goes without one, as before.
+    SS.del(K.intAdmin);
+    const where = (g && ({ env: 'the PLANNER_INTEGRATIONS_ADMIN_TOKEN environment variable', file: 'the file named by --integrations-admin-token-file' } as Record<string, string>)[g.admin_from || '']) || '--integrations-admin-token in its start command';
+    setMsg(`That isn't this server's admin token. It is case-sensitive; compare it with ${where}.`);
+    field.current?.setAttribute('aria-invalid', 'true'); field.current?.select();
+  };
+  const lock = async () => { SS.del(K.intAdmin); a.setOn({}); await a.load(); setTimeout(() => document.getElementById('ap-adm')?.focus()) };
+  if (!locked) return <div className="ilock"><span className="chip ok"><Ico n="check" />Unlocked</span><span className="ilock-t">Until you lock it or close this tab.</span><button className="btn sm" id="ap-lock" onClick={lock}>Lock</button></div>;
+  return <><form className="ilock" id="ap-admf" onSubmit={submit}><span className="chip">Locked</span><span className="ilock-t" id="ap-admwhy">Only the server's admin can change these. The token is in its start command or environment.</span><span className="ilock-f"><input id="ap-adm" ref={field} type="password" autoComplete="off" placeholder="Admin token" aria-label="Admin token" aria-describedby="ap-admwhy ap-admmsg" /><button className="btn pri sm" id="ap-admgo">Unlock</button></span></form><p className={'hint ilock-m' + (msg ? ' ferr' : '')} id="ap-admmsg" role="alert">{msg}</p></>;
+}
+
+export function Integrations({ api: a }: { api: IntApi }) {
+  const up = useStore(s => s.server.up), g = a.intg;
+  let body: React.ReactNode;
+  if (!up) body = <p className="hint">Integrations need the Relyk Chains server, and it cannot be reached.</p>;
+  else if (!g) body = <p className="hint">Loading…</p>;
+  else if (!g.enabled) body = <p className="hint">Off on this server, so it calls no other system. To use Jira, GitHub or GitLab, an administrator starts the server with <code>--integrations</code> (or <code>PLANNER_INTEGRATIONS=1</code>) and an admin token.</p>;
+  else {
+    const locked = g.admin && !g.admin_ok;
+    body = <>{g.admin ? <Lock locked={locked} a={a} /> : null}
+      <p className="hint">The server makes every call and keeps the tokens. Trackers start read only; one that is off gets no calls.</p>
+      {g.items.map(p => <Card key={p.kind + ':' + (a.gen[p.kind] || 0)} p={p} locked={locked} a={a} />)}</>;
+  }
+  return <div id="ap-intb">{body}</div>;
+}

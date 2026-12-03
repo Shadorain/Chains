@@ -8,6 +8,7 @@ import vm from 'node:vm';
 import * as core from '../src/model/core';
 import * as cm from '../src/model/compute';
 import * as links from '../src/model/links';
+import * as ex from '../src/model/export';
 import type { Computed, Flt, Plan, View, ViewCtx } from '../src/model/types';
 
 const JS = join(import.meta.dir, '..', '..', 'static', 'js');
@@ -224,6 +225,32 @@ describe('model matches core.js', () => {
   });
 });
 
+// ------------------------------------------------------------------ downloads
+/** csvQ, csv and jiraCsv as written in actions.js, run in a classic context (the rest of actions.js needs the page). */
+function classicExport() {
+  const ctx = classic(), src = readFileSync(join(JS, 'actions.js'), 'utf8');
+  const part = src.slice(src.indexOf('const csvQ='), src.indexOf('const ns={'));
+  ctx.Import = { JMARK: ex.JMARK };
+  vm.runInContext(part + ';this.__x={csv,jiraCsv,csvQ};', ctx);
+  const size = readFileSync(join(JS, 'sizes.js'), 'utf8').match(/const exportText=.*;$/m)![0];
+  vm.runInContext(size + ';this.__x.exportText=exportText;', ctx);
+  return ctx;
+}
+describe('downloads match actions.js', () => {
+  for (const [name, mkPlan] of plans) test(name, () => {
+    const plan = mkPlan(), old = classicExport();
+    put(old, 'S', clone(plan)); old.Core.recalc();
+    const S = clone(plan), C = cm.recalc(S, { ...base, relPage: null }).C;
+    expect(ex.csv(S, C)).toBe(old.__x.csv());
+    expect(ex.jiraCsv(S, C)).toBe(old.__x.jiraCsv());
+    expect(ex.exportText(S)).toBe(old.__x.exportText());
+  });
+  test('csvQ()', () => {
+    const old = classicExport();
+    for (const v of ['=1+1', '-2', '-2+3', '- note', '+x', '@a', 'a,b', 'q"t', 'line\nbreak', '', null, 5, '\tx']) expect(ex.csvQ(v)).toBe(old.__x.csvQ(v));
+  });
+});
+
 // ------------------------------------------------------------------ links
 /** A seeded random number generator, so the routing cases are the same every run. */
 function rng(seed: number) { return () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296 } }
@@ -237,7 +264,7 @@ describe('links match links.js', () => {
     const r = rng(7);
     for (let i = 0; i < 400; i++) {
       const a = port(r, Math.floor(r() * 10), r() < .2), b = port(r, Math.floor(r() * 10), r() < .2);
-      const ln = { x: Math.round(r() * 9), y: Math.round((r() - .5) * 9), a: 3, b: -2 }, nz = r() < .5 ? { x: 20, y: -30, a: 5, b: 9, s: 4, e: -4 } : {}, M = Math.round(r() * 30);
+      const ln = { x: Math.round(r() * 9), y: Math.round((r() - .5) * 9), a: 3, b: -2 }, nz: Record<string, number> = r() < .5 ? { x: 20, y: -30, a: 5, b: 9, s: 4, e: -4 } : {}, M = Math.round(r() * 30);
       const A = O.route(clone(a), clone(b), clone(ln), 30, clone(nz), M), B = links.route(clone(a), clone(b), clone(ln), 30, clone(nz), M);
       expect(clone(B)).toEqual(clone(A));
       expect(links.poly(B.p)).toEqual(O.poly(A.p));

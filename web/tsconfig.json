@@ -13,7 +13,8 @@
     "strict": true,
     "skipLibCheck": true,
     "noFallthroughCasesInSwitch": true,
-    "noImplicitOverride": true
+    "noImplicitOverride": true,
+    "paths": { "playwright-core": ["./node_modules/playwright-core"] }
   },
   "include": ["src", "scripts", "test", "../tests/visual"]
 }

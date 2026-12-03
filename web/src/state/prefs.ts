@@ -1,0 +1,32 @@
+// Per-browser preferences, under the classic page's localStorage keys so they carry over (AGENTS.md: stored names keep
+// "planner" on purpose). Every key the app reads or writes is listed here; add new ones here too.
+export const K = {
+  user: 'planner.user', theme: 'planner.theme', lines: 'planner.lines', tags: 'planner.tags', edmore: 'planner.edmore',
+  apsec: 'planner.apsec', mapzoom: 'planner.mapzoom', last: 'planner.last', namehint: 'planner.namehint',
+  plansRail: 'planner.plansrail', relRail: 'planner.relrail',
+  /** Sizes reset by Settings > Map > Reset sizes and zoom (the side panel widths drw and hpw too). */
+  sizes: ['planner.lbw', 'planner.stepw', 'planner.tlh', 'planner.mapzoom', 'planner.drw', 'planner.hpw'],
+  /** Per plan: the status filter, the map's Rows switch, and the dismissed sample note. */
+  flt: (id: string) => 'planner.flt.' + id, rows: (id: string) => 'planner.rows.' + id, notex: (id: string) => 'planner.notex.' + id,
+  /** Session only: the integrations admin token. */
+  intAdmin: 'planner.intadmin',
+} as const;
+
+export const LS = {
+  get(k: string) { try { return localStorage.getItem(k) } catch { return null } },
+  set(k: string, v: string) { try { localStorage.setItem(k, v) } catch { /* private mode or full: preferences just don't stick */ } },
+};
+export const SS = {
+  get(k: string) { try { return sessionStorage.getItem(k) || '' } catch { return '' } },
+  set(k: string, v: string) { try { sessionStorage.setItem(k, v) } catch { /* as LS.set */ } },
+  del(k: string) { try { sessionStorage.removeItem(k) } catch { /* as LS.set */ } },
+};
+
+export type Theme = 'system' | 'light' | 'dark';
+/** System leaves data-theme off so CSS color-scheme follows the OS; the inline script in index.html applies it before paint. */
+export function applyTheme(t: string | null): Theme {
+  const v: Theme = t === 'light' || t === 'dark' ? t : 'system';
+  const r = document.documentElement;
+  if (v === 'system') delete r.dataset.theme; else r.dataset.theme = v;
+  return v;
+}

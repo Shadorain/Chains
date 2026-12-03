@@ -1,0 +1,45 @@
+// Plan actions shared by several surfaces (actions.js and handlers.js). Each goes through mutate() or editView().
+// Surfaces that are only one control's handler keep it in the component instead.
+import { mk, nid } from '../model/core';
+import type { Computed, Item, ItemType } from '../model/types';
+import { editView, mutate, setView, store, toast, ZMAX, ZMIN, ZSTEPS } from './store';
+import { K, LS } from './prefs';
+
+const featsOf = (C: Computed, o: Item) => (C.kids[o.id] || []).filter(f => f.type === 'feat');
+/** Where Add > Feature or Task puts the new item: under the selection's objective or feature, else the last one. */
+export function addHome(C: Computed, sel: string | null, type: 'feat' | 'task'): Item | null {
+  const objs = (C.kids.root || []).filter(o => o.type === 'obj'), last = <T>(a: T[]) => a[a.length - 1] || null;
+  let n = sel ? C.map[sel] : undefined;
+  if (type === 'feat') { while (n && n.type !== 'obj') n = C.map[n.parent!]; return n || last(objs) }
+  while (n && n.type !== 'feat' && n.type !== 'obj') n = C.map[n.parent!];
+  return (n && n.type === 'obj' ? last(featsOf(C, n)) : n) || last(objs.flatMap(o => featsOf(C, o)));
+}
+/** Adds an item, opens its groups and section, and selects it. */
+export function addItem(type: ItemType, parent?: string | null) {
+  const it = mk(nid(), type, parent || null, { obj: 'New objective', feat: 'New feature', task: 'New task', ms: 'New milestone', ext: 'New external dependency' }[type]);
+  if (type === 'ext') it.status = 'pending';
+  const v = store.get().v;
+  mutate((S, C) => { S.items.push(it); for (let p = parent ? C.map[parent] : undefined; p; p = C.map[p.parent!]) p.collapsed = false; if (type === 'ms') S.msCollapsed = false; if (type === 'ext') S.extCollapsed = false });
+  setView({ sel: it.id, selRel: null, view: v.view === 'rel' ? 'map' : v.view });
+}
+export function addRel() {
+  const r = { id: nid(), name: 'R' + (store.get().plan.S.releases.length + 1), target: '', status: 'planned', notes: '' };
+  mutate(S => { S.releases.push(r) });
+  setView({ view: 'rel', relPage: r.id, selRel: r.id, sel: null });
+}
+export function openRel(id: string | null) { setView({ view: 'rel', relPage: id || null, sel: null, selRel: null, calOpen: false, railOpen: false }) }
+export function expandAll() { editView(S => { S.items.forEach(i => i.collapsed = false); S.msCollapsed = false; S.extCollapsed = false; S.relCollapsed = false }) }
+export function collapseFeatures() { editView(S => S.items.forEach(i => { if (i.type === 'feat') i.collapsed = true; if (i.type === 'obj') i.collapsed = false })) }
+export function unnudge() {
+  const ls = store.get().plan.S.items.flatMap(i => i.deps.filter(l => l.nudge));
+  if (!ls.length) { toast('No lines have been moved by hand.'); return }
+  mutate(S => S.items.forEach(i => i.deps.forEach(l => { delete l.nudge })));
+  toast(`${ls.length === 1 ? '1 line is' : ls.length + ' lines are'} back on automatic routing. Undo brings ${ls.length === 1 ? 'it' : 'them'} back.`);
+}
+/** A summary chip or bar part: highlight its items, or clear the highlight when it's already on. */
+export function toggleFocus(k: string) { const v = store.get().v; setView({ focus: v.focus === k ? null : k, sel: null, selRel: null }) }
+export function zoomBy(dir: 1 | -1) {
+  const z = store.get().v.mapZ, next = dir > 0 ? ZSTEPS.find(s => s > z + .005) ?? ZMAX : [...ZSTEPS].reverse().find(s => s < z - .005) ?? ZMIN;
+  zoomTo(next);
+}
+export function zoomTo(z: number) { LS.set(K.mapzoom, String(z)); setView({ mapZ: z }) }

@@ -1,0 +1,61 @@
+// Plan downloads from More: the plan file (sizes.js exportText), CSV and the Jira CSV (actions.js csv, jiraCsv).
+// Pure functions of S and C; golden-tested against the classic code.
+import { days, KIND, LBL, RST, tag, XSL } from './core';
+import { rkTxt, tasksUnder } from './compute';
+import type { Computed, DateFlags, Item, Plan } from './types';
+
+type Cell = string | number;
+/** The marker the Jira download writes above its extra description lines; import drops what follows it (import.js). */
+export const JMARK = '-- Relyk Chains --';
+/** The plan file: the plan's own fields only, in a fixed order. */
+export const exportText = (S: Plan) => JSON.stringify({ title: S.title, tl: S.tl, msCollapsed: S.msCollapsed, extCollapsed: S.extCollapsed, relCollapsed: S.relCollapsed, itemIds: S.itemIds, ticketUrl: S.ticketUrl, stepW: S.stepW, taskW: S.taskW, taskLabel: S.taskLabel, cal: S.cal, releases: S.releases, prio: S.prio, items: S.items }, null, 1);
+/** One CSV cell. A value a spreadsheet would run as a formula gets a leading '. A plain negative number stays a number
+ * and a "- note" bullet stays as typed; a - before anything else (-2+3+cmd|…) is a formula. */
+export const csvQ = (x: unknown) => { let v = String(x ?? ''); if (/^([=+@\t\r]|-(?!\d+(\.\d+)?$|\s+[^\s\d=+@-]))/.test(v)) v = "'" + v; return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v };
+const tree = (C: Computed) => (C.kids.root || []).filter(x => x.type === 'obj').flatMap(o => [o, ...(C.kids[o.id] || []).filter(f => f.type === 'feat').flatMap(f => [f, ...(C.kids[f.id] || []).filter(t => t.type === 'task')])]);
+
+export function csv(S: Plan, C: Computed) {
+  const rn = (id: string) => S.releases.find(r => r.id === id)?.name || '';
+  const dl = (n: Item) => C.links(n).map(l => `${C.lbl[l.id]} ${tag(l)}${l.note ? ` (${l.note})` : ''}`).join('; ');
+  const ul = (n: Item) => (C.succL[n.id] || []).map(({ n: s, l }) => `${C.lbl[s.id]} ${tag(l)}`).join('; ');
+  const flagT = (f: DateFlags) => f.od ? `Overdue ${days(f.od)}` : f.ls ? `Late start ${days(f.ls)}` : f.their ? 'At risk (their call)' : f.rk ? `At risk: ${rkTxt(C, f)}` : '';
+  const dcols = (n: Item) => { const f = C.df[n.id] || {}; return [n.startBy || '', n.due, n.startedOn || '', n.doneOn || '', flagT(f)] };
+  const out: Cell[][] = [[S.itemIds === 'key' ? 'ID' : 'WBS', 'Level', 'Name', 'Owner', 'Release', 'Target', 'Status', 'State', 'Step', 'Depends on (type, lag, status)', 'Unlocks', 'External blocker', 'Notes', 'Start by', 'Due', 'Started', 'Done', 'Date flag']];
+  for (const m of C.mss) out.push([C.lbl[m.id]!, 'Milestone', m.name, m.owner, '', m.target, m.status === 'done' ? 'Marked reached' : 'Automatic', LBL[C.eff[m.id]!]!, 'after ' + C.step[m.id], dl(m), ul(m), '', m.notes, ...dcols(m)]);
+  for (const x of C.exts) out.push([C.lbl[x.id]!, 'External', x.name, x.owner, '', x.team, XSL[x.status]!, LBL[C.eff[x.id]!]!, 'after ' + C.step[x.id], dl(x), ul(x), x.ref, x.notes, ...dcols(x)]);
+  for (const it of tree(C)) {
+    const ts = tasksUnder(C, it), ss = ts.map(t => C.step[t.id]!), isT = it.type === 'task';
+    out.push([C.lbl[it.id]!, KIND[it.type], it.name, it.owner, isT ? rn(C.relOf[it.id]!) : it.type === 'feat' ? rn(it.rel) : '', '', isT ? ({ todo: 'Not started', doing: 'In progress', done: 'Done', blocked: 'Blocked' } as Record<string, string>)[it.status]! : '', isT ? LBL[C.eff[it.id]!]! : '', isT ? C.step[it.id]! : ss.length ? Math.min(...ss) + '-' + Math.max(...ss) : '', isT || it.type === 'feat' ? dl(it) : '', isT ? ul(it) : '', it.blocker, it.notes, ...(isT ? dcols(it) : ['', '', '', '', ''])]);
+  }
+  for (const x of C.rel) out.push(['', 'Release', x.r.name, '', x.r.name, x.r.target, RST[x.r.status]!, `${x.done} of ${x.ts.length} done`, x.land || '', x.up.map(d => C.lbl[d]).join('; '), '', '', x.r.notes, '', x.r.due!, '', '', x.od ? `Overdue ${days(x.od)}` : x.rk ? `At risk: ${x.rk} due after release` : '']);
+  return out.map(r => r.map(csvQ).join(',')).join('\n');
+}
+
+/** Jira download: one row per item, parents first. Issue Id numbers the rows and Parent holds the parent's Issue Id. FS
+ * links become Blocks links; what Jira can't hold goes in labels and in the description below JMARK. */
+export function jiraCsv(S: Plan, C: Computed) {
+  const rn = (id: string) => S.releases.find(r => r.id === id)?.name || '';
+  const rows = [...tree(C), ...C.mss, ...C.exts], num: Record<string, number> = {}, blocks: Record<string, number[]> = {}, extra: Record<string, string[]> = {}; rows.forEach((n, i) => num[n.id] = i + 1);
+  for (const n of rows) for (const l of n.deps) {
+    if (!num[l.id] || l.id === n.id) continue;
+    if (l.type === 'FS') (blocks[l.id] ??= []).push(num[n.id]!);
+    if (l.type !== 'FS' || l.lag || l.st === 'blocked' || l.note) (extra[n.id] ??= []).push(`Depends on ${C.lbl[l.id]} ${C.map[l.id]!.name} (${tag(l)})${l.note ? ': ' + l.note : ''}`);
+  }
+  const JST: Record<string, string> = { todo: 'To Do', doing: 'In Progress', done: 'Done', blocked: 'Blocked' };
+  const status = (n: Item) => {
+    if (n.type === 'task') return JST[n.status]; if (n.type === 'ms') return n.status === 'done' ? 'Done' : 'To Do'; if (n.type === 'ext') return n.status === 'delivered' ? 'Done' : 'To Do';
+    const ts = tasksUnder(C, n); return ts.length && ts.every(t => t.status === 'done') ? 'Done' : ts.some(t => t.status !== 'todo') ? 'In Progress' : 'To Do';
+  };
+  const more = (n: Item) => [...(n.type === 'task' ? [`Step ${C.step[n.id]}`] : n.type === 'ms' ? [`Milestone after step ${C.step[n.id]}`] : []),
+    ...(n.type === 'ext' ? [`External dependency: ${XSL[n.status]}${n.team ? ', team ' + n.team : ''}${n.ref ? ', their ticket ' + n.ref : ''}`] : []),
+    ...(n.blocker?.trim() ? ['Blocked by: ' + n.blocker.trim()] : []), ...(extra[n.id] || [])];
+  const lab = (n: Item) => n.type === 'ms' ? ['relyk-milestone'] : n.type === 'ext' ? ['relyk-external'] : [];
+  const nl = Math.max(1, ...rows.map(n => lab(n).length)), nb = Math.max(1, ...rows.map(n => (blocks[n.id] || []).length)), pad = (a: Cell[], k: number) => [...a, ...Array(k - a.length).fill('')];
+  const out: Cell[][] = [['Issue Id', 'Parent', 'Issue Type', 'Summary', 'Status', 'Assignee', 'Start date', 'Due date', 'Fix Version/s', ...Array(nl).fill('Labels'), ...Array(nb).fill('Outward issue link (Blocks)'), 'Description', 'Issue key', 'Relyk Chains id']];
+  for (const n of rows) {
+    const m = more(n);
+    out.push([num[n.id]!, (n.type === 'feat' || n.type === 'task') && num[n.parent!] || '', ({ obj: 'Initiative', feat: 'Epic' } as Record<string, string>)[n.type] || 'Task', n.name, status(n)!, n.owner, n.startBy || '', n.due || '', n.type === 'task' ? rn(C.relOf[n.id]!) : n.type === 'feat' ? rn(n.rel) : '',
+      ...pad(lab(n), nl), ...pad(blocks[n.id] || [], nb), [n.notes.trim(), m.length ? JMARK + '\n' + m.join('\n') : ''].filter(Boolean).join('\n\n'), n.key || '', n.id]);
+  }
+  return out.map(r => r.map(csvQ).join(',')).join('\r\n');
+}
