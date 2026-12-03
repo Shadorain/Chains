@@ -134,12 +134,13 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 Done in the foundation: model (core.js model, compute, filters, rows, chains, focus), link routing (links.js), the
 downloads (More > JSON, CSV, Jira), store (Undo, autosave, conflicts, soft typing, preferences), shell (rail, app bar,
 summary, sample note, toolbar with every menu, Legend, zoom control, full screen, filter summary), Settings (all four
-sections, admin lock, cards), the conflict dialog and toasts.
+sections, admin lock, cards), the conflict dialog and toasts. Editor drawer and Plan settings (`surfaces/Editor.tsx`,
+`surfaces/edparts.tsx`), with the item actions in `state/items.ts` (moveTo, moveGate, moveRelGate, placeItem, del, move,
+prioMove, go, reveal) over `model/items.ts`; Plan settings mounts Live sync where `SyncSection` stands.
 
 | Surface | Classic sources | Notes |
 |---|---|---|
 | Map, links, drag, sizes, timeline | `map.js` (renderBoard, row helpers, PAL, renderTimeline), `links.js` (model done), `drag.js`, `sizes.js` (zoom done, step/column/timeline/panel sizes, `fullScreen`'s re-render), `scroll.js`, `actions.js` (moveTo, moveGate, moveRelGate, placeItem, go, reveal, gateRow…), `handlers.js` (board clicks, toggles), `core.js` (DEFS markers) | Biggest surface; `Settings > Reset sizes` (`K.sizes`) must also reset the sizes' state. Row heights and widths feed links.ts |
-| Editor drawer and Plan settings | `editor.js`, `handlers.js` (drawer fields, focusin snapshot → `beginEdit`/`soft`), `actions.js` (del, move, arm), `core.js` (panelHd, checkRow, segHtml, sepHandle) | Opens from `v.sel`, `v.selRel`, `v.calOpen`. Outside clicks close it (`wiring.js` outPress) |
 | Live sync in Plan settings | `sync.js` (syncSet, syncCheck, syncRun, syncNow, syncPending, Send changes dialog `#syd`) | Needs Import's `buildImport`/`impApply` ported first. Reads integrations like `useIntegrations` |
 | Grid | `grid.js` | Each cell editor keeps its own local state (AGENTS.md gotcha) |
 | Gantt | `views.js` renderGantt, `map.js` renderTimeline, `scroll.js` | Shares the timeline with the map |
