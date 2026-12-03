@@ -3,7 +3,7 @@
 Each item is written so it can be pasted into a GitHub issue as is. Suggested
 order is top to bottom. Finished items move to "Done" at the end.
 
-Several items change the same areas (toolbar, map) in `static/js/map.js` and `handlers.js`, so
+Several items change the same areas (toolbar, map) in the map and toolbar surfaces (`web/src/surfaces/Map.tsx`, `Main.tsx`), so
 run them one at a time or rebase often.
 
 ---

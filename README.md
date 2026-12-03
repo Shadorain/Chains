@@ -10,52 +10,46 @@ with the page built in, and the page uses system fonts and no outside scripts.
 
 ## Run it
 
-Take the file for your machine (from a release, or `bun run build` into
-`dist/`) and run it. There is nothing to install.
+1. **Download** the file for your machine from a release (or build them with
+   `bun run build`; they land in `dist/` with `SHA256SUMS`). On an air-gapped
+   network, carry the one file across on a USB stick. Nothing else is needed:
+   no Python, no Node, no packages.
 
-| Machine | File |
-|---|---|
-| Linux (Intel/AMD, ARM) | `relyk-chains-linux-x64`, `relyk-chains-linux-arm64` |
-| Windows | `relyk-chains-windows-x64.exe` |
-| macOS (Apple silicon, Intel) | `relyk-chains-darwin-arm64`, `relyk-chains-darwin-x64` |
+   | Machine | File |
+   |---|---|
+   | Linux (Intel/AMD, ARM) | `relyk-chains-linux-x64`, `relyk-chains-linux-arm64` |
+   | Windows | `relyk-chains-windows-x64.exe` |
+   | macOS (Apple silicon, Intel) | `relyk-chains-darwin-arm64`, `relyk-chains-darwin-x64` |
 
-```sh
-./relyk-chains-linux-x64 --data ./data     # http://localhost:8080
-```
+2. **Check** it, if you like: `sha256sum -c SHA256SUMS --ignore-missing`
+   (Windows: `certutil -hashfile relyk-chains-windows-x64.exe SHA256`).
+3. **Run** it:
+
+   ```sh
+   ./relyk-chains-linux-x64 --open            # Linux; macOS: ./relyk-chains-darwin-arm64 --open
+   relyk-chains-windows-x64.exe --open        # Windows (or double-click it, then open http://localhost:8080)
+   ```
+
+   It prints the address and, with `--open`, opens it in your browser:
+   http://localhost:8080.
 
 Plans are saved in `planner.db` in the `--data` folder (by default a `data`
-folder next to the program). An existing `data/` folder, `secrets.json` and
-`backups/` from the Python version load as they are. On macOS, a file copied
-from another machine may need `xattr -d com.apple.quarantine <file>` before it
-will start.
-
-### Python (legacy, until the cutover)
-
-`server.py` still works the same way and needs only Python 3.8 or newer
-(Windows: the offline installer from python.org). It goes away when the new
-page replaces the old one.
-
-1. **Copy**: on a connected machine, run `python3 scripts/make-bundle.py` (or
-   take the zip from a release). Carry `relyk-chains-<version>.zip` across on a
-   USB stick and unzip it anywhere.
-2. **Run**: double-click `start.bat` on Windows, or run `./start.sh` on macOS
-   and Linux.
-3. **Open**: your browser opens http://localhost:8080 by itself. Plans are saved
-   in `data/planner.db` in that folder.
-
-No server at all? Open `static/index.html` in a browser. It works for one person,
-but plans stay in that browser and there is no version history.
+folder next to the program). Data folders from every earlier version,
+including the Python one (`planner.db`, `secrets.json`, `backups/`), open as
+they are. On macOS, a file copied from another machine may need
+`xattr -d com.apple.quarantine <file>` before it will start. Relyk Chains
+always runs as a server you open in a browser; opening a file from disk is no
+longer supported.
 
 To keep it running in the background, starting by itself:
 
 - **Linux**: `deploy/relyk-chains.service` (systemd, system or user; steps inside).
-- **Windows**: double-click `deploy/install-windows-task.bat` (Task Scheduler, no admin).
+- **Windows**: `deploy/install-windows-task.bat`, next to the `.exe` (Task Scheduler, no admin).
 - **macOS**: `deploy/com.relyk.chains.plist` (launchd; steps inside).
 
 ## Options
 
-The program and `python3 server.py` take the same flags; `start.sh` and
-`start.bat` pass them along.
+Flags go after the program's name; each has an environment variable too.
 
 | Flag | Variable | Default | What it does |
 |---|---|---|---|
@@ -65,15 +59,12 @@ The program and `python3 server.py` take the same flags; `start.sh` and
 | `--coalesce` | `PLANNER_COALESCE_SECONDS` | `120` | Autosaves from one person within this many seconds of the version's first save are grouped into one version |
 | `--backups` | `PLANNER_BACKUPS` | `14` | Daily copies of `planner.db` to keep in `<data>/backups/` (`planner-YYYY-MM-DD.db`); `0` turns them off |
 | `--allowed-hosts` | `PLANNER_ALLOWED_HOSTS` | *(none)* | Comma list of extra host names the server answers to, such as the name a reverse proxy serves it under. IP addresses, `localhost` and this machine's own name always work; `*` turns the host check off |
-| `--open` | | off | Open the app in the default browser (the start scripts turn it on when there is a desktop) |
+| `--open` | | off | Open the app in the default browser |
 | `--integrations` | `PLANNER_INTEGRATIONS=1` | off | Allow live links to Jira (see *Integrations*). Without it the server never calls another system |
 | `--integrations-admin-token` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN` | *(none)* | Required with `--integrations` (16+ characters; the server won't start without it). Changing integration settings, including turning writing on, needs this token. Prefer the environment variable or the file below: a flag shows in every local user's process list, and the server warns when it gets one |
 | `--integrations-admin-token-file` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN_FILE` | *(none)* | Read the admin token from this file instead (keep it `chmod 600`) |
 | `--integrations-pull-timeout` | `PLANNER_INTEGRATIONS_PULL_TIMEOUT` | `120` | Seconds one sync may take in total before the server gives up on it |
 | `--integrations-sync-gap` | `PLANNER_INTEGRATIONS_SYNC_GAP` | `30` | Seconds between two *Sync now* presses for the same issues |
-
-Opening `static/index.html` straight from disk also works, but then plans are
-kept only in that browser and there is no version history.
 
 ## Run it in Docker
 
@@ -81,16 +72,16 @@ kept only in that browser and there is no version history.
 docker compose up -d --build     # http://localhost:8080
 ```
 
-The image is `python:3.12-alpine` plus `server.py` and `static/`, running as a
-non-root user. Data lives in the `planner-data` volume (the name is from before
+The image is `debian:bookworm-slim` plus the Linux binary (compiled in a
+first `oven/bun` stage, for amd64 or arm64), running as a non-root user. Data lives in the `planner-data` volume (the name is from before
 the rename, so existing data carries over). On an air-gapped network:
 
 1. On a connected machine: `docker build -t relyk-chains:1.0.0 .` then `docker save relyk-chains:1.0.0 -o relyk-chains.tar`.
 2. Carry `relyk-chains.tar` across and run `docker load -i relyk-chains.tar`.
 3. `docker run -d --restart unless-stopped -p 127.0.0.1:8080:8080 -v planner-data:/data --name relyk-chains relyk-chains:1.0.0`
 
-If your registry already has an approved Python image, build against it instead:
-`docker build --build-arg BASE_IMAGE=<your-python-image> -t relyk-chains:1.0.0 .`
+No Docker build on the connected side? The binary alone does the same job;
+see *Run it*.
 
 For a team server, publish the port on every interface and tell the server the
 name people will type. Inside the container it can't see the host machine's
@@ -335,14 +326,18 @@ agents alike. Then read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 [docs/DECISIONS.md](docs/DECISIONS.md) and [docs/BACKLOG.md](docs/BACKLOG.md).
 
 ```sh
-bun install                                      # dev tools only (TypeScript types); the server has no packages
-bun run dev                                      # server from source on :8090 with .data-dev, restarts on edits
-bun test server                                  # unit tests for the server's internals
-bun run build                                    # the binaries, into dist/
-python3 -m unittest discover -s tests -v         # API tests against server.py
-PLANNER_SERVER_CMD="bun run server/main.ts" python3 -m unittest discover -s tests   # the same against the Bun server
-cd tests/ui && npm install && npm test           # optional UI smoke test (Node 18+); takes PLANNER_SERVER_CMD too
+bun install                    # dev tools and the page's packages (web/ too)
+bun run dev                    # page rebuilt on change, server from source on :8090 with .data-dev
+bun run test                   # server unit tests and the page's golden tests
+bun run typecheck              # tsc over server/, scripts/ and web/
+bun run build                  # the page, then the five binaries and SHA256SUMS, into dist/
+python3 -m unittest discover -s tests -v       # the API contract suite against the server from source
+PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64 python3 -m unittest discover -s tests   # the same against a binary
+cd tests/ui && npm install && node smoke.mjs   # UI smoke test (Node 18+); takes PLANNER_SERVER_CMD too
 ```
+
+Python (3.8+, standard library) and Node are needed only to run those tests,
+never to run Relyk Chains.
 
 ## API
 

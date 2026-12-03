@@ -6,7 +6,7 @@ Closes #
 
 ## How to try it
 
-1. `python3 server.py --port 8090 --data .data-dev`
+1. `bun install`, then `bun run dev` (or a built binary: `./dist/relyk-chains-linux-x64 --port 8090 --data .data-dev`)
 2. *More* > *New sample plan*
 3. <!-- steps -->
 
@@ -16,10 +16,12 @@ Closes #
 
 ## Checklist
 
-- [ ] `python3 -m unittest discover -s tests` passes
+- [ ] `bun run test` and `bun run typecheck` pass
+- [ ] `python3 -m unittest discover -s tests` passes (the API contract suite)
 - [ ] `cd tests/ui && npm test` passes (and covers the new behavior)
+- [ ] Visual change: `tests/visual/shoot.ts` against the previous build shows only the intended differences
 - [ ] Checked Map, Grid and Gantt, light and dark, and a narrow window
-- [ ] No new runtime dependencies, CDN links or outside network calls
-- [ ] Old plans still load (any new field is optional and defaulted in `norm()`)
+- [ ] No new runtime packages (beyond react, react-dom and Radix), CDN links or outside network calls
+- [ ] Old plans and data folders still load (any new field is optional and defaulted in `norm()`); the API is unchanged unless this PR says so
 - [ ] Nothing in `data/` was touched or committed
 - [ ] Docs updated if behavior or structure changed (AGENTS.md, docs/)

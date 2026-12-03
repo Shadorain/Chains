@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Relyk Chains design gallery</title>
-<link rel="stylesheet" href="../static/app.css">
+<link rel="stylesheet" href="../web/src/app.css">
 <style>
 /* Gallery layout only. Popovers are shown in place instead of fixed under a button. */
 body{padding:var(--s5) var(--s6) 60px}
@@ -18,7 +18,7 @@ body{padding:var(--s5) var(--s6) 60px}
 <div class="gx">
 <div class="row"><h1 style="margin:0;font-size:var(--t-xl)">Relyk Chains design gallery</h1><span class="grow"></span>
 <div class="seg" role="group" aria-label="Theme"><button id="t-light" aria-pressed="true" onclick="document.documentElement.dataset.theme='light';this.setAttribute('aria-pressed','true');document.getElementById('t-dark').setAttribute('aria-pressed','false')">Light</button><button id="t-dark" aria-pressed="false" onclick="document.documentElement.dataset.theme='dark';this.setAttribute('aria-pressed','true');document.getElementById('t-light').setAttribute('aria-pressed','false')">Dark</button></div></div>
-<p class="muted">Every component from <code>static/app.css</code>, documented in <code>docs/DESIGN.md</code>. Switch the theme to check dark.</p>
+<p class="muted">Every component from <code>web/src/app.css</code>, documented in <code>docs/DESIGN.md</code>. Switch the theme to check dark.</p>
 
 <section><h2>Colour tokens</h2><p class="muted">Every colour is a step of a Radix Colors scale (Slate, Indigo, Blue, Red, Brown/Orange, Yellow, Grass, Teal, Violet, Plum); see docs/DESIGN.md, Colour.</p><div class="row">
 <span class="sw" style="background:var(--bg)">--bg</span><span class="sw" style="background:var(--chrome)">--chrome</span><span class="sw" style="background:var(--pane)">--pane</span><span class="sw" style="background:var(--raised)">--raised</span><span class="sw" style="background:var(--raised2)">--raised2</span><span class="sw" style="background:var(--conc)">--conc</span><span class="sw" style="background:var(--line)">--line</span>
