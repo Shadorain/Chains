@@ -217,6 +217,9 @@ export function Grid() {
   const [gsel, setGsel] = useState<Sel | null>(null), [ed, setEd] = useState<Ed | null>(null), [gsort, setGsort] = useState(false);
   const selR = useRef(gsel); selR.current = gsel;
   useHScroll('grid'); useSizes();
+  // The Name column's limit follows the Grid's visible width, known only once it shows: measured before paint.
+  const [W, setW] = useState(0);
+  useLayoutEffect(() => { const w = gnW(); if (w !== W) setW(w) });
   // Switching views or opening a release clears the selected cell (Store.gsel = null in the classic tab and openRel handlers).
   useEffect(() => { if (!on) { setGsel(null); setEd(null) } }, [on]);
   const rows = on ? gridRows(S, C, gsort) : [], items = rows.filter(isItem);
@@ -285,7 +288,7 @@ export function Grid() {
   };
 
   let n = 0;
-  const span = GCOLS.length - 1, W = gnW(), nw = gnWidth(W);
+  const span = GCOLS.length - 1, nw = gnWidth(W);
   return <div id="gridv" className="gridv" tabIndex={0} style={{ '--gnw': nw + 'px' } as CSSProperties} hidden={!on} role="tabpanel" aria-labelledby="tab-grid" onClick={onClick} onDoubleClick={onDbl} onKeyDown={onKey}>
     {on ? <table className="gt"><thead><tr><th className="rn">#</th>{GCOLS.map(c => c.k === 'prio'
       ? <th key={c.k} style={{ minWidth: c.w + 'px' }} aria-sort={gsort ? 'ascending' : 'none'}><button className="gsb" data-gsort="" aria-pressed={gsort} title={gsort ? 'Back to the work breakdown order' : 'Sort by priority'}>{c.l + (gsort ? ' ▲' : '')}</button></th>

@@ -13,9 +13,9 @@ export interface SyncState { int?: string; scope?: string; label: string; ts?: n
 
 /** Rows in the Jira CSV's columns, with the import's field map set directly instead of guessed. */
 export function syncRows(st: SyncState & { records: SyncRec[] }): ImportSrc {
-  const cat: Record<string, string> = { todo: 'To Do', doing: 'In Progress', done: 'Done' }, m: FieldMap = Object.fromEntries(IFIELDS.map(([f]) => [f, -1]));
+  const cat = new Map([['todo', 'To Do'], ['doing', 'In Progress'], ['done', 'Done']]), m: FieldMap = Object.fromEntries(IFIELDS.map(([f]) => [f, -1]));
   Object.assign(m, { key: 0, name: 1, type: 2, parent: 3, status: 4, cat: 5, owner: 6, startBy: 7, due: 8, doneOn: 9, blocks: 10, labels: 11, rel: 12 });
-  const rows = st.records.map(r => [r.key, r.title, r.type, r.parent_key, r.status, cat[r.status_category!] || '', r.assignee, r.start, r.due, r.done, (r.blocks || []).join(','), (r.labels || []).join(','), r.release].map(v => String(v ?? '')));
+  const rows = st.records.map(r => [r.key, r.title, r.type, r.parent_key, r.status, cat.get(r.status_category!) || '', r.assignee, r.start, r.due, r.done, (r.blocks || []).join(','), (r.labels || []).join(','), r.release].map(v => String(v ?? '')));
   return { head: ['Issue key', 'Summary', 'Issue Type', 'Parent', 'Status', 'Status Category', 'Assignee', 'Start date', 'Due date', 'Resolved', 'Outward issue link (Blocks)', 'Labels', 'Fix Version/s'], rows, m, objName: 'From ' + st.label };
 }
 /** Applies a pull to plan P. Fields the tracker owns (st.owns) follow it even when it blanked them; plan-only things stay. */

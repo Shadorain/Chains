@@ -118,8 +118,10 @@ export function buildImport({ m, rows, head, objName }: ImportSrc): Built {
   const vals = (r: string[], f: string) => cols(f).map(i => String(r[i] ?? '').trim()).filter(Boolean);
   const val = (r: string[], f: string) => vals(r, f).join(IMULTI.has(f) ? ',' : ' ');
   // Rows by ticket key or Jira issue id, so Parent and link columns may name either.
-  const rowBy: Record<string, number> = {}; rows.forEach((r, ri) => { for (const f of ['key', 'iid']) { const k = val(r, f).toLowerCase(); if (k && !(k in rowBy)) rowBy[k] = ri } });
-  const pr = rows.map(r => { const p = val(r, 'parent').toLowerCase(); return p && p in rowBy ? rowBy[p]! : -1 });
+  // Lookups keyed by names and keys from the file are Maps: a plain {} would hand back Object.prototype for "__proto__"
+  // and the import would write onto it (classic import.js has that bug).
+  const rowBy = new Map<string, number>(); rows.forEach((r, ri) => { for (const f of ['key', 'iid']) { const k = val(r, f).toLowerCase(); if (k && !rowBy.has(k)) rowBy.set(k, ri) } });
+  const pr = rows.map(r => { const p = val(r, 'parent').toLowerCase(); return p && rowBy.has(p) ? rowBy.get(p)! : -1 });
   const ty = rows.map(r => val(r, 'type').toLowerCase()), lab = rows.map(r => new Set(vals(r, 'labels').flatMap(v => v.toLowerCase().split(/[\s,]+/))));
   const epic = (ri: number) => /^(epic|feature|capability)/.test(ty[ri]!), up = new Set(rows.map((r, ri) => epic(ri) ? pr[ri] : -1));
   // Plan level per row: the parent of an epic is an objective, as are initiatives; Jira has no milestones or externals, so the Jira download labels them.
@@ -127,22 +129,22 @@ export function buildImport({ m, rows, head, objName }: ImportSrc): Built {
   const hasSt = m.status! >= 0 || m.cat! >= 0;
   const st = (r: string[]) => { const c = val(r, 'cat').toLowerCase(), p = pstatus(val(r, 'status')); if (!c || p === 'blocked') return m.status! >= 0 ? p : 'todo'; return /done|complete/.test(c) ? 'done' : /progress/.test(c) ? 'doing' : 'todo' };
   const notes = (r: string[]) => { const v = val(r, 'notes'), i = v.indexOf(JMARK); return (i < 0 ? v : v.slice(0, i)).trim() };
-  const rels: Release[] = [], relBy: Record<string, Release> = {}; let multiRel = 0;
-  const relOf = (r: string[]) => { const vs = vals(r, 'rel'); if (!vs.length) return ''; if (vs.length > 1) multiRel++; const k = vs[0]!.toLowerCase(); if (!relBy[k]) { relBy[k] = { id: nid(), name: vs[0]!, target: '', status: 'planned', notes: '' }; rels.push(relBy[k]) } return relBy[k].id };
-  const items: ImpItem[] = [], objBy: Record<string, ImpItem> = {}, featBy: Record<string, ImpItem> = {}, rowItem: (ImpItem | undefined)[] = [];
+  const rels: Release[] = [], relBy = new Map<string, Release>(); let multiRel = 0;
+  const relOf = (r: string[]) => { const vs = vals(r, 'rel'); if (!vs.length) return ''; if (vs.length > 1) multiRel++; const k = vs[0]!.toLowerCase(); let rl = relBy.get(k); if (!rl) { rl = { id: nid(), name: vs[0]!, target: '', status: 'planned', notes: '' }; relBy.set(k, rl); rels.push(rl) } return rl.id };
+  const items: ImpItem[] = [], objBy = new Map<string, ImpItem>(), featBy = new Map<string, ImpItem>(), rowItem: (ImpItem | undefined)[] = [];
   const keyed = (it: ImpItem, r: string[]) => { it.key = val(r, 'key'); const id = val(r, 'rid'); if (id) it.rid = id; return it };
   // auto marks groups made up by the import (not rows), dropped when importing into a plan that already has all their items.
-  const obj = (name: string) => { const k = name.toLowerCase(); if (!objBy[k]) { const o: ImpItem = mk(nid(), 'obj', null, name); o.auto = true; items.push(o); objBy[k] = o } return objBy[k] };
-  const group = (k: string, o: ImpItem, name: string) => { if (!featBy[k]) { const f: ImpItem = mk(nid(), 'feat', o.id, name); f.auto = true; items.push(f); featBy[k] = f } return featBy[k] };
+  const obj = (name: string) => { const k = name.toLowerCase(); let o = objBy.get(k); if (!o) { o = mk(nid(), 'obj', null, name); o.auto = true; items.push(o); objBy.set(k, o) } return o };
+  const group = (k: string, o: ImpItem, name: string) => { let f = featBy.get(k); if (!f) { f = mk(nid(), 'feat', o.id, name); f.auto = true; items.push(f); featBy.set(k, f) } return f };
   rows.forEach((r, ri) => { if (lvl[ri] !== 'obj') return; const o = keyed(obj(val(r, 'name')), r); delete o.auto; o.owner = val(r, 'owner'); o.notes = notes(r); rowItem[ri] = o });
   rows.forEach((r, ri) => {
     if (lvl[ri] !== 'feat') return; const nm = val(r, 'name'), po = rowItem[pr[ri]!];
-    const f = keyed(mk(nid(), 'feat', (po?.type === 'obj' ? po : obj(val(r, 'objective') || objName)).id, nm, { owner: val(r, 'owner'), notes: notes(r), rel: relOf(r) }), r); items.push(f); rowItem[ri] = f; featBy[nm.toLowerCase()] = f;
+    const f = keyed(mk(nid(), 'feat', (po?.type === 'obj' ? po : obj(val(r, 'objective') || objName)).id, nm, { owner: val(r, 'owner'), notes: notes(r), rel: relOf(r) }), r); items.push(f); rowItem[ri] = f; featBy.set(nm.toLowerCase(), f);
   });
   const featFor = (r: string[], ri: number): ImpItem => {
     const p = rowItem[pr[ri]!];
     if (p?.type === 'feat') return p; if (p?.type === 'task') return items.find(x => x.id === p.parent)!; if (p?.type === 'obj') return group('\n' + p.id, p, 'Ungrouped');
-    const fv = val(r, 'feature'), fr = rowItem[rowBy[fv.toLowerCase()]!]; if (fr?.type === 'feat') return fr;
+    const fv = val(r, 'feature'), fr = rowItem[rowBy.get(fv.toLowerCase()) ?? -1]; if (fr?.type === 'feat') return fr;
     const fname = fv || 'Ungrouped'; return group(fname.toLowerCase(), obj(val(r, 'objective') || objName), fname);
   };
   const task = (r: string[], ri: number) => { const t = keyed(mk(nid(), 'task', featFor(r, ri).id, val(r, 'name'), { owner: val(r, 'owner'), status: hasSt ? st(r) : 'todo', startBy: pdate(val(r, 'startBy')), due: pdate(val(r, 'due')), startedOn: pdate(val(r, 'startedOn')), doneOn: pdate(val(r, 'doneOn')), notes: notes(r), rel: relOf(r) }), r); items.push(t); rowItem[ri] = t };
@@ -169,9 +171,9 @@ export function buildImport({ m, rows, head, objName }: ImportSrc): Built {
   };
   // A whole entry that is a key in the file wins, so GitHub and GitLab references (group/project#12) work too.
   const find = (s: string) => {
-    const w = s.trim().toLowerCase(); if (w in rowBy) return { it: rowItem[rowBy[w]!], ty: 'FS' };
+    const w = s.trim().toLowerCase(); if (rowBy.has(w)) return { it: rowItem[rowBy.get(w)!], ty: 'FS' };
     const mm = s.match(/([A-Za-z][A-Za-z0-9_]*-\d+|^\d+)\s*(FS|SS|FF|SF)?/i); if (!mm) return null;
-    const k = mm[1]!.toLowerCase(), ri = k in rowBy ? rowBy[k]! : /^\d+$/.test(k) ? +k - 1 : -1; return { it: rowItem[ri], ty: (mm[2] || 'FS').toUpperCase() };
+    const k = mm[1]!.toLowerCase(), ri = rowBy.has(k) ? rowBy.get(k)! : /^\d+$/.test(k) ? +k - 1 : -1; return { it: rowItem[ri], ty: (mm[2] || 'FS').toUpperCase() };
   };
   const add = (to: ImpItem | undefined, from: ImpItem | undefined, type: string) => {
     if (!to || !from || to === from || to.type === 'obj' || !['task', 'ms', 'ext'].includes(from.type)) { miss++; return }
