@@ -7,7 +7,8 @@ import { days, dn, dObj, fd, fr, iso, LBL, MON, uLabel, uNext, uStart, ZO } from
 import { featsOf, idk, lvlOf, tasksUnder } from '../model/compute';
 import type { Computed, Item, Plan, Release, Row } from '../model/types';
 import { usePlan } from '../state/hooks';
-import { editView, mutate, setView, store, toast, toastClear } from '../state/store';
+import { editView, mutate, store, toast, toastClear } from '../state/store';
+import { openItem } from './QuickEdit';
 import { Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { Fcs, fcol, featDone, featLate, featRisk, KindGlyph, rowLbl, tipA, tlDates } from './rowbits';
@@ -109,14 +110,13 @@ function onClick(e: MouseEvent) {
   const b = tg.closest<HTMLElement>('[data-tl]');
   if (b) { const a = b.dataset.tl!; editView(S => { if (a === 'toggle') { S.tl.open = !S.tl.open; tl.reset = true } else if (a === 'only') S.tl.only = !S.tl.only; else { S.tl.zoom = a.slice(2); tl.reset = true } }); return }
   const el = tg.closest<HTMLElement>('[data-id]');
-  if (el) { e.stopPropagation(); const v = store.get().v, id = el.dataset.id!; setView({ sel: v.sel === id ? null : id, selRel: null }) }
+  if (el) { e.stopPropagation(); openItem(el.dataset.id!, { full: e.metaKey || e.ctrlKey, el, toggle: true }) }
 }
 function onKey(e: KeyboardEvent) {
   if (!(e.key === 'Enter' || e.key === ' ')) return;
   const el = (e.target as HTMLElement).closest<HTMLElement>('.tll,.tk,.tmk,.tsum'); if (!el || e.target !== el) return;
   e.preventDefault(); e.stopPropagation();
-  setView({ sel: el.dataset.id!, selRel: null });
-  setTimeout(() => (document.getElementById('f-name'))?.focus());
+  openItem(el.dataset.id!, { full: e.shiftKey, el, key: true });
 }
 
 // ---------------------------------------------------------------- drawing

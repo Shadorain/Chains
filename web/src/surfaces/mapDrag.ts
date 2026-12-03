@@ -13,6 +13,7 @@ import { edLk, go, moveGate, moveRelGate, moveTo, placeItem } from '../state/ite
 import { relShow } from '../state/releases';
 import { setLbW, setStDef, setStLive, setTlH, sizes, stMin } from '../state/sizes';
 import { editView, mutate, pollBusyWhen, setFlt, setView, store, toast, zClamp } from '../state/store';
+import { openItem } from './QuickEdit';
 import { zoomTo } from '../state/actions';
 import type { Geo, GeoLine } from './mapLayout';
 import { rowPad } from './mapLayout';
@@ -498,14 +499,14 @@ export function installMap(x: MapCtx): () => void {
     if (rm) { const id = rm.dataset.rmk!, nx = v.selRel === id ? null : id; if (nx) relShow(nx); setView({ selRel: nx, sel: null }); return }
     const tg = t.closest<HTMLElement>('[data-tog]'); if (tg) { toggle(tg.dataset.tog!); return }
     const el = t.closest<HTMLElement>('[data-id]');
-    if (el) { setView({ sel: v.sel === el.dataset.id ? null : el.dataset.id!, selRel: null }); return }
+    if (el) { openItem(el.dataset.id!, { full: e.metaKey || e.ctrlKey, el, toggle: true }); return }
     if (v.sel || v.selRel || v.calOpen) setView({ sel: null, selRel: null, calOpen: false });
   });
   on(board, 'keydown', (e: KeyboardEvent) => {
     if (!(e.key === 'Enter' || e.key === ' ')) return; const el = (e.target as Element).closest<HTMLElement>('.lr,.lk'); if (!el || e.target !== el || el.closest('.tl')) return; e.preventDefault();
     if (el.dataset.tog) { toggle(el.dataset.tog); return }
     if (el.dataset.lk) { go(el.dataset.lk, el.dataset.from); requestAnimationFrame(() => document.getElementById('lt-' + el.dataset.from)?.focus()); return }
-    setView({ sel: el.dataset.id!, selRel: null }); requestAnimationFrame(() => document.getElementById('f-name')?.focus());
+    openItem(el.dataset.id!, { full: e.shiftKey, el, key: true });
   });
   return () => { ac.abort(); lkHide(); tgHide(); drag = rowMv = ld = lnd = pan = lb = stD = tz = null };
 }

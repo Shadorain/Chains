@@ -8,7 +8,8 @@ import type { Computed, Item, ItemType, Link, LinkType, Plan, Row } from '../mod
 import { usePlan, useView } from '../state/hooks';
 import { Hsb, hsBusyWhen, hsFit, hsReveal, useHScroll } from '../state/hscroll';
 import { GNMIN, gnMax, gnWidth, setGnW, sizes, useSizes } from '../state/sizes';
-import { editView, mutate, pollBusyWhen, setView, store, toast } from '../state/store';
+import { editView, mutate, pollBusyWhen, store, toast } from '../state/store';
+import { openItem } from './QuickEdit';
 import { Ico } from '../ui/Icon';
 import { Fcs, KindGlyph, Tk } from './rowbits';
 
@@ -295,7 +296,7 @@ export function Grid() {
     const ad = c('[data-add]'); if (ad) { add(ad.dataset.add as ItemType, ad.dataset.p || undefined); return }
     const ga = c('[data-gadd]'); if (ga) { add(ga.dataset.gadd as ItemType); return }
     const tg2 = c('[data-tog]'); if (tg2) { const id = tg2.dataset.tog!; editView((S, C) => { if (id === '__ms') S.msCollapsed = !S.msCollapsed; else if (id === '__ext') S.extCollapsed = !S.extCollapsed; else C.map[id]!.collapsed = !C.map[id]!.collapsed }); return }
-    const op = c('[data-open]'); if (op) { setView({ sel: op.dataset.open!, selRel: null }); return }
+    const op = c('[data-open]'); if (op) { openItem(op.dataset.open!, { full: e.metaKey || e.ctrlKey, el: op }); return }
     const td = c('td[data-k]'); if (!td) return;
     // A ticket link opens in a new tab on its own, without selecting the cell.
     if (c('a[href]')) return;

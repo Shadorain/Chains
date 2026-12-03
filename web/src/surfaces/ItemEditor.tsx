@@ -50,10 +50,10 @@ function ItemHistory({ id }: { id: string }) {
 }
 
 // ------------------------------------------------------------------ fields
-const itm = (S: Plan, id: string) => S.items.find(i => i.id === id);
+export const itm = (S: Plan, id: string) => S.items.find(i => i.id === id);
 type Str<T> = { [K in keyof T]-?: T[K] extends string ? K : never }[keyof T];
 /** A text field typed straight into the item: one Undo step per visit (beginEdit + soft). */
-function F({ it, f, id, ...rest }: { it: Item; f: Exclude<Str<Item>, 'type' | 'id'>; id: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+export function F({ it, f, id, ...rest }: { it: Item; f: Exclude<Str<Item>, 'type' | 'id'>; id: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return <input id={id} data-f={f} value={it[f]} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { const o = itm(S, it.id); if (o) o[f] = v }) }} {...rest} />;
 }
 
@@ -140,15 +140,15 @@ function TkSay({ S, it }: { S: Plan; it: Item }) {
 
 // ------------------------------------------------------------------ item editor
 /** Status changes stamp the started and done dates (handlers.js). */
-function setStatus(id: string, v: string) {
+export function setStatus(id: string, v: string) {
   mutate(S => {
     const it = itm(S, id)!, td = todayIso(); it.status = v; if (v === 'done') it.blocker = '';
     if (it.type === 'ext') { if (v === 'delivered') { if (!it.doneOn) it.doneOn = td } else it.doneOn = '' }
     if (it.type === 'task') { if (v === 'doing') { if (!it.startedOn) it.startedOn = td; it.doneOn = '' } else if (v === 'done') { if (!it.startedOn) it.startedOn = td; if (!it.doneOn) it.doneOn = td } else if (v === 'todo') { it.startedOn = ''; it.doneOn = '' } else it.doneOn = '' }
   });
 }
-const relName = (S: Plan, id: string) => S.releases.find(r => r.id === id)?.name;
-function RelOpts({ S }: { S: Plan }) { return <>{S.releases.map(r => <option key={r.id} value={r.id}>{r.name || 'Untitled release'}</option>)}</> }
+export const relName = (S: Plan, id: string) => S.releases.find(r => r.id === id)?.name;
+export function RelOpts({ S }: { S: Plan }) { return <>{S.releases.map(r => <option key={r.id} value={r.id}>{r.name || 'Untitled release'}</option>)}</> }
 
 /** What every kind's body is drawn from: the item and the fields its editor shares across kinds. */
 type Parts = {

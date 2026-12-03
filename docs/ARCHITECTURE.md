@@ -531,6 +531,15 @@ selectors) and rewrites every reference to it.
   unless the open panel changed meanwhile (`Editor.tsx`, `History.tsx`). Drags, presses that moved > 6px and keyboard
   clicks keep it open. Every editor close goes through `closeEditor()`, which
   blurs the focused field first so its change commits.
+- **Quick edit** (`surfaces/QuickEdit.tsx`, decision 53): `openItem(id, …)` is
+  the one place a click or Enter on an item lands. It sets `sel` as before (so
+  the chain highlight, Esc and the outside click work unchanged) and `qe` to the
+  same id when quick edit applies; the drawer skips an item while `v.qe ===
+  v.sel`, and `setView({ sel })` without `qe` clears it. Cmd/Ctrl+click,
+  Shift+Enter, features, objectives, `planner.clickopens = 'panel'` and windows
+  600px or narrower open the drawer. The popover leaves outside presses to the
+  page (`onInteractOutside` prevented), so a drag on a bar never closes it and
+  the views' own clicks switch or toggle it.
 - **Re-rendering panels**: React updates the drawer, menus, summary, History,
   Releases and the Integrations cards in place, so focus, the caret, a value
   being typed, scroll and open `<details>` survive a re-render. Give list

@@ -4,6 +4,8 @@ export const K = {
   user: 'planner.user', theme: 'planner.theme', lines: 'planner.lines', tags: 'planner.tags', edmore: 'planner.edmore', edsec: 'planner.edsec',
   apsec: 'planner.apsec', mapzoom: 'planner.mapzoom', last: 'planner.last', namehint: 'planner.namehint',
   plansRail: 'planner.plansrail', relRail: 'planner.relrail',
+  /** What a plain click on a task, milestone or external opens: 'panel' for the drawer, anything else quick edit. */
+  clickOpens: 'planner.clickopens',
   /** Sizes reset by Settings > Map > Reset sizes and zoom (the side panel widths drw and hpw too). */
   sizes: ['planner.lbw', 'planner.gnw', 'planner.stepw', 'planner.tlh', 'planner.mapzoom', 'planner.drw', 'planner.hpw'],
   /** Per plan: the status filter, the map's Rows switch, and the dismissed sample note. */

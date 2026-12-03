@@ -16,6 +16,8 @@ type Timer = ReturnType<typeof setTimeout> | undefined;
 export interface ViewState extends ViewCtx {
   /** The map's Rows switch: Priority instead of Breakdown (#73). Per viewer and plan. */
   prioRows: boolean;
+  /** The item `sel` shows in quick edit instead of the drawer (surfaces/QuickEdit.tsx); quick edit only while it equals sel. */
+  qe: string | null;
   critOn: boolean; linesOn: boolean; tagsOn: boolean;
   /** Plan settings open in the drawer; History panel open. */
   calOpen: boolean; histOpen: boolean;
@@ -54,7 +56,7 @@ export interface AppState {
 
 const initView = (): ViewState => ({
   sel: null, selRel: null, focus: null, flt: { hide: [], compact: true }, view: 'map', relHide: null, relPage: null,
-  prioRows: false, critOn: false, linesOn: LS.get(K.lines) !== '0', tagsOn: LS.get(K.tags) === '1',
+  prioRows: false, qe: null, critOn: false, linesOn: LS.get(K.lines) !== '0', tagsOn: LS.get(K.tags) === '1',
   calOpen: false, histOpen: false, mapZ: zClamp(parseFloat(LS.get(K.mapzoom) || '')), full: false, railOpen: false, findOpen: false, importOpen: false,
 });
 export const ZMIN = .5, ZMAX = 2, ZSTEPS = [.5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -84,7 +86,8 @@ function commit(S: Plan = state.plan.S, v: ViewState = state.v) {
   S.view = v.view;
   let nv = v;
   if (nv.sel || nv.selRel) nv = { ...nv, calOpen: false };
-  if ((nv.sel || nv.selRel || nv.calOpen) && nv.histOpen) nv = { ...nv, histOpen: false };
+  // The drawer and History share the right edge; an item in quick edit (qe === sel) leaves History open.
+  if ((nv.sel && nv.qe !== nv.sel || nv.selRel || nv.calOpen) && nv.histOpen) nv = { ...nv, histOpen: false };
   set(computeAll(S, nv));
   save();
 }
@@ -120,7 +123,7 @@ export function soft(fn: (S: Plan) => void) {
  * server keeps such a save without a new rev, so browsing never causes conflicts. The classic page set them and called render(). */
 export function editView(fn: (S: Plan, C: Computed) => void) { fn(state.plan.S, state.plan.C); commit() }
 /** View-only state. Never in Undo; saved with the plan only where S keeps it (S.view). */
-export function setView(p: Partial<ViewState>) { commit(state.plan.S, { ...state.v, ...p }) }
+export function setView(p: Partial<ViewState>) { commit(state.plan.S, { ...state.v, ...p, ...('sel' in p && !('qe' in p) ? { qe: null } : {}) }) }
 
 // ------------------------------------------------------------------ toasts
 let toastT: Timer;
