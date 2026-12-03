@@ -26,20 +26,29 @@ const settings = (k: string): State => ({ name: 'settings-' + k, run: async p =>
 const press = (sel: string) => async (p: Page) => { await p.evaluate(s => (document.querySelector(s) as HTMLElement).click(), sel); await p.waitForTimeout(150) };
 /** A popover from the toolbar or app bar, opened by a click like the user's (it sits in view at both widths). */
 const menu = (name: string, btn: string, pop: string): State => ({ name, run: async p => { await p.click(btn); await p.waitForSelector(pop); await p.waitForTimeout(150) } });
+/** A View menu item, then the menu closed. */
+function menu2(name: string, item: string): State { return { name, run: async p => { await p.click('#vw-btn'); await p.waitForSelector(item); await p.click(item); await p.waitForTimeout(100); if (await p.$('#vwl')) { await p.keyboard.press('Escape'); await p.waitForTimeout(150) } } } }
 const STATES: State[] = [
   { name: 'shell' },
   { name: 'rail', run: press('#rail-tg') },
   menu('menu-more', '#more-btn', '#more'), menu('menu-view', '#vw-btn', '#vwl'), menu('menu-add', '#add-btn', '#add'), menu('menu-filter', '#flt-btn', '#flt'),
   { name: 'menu-account', run: async p => { if ((p.viewportSize()?.width || 0) < 900) await press('#rail-tg')(p); await p.click('#acct-btn'); await p.waitForSelector('#acct'); await p.waitForTimeout(150) } },
   settings('gen'), settings('map'), settings('plans'), settings('int'),
+  // The map (#board). Selecting and focusing aren't saved; map-collapsed saves the collapse, so it runs last.
+  { name: 'map-sel', run: async p => { await p.evaluate(() => ([...document.querySelectorAll('#grid .b')].find(b => b.querySelector('.cd')?.textContent === '2.1.3') as HTMLElement).click()); await p.waitForTimeout(250) } },
+  ...['blocked', 'late', 'risk', 'warn', 'bklink', 'ext'].map(k => ({ name: 'map-focus-' + k, run: press(`#tal .chip.alert[data-focus="${k}"]`) })),
+  { name: 'map-zoom-50', run: async p => { for (let i = 0; i < 5; i++) await press('#zm-out')(p) } },
+  { name: 'map-zoom-150', run: async p => { for (let i = 0; i < 3; i++) await press('#zm-in')(p) } },
+  menu2('map-lines-off', '#lines'), menu2('map-tags', '#tags'),
   { name: 'settings-int-unlocked', run: async p => { await settings('int').run!(p); await p.click('[data-int="jira"] [data-ion]'); await p.waitForSelector('[data-int="jira"] [data-pane]'); await p.waitForTimeout(150) } },
+  menu2('map-collapsed', '#col'),
 ];
 const THEMES = ['light', 'dark'] as const;
 const SIZES = [[1440, 900], [390, 844]] as const;
 // Pinned: the clock (so "As of", times and "ago" agree), the viewer's preferences and fonts (Chromium flags below).
 const NOW = new Date('2026-12-03T15:00:00Z');
-// Surfaces not ported yet are hidden on both sides, so a diff means the shell or Settings differ.
-const MASK = '#views,#dr,#hp,.drh{visibility:hidden!important} #save{visibility:hidden!important}';
+// Surfaces not ported yet are hidden on both sides, so a diff means a ported surface differs.
+const MASK = '#gridv,#ganttv,#relv,#dr,#hp{visibility:hidden!important} #save{visibility:hidden!important}';
 
 async function shoot(b: Browser, path: string, st: State, theme: string, [w, h]: readonly [number, number]) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme as 'light' | 'dark' });

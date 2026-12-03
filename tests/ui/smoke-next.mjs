@@ -9,7 +9,8 @@
 // - Radix moves focus between menu items in a timeout, so keys sent to a menu are spaced a few ms apart.
 // - React tracks input values: a check sets a controlled field through HTMLInputElement's value setter (setv).
 // Skipped until their surface is ported (web/ARCHITECTURE.md, Port checklist), with smoke.mjs line numbers:
-// - map, links, drag, sizes, timeline (57-175, 191-440, 448-565, 595-650): bars, links, zoom redraws, nudges, steps;
+// - map: checks that need the editor's contents (Plan settings step widths, milestone pins, link cards), L, T and Esc
+//   (the keyboard surface), Item IDs and ticket links on the map (448-565, 595-650, with the editor);
 // - editor drawer and Plan settings (130-150, 651-700, 761-800, 965-985): item editing, Live sync, More > Plan settings;
 // - grid, gantt and releases pages (440-447, 528-565): view contents (the tabs and panels are checked here);
 // - history, import, quick find, keyboard shortcuts (800-900): their dialogs and panels;
@@ -39,9 +40,10 @@ try {
   let loaded;
   const dom = new JSDOM(html, {url: base, runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, beforeParse(w) {
     w.ResizeObserver = class {observe() {} unobserve() {} disconnect() {}};
-    w.Element.prototype.scrollIntoView = function () {};
+    w.Element.prototype.scrollIntoView = function () {w.revealed.push(this)};
+    w.revealed = []; w.scrolls = [];
     w.Element.prototype.hasPointerCapture = () => false; w.Element.prototype.releasePointerCapture = () => {};
-    w.scrollTo = () => {}; w.scrollBy = () => {};
+    w.scrollTo = (x, y) => w.scrolls.push([x, y]); w.scrollBy = () => {};
     w.fetch = (u, o) => fetch(new URL(u, base), o);
     w.localStorage.setItem('planner.user', 'Smoke test');
     w.sessionStorage.setItem('planner.intadmin', 'smoke-admin-token');
@@ -59,7 +61,7 @@ try {
   await loaded; await sleep(1500);
   ok($('#conn') === null && $('#acct-btn'), 'the account menu is closed at start');
   // No globals: the bundle is one closure. Element ids are on window by spec; anything else is a leak.
-  {const own = new Set([...Object.getOwnPropertyNames(new JSDOM('', {runScripts: 'dangerously', pretendToBeVisual: true}).window), 'ResizeObserver', 'fetch']);
+  {const own = new Set([...Object.getOwnPropertyNames(new JSDOM('', {runScripts: 'dangerously', pretendToBeVisual: true}).window), 'ResizeObserver', 'fetch', 'revealed', 'scrolls']);
     const got = Object.getOwnPropertyNames(w).filter(k => !own.has(k) && !d.getElementById(k) && !k.startsWith('__REACT'));
     ok(!got.length, 'the page adds no globals' + (got.length ? ': ' + got.join(' ') : ''))}
   ok($$('#plans [data-plan]').length === 1 && $('#ttl').value === 'Sample plan', 'an empty server gets the sample plan, which opens');
@@ -96,6 +98,283 @@ try {
   ok($('#fltsum').hidden && $('#flt-btn').textContent.trim() === 'Filter', 'Clear shows every task again');
   pclick($('#tal')); await sleep(30);
   ok(!$('#flt'), 'a click outside closes the filter');
+
+  // ---------------------------------------------------------------- the map (smoke.mjs 57-175, 191-440)
+  // Adapted: Esc, L and T belong to the keyboard surface, so a selection is cleared by clicking the bar again and lines and
+  // tags are switched from the View menu; checks of the editor's contents are left to the editor's port.
+  const mplan = () => api('plans/' + encodeURIComponent(w.localStorage.getItem('planner.last'))), bars = $$('#grid .b').length, PE = w.PointerEvent || w.MouseEvent;
+  const at = (el, type, x, y, o = {}) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: y, isPrimary: true, ...o}));
+  const barOf = c => $$('#grid .b').find(b => b.querySelector('.cd').textContent === c);
+  const viewItem = async id => {$('#vw-btn').click(); await sleep(30); $('#vwl ' + id).click(); await sleep(60)};
+  ok(bars > 10, `map shows task bars (${bars})`);
+  ok($$('#grid path.e').length > 10, 'map draws dependency links');
+  ok($$('#grid .ch').length >= 5, 'map shows step columns');
+  {const end = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':')).getAttribute('d').match(/-?[\d.]+/g).map(Number).slice(-2);
+    const mid = c => parseFloat(barOf(c).style.top) + parseFloat(barOf(c).style.height) / 2;
+    const m = end('M1 → 1.1.2'), k = end('1.1.1 → 1.1.2');
+    ok(m[0] === k[0] && m[0] === parseFloat(barOf('1.1.2').style.left) && k[1] - m[1] >= 9 && m[1] < mid('1.1.2'), 'two lines into the start of 1.1.2 end an arrowhead apart, the one from higher up on top');
+    ok(end('1.1.1 → 1.3.1')[1] === mid('1.3.1'), 'a lone line into a bar edge still ends at its middle');
+    const xs = $$('#grid path.e').filter(p => / → M2:/.test(p.querySelector('title')?.textContent)).map(p => p.getAttribute('d').match(/-?[\d.]+/g).map(Number).at(-2)).sort((a, b) => a - b);
+    ok(xs.length > 1 && Math.min(...xs.slice(1).map((x, i) => Math.abs(x - xs[i]))) >= 9, 'lines into one milestone end an arrowhead apart')}
+  {$('#grid .sp.obj span').click(); await sleep(30);
+    ok($('#grid .sp.obj').textContent === '1 of 3 features done' && $('#grid .sp.obj.on'), 'objective bracket shows its features-done count and clicking it selects the objective');
+    $('#grid .sp.obj span').click(); await sleep(30)}
+  {$('#flt-btn').click(); await sleep(30);
+    ok($$('#grid .b.waiting').length > 0 && $$('#grid .b.waiting').every(b => b.title.includes(': To do, waiting on a link')), 'waiting tasks are labelled "To do, waiting on a link" on the map');
+    const doneBars = $$('#grid .b.done').length; $('#flt [data-fs=done]').click(); await sleep(60);
+    ok($$('#grid .b').length === bars - doneBars && $$('#grid .b.done').length === 0, 'unticking Done hides done tasks on the map');
+    $('#fltsum [data-fp=all]').click(); await sleep(60);
+    ok($$('#grid .b').length === bars, 'Clear shows every task again');
+    $('#tal').click(); await sleep(30)}
+  {const chip = k => $(`#tal .chip.alert[data-focus=${k}]`);
+    chip('blocked').click(); await sleep(30);
+    ok($$('#grid .b.dim').length > 0 && $$('#grid .b:not(.dim)').length > 0, 'clicking a summary chip highlights its tasks on the map');
+    chip('blocked').click(); await sleep(30);
+    ok(!$('#grid .b.dim'), 'clicking it again clears the highlight')}
+
+  // link tags off by default (#66): a selected item's chain and the line under the pointer still show theirs
+  const tags = () => $$('#grid .tp.lk'), tagsOn = () => w.localStorage.getItem('planner.tags') === '1';
+  {const over = el => el.dispatchEvent(new PE('pointerover', {bubbles: true})), h = $('#grid .lnh');
+    ok(!tags().length, 'a fresh browser opens the map with link tags off');
+    over(h); const t = $('#grid .tp.lk.tgh');
+    ok(tags().length === 1 && t?.dataset.li === h.dataset.li, 'with tags off, pointing at a line shows its tag');
+    over(t); ok($('#grid .tp.lk.tgh') === t, 'the tag stays while the pointer moves onto it');
+    over($('#grid .b')); ok(!tags().length, 'and goes when the pointer leaves the line')}
+  {const lk = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t));
+    barOf('2.1.3').click(); await sleep(50);
+    const pos = ts => ts.map(t => `${t.dataset.li}@${t.style.left},${t.style.top}`).join(), c0 = pos(tags());
+    ok(c0 && tags().every(t => $(`#grid path.e[data-li="${t.dataset.li}"]`).classList.contains('cl')), 'with tags off, selecting a task shows tags on its chain\'s links only');
+    await viewItem('#tags');
+    ok(tagsOn() && pos($$('#grid .tp.lk:not(.hid)')) === c0, 'turning link tags on keeps the chain\'s tags where they were');
+    ok($$('#grid path.e.hid').length > 0 && $$('#grid path.e.hid.cl').length === 0 && $$('#grid .lk.hid').length > 0, 'selecting a task hides links off its chain, with their tags');
+    ok(lk('2.1.1 → 2.1.3').classList.contains('cl1') && lk('3.2.2 → M6').classList.contains('cl') && !lk('3.2.2 → M6').classList.contains('cl1'), 'its direct links are boldest; a link five steps down its chain is bold');
+    ok(lk('1.1.2 → 1.1.3').classList.contains('hid') && lk('3.1.3 → 3.2.2').classList.contains('hid') && $('#grid svg.edges').lastElementChild.classList.contains('cl1'), 'links next to the chain but not on it are hidden; direct links draw on top');
+    ok($$('#grid .lr .chip.dir.fup').length > 0 && $$('#grid .lr .chip.dir.fdn').length > 0 && $('#grid').classList.contains('sfo'), 'chain rows are marked upstream or downstream');
+    barOf('2.1.3').click(); await sleep(50);
+    ok(!$('#grid .hid, #grid .cl, #grid .chip.dir') && !$('#grid').classList.contains('sfo'), 'clearing the selection brings the full map back')}
+  {const shown = () => new Set($$('#grid .labels [data-id]').map(e => e.dataset.id)), n0 = tags().length, l0 = $$('#grid path.e').length;
+    ok(n0 > 0, 'with tags on, the whole map shows link tags');
+    await viewItem('#col');
+    const s = shown();
+    ok(tags().length > 0 && tags().length < n0 && tags().every(t => s.has(t.dataset.from) && s.has(t.dataset.lk)), 'collapsed features keep only the tags of links whose ends are both on screen');
+    ok($$('#grid path.e').length > 0 && $$('#grid path.e').length < l0, 'links into collapsed features still draw to the collapsed row');
+    await viewItem('#exp');
+    ok(tags().length === n0, 'expanding brings every tag back');
+    await viewItem('#tags');
+    ok(!tagsOn() && !tags().length, 'Link tags turns them off again')}
+  {const es = () => $$('#grid path.e'), n0 = es().length, g0 = $$('#grid line.g').length;
+    await viewItem('#lines');
+    ok(!es().length && !$('#grid .tp.lk') && !$('#grid .lnh'), 'Dependency lines off hides every line, tag and nudge band');
+    ok($$('#grid line.g').length === g0 && g0 > 0 && $$('#grid .rgl').length > 0, 'milestone, external and release gate lines stay');
+    barOf('2.1.3').click(); await sleep(50);
+    ok(es().length > 0 && es().length < n0 && es().every(p => p.classList.contains('cl')) && !$('#grid path.e.hid'), 'selecting a task draws only its chain\'s lines');
+    barOf('2.1.3').click(); await sleep(50);
+    ok(!es().length, 'clearing the selection hides them again');
+    $('#grid .rmk.planned').click(); await sleep(50);
+    ok(es().length > 0 && !$('#grid path.e.hid'), 'selecting a release draws the lines between the work it needs');
+    $('#grid .rmk.planned').click(); await sleep(50);
+    await viewItem('#lines');
+    ok(es().length === n0, 'Dependency lines on brings every line back')}
+  {const h0 = parseFloat($('#grid .b').style.height);
+    $('#zm-in').click(); await sleep(60);
+    ok(parseFloat($('#grid .b').style.height) > h0 && $('#grid').style.getPropertyValue('--z') === '1.1', 'zoom in redraws the map larger');
+    $('#zm-0').click(); await sleep(60);
+    ok(parseFloat($('#grid .b').style.height) === h0, 'reset zoom draws it at 100% again')}
+
+  // sizes: the Work breakdown column, steps (#53), the timeline
+  {const edge = () => $('#grid .corner .lbw'), lw = () => parseFloat($('#grid .corner').style.width);
+    const w0 = lw(), dragTo = async x => {at(edge(), 'pointerdown', w0, 5); at(edge(), 'pointermove', x, 5); await sleep(40); at(w, 'pointerup', x, 5); await sleep(30)};
+    const dblPress = async () => {for (let i = 0; i < 2; i++) {at(edge(), 'pointerdown', 0, 5); at(w, 'pointerup', 0, 5)} await sleep(30)};
+    await dragTo(w0 + 100);
+    ok(lw() === w0 + 100 && $('#grid .labels').style.width === (w0 + 100) + 'px' && w.localStorage.getItem('planner.lbw') === String(w0 + 100), 'dragging the Work breakdown edge widens the column and remembers it');
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(30);
+    ok(lw() === w0 + 90 && d.activeElement === edge(), 'Left arrow on the focused edge narrows the column and keeps focus');
+    await dblPress();
+    ok(lw() === w0 && !w.localStorage.getItem('planner.lbw'), 'double-clicking the edge resets the default width');
+    await dragTo(0);
+    ok(lw() === 120 && $('#grid').classList.contains('lbn'), 'the column stops at 120px and hides owners and release pills when narrow');
+    await dblPress()}
+  {const sh = (x, s) => ({shiftKey: !!s}), edge = i => $$('#grid .stw')[i], ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width));
+    const dragEdge = async (i, dx, s) => {at(edge(i), 'pointerdown', 500, 5, sh(0, s)); at(edge(i), 'pointermove', 500 + dx, 5, sh(0, s)); await sleep(40); at(w, 'pointerup', 500 + dx, 5, sh(0, s)); await sleep(30)};
+    const dbl = async (i, s) => {for (let k = 0; k < 2; k++) {at(edge(i), 'pointerdown', 0, 5, sh(0, s)); at(w, 'pointerup', 0, 5, sh(0, s))} await sleep(30)};
+    const c0 = ws()[0], n = ws().length, box = b => [parseFloat(b.style.left), parseFloat(b.style.width)], b0 = $$('#grid .b').map(b => [b.dataset.id, ...box(b)]);
+    await dragEdge(1, 60);
+    ok(ws()[1] === c0 + 60 && ws().every((x, i) => i === 1 || x === c0) && $$('#grid .chart .colln').length === n + 1 && parseFloat($$('#grid .chart .colln')[2].style.left) === 2 * c0 + 60, 'dragging one step edge widens only that step, and the column lines follow');
+    ok(b0.some(([, l]) => l > 2 * c0) && b0.every(([id, l, bw]) => {const [l2, w2] = box($(`#grid .b[data-id="${id}"]`)), c = Math.floor(l / c0); return c < 1 ? l2 === l && w2 === bw : c === 1 ? l2 === l && w2 === bw + 60 : l2 === l + 60 && w2 === bw}), 'its bars stretch with it and later steps\' bars shift over');
+    ok(!$('#grid .ghost') && !$('#grid').classList.contains('dragging') && !w.localStorage.getItem('planner.stepw') && edge(1).getAttribute('aria-valuenow') === String(c0 + 60), 'the press starts no other drag, and the width is not a browser preference');
+    $('#undo').click(); await sleep(40);
+    ok(ws()[1] === c0, 'one undo puts the step back');
+    await dragEdge(1, 60);
+    await sleep(1300); const sw = (await mplan()).data.stepW;
+    ok(sw && sw['2'] === c0 + 60 && Object.keys(sw).length === 1, 'the step\'s width is saved with the plan, by step number');
+    await dragEdge(0, 20, true);
+    ok(ws()[0] === c0 + 20 && ws()[1] === c0 + 60 && ws()[2] === c0 + 20 && w.localStorage.getItem('planner.stepw') === String(c0 + 20), 'Shift+drag resizes every step without its own width and remembers it in this browser');
+    edge(2).focus(); edge(2).dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(30);
+    ok(ws()[2] === c0 + 10 && ws()[3] === c0 + 20 && d.activeElement === edge(2) && edge(2).getAttribute('aria-valuenow') === String(c0 + 10), 'Left arrow on a focused step edge narrows just that step and keeps focus');
+    await dbl(2);
+    ok(ws()[2] === c0 + 20 && ws()[1] === c0 + 60, 'double-clicking a step edge resets that step to the default width');
+    await dbl(0, true);
+    ok(ws()[0] === c0 && ws()[1] === c0 + 60 && !w.localStorage.getItem('planner.stepw'), 'Shift+double-click resets the default width');
+    await dragEdge(3, -1000); await dragEdge(4, 2000);
+    ok(ws()[3] === 60 && ws()[4] === c0 + 2000, 'a step stops at 60px and has no maximum');
+    for (let i = 0; i < 5; i++) $('#undo').click(); await sleep(60);
+    ok(ws().every(x => x === c0), 'undo puts every step back')}
+  {const y = (el, type, yy) => at(el, type, 300, yy);
+    ok([...$('#grid .hdr').children].map(c => c.className).join() === 'hst,tl,hrl', 'the map header shows the step row, then the timeline, then the Releases row');
+    $('#grid [data-tl=toggle]').click(); await sleep(40);
+    const edge = () => $('#grid .tlrz'), tb = () => $('#grid .tl .tlb'), h0 = +edge().getAttribute('aria-valuenow'), m0 = tb().style.maxHeight;
+    ok(edge().getAttribute('role') === 'separator' && edge().getAttribute('aria-orientation') === 'horizontal' && m0 && !tb().style.height, 'the open timeline has a resize edge and its automatic height');
+    y(edge(), 'pointerdown', 400); y(edge(), 'pointermove', 340); await sleep(40); y(w, 'pointerup', 340); await sleep(30);
+    ok(tb().style.height === (h0 - 60) + 'px' && w.localStorage.getItem('planner.tlh') === String(h0 - 60) && !$('#grid .ghost') && !$('#board').classList.contains('panning'), 'dragging the timeline edge up makes it shorter, remembers the height and starts no other drag');
+    edge().focus(); edge().dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowDown', bubbles: true})); await sleep(30);
+    ok(tb().style.height === (h0 - 50) + 'px' && d.activeElement === edge(), 'Down arrow on the focused edge makes the timeline taller and keeps focus');
+    for (let i = 0; i < 2; i++) {y(edge(), 'pointerdown', 0); y(w, 'pointerup', 0)} await sleep(30);
+    ok(tb().style.maxHeight === m0 && !tb().style.height && !w.localStorage.getItem('planner.tlh'), 'double-clicking the timeline edge resets the automatic height');
+    $('#grid [data-tl=toggle]').click(); await sleep(40)}
+  {w.localStorage.setItem('planner.lbw', '400'); $('#app-set').click(); await sleep(300);
+    $('#ap-lay').click(); await sleep(60);
+    const lw = parseFloat($('#grid .corner').style.width); $('#ap-x').click(); await sleep(200);
+    ok(!w.localStorage.getItem('planner.lbw') && $('#zm-0').textContent === '100%' && lw !== 400, 'Settings > Reset sizes and zoom resets the live sizes too')}
+
+  // draw links: drag from an edge handle onto another item; the two edges give the type
+  {const edgeAt = (b, side) => [parseFloat(b.style.left) + (side === 'S' ? 4 : parseFloat(b.style.width) - 4), parseFloat(b.style.top) + parseFloat(b.style.height) / 2];
+    const startLink = (from, side) => {at(barOf(from), 'pointerover', 0, 0); const h = $(`#grid .lkh[data-side=${side}]`); at(h, 'pointerdown', parseFloat(h.style.left), parseFloat(h.style.top)); return h};
+    const drawLink = (from, fs, to, ts) => {const h = startLink(from, fs), [x, y] = edgeAt(barOf(to), ts); at(h, 'pointermove', x, y); const lab = $('#grid .lkt')?.textContent || ''; at(h, 'pointerup', x, y); return lab};
+    const deps = async id => (await sleep(1200), (await mplan()).data.items.find(i => i.id === id).deps);
+    at(barOf('2.1.1'), 'pointerover', 0, 0);
+    ok($$('#grid .lkh').length === 2, 'hovering a bar shows a link handle on each edge');
+    const pred = barOf('2.1.1').dataset.id, succ = barOf('3.1.1').dataset.id;
+    for (const [fs, ts] of [['F', 'S'], ['S', 'F']]) {
+      const lab = drawLink('2.1.1', fs, '3.1.1', ts); await sleep(40);
+      ok(lab.startsWith(fs + ts) && (await deps(succ)).some(l => l.id === pred && l.type === fs + ts) && $('#grid .b.on')?.dataset.id === succ, `dragging ${fs === 'S' ? 'start' : 'end'} to ${ts === 'S' ? 'start' : 'end'} draws a ${fs + ts} link and selects the successor`);
+      $('#undo').click(); await sleep(40);
+      ok(!(await deps(succ)).some(l => l.id === pred), `undo removes the drawn ${fs + ts} link`);
+    }
+    barOf('3.1.1').click(); await sleep(30);
+        // The toast renders after the drop (React), so it's read after a pause.
+    {const lab = drawLink('1.1.2', 'F', '1.1.1', 'S'); await sleep(30); ok(lab === 'Would make a loop' && $('#toast').textContent.includes('loop'), 'a link that would loop is refused')}
+    ok(drawLink('1.1.1', 'F', '1.1.2', 'S') === 'Already linked', 'a duplicate link is refused');
+    {const h = startLink('2.1.1', 'F'), [x, y] = edgeAt(barOf('3.1.1'), 'S'); at(h, 'pointermove', x, y);
+      d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); at(h, 'pointerup', x, y); await sleep(30);
+      ok(!$('#grid .lkd') && !$('#grid .b.on'), 'Esc cancels drawing a link')}
+    {const b = barOf('2.1.4'), l0 = b.style.left, x = parseFloat(b.style.left) + parseFloat(b.style.width) / 2, y = parseFloat(b.style.top) + 5, cw = parseFloat($('#grid .ch').style.width);
+      at(b, 'pointerdown', x, y); at(b, 'pointermove', x + cw, y); at(b, 'pointerup', x + cw, y); await sleep(40);
+      ok(barOf('2.1.4').style.left !== l0 && $('#toast').textContent.includes('pinned to step'), 'dragging the middle of a bar moves it');
+      $('#undo').click(); await sleep(40)}}
+
+  // sideways scrolling (#51), pan, Space-pan, wheel. jsdom has no layout, so the map is made wider than its box.
+  const sx = () => -parseFloat($('#grid').style.transform.replace('translateX(', '')) || 0;
+  ok(['#board', '#gridv', '#ganttv'].every(s => {const c = w.getComputedStyle($(s)); return !/auto|scroll|hidden/.test(c.overflow + c.overflowY)}), 'map, grid and Gantt have no vertical scroll box of their own');
+  // A drag's end redraws #grid as a new element (React remounts it), so the width is faked for any #grid.
+  const ow = Object.getOwnPropertyDescriptor(w.HTMLElement.prototype, 'offsetWidth');
+  Object.defineProperty(w.HTMLElement.prototype, 'offsetWidth', {configurable: true, get() {return this.id === 'grid' ? 3000 : ow.get.call(this)}});
+  {const bd = $('#board'), bg = () => $('#grid .rbg'), bar = $('#board .hsb');
+    $('#grid .b').click(); await sleep(30); w.scrolls.length = 0;
+    bar.scrollLeft = 100; bar.dispatchEvent(new w.Event('scroll'));
+    ok(!bar.hidden && sx() === 100 && ['.labels', '.corner'].every(s => $('#grid ' + s).style.transform === 'translateX(100px)'), 'the scrollbar under a wide map slides it sideways, with the Work breakdown column pinned');
+    at(bg(), 'pointerdown', 300, 200); at(bg(), 'pointermove', 260, 170); at(bd, 'pointerup', 260, 170); bg().click(); await sleep(30);
+    ok(sx() === 140 && bar.scrollLeft === 140 && w.scrolls.at(-1)?.[1] === 30 && $('#grid .b.on'), 'dragging empty map space pans the map sideways and the page up and down, and keeps the selection');
+    at(bg(), 'pointerdown', 300, 200); at(bg(), 'pointerup', 300, 200); bg().click(); await sleep(30);
+    ok(sx() === 140 && !$('#grid .b.on'), 'a click on empty map space without dragging clears the selection');
+    const b = barOf('2.1.4'), l0 = b.style.left;
+    d.body.dispatchEvent(new w.KeyboardEvent('keydown', {code: 'Space', key: ' ', bubbles: true}));
+    at(b, 'pointerdown', 300, 200); at(b, 'pointermove', 200, 200); at(bd, 'pointerup', 200, 200); await sleep(30);
+    d.body.dispatchEvent(new w.KeyboardEvent('keyup', {code: 'Space', key: ' ', bubbles: true}));
+    ok(sx() === 240 && barOf('2.1.4').style.left === l0 && !$('#grid .ghost'), 'holding Space and dragging a bar pans instead of moving it');
+    const wheel = o => {const e = new w.WheelEvent('wheel', {bubbles: true, cancelable: true, ...o}); bg().dispatchEvent(e); return e};
+    ok(wheel({deltaX: 60}).defaultPrevented && sx() === 300, 'a sideways trackpad swipe slides the map, not the page');
+    ok(wheel({deltaY: 50, shiftKey: true}).defaultPrevented && sx() === 350, 'Shift+wheel slides the map sideways');
+    ok(!wheel({deltaY: 50}).defaultPrevented && sx() === 350, 'a plain wheel is left to scroll the page');
+    wheel({deltaX: 60, ctrlKey: true}); await sleep(30);
+    ok(sx() === 350, 'Ctrl+wheel zooms and does not slide the map');
+    $('#grid .b').click(); await sleep(30); const sx0 = sx(); $('#grid .b').click(); await sleep(30);
+    ok(sx0 === 350 && sx() === 350, 'redrawing the map keeps its sideways place');
+    await viewItem('#tags');
+    w.revealed.length = 0; const tg = $$('#grid .tp.lk').find(t => $(`#grid .b[data-id="${t.dataset.lk}"]`)), tid = tg.dataset.lk; tg.click(); await sleep(60);
+    ok(w.revealed.some(e => e.matches(`#grid .b[data-id="${tid}"]`)), 'a link tag scrolls the page to the bar it points at');
+    $(`#grid .b[data-id="${tid}"]`).click(); await sleep(30); await viewItem('#tags');}
+  // nudge lines (#36): drag a piece of a line across; it stops at its limits, is saved, and double-click or Reset line positions put it back
+  {const pathOf = t => $$('#grid path.e').find(p => p.querySelector('title')?.textContent.startsWith(t + ':'));
+    const lblOf = h => $(`#grid path.e[data-li="${h.dataset.li}"] title`).textContent.split(':')[0];
+    const hitOf = (t, k) => $(`#grid .lnh[data-li="${pathOf(t).dataset.li}"][data-k=${k}]`), num = (t, k, a) => +hitOf(t, k).getAttribute(a);
+    const toTask = h => {const t = lblOf(h).split(' → ')[1]; return $(`#grid path.e[data-li="${h.dataset.li}"]`).classList.contains('FS') && barOf(t) ? t : null};
+    const click = el => el.dispatchEvent(new w.MouseEvent('click', {bubbles: true}));
+    const drag = (el, dx, dy) => {at(el, 'pointerdown', 100, 100); at(el, 'pointermove', 100 + dx, 100 + dy); at(el, 'pointerup', 100 + dx, 100 + dy); click(el)};
+    const dbl = el => {for (let i = 0; i < 2; i++) {at(el, 'pointerdown', 100, 100); at(el, 'pointerup', 100, 100); click(el)}};
+    const sl = sx(); w.scrolls.length = 0;
+    const hx = $$('#grid .lnhs .lnh[data-k=x]').find(toTask), L = lblOf(hx), T = toTask(hx), d0 = pathOf(L).getAttribute('d'), x0 = num(L, 'x', 'x1');
+    drag(hx, -8, 0); await sleep(40);
+    const x1 = num(L, 'x', 'x1'), d1 = pathOf(L).getAttribute('d');
+    ok(x1 < x0 && d1 !== d0 && sl > 0 && sx() === sl && !w.scrolls.length && !$('#grid .b.on') && !$('#grid .ghost'), 'dragging a line\'s channel moves it left, without panning, moving a bar or selecting');
+    drag(hitOf(L, 'x'), 400, 0); await sleep(40);
+    ok(num(L, 'x', 'x1') <= parseFloat(barOf(T).style.left) - 9, 'a channel stops before the bar it enters');
+    $('#undo').click(); await sleep(40);
+    ok(num(L, 'x', 'x1') === x1 && pathOf(L).getAttribute('d') === d1, 'one undo reverts one drag');
+    const b = barOf(T), top = parseFloat(b.style.top), hgt = parseFloat(b.style.height);
+    drag(hitOf(L, 'e'), 0, 100); await sleep(40);
+    ok(num(L, 'e', 'y1') > top + hgt / 2 && num(L, 'e', 'y1') < top + hgt, 'the end of a line moves down but stays on its bar');
+    const d2 = pathOf(L).getAttribute('d'); await sleep(1300);
+    const nz = (await mplan()).data.items.flatMap(i => i.deps).filter(l => l.nudge);
+    ok(nz.length === 1 && nz[0].nudge.x < 0 && nz[0].nudge.e > 0 && $('#save').textContent.startsWith('Saved'), 'the nudges are saved with the plan when the drag ends');
+    dbl(hitOf(L, 'x')); await sleep(40);
+    ok(num(L, 'x', 'x1') === x0 && pathOf(L).getAttribute('d') !== d0 && pathOf(L).getAttribute('d') !== d2, 'double-clicking a moved piece puts only that piece back');
+    click(barOf(T)); await sleep(40);
+    ok($$('#grid .lnh').length > 0 && $$('#grid .lnh').every(h => !$(`#grid path.e[data-li="${h.dataset.li}"]`).classList.contains('hid')), 'with an item selected, only lines on its chain can be grabbed');
+    click(barOf(T)); await sleep(40);
+    await viewItem('#unnudge');
+    ok(pathOf(L).getAttribute('d') === d0 && $('#toast').textContent.includes('automatic routing'), 'View > Reset line positions puts every line back')}
+  Object.defineProperty(w.HTMLElement.prototype, 'offsetWidth', ow);
+  // reorder rows: drag a Work breakdown row up or down (no layout in jsdom: row i spans y = i*42 to (i+1)*42)
+  {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c), yOf = c => rows().indexOf(row(c)) * 42;
+    const name = c => row(c).querySelector('.nm').textContent, n1 = name('1.1.1'), n2 = name('1.1.2'), sel = () => $('#grid .lr.on');
+    const dragRow = (c, y, esc) => {const r = row(c); at(r, 'pointerdown', 20, yOf(c) + 21); at(r, 'pointermove', 20, y); const hint = $('#grid .rdl')?.textContent || '';
+      if (esc) d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); at(r.isConnected ? r : row(c), 'pointerup', 20, y); row(c).click(); return hint};
+    let hint = dragRow('1.1.1', yOf('1.1.2') + 40); await sleep(40);
+    ok(hint === 'Move to after 1.1.2' && name('1.1.1') === n2 && name('1.1.2') === n1 && !$('#grid .rdl') && !sel(), 'dragging a task row below the next one swaps their outline numbers without selecting it');
+    $('#undo').click(); await sleep(40);
+    ok(name('1.1.1') === n1 && name('1.1.2') === n2, 'one undo puts the dragged row back');
+    hint = dragRow('1.1.1', yOf('1.2.1') + 40); await sleep(40);
+    ok(hint === 'Move to after 1.2.1' && name('1.2.2') === n1 && name('1.1.1') === n2, 'a task row dropped among another feature\'s tasks moves into that feature');
+    $('#undo').click(); await sleep(40);
+    hint = dragRow('1.1.1', yOf('1') + 10); await sleep(40);
+    ok(hint.startsWith('Not here') && name('1.1.1') === n1, 'a task row dropped at objective level is refused');
+    hint = dragRow('1.1.1', yOf('1.1.2') + 40, true); await sleep(40);
+    ok(name('1.1.1') === n1 && !$('#grid .rdl') && !sel(), 'Esc cancels a row drag');
+    row('1.1.2').click(); await sleep(30);
+    ok(sel()?.querySelector('.cd').textContent === '1.1.2', 'a plain click on a row selects it');
+    row('1.1.2').click(); await sleep(30)}
+  // drag a task bar up or down on the map (#48): row i's middle is y = i*42 + 21
+  {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c);
+    const name = c => row(c).querySelector('.nm').textContent, n1 = name('1.1.1'), n2 = name('1.1.2'), id = barOf('1.1.1').dataset.id;
+    const bar = () => $(`#grid .b[data-id="${id}"]`), left0 = bar().style.left, cw = parseFloat($('#grid .ch').style.width), lines = () => $$('#grid .rdl:not([hidden])');
+    const dragEl = (el, dx, dy, cancel) => {const x = parseFloat(el.style.left) + 6, y = parseFloat(el.style.top) + 5; at(el, 'pointerdown', x, y); at(el, 'pointermove', x + dx, y + dy);
+      const r = {hint: $('#grid .labels .rdl:not([hidden])')?.textContent || '', step: $('#grid .ghost')?.textContent || '', lines: lines().length};
+      if (cancel) d.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); at(w, 'pointerup', x + dx, y + dy); return r};
+    let r = dragEl(bar(), 0, 52); await sleep(40);
+    ok(r.hint === 'Move to after 1.1.2' && r.lines === 2 && name('1.1.2') === n1 && name('1.1.1') === n2 && bar().querySelector('.cd').textContent === '1.1.2' && bar().style.left === left0 && !$('#grid .rdl') && !$('#grid .b.on'), 'dragging a task bar down past the next task swaps their outline numbers and keeps its step');
+    $('#undo').click(); await sleep(40);
+    ok(name('1.1.1') === n1 && bar().querySelector('.cd').textContent === '1.1.1', 'one undo puts it back');
+    r = dragEl(bar(), cw, 18); await sleep(40);
+    ok(r.step.startsWith('Move to step') && !r.lines && name('1.1.1') === n1 && bar().style.left !== left0, 'a mostly sideways drag moves only the step');
+    $('#undo').click(); await sleep(40);
+    r = dragEl(bar(), cw, 52); await sleep(40);
+    ok(/^Move to step \d+ · after 1\.1\.2$/.test(r.hint) && name('1.1.2') === n1 && bar().style.left !== left0, 'a diagonal drag changes both step and row, and the hint says both');
+    $('#undo').click(); await sleep(40);
+    ok(name('1.1.1') === n1 && bar().style.left === left0, 'one undo restores both');
+    r = dragEl(bar(), cw, -(rows().indexOf(row('1.1.1')) - rows().indexOf(row('1'))) * 42); await sleep(40);
+    ok(/^Move to step \d+ · Not here: tasks go inside a feature/.test(r.hint) && r.lines === 1 && name('1.1.1') === n1 && bar().style.left !== left0, 'a row spot that is not allowed is refused (no drop line across the chart), without losing the step change');
+    $('#undo').click(); await sleep(40);
+    r = dragEl(bar(), cw, 52, true); await sleep(40);
+    ok(name('1.1.1') === n1 && bar().style.left === left0 && !$('#grid .ghost') && !$('#grid .rdl') && !$('#grid .b.on'), 'Esc cancels the whole drag');
+    const mk = c => $(`#grid .mk[data-id="${row(c).dataset.id}"]`), m1 = name('M1'), m2 = name('M2');
+    r = dragEl(mk('M1'), 0, (rows().indexOf(row('M2')) - rows().indexOf(row('M1'))) * 42 + 10); await sleep(40);
+    ok(r.hint === 'Move to after M2' && name('M1') === m2 && name('M2') === m1, 'a milestone drags up or down among its siblings');
+    $('#undo').click(); await sleep(40)}
+  {const pe = $('#dr + .drh'), drw = () => d.documentElement.style.getPropertyValue('--drw'), saved = () => w.localStorage.getItem('planner.drw');
+    pe.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await sleep(30);
+    ok(drw() === '450px' && saved() === '450' && pe.getAttribute('aria-valuenow') === '450', 'Left arrow on the editor edge widens it and remembers the width');
+    for (let i = 0; i < 2; i++) {at(pe, 'pointerdown', 0, 5); at(w, 'pointerup', 0, 5)} await sleep(30);
+    ok(drw() === '' && !saved() && pe.getAttribute('aria-valuenow') === '440', 'double-clicking the edge resets the default width')}
 
   // toolbar: tabs, zoom, full screen, what hides where
   $('#zm-in').click(); await sleep(30);

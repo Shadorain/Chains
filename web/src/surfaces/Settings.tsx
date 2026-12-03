@@ -8,6 +8,7 @@ import { sample, todayIso } from '../model/core';
 import { db, download } from '../state/api';
 import { useStore } from '../state/hooks';
 import { K, LS } from '../state/prefs';
+import { resetSizes as resetAllSizes } from '../state/sizes';
 import { newPlan, setLines, setTags, setTheme, toast } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Integrations, useIntegrations } from './Integrations';
@@ -24,7 +25,7 @@ function General() {
 }
 function MapPrefs() {
   const lines = useStore(s => s.v.linesOn), tags = useStore(s => s.v.tagsOn), [edmore, setEdmore] = useState(LS.get(K.edmore) === '1');
-  const resetSizes = () => { for (const k of K.sizes) LS.set(k, ''); toast('Sizes and zoom are back to their defaults.') };
+  const resetSizes = () => { resetAllSizes(); toast('Sizes and zoom are back to their defaults.') };
   return <>
     <div className="aprow"><span>Dependency lines</span><label className="ckf"><input type="checkbox" id="ap-lines" checked={lines} onChange={e => setLines(e.target.checked)} /><span>Draw every dependency line on the map<kbd className="vkb">L</kbd></span></label></div>
     <div className="aprow"><span>Link tags</span><label className="ckf"><input type="checkbox" id="ap-tags" checked={tags} onChange={e => setTags(e.target.checked)} /><span>Label every line with its type and lag<kbd className="vkb">T</kbd></span></label></div>

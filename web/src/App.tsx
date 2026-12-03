@@ -5,6 +5,7 @@ import { useState } from 'react';
 import { useStore, useView } from './state/hooks';
 import { conflictKeep, conflictLoad, setView } from './state/store';
 import { Main } from './surfaces/Main';
+import { PanelEdge } from './surfaces/PanelEdge';
 import { Rail } from './surfaces/Rail';
 import { Settings } from './surfaces/Settings';
 
@@ -40,9 +41,9 @@ export function App() {
       <Main />
     </div>
     <aside id="dr" className="panel" aria-label="Edit item"></aside>
-    <div className="drh sep sep-v" data-pw="drw" role="separator" tabIndex={0} aria-orientation="vertical" aria-controls="dr" aria-label="Editor width" title="Drag to resize the panel. Double-click to reset it"></div>
+    <PanelEdge pw="drw" controls="dr" label="Editor width" />
     <aside id="hp" className="panel aux" aria-label="History"></aside>
-    <div className="drh sep sep-v" data-pw="hpw" role="separator" tabIndex={0} aria-orientation="vertical" aria-controls="hp" aria-label="History width" title="Drag to resize the panel. Double-click to reset it"></div>
+    <PanelEdge pw="hpw" controls="hp" label="History width" />
     <Settings open={settings} onClose={() => setSettings(false)} />
     <Conflict />
     <Toast />

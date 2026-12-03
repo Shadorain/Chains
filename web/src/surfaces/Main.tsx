@@ -17,6 +17,7 @@ import { usePlan, useStore, useView } from '../state/hooks';
 import { archivePlan, beginEdit, store, canUndo, dismissNote, duplicatePlan, setFlt, setLines, setPrioRows, setTags, setView, soft, undo, ZMAX, ZMIN, type ViewState } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Check, inFlow, Item, Menu, Pop, Sep } from '../ui/menus';
+import { MapView } from './Map';
 import legendHtml from './legend.html' with { type: 'text' };
 
 // ------------------------------------------------------------------ app bar
@@ -204,7 +205,7 @@ export function Main() {
       <p className="fltsum" id="fltsum" role="status" hidden={rv || !on}>{on ? <>Showing <b>{shown}</b>{` of ${C.order.length} tasks`}<button data-fp="all" onClick={() => setFlt({ ...v.flt, hide: [] })}>Clear</button></> : null}</p>
       {/* The view panels. Each view's surface renders into its panel (web/ARCHITECTURE.md, Port checklist). */}
       <div id="views" tabIndex={-1}>
-        <div id="board" className="board" role="tabpanel" aria-labelledby="tab-map" hidden={v.view !== 'map'}><div id="grid" className="grid"></div></div>
+        <MapView hidden={v.view !== 'map'} />
         <Grid />
         <Gantt />
         <Releases />
