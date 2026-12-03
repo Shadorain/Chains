@@ -577,7 +577,8 @@ try {
   {const lc = r => r.querySelector('.cd').textContent, feat = $$('#grid .lr.feat')[1], fc = lc(feat), bars0 = $$('#grid .b').length;
     const plus = feat.querySelector('.lra');
     ok(plus && plus.getAttribute('aria-label') === `Add task to ${fc} ${feat.querySelector('.nm').textContent}` && !$('#grid .lr.task .lra'), 'feature rows have a labelled "+", task rows do not');
-    plus.click(); await sleep(60);
+    // Adding focuses the name in a frame plus a timeout, after the map re-renders; a busy machine overruns a fixed sleep.
+    plus.click(); for (let i = 0; i < 100 && d.activeElement !== $('#f-name'); i++) await sleep(10);
     const rows = $$('#grid .lr'), nr = $('#grid .lr.on'), next = rows[rows.indexOf(nr) + 1];
     ok($$('#grid .b').length === bars0 + 1 && nr?.classList.contains('task') && lc(nr).startsWith(fc + '.') && !(next?.classList.contains('task') && lc(next).startsWith(fc + '.')) && d.activeElement === $('#f-name') && $('#f-name').value === 'New task', '"+" on a feature adds a task at its end and opens it with the name focused');
     $('#undo').click(); await sleep(50);
