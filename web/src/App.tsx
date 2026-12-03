@@ -17,6 +17,7 @@ import { Import } from './surfaces/Import';
 import { Keys } from './surfaces/Keys';
 import { SyncRunner } from './surfaces/Sync';
 import { DialogShell } from './ui/Dialog';
+import { TipProvider } from './ui/Tip';
 
 /** "This plan changed somewhere else": a 409 on save. Load drops local edits; Keep saves over theirs. */
 function Conflict() {
@@ -36,7 +37,7 @@ function Toast() {
 export function App() {
   const v = useView(), [settings, setSettings] = useState(false);
   const cls = 'app' + (v.railOpen ? ' railopen' : '') + (v.full ? ' fullmap' : '');
-  return <>
+  return <TipProvider>
     <a className="skip" href="#views">Skip to the plan</a>
     <div className={cls} id="app">
       <Rail openSettings={() => setSettings(true)} openImport={() => setView({ importOpen: true })} />
@@ -59,5 +60,5 @@ export function App() {
     <SyncRunner settingsOpen={settings} showSettings={() => setSettings(true)} />
     <Conflict />
     <Toast />
-  </>;
+  </TipProvider>;
 }

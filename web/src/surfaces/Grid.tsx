@@ -15,6 +15,7 @@ import { DateField } from '../ui/DateField';
 import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Fcs, KindGlyph, Tk } from './rowbits';
+import { Tip } from '../ui/Tip';
 
 interface Col { k: string; l: string; w: number; d?: 1 }
 const GCOLS: Col[] = [
@@ -50,7 +51,7 @@ function NameEdge({ w, W }: { w: number; W: number }) {
     const w0 = gnWidth(W); gn = { x0: e.clientX, w0, w: w0, prev: sizes().gnW, on: false };
   };
   const key = (e: KeyboardEvent) => { if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return; e.preventDefault(); e.stopPropagation(); setGnW(gnWidth(gnW()) + (e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 50 : 10), gnW()) };
-  return <div className="gnw sep sep-v" role="separator" tabIndex={0} aria-orientation="vertical" aria-label="Name column width" aria-valuemin={GNMIN} aria-valuemax={gnMax(W)} aria-valuenow={w} title="Drag to resize the Name column. Double-click to reset it" onPointerDown={down} onKeyDown={key} onClick={e => e.stopPropagation()}></div>;
+  return <Tip tip="Drag to resize the Name column. Double-click to reset it"><div className="gnw sep sep-v" role="separator" tabIndex={0} aria-orientation="vertical" aria-label="Name column width" aria-valuemin={GNMIN} aria-valuemax={gnMax(W)} aria-valuenow={w} onPointerDown={down} onKeyDown={key} onClick={e => e.stopPropagation()}></div></Tip>;
 }
 const canEdit = (it: Item | undefined, k: string) => !!(it && GEDIT[it.type]?.includes(k));
 const DATES: Record<string, true> = { startBy: true, due: true, startedOn: true, doneOn: true };
@@ -88,7 +89,7 @@ export function Flags({ C, it }: { C: Computed; it: Item }) {
 }
 
 function Cell({ S, C, it, k }: { S: Plan; C: Computed; it: Item; k: string }) {
-  const dv = (v?: string) => v ? <span title={v}>{fd(dn(v)!)}</span> : null;
+  const dv = (v?: string) => v ? <Tip tip={v}><span>{fd(dn(v)!)}</span></Tip> : null;
   const rn = (id?: string) => S.releases.find(r => r.id === id)?.name;
   switch (k) {
     case 'key': return <Tk S={S} it={it}>{(it.type === 'ext' ? it.ref : it.key) || ''}</Tk>;
@@ -223,7 +224,7 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
 
 function gridHead(gsort: boolean, nw: number, W: number) {
   return <thead><tr><th className="rn">#</th>{GCOLS.map(c => c.k === 'prio'
-    ? <th key={c.k} style={{ minWidth: c.w + 'px' }} aria-sort={gsort ? 'ascending' : 'none'}><button className="lnk bare" data-gsort="" aria-pressed={gsort} title={gsort ? 'Back to the work breakdown order' : 'Sort by priority'}>{c.l + (gsort ? ' ▲' : '')}</button></th>
+    ? <th key={c.k} style={{ minWidth: c.w + 'px' }} aria-sort={gsort ? 'ascending' : 'none'}><Tip tip={gsort ? 'Back to the work breakdown order' : 'Sort by priority'}><button className="lnk bare" data-gsort="" aria-pressed={gsort}>{c.l + (gsort ? ' ▲' : '')}</button></Tip></th>
     : c.k === 'name' ? <th key={c.k} className="nmc">{c.l}<NameEdge w={nw} W={W} /></th>
     : <th key={c.k} style={{ minWidth: c.w + 'px' }}>{c.l}</th>)}</tr></thead>;
 }
@@ -237,7 +238,7 @@ function gridBody({ S, C, rows, gsort, gsel, ed, msel, done }: BodyArgs) {
     if (r.type === 'msh' || r.type === 'exth') { const ms = r.type === 'msh'; return <tr key={r.id} className="lane"><td className="rn"></td><td className="nmc" data-tog={r.id}><span className="gcar"><Ico n={(ms ? S.msCollapsed : S.extCollapsed) ? 'chev-right' : 'chev-down'} /></span>{ms ? 'Milestones' : 'External dependencies'}</td><td colSpan={span}><button className="lnk bare accent" data-gadd={ms ? 'ms' : 'ext'}><Ico n="plus" />{`Add ${ms ? 'milestone' : 'external dependency'}`}</button></td></tr> }
     if (r.type === 'nph') return <tr key={r.id} className="lane np"><td className="rn"></td><td className="nmc"><span className="gcar"></span>Not prioritized</td><td colSpan={span}></td></tr>;
     n++; const it = r as Item, lvl = gsort ? 0 : lvlOf(C, it);
-    return <tr key={it.id} className={it.type + (msel.includes(it.id) ? ' msel' : '')}><td className="rn" data-open={it.id} title="Open in editor">{n}</td>{GCOLS.map((c, ci) => {
+    return <tr key={it.id} className={it.type + (msel.includes(it.id) ? ' msel' : '')}><Tip tip="Open in editor"><td className="rn" data-open={it.id}>{n}</td></Tip>{GCOLS.map((c, ci) => {
       const can = canEdit(it, c.k), isSel = gsel?.id === it.id && gsel.k === c.k, editing = !!ed && ed.id === it.id && ed.k === c.k;
       const body = editing ? <Editor S={S} C={C} it={it} ed={ed} done={done(ed)} /> : null;
       if (ci === 0) return <td key={c.k} className={'nmc ed' + (isSel ? ' sel' : '') + (editing ? ' editing' : '')} data-id={it.id} data-k="name" style={{ paddingLeft: 8 + lvl * 20 + 'px' }}>{body ?? <>

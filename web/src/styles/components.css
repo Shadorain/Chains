@@ -135,6 +135,11 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .chip.st.released{background:var(--mark);color:var(--bg)}
 .chip.ok{color:var(--ok);border-color:var(--ok)}
 
+/* Tooltip (ui/Tip.tsx): ink on the page colour, small text, over dialogs (--z-tip); .tipw wraps a disabled button so
+   its hint still shows on hover. */
+.tip{z-index:var(--z-tip);max-width:min(320px,calc(100vw - 16px));padding:var(--s1) var(--s2);border-radius:var(--r-2);background:var(--ink);color:var(--bg);font-size:var(--t-xs);line-height:1.35;box-shadow:var(--e1);pointer-events:none;overflow-wrap:break-word}
+.tipw{display:inline-flex}
+
 /* Field: one control system for every text, number, date, URL and search input, select and textarea. It is styled by
    element (zero specificity, :where) so markup built in JS needs no class; controls with a look of their own opt out by
    class: the plan title (.ttl), the rail search (.rq) and Quick find (.qf-q). --ctl tall in dialogs and menus; inside a

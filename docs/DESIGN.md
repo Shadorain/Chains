@@ -93,6 +93,7 @@ number for anything that floats over the page.
 | `--z-drawer` | 45 | the rail as the phone drawer |
 | `--z-menu` | 47 | menus and the legend, over panels and the drawer |
 | `--z-dlg` | 50 | dialogs |
+| `--z-tip` | 55 | tooltips, over dialogs |
 | `--z-toast` | 60 | toasts and the skip link |
 
 Inside a view (`.board`, `.ganttv` and `.gridv` each isolate their own

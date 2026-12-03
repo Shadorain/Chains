@@ -20,6 +20,7 @@ import { Ico } from '../ui/Icon';
 import { Check, Item, Menu, Pop, Sep } from '../ui/menus';
 import { MapView } from './Map';
 import legendHtml from './legend.html' with { type: 'text' };
+import { Tip } from '../ui/Tip';
 
 // ------------------------------------------------------------------ app bar
 function AppBar() {
@@ -30,11 +31,11 @@ function AppBar() {
     <IconButton icon="menu" id="rail-tg" label="Show plans" onClick={() => setView({ railOpen: !store.get().v.railOpen })} />
     <input id="ttl" className="ttl" aria-label="Plan name" value={S.title} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { S.title = v }) }}
       onBlur={e => { if (!e.target.value.trim()) soft(S => { S.title = 'Untitled plan' }) }} />
-    <button className="btn quiet asof" id="asof-btn" data-cal="0" title={asTip} onClick={openPlanSettings}><Ico n="calendar" />{asTx}</button>
+    <Tip tip={asTip}><button className="btn quiet asof" id="asof-btn" data-cal="0" onClick={openPlanSettings}><Ico n="calendar" />{asTx}</button></Tip>
     <span className="grow"></span>
     <SaveDot />
-    <button className="btn quiet" id="hist-btn" aria-label="History" aria-pressed={histOpen} title="Change log and saved versions" disabled={!cur} onClick={() => setView({ histOpen: !histOpen, ...(histOpen ? {} : { sel: null, selRel: null, calOpen: false }) })}><Ico n="history" /><span className="bl">History</span></button>
-    <Menu id="more" label="More" trigger={<button className="btn quiet icon" id="more-btn" aria-label="More" title="More: plan settings, duplicate, download and archive"><Ico n="more" /></button>}>
+    <Tip tip="Change log and saved versions"><button className="btn quiet" id="hist-btn" aria-label="History" aria-pressed={histOpen} disabled={!cur} onClick={() => setView({ histOpen: !histOpen, ...(histOpen ? {} : { sel: null, selRel: null, calOpen: false }) })}><Ico n="history" /><span className="bl">History</span></button></Tip>
+    <Menu id="more" label="More" trigger={<Tip tip="More: plan settings, duplicate, download and archive"><button className="btn quiet icon" id="more-btn" aria-label="More"><Ico n="more" /></button></Tip>}>
       <Item data-m="plan" onSelect={() => { openPlanSettings(); requestAnimationFrame(() => setTimeout(() => document.getElementById('c-ids')?.focus())) }}><Ico n="settings" />Plan settings</Item>
       <Item data-m="dup" onSelect={duplicatePlan}><Ico n="copy" />Duplicate plan</Item>
       <p className="fh" aria-hidden="true">Download</p>
@@ -64,7 +65,7 @@ function Summary({ S, C, v }: { S: Plan; C: Computed; v: ViewState }) {
   const segs = ([['done', 'done'], ['doing', 'in progress'], ['ready', 'ready now'], ['waiting', 'waiting'], ['blocked', 'blocked']] as const).filter(([k]) => c[k]);
   // Three problems show as compact chips (blocked, late, at risk); every problem, with its full counts, and the
   // milestones and externals progress sit behind Details. All of them toggle the same highlight.
-  const chip = (k: string, cls: string, n: number, word: string, tip: string) => <button key={k} className={'chip alert ' + cls} {...pr(k)} title={tip + '. Click to highlight them'}><span><b>{n}</b>{' ' + word}</span></button>;
+  const chip = (k: string, cls: string, n: number, word: string, tip: string) => <Tip key={k} tip={tip + '. Click to highlight them'}><button className={'chip alert ' + cls} {...pr(k)}><span><b>{n}</b>{' ' + word}</span></button></Tip>;
   // [key, class, count, chip word (blocked, late, at risk only), full words, tooltip, shown]. Blocked shows when only
   // held-up work is left, late when only work held up by overdue items is.
   const probs: [string, string, number, string, string, string, number][] = [
@@ -76,19 +77,19 @@ function Summary({ S, C, v }: { S: Plan; C: Computed; v: ViewState }) {
     ['ext', 'a-late', xbad ? xo.length : 0, '', `${s(xo.length, 'external', 'externals')} not delivered`, 'External items not yet delivered, some overdue or at risk, and the work that waits on them', xbad ? xo.length : 0],
   ];
   const more = probs.filter(p => p[6]), top = more.filter(p => p[3]).map(p => chip(p[0], p[1], p[2], p[3] + (p[2] ? '' : p[4].slice(p[3].length)), p[5]));
-  const ms = C.mss.length ? `${mr} of ${C.mss.length} milestones` : '', xb = C.exts.length ? <button className="pmx" {...pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">{`${xd} of ${C.exts.length} externals delivered`}</button> : null;
+  const ms = C.mss.length ? `${mr} of ${C.mss.length} milestones` : '', xb = C.exts.length ? <Tip tip="Highlight the external items not yet delivered and the work that waits on them"><button className="pmx" {...pr('ext')}>{`${xd} of ${C.exts.length} externals delivered`}</button></Tip> : null;
   // The status date sits in the header; phones hide that, so the summary carries its own copy.
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (fixed)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk work is worked out as of this date. Click to change it';
   return <div id="tal" className="smry" role="region" aria-label="Plan summary">
-    {n ? <div className="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">{segs.map(([k, l]) => <button key={k} className={'pbs ' + k} style={{ flexGrow: c[k] }} {...pr(k)} title={`${c[k]} ${l}`} aria-label={`${c[k]} ${l}`}></button>)}</div> : null}
+    {n ? <div className="pb" role="group" aria-label="Tasks by status. Click a part to highlight those tasks">{segs.map(([k, l]) => <Tip key={k} tip={`${c[k]} ${l}`}><button className={'pbs ' + k} style={{ flexGrow: c[k] }} {...pr(k)} aria-label={`${c[k]} ${l}`}></button></Tip>)}</div> : null}
     <span className="ptx">{n ? <><b>{`${nd} of ${n}`}</b>{` done · ${pct}%`}</> : 'No tasks yet'}</span>
     <div className="att" role="group" aria-label="Needs attention">{top.length ? top : <span className="aok"><Ico n="check" />Nothing blocked or late</span>}</div>
     <Pop id="smd" className="menu smd" label="Plan details"
-      trigger={<button className="btn quiet sm" id="smd-btn" aria-haspopup="dialog" title="See every problem, milestone and external item">Details<Ico n="chev-down" c="cv" /></button>}>
+      trigger={<Tip tip="See every problem, milestone and external item"><button className="btn quiet sm" id="smd-btn" aria-haspopup="dialog">Details<Ico n="chev-down" c="cv" /></button></Tip>}>
       {more.length ? <><p className="fh">Needs attention</p>{more.map(p => chip(p[0], p[1], p[2], p[4], p[5]))}</> : <p className="aok"><Ico n="check" />Nothing needs attention</p>}
       {ms || xb ? <><p className="fh">Progress</p>{ms ? <p className="smd-p">{ms}</p> : null}{xb ? <p className="smd-p">{xb}</p> : null}</> : null}
     </Pop>
-    <button className="pmx asof" data-cal="0" title={asTip} onClick={openPlanSettings}>{asTx}</button>
+    <Tip tip={asTip}><button className="pmx asof" data-cal="0" onClick={openPlanSettings}>{asTx}</button></Tip>
   </div>;
 }
 
@@ -105,7 +106,7 @@ function Tabs({ view }: { view: View }) {
     if (i < 0 || k === undefined) return; e.preventDefault(); const t = ts[(k + ts.length) % ts.length]!; go(t.dataset.view as View, true); t.focus();
   };
   return <div className="seg tabs" role="tablist" aria-label="View" ref={ref} onKeyDown={key}>
-    {TABS.map(([v, icon, l]) => <button key={v} role="tab" id={'tab-' + v} aria-controls={PANEL[v]} data-view={v} title={l} aria-selected={view === v} tabIndex={view === v ? 0 : -1} onClick={() => go(v)}><Ico n={icon} /><span className="tbl">{l}</span></button>)}
+    {TABS.map(([v, icon, l]) => <Tip key={v} tip={l}><button role="tab" id={'tab-' + v} aria-controls={PANEL[v]} data-view={v} aria-selected={view === v} tabIndex={view === v ? 0 : -1} onClick={() => go(v)}><Ico n={icon} /><span className="tbl">{l}</span></button></Tip>)}
   </div>;
 }
 
@@ -129,8 +130,8 @@ function Legend({ view }: { view: View }) {
   const [open, setOpen] = useState(false);
   // Swatches use the classes the views draw with, so they can't drift. data-v lists the views an entry applies to.
   return <Pop id="lgd" className="lgd" labelledBy="lgd-h" data={{ 'data-view': view === 'map' || view === 'gantt' ? view : 'list' }} open={open} onOpenChange={setOpen}
-    trigger={<IconButton icon="info" className="quiet" id="lgd-btn" aria-haspopup="dialog" label="Legend" title="Legend: what each colour, shape and tag means" />}>
-        <div className="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on">{{ map: 'Dependency map', grid: 'Grid', gantt: 'Gantt', rel: 'Releases' }[view]}</span><IconButton icon="x" id="lgd-x" label="Close legend" title="Close" onClick={() => setOpen(false)} /></div>
+    trigger={<IconButton icon="info" className="quiet" id="lgd-btn" aria-haspopup="dialog" label="Legend" tip="Legend: what each colour, shape and tag means" />}>
+        <div className="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on">{{ map: 'Dependency map', grid: 'Grid', gantt: 'Gantt', rel: 'Releases' }[view]}</span><IconButton icon="x" id="lgd-x" label="Close legend" tip="Close" onClick={() => setOpen(false)} /></div>
         {/* Static markup from the classic index.html, no plan data, so React needn't build it node by node. */}
         {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- legend.html is static, no plan data (hard rule 6) */}
         <div className="lgd-bd" dangerouslySetInnerHTML={{ __html: legendHtml }} />
@@ -138,8 +139,8 @@ function Legend({ view }: { view: View }) {
 }
 
 const ROWS = [
-  { v: 'tree', label: <><Ico n="tree" /><span className="tbl">Breakdown</span></>, title: 'Show tasks grouped under their objectives and features' },
-  { v: 'prio', label: <><Ico n="rank" /><span className="tbl">Priority</span></>, title: 'Show one row per task, in priority order. Steps and links stay the same' },
+  { v: 'tree', label: <><Ico n="tree" /><span className="tbl">Breakdown</span></>, tip: 'Show tasks grouped under their objectives and features' },
+  { v: 'prio', label: <><Ico n="rank" /><span className="tbl">Priority</span></>, tip: 'Show one row per task, in priority order. Steps and links stay the same' },
 ] as const;
 
 function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
@@ -154,12 +155,12 @@ function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
     <Filter C={C} v={v} />
     <Menu id="vwl" label="View options" trigger={<button className="btn quiet" id="vw-btn" hidden={rv} disabled={rv}><Ico n="view" /><span className="tbl">View</span><Ico n="chev-down" c="cv" /></button>}>
       <p className="fh" aria-hidden="true">Rows</p>
-      <Item id="exp" disabled={rv || pr} title={prT} onSelect={expandAll}>Expand all</Item>
-      <Item id="col" disabled={rv || pr} title={prT} onSelect={collapseFeatures}>Collapse features</Item>
+      <Item id="exp" disabled={rv || pr} tip={prT} onSelect={expandAll}>Expand all</Item>
+      <Item id="col" disabled={rv || pr} tip={prT} onSelect={collapseFeatures}>Collapse features</Item>
       <p className="fh" aria-hidden="true">Lines</p>
       <Check id="crit" checked={v.critOn} disabled={rv} onSelect={() => setView({ critOn: !v.critOn })}>Critical path</Check>
-      <Check id="lines" checked={v.linesOn} disabled={!map} title="Dependency lines (L)" onSelect={() => setLines(!v.linesOn)}>Dependency lines<kbd className="vkb">L</kbd></Check>
-      <Check id="tags" checked={v.tagsOn} disabled={rv || !v.linesOn} title={v.linesOn ? '' : 'Turn on Dependency lines to see link tags'} onSelect={() => setTags(!v.tagsOn)}>Link tags<kbd className="vkb">T</kbd></Check>
+      <Check id="lines" checked={v.linesOn} disabled={!map} tip="Dependency lines (L)" onSelect={() => setLines(!v.linesOn)}>Dependency lines<kbd className="vkb">L</kbd></Check>
+      <Check id="tags" checked={v.tagsOn} disabled={rv || !v.linesOn} tip={v.linesOn ? '' : 'Turn on Dependency lines to see link tags'} onSelect={() => setTags(!v.tagsOn)}>Link tags<kbd className="vkb">T</kbd></Check>
       <Item id="unnudge" disabled={rv} onSelect={unnudge}>Reset line positions</Item>
       <Sep />
       <Item id="vw-find" onSelect={() => setView({ findOpen: true })}>Find an item<kbd className="vkb">Ctrl K</kbd></Item>
@@ -175,12 +176,12 @@ function Toolbar({ C, v }: { C: Computed; v: ViewState }) {
       <Item data-add="ext" onSelect={() => addItem('ext')}>External dependency</Item>
       <Item data-add="rel" onSelect={addRel}>Release</Item>
     </Menu>
-    <IconButton icon="undo" className="quiet" id="undo" label="Undo" title="Undo (Ctrl Z)" disabled={!canUndo()} onClick={undo} />
+    <IconButton icon="undo" className="quiet" id="undo" label="Undo" tip="Undo (Ctrl Z)" disabled={!canUndo()} onClick={undo} />
     <div className="zm">
       <div className="seg" role="group" aria-label="Map zoom" hidden={!map}>
-        <button id="zm-out" aria-label="Zoom out" title="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch." disabled={v.mapZ <= ZMIN + 1e-3} onClick={() => zoomBy(-1)}><Ico n="zoom-out" /></button>
-        <button id="zm-0" title="Map zoom. Click to reset to 100%" onClick={() => zoomTo(1)}>{Math.round(v.mapZ * 100) + '%'}</button>
-        <button id="zm-in" aria-label="Zoom in" title="Zoom in. Or hold Ctrl or Cmd and scroll over the map, or pinch." disabled={v.mapZ >= ZMAX - 1e-3} onClick={() => zoomBy(1)}><Ico n="zoom-in" /></button>
+        <Tip tip="Zoom out. Or hold Ctrl or Cmd and scroll over the map, or pinch."><button id="zm-out" aria-label="Zoom out" disabled={v.mapZ <= ZMIN + 1e-3} onClick={() => zoomBy(-1)}><Ico n="zoom-out" /></button></Tip>
+        <Tip tip="Map zoom. Click to reset to 100%"><button id="zm-0" onClick={() => zoomTo(1)}>{Math.round(v.mapZ * 100) + '%'}</button></Tip>
+        <Tip tip="Zoom in. Or hold Ctrl or Cmd and scroll over the map, or pinch."><button id="zm-in" aria-label="Zoom in" disabled={v.mapZ >= ZMAX - 1e-3} onClick={() => zoomBy(1)}><Ico n="zoom-in" /></button></Tip>
       </div>
       <span className="tsep" hidden={!map}></span>
       <Legend view={v.view} />
@@ -196,7 +197,7 @@ function FullScreen({ on }: { on: boolean }) {
     try { if (!on && !document.fullscreenElement && de.requestFullscreen) Promise.resolve(de.requestFullscreen()).catch(() => {}); else if (on && document.fullscreenElement) Promise.resolve(document.exitFullscreen()).catch(() => {}) } catch { /* not allowed here: the in-page full screen still applies */ }
     setView({ full: !on });
   };
-  return <button className="btn quiet icon" id="fs-btn" aria-pressed={on} aria-label={l} title={l + (on ? '. Esc also exits.' : ': hide the sidebar and header. Esc exits.')} onClick={toggle}><Ico n="maximize" c="fs-on" /><Ico n="minimize" c="fs-off" /></button>;
+  return <Tip tip={l + (on ? '. Esc also exits.' : ': hide the sidebar and header. Esc exits.')}><button className="btn quiet icon" id="fs-btn" aria-pressed={on} aria-label={l} onClick={toggle}><Ico n="maximize" c="fs-on" /><Ico n="minimize" c="fs-off" /></button></Tip>;
 }
 
 // ------------------------------------------------------------------ main
@@ -207,7 +208,7 @@ export function Main() {
     <AppBar />
     <div className="content">
       <Summary S={S} C={C} v={v} />
-      <div className="note" id="note" hidden={!S.sample || noteX}><Ico n="info" c="nti" /><p>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p><button className="btn icon sm" id="note-x" aria-label="Dismiss this note" title="Dismiss for this plan" onClick={dismissNote}><Ico n="x" /></button></div>
+      <div className="note" id="note" hidden={!S.sample || noteX}><Ico n="info" c="nti" /><p>This is a sample plan to show how everything works. Create your own with New plan, or import a CSV or Excel export.</p><Tip tip="Dismiss for this plan"><button className="btn icon sm" id="note-x" aria-label="Dismiss this note" onClick={dismissNote}><Ico n="x" /></button></Tip></div>
       <Toolbar C={C} v={v} />
       <p className="fltsum" id="fltsum" role="status" hidden={rv || !on}>{on ? <>Showing <b>{shown}</b>{` of ${C.order.length} tasks`}<button data-fp="all" onClick={() => setFlt({ ...v.flt, hide: [] })}>Clear</button></> : null}</p>
       {/* The view panels. Each view's surface renders into its panel (web/ARCHITECTURE.md, Port checklist). */}

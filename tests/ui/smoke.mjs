@@ -81,6 +81,10 @@ try {
   const isOn = el => el.getAttribute('aria-checked') === 'true';
   await loaded; await sleep(1500);
   ok($('#conn') === null && $('#acct-btn'), 'the account menu is closed at start');
+  {const hb = $('#hist-btn'); hb.focus(); await sleep(40);
+    ok($('.tip')?.textContent.startsWith('Change log and saved versions') && hb.getAttribute('aria-label') === 'History' && !hb.hasAttribute('title'), 'focusing a toolbar button shows its tooltip; its name stays its aria-label');
+    hb.blur(); await sleep(40); ok(!$('.tip'), 'the tooltip goes when focus leaves');
+    ok(!$$('[title]').length, 'no element uses the browser\'s title tooltip')}
   // No globals: the bundle is one closure. Element ids are on window by spec; anything else is a leak.
   {const own = new Set([...Object.getOwnPropertyNames(new JSDOM('', {runScripts: 'dangerously', pretendToBeVisual: true}).window), 'ResizeObserver', 'PointerEvent', 'fetch', 'revealed', 'scrolls', 'ticks']);
     const got = Object.getOwnPropertyNames(w).filter(k => !own.has(k) && !d.getElementById(k) && !k.startsWith('__REACT'));
@@ -171,7 +175,7 @@ try {
     ok($('#grid .sp.obj').textContent === '1 of 3 features done' && isOpen() && $('#f-name').value === 'Stand up data ingest' && $('#grid .sp.obj.on'), 'objective bracket shows its features-done count and clicking it opens the objective');
     $('#dr [data-act=close]').click(); await sleep(30)}
   {$('#flt-btn').click(); await sleep(30);
-    ok($$('#grid .b.waiting').length > 0 && $$('#grid .b.waiting').every(b => b.title.includes(': To do, waiting on a link')), 'waiting tasks are labelled "To do, waiting on a link" on the map');
+    ok($$('#grid .b.waiting').length > 0 && $$('#grid .b.waiting').every(b => b.getAttribute('aria-label').includes(': To do, waiting on a link')), 'waiting tasks are labelled "To do, waiting on a link" on the map');
     const doneBars = $$('#grid .b.done').length; $('#flt [data-fs=done]').click(); await sleep(60);
     ok($$('#grid .b').length === bars - doneBars && $$('#grid .b.done').length === 0, 'unticking Done hides done tasks on the map');
     $('#fltsum [data-fp=all]').click(); await sleep(60);
@@ -510,14 +514,14 @@ try {
     $('#dr [data-act=close]').click(); await sleep(30)}
   $('[data-view=map]').click(); await sleep(50);
   // milestones and externals: pin to a later gate, reset to auto, undo
-  {const x2 = () => $$('#grid .xk').find(e => e.title.startsWith('X2')), bar221 = () => barOf('2.2.1').style.left, left0 = bar221();
+  {const x2 = () => $$('#grid .xk').find(e => e.getAttribute('aria-label').startsWith('X2')), bar221 = () => barOf('2.2.1').style.left, left0 = bar221();
     x2().click(); await sleep(50);
     $('#dr [data-act=mvr]').click(); await sleep(50);
-    ok(x2().title.includes('pinned to the gate after step 1') && $('#dr [data-act=unpin]') && bar221() !== left0, 'Later gate pins an external item and pushes what waits on it');
+    ok(x2().getAttribute('aria-label').includes('pinned to the gate after step 1') && $('#dr [data-act=unpin]') && bar221() !== left0, 'Later gate pins an external item and pushes what waits on it');
     $('#dr [data-act=unpin]').click(); await sleep(50);
-    ok(!x2().title.includes('pinned') && !$('#dr [data-act=unpin]') && bar221() === left0, 'Reset to auto clears the pin');
+    ok(!x2().getAttribute('aria-label').includes('pinned') && !$('#dr [data-act=unpin]') && bar221() === left0, 'Reset to auto clears the pin');
     $('#undo').click(); await sleep(50);
-    ok(x2().title.includes('pinned'), 'undo restores the pin');
+    ok(x2().getAttribute('aria-label').includes('pinned'), 'undo restores the pin');
     $('#undo').click(); await sleep(50);
     $('#dr [data-act=close]').click(); await sleep(30)}
 
@@ -617,7 +621,7 @@ try {
     $('[data-view=map]').click(); await sleep(30);
     row('2.2').querySelector('[data-tog]').click(); await sleep(30);
     {const ri = $$('#grid .labels > .lr').indexOf(row('2.2')), rh = parseFloat(row('2.2').style.height);
-      ok(!row('X2') && $$('#grid .xk').some(e => e.title.startsWith('X2') && Math.abs(parseFloat(e.style.top) - (ri * rh + rh / 2 - 7)) < 1), 'collapsing the feature puts its marker on the feature row')}
+      ok(!row('X2') && $$('#grid .xk').some(e => e.getAttribute('aria-label').startsWith('X2') && Math.abs(parseFloat(e.style.top) - (ri * rh + rh / 2 - 7)) < 1), 'collapsing the feature puts its marker on the feature row')}
     $('#undo').click(); await sleep(50);
     m = codes('#grid .lr');
     ok(at(m, 'X2') < at(m, '1'), 'undo puts it back in the top section in one step');
@@ -1014,7 +1018,7 @@ try {
 
   // Task box width and label (#53): fixed-width bars sit at the start of their step and keep their width when it widens;
   // the lines spread into the free room after them and can be nudged across it; bars can show just the ticket key
-  {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), box = b => [parseFloat(b.style.left), parseFloat(b.style.width)];
+  {const bar = c => $$('#grid .b').find(b => b.getAttribute('aria-label').startsWith(c + ' ')), box = b => [parseFloat(b.style.left), parseFloat(b.style.width)];
     const ws = () => $$('#grid .ch').map(c => parseFloat(c.style.width)), c0 = ws()[0];
     const setPlan = async (sel, v) => {if (!$(sel)) await planSet(); if ($(sel).classList.contains('sel')) await pick($(sel), v); else commit($(sel), v); await sleep(50)};
     await setPlan('#c-tw', 'fixed');
@@ -1038,7 +1042,7 @@ try {
     typeTo($('#f-key'), 'UDM-1031'); await sleep(300);
     $('#dr [data-act=close]').click(); await sleep(30);
     await setPlan('#c-tl', 'key'); $('#dr [data-act=close]').click(); await sleep(30);
-    ok(bar('1.1.2')?.textContent === 'UDM-1031' && bar('1.1.2').title.includes(nm) && bar('1.1.1').textContent === '1.1.1', 'Task box shows: Ticket key only shows the key, or the ID when a task has none; the name stays in the tooltip');
+    ok(bar('1.1.2')?.textContent === 'UDM-1031' && bar('1.1.2').getAttribute('aria-label').includes(nm) && bar('1.1.1').textContent === '1.1.1', 'Task box shows: Ticket key only shows the key, or the ID when a task has none; the name stays in the tooltip');
     for (let i = 0; i < 6; i++) $('#undo').click(); await sleep(50);
     ok(box(bar('1.1.2'))[1] === c0 - 28 && bar('1.1.2').textContent === '1.1.2' + nm && ws().every(x => x === c0), 'undo brings back bars that fill their step and show ID and name')}
 
@@ -1049,9 +1053,9 @@ try {
   ok($$('#grid .hdr .rmk').length === 3 && $$('#grid .chart .rgl').length === 3 && $('#grid .rlh .ow')?.textContent === '1 of 3 released' && !$$('#grid .ch').some(c => c.textContent.includes('R0 Foundations')), 'the map header shows a triangle per release, each with its line down the map, and no release text in the step headers');
   $('#grid .rmk.planned').click(); await sleep(50);
   // a selected release (#70): its unfinished work and everything still open that it waits on stay lit, its done tasks quieter
-  {const bar = c => $$('#grid .b').find(b => b.title.startsWith(c + ' ')), row = c => $$('#grid .lr[data-id]').find(r => r.querySelector('.cd')?.textContent === c), lit = $$('#grid .b:not(.dim)');
-    ok(isOpen() && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.title.includes(', R2 Query API') || b.classList.contains('rpre')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its work and what it waits on lit and greys out the rest');
-    ok(!bar('1.2.2').classList.contains('dim') && bar('1.2.2').classList.contains('rpre') && row('1.2.2').querySelector('.chip.dir.rpre') && !$$('#grid .mk').find(m => m.title.startsWith('M4 ')).classList.contains('dim') && row('M4').querySelector('.chip.dir.rpre'), 'outside work and milestones the release waits on stay lit and are marked Needed');
+  {const bar = c => $$('#grid .b').find(b => b.getAttribute('aria-label').startsWith(c + ' ')), row = c => $$('#grid .lr[data-id]').find(r => r.querySelector('.cd')?.textContent === c), lit = $$('#grid .b:not(.dim)');
+    ok(isOpen() && $('#f-name').value === 'R2 Query API' && $('#grid .rmk.on') && $('#grid .rgl.on') && lit.length > 0 && lit.every(b => b.getAttribute('aria-label').includes(', R2 Query API') || b.classList.contains('rpre')) && $$('#grid .b.dim').length > 0 && $('#grid').classList.contains('sfo'), 'clicking a release triangle opens it, keeps its work and what it waits on lit and greys out the rest');
+    ok(!bar('1.2.2').classList.contains('dim') && bar('1.2.2').classList.contains('rpre') && row('1.2.2').querySelector('.chip.dir.rpre') && !$$('#grid .mk').find(m => m.getAttribute('aria-label').startsWith('M4 ')).classList.contains('dim') && row('M4').querySelector('.chip.dir.rpre'), 'outside work and milestones the release waits on stay lit and are marked Needed');
     ok(bar('2.1.1').classList.contains('rdn') && !bar('2.1.1').classList.contains('dim') && !bar('2.1.2').classList.contains('rdn') && bar('1.1.1').classList.contains('dim'), 'done tasks in the release show quieter, unrelated ones greyed out');
     ok($$('#grid .e.hid').length > 0 && $$('#grid .e:not(.hid)').length > 0 && !$('#grid .e.dim'), 'only links between highlighted items show');
     ok($$('#grid .rmn').find(s => s.textContent.includes('R2 Query API')).textContent.includes('· 8 left') && /8 tasks left in the release · 6 prerequisites outside it · 2 milestones not reached · 4 externals not delivered/.test($('#dr .info').textContent), 'the release label and editor say what is left (' + $('#dr .info').textContent + ')');
@@ -1134,7 +1138,7 @@ try {
     const rev = await theirs(ts => {ts.find(t => t.id === tid).name = 'Named by Alex'; ts.find(t => t.id === other).name = 'Also Alex'});
     await check();
     ok((await api('plans/' + encodeURIComponent(id))).rev === rev && $('#grid .lr.on')?.dataset.id === tid && isOpen() && $('#f-name').value === 'Named by Alex' && nameOf(other) === 'Also Alex', 'another person\'s save loads into the open plan, keeping the open editor');
-    ok($('#toast').textContent.startsWith('Updated with Alex\'s changes') && $('#save').title.includes('by Alex') && $('#undo').disabled, 'a note says whose changes loaded, and Undo can\'t revert them');
+    ok($('#toast').textContent.startsWith('Updated with Alex\'s changes') && $('#save').getAttribute('aria-label').includes('by Alex') && $('#undo').disabled, 'a note says whose changes loaded, and Undo can\'t revert them');
     $('#f-name').focus(); await theirs(ts => {ts.find(t => t.id === tid).name = 'Alex again'}); await check();
     ok($('#f-name').value === 'Named by Alex' && nameOf(tid) === 'Named by Alex', 'a newer version waits while a plan field has focus');
     $('#f-name').blur(); await sleep(400);
@@ -1558,7 +1562,7 @@ try {
     const w2 = dom2.window, $2 = s => w2.document.querySelector(s); await ld2; await sleep(1500);
     $2('#acct-btn').click(); await sleep(50);
     $2('#me').focus(); $2('#me').dispatchEvent(new w2.Event('change', {bubbles: true}));
-    ok($2('#me').readOnly && $2('#me').value === 'Alex Kim' && $2('#me-n').textContent === 'Alex Kim' && $2('#avi').textContent === 'AK' && $2('#acct-btn').title.startsWith('Signed in as Alex Kim') && $2('#me-h').textContent.includes('sign-in') && w2.localStorage.getItem('planner.user') === 'Smoke test', 'signed in through a proxy, Your name shows the sign-in name read only and leaves the typed one alone');
+    ok($2('#me').readOnly && $2('#me').value === 'Alex Kim' && $2('#me-n').textContent === 'Alex Kim' && $2('#avi').textContent === 'AK' && $2('#acct-btn').getAttribute('aria-label').startsWith('Signed in as Alex Kim') && $2('#me-h').textContent.includes('sign-in') && w2.localStorage.getItem('planner.user') === 'Smoke test', 'signed in through a proxy, Your name shows the sign-in name read only and leaves the typed one alone');
     w2.close();
     $('#acct-btn').click(); await sleep(50);
     ok(!$('#me').readOnly && $('#me').value === 'Smoke test' && !$('#me-h').textContent.includes('sign-in'), 'without a sign-in proxy Your name is typed as before');

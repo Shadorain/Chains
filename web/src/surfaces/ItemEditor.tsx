@@ -17,6 +17,7 @@ import { act, Arm, DateIn, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateT
 import { featDone, featLate, featRisk, KindGlyph } from './rowbits';
 import { palNow } from '../styles/palette';
 import { closeEditor, openCal } from './Editor';
+import { Tip } from '../ui/Tip';
 
 // ------------------------------------------------------------------ sections (decision 40)
 let edSec: Record<string, boolean> | null = null;
@@ -74,8 +75,8 @@ function DepCard({ C, n, l, bump }: { C: Computed; n: Item; l: Link; bump: () =>
   const setL = (f: 'type' | 'st' | 'lag', v: string) => mutate(S => { const x = linkOf(S, n.id, id); if (!x) return; if (f === 'lag') x.lag = clampLag(v); else if (f === 'type') x.type = v as Link['type']; else x.st = v === 'blocked' ? 'blocked' : 'auto' });
   return <div className={`dep ${l.type}${bk ? ' bk' : ''}`} id={'dep-' + id}>
     <div className="dtop"><KindGlyph C={C} n={C.map[id]!} /><button className="lnk" data-go={id} onClick={() => go(id)}>{nameOf(C, id)}</button><i className={`tp ${l.type}${bk ? ' bk' : ''}`}>{l.type + lagTxt(l)}</i><span className={'dst ' + s.toLowerCase()}>{s}</span>
-      <button className="btn icon sm dlk" id={'dlo-' + id} data-lko={id} aria-expanded={on} aria-controls={'dlk-' + id} aria-label={`Edit the link to ${name}`} title="Type, lag, status and note" onClick={e => { const k = n.id + '>' + id; if (!edLk.delete(k)) edLk.add(k); e.currentTarget.focus(); bump() }}><Ico n="chev-down" c="cv" /></button>
-      <IconButton icon="x" className="sm danger" data-rmdep={id} label={`Remove link to ${name}`} title="Remove link" onClick={() => mutate(S => { const o = itm(S, n.id); if (o) o.deps = o.deps.filter(x => x.id !== id) })} /></div>
+      <Tip tip="Type, lag, status and note"><button className="btn icon sm dlk" id={'dlo-' + id} data-lko={id} aria-expanded={on} aria-controls={'dlk-' + id} aria-label={`Edit the link to ${name}`} onClick={e => { const k = n.id + '>' + id; if (!edLk.delete(k)) edLk.add(k); e.currentTarget.focus(); bump() }}><Ico n="chev-down" c="cv" /></button></Tip>
+      <IconButton icon="x" className="sm danger" data-rmdep={id} label={`Remove link to ${name}`} tip="Remove link" onClick={() => mutate(S => { const o = itm(S, n.id); if (o) o.deps = o.deps.filter(x => x.id !== id) })} /></div>
     {!on && l.note ? <p className="dnote">{l.note}</p> : null}
     <div className="dbody" id={'dlk-' + id} hidden={!on}>
       <div className="drow"><label>Type<Select id={'lt-' + id} data-lk={id} data-lf="type" value={l.type} onChange={v => setL('type', v)} options={Object.entries(TYPES).map(([k, v]) => ({ v: k, l: `${k}: ${v}` }))} /></label>
@@ -264,9 +265,9 @@ export function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState
       <EdBox k="notes" title="Notes" say={nt && (nt.length > 40 ? nt.slice(0, 40).trimEnd() + '…' : nt)}><textarea id="f-notes" data-f="notes" aria-label="Notes" placeholder="Acceptance criteria, links, ticket numbers" value={it.notes} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.notes = v }) }} /></EdBox>
       {more.length ? <EdBox k="more" title="More options" say={mo.join(', ')}>{more}</EdBox> : null}
       <ItemHistory key={id} id={id} /></div>
-    <div className="acts">{pm ? <><button className="btn" data-act="up" title="Move up the priority order" disabled={C.rank[id] === 1} onClick={up('up')}>Move up</button><button className="btn" data-act="down" title="Move down the priority order" disabled={!C.rank[id]} onClick={up('down')}>Move down</button></>
+    <div className="acts">{pm ? <><Tip tip="Move up the priority order"><button className="btn" data-act="up" disabled={C.rank[id] === 1} onClick={up('up')}>Move up</button></Tip><Tip tip="Move down the priority order"><button className="btn" data-act="down" disabled={!C.rank[id]} onClick={up('down')}>Move down</button></Tip></>
       : <><button className="btn" data-act="up" onClick={up('up')}>Move up</button><button className="btn" data-act="down" onClick={up('down')}>Move down</button></>}
-      <Arm key={id} className="btn danger" data-act="del" title={`Delete this ${kind.toLowerCase()}`} label="Delete" armed={it.type === 'task' || it.type === 'ms' || ext ? 'Click again to delete' : (n => `Delete with ${n} ${n === 1 ? 'task' : 'tasks'}?`)(tasksUnder(C, it).length)} onFire={() => del(id)} /></div>
+      <Arm key={id} className="btn danger" data-act="del" tip={`Delete this ${kind.toLowerCase()}`} label="Delete" armed={it.type === 'task' || it.type === 'ms' || ext ? 'Click again to delete' : (n => `Delete with ${n} ${n === 1 ? 'task' : 'tasks'}?`)(tasksUnder(C, it).length)} onFire={() => del(id)} /></div>
   </>;
 }
 function Frag({ children }: { children: ReactNode }) { return <>{children}</> }

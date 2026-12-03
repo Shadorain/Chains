@@ -16,6 +16,7 @@ import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { reloadHist } from './History';
 import { Chip, type Intg } from './Integrations';
+import { Tip } from '../ui/Tip';
 
 type Pulled = SyncState & { records: NonNullable<SyncState['records']> };
 /** GET api/integrations (null before it loads or when off), and the last pull for the open plan. */
@@ -135,7 +136,7 @@ export function LiveSync() {
     <label className="field">Which issues<input id="c-scope" data-sf="scope" ref={setScope} defaultValue={ln.scope || ''} placeholder={p.scope_hint} autoComplete="off" /></label>
     <p className="hint"><Chip p={p} on={false} />{' ' + when}{st?.error ? <>{' '}<span className="ferr">{st.error}</span></> : null}</p>
     {g.length ? <p className="hint">{`${g.length} ${g.length === 1 ? 'item has a ticket' : 'items have tickets'} the last pull didn't return: ${g.slice(0, 6).map(i => i.key).join(', ')}${g.length > 6 ? '…' : ''}. They stay in the plan; delete them yourself if they are gone for good.`}</p> : null}
-    <div className="btns"><button className="btn" data-sa="now" disabled={!ln.scope} onClick={syncNow}><Ico n="download" />Sync now</button><button className="btn" data-sa="push" disabled={!p.can_write} title={p.can_write ? '' : 'Read only. An admin can allow sending changes in Settings > Integrations'} onClick={pushOpen}><Ico n="upload" />Send changes</button></div>
+    <div className="btns"><button className="btn" data-sa="now" disabled={!ln.scope} onClick={syncNow}><Ico n="download" />Sync now</button><Tip tip={p.can_write ? '' : 'Read only. An admin can allow sending changes in Settings > Integrations'} wrap={!p.can_write}><button className="btn" data-sa="push" disabled={!p.can_write} onClick={pushOpen}><Ico n="upload" />Send changes</button></Tip></div>
     <p className="hint">{`${p.label} decides names, status, assignee and dates (and adds Blocks links). The plan keeps its steps, link types and lag, notes, pins and where items sit. `}{p.can_write ? <><i>Send changes</i>{' writes this plan\'s status, assignee, due dates and Blocks links back.'}</> : 'Read only: nothing is sent back to the tracker.'}</p>
     <SendChanges />
   </>;

@@ -10,6 +10,7 @@ import * as DM from '@radix-ui/react-dropdown-menu';
 import * as PO from '@radix-ui/react-popover';
 import { useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Ico } from './Icon';
+import { Tip } from './Tip';
 
 interface Common { id: string; label?: string; className?: string; trigger: ReactElement; children: ReactNode; open?: boolean; onOpenChange?: (o: boolean) => void }
 
@@ -39,11 +40,11 @@ export function Menu(p: Common) {
   </DM.Root>;
 }
 /** A menu item: a <button role=menuitem> as the classic markup had. onSelect runs after the menu closes. */
-export function Item({ onSelect, disabled, children, ...rest }: { onSelect?: () => void; disabled?: boolean; children: ReactNode } & Partial<Record<`data-${string}` | 'id' | 'className' | 'title' | 'aria-label', string>>) {
-  return <DM.Item asChild disabled={disabled} onSelect={onSelect}><button {...rest} aria-disabled={disabled ? 'true' : undefined}>{children}</button></DM.Item>;
+export function Item({ onSelect, disabled, tip, children, ...rest }: { onSelect?: () => void; disabled?: boolean; tip?: string; children: ReactNode } & Partial<Record<`data-${string}` | 'id' | 'className' | 'aria-label', string>>) {
+  return <Tip tip={tip} side="right"><DM.Item asChild disabled={disabled} onSelect={onSelect}><button {...rest} aria-disabled={disabled ? 'true' : undefined}>{children}</button></DM.Item></Tip>;
 }
-export function Check({ id, checked, onSelect, disabled, title, children }: { id: string; checked: boolean; onSelect: () => void; disabled?: boolean; title?: string; children: ReactNode }) {
-  return <DM.CheckboxItem asChild checked={checked} disabled={disabled} onSelect={onSelect}><button className="vck" id={id} title={title}>{children}</button></DM.CheckboxItem>;
+export function Check({ id, checked, onSelect, disabled, tip, children }: { id: string; checked: boolean; onSelect: () => void; disabled?: boolean; tip?: string; children: ReactNode }) {
+  return <Tip tip={tip} side="right"><DM.CheckboxItem asChild checked={checked} disabled={disabled} onSelect={onSelect}><button className="vck" id={id}>{children}</button></DM.CheckboxItem></Tip>;
 }
 export const Sep = () => <DM.Separator asChild><hr /></DM.Separator>;
 
