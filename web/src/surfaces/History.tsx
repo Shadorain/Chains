@@ -149,14 +149,16 @@ const SAVE_STATE: Record<string, string> = { ok: 'Saved', saving: 'Saving…', p
  */
 export function SaveDot() {
   const save = useStore(s => s.save), cur = useStore(s => s.cur), [last, setLast] = useState<Change | null | undefined | { err: string }>(undefined);
+  const [open, setOpen] = useState(false);
   const say = save.tip || save.text;
   const onOpen = (o: boolean) => {
+    setOpen(o);
     if (!o || !store.get().cur) return;
     setLast(undefined);
     api<Change[]>('GET', planUrl('changes?limit=1')).then(cs => setLast(cs[0] ?? null), (e: unknown) => setLast({ err: 'Could not load the change log: ' + (e as Error).message }));
   };
-  const openHist = () => setView({ histOpen: true, sel: null, selRel: null, calOpen: false });
-  return <Pop id="savep" className="menu savep" label="Save state" onOpenChange={onOpen}
+  const openHist = () => { setOpen(false); setView({ histOpen: true, sel: null, selRel: null, calOpen: false }) };
+  return <Pop id="savep" className="menu savep" label="Save state" open={open} onOpenChange={onOpen}
     trigger={<button id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} aria-label={say} title={say} hidden={!save.text || !cur}><span className="vh" role="status">{save.text}</span>{save.cls === 'err' || save.cls === 'conflict' ? <span className="save-t" aria-hidden="true">Not saved</span> : null}</button>}>
     <p className="fh">{SAVE_STATE[save.cls] ?? 'Saved'}</p>
     <p className="savep-l">{save.tip || save.text}</p>
