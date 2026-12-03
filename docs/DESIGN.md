@@ -174,7 +174,7 @@ its slot today; any other hex shows as stored.
 
 Shared React pieces live in `web/src/ui/`: `controls.tsx` (`IconButton`,
 `PanelHeader`, `Segmented`, `CheckRow`, `LateFlag`), `fields.tsx` (`Select`,
-`Checkbox`, `NumberField`, `SwatchPicker`), `DateField.tsx` (`DateField`), `Tip.tsx` (`Tip`, `TipProvider`),
+`Checkbox`, `NumberField`, `SwatchPicker`), `DateField.tsx` (`DateField`), `Tip.tsx` (`Tip`, `TipProvider`, `TipLayer`),
 `Dialog.tsx` (`DialogShell`),
 `menus.tsx` (`Menu`, `Item`, `Check`, `Sep`, `Pop`) and `Icon.tsx` (`Ico`).
 The page has no native select, checkbox, number, colour or date input: use these. Each renders the classes below and passes ids, `data-*`
@@ -453,7 +453,12 @@ name in `aria-label` (`IconButton`'s `label`, which is also its tip unless
 `tip` says more), and map bars, markers and progress bars carry the same text
 as `aria-label`. A tip that explains why a button is off uses `wrap`, since a
 disabled button gets no hover. Menu items (`Item`, `Check`) and `Segmented`
-choices take `tip`. Touch screens show no tooltips: anything a tip says must
+choices take `tip`. The drawn views (map bars, markers and handles, Gantt
+bars, Grid and release rows) have hundreds of hinted elements, so they carry
+`data-tip` instead and share the one tooltip of `<TipLayer>` (mounted once in
+`App`), which follows the pointer or keyboard focus to them with the same
+look and timing. Esc hides an open tip and still reaches the dialog, menu or
+shortcut it was meant for. Touch screens show no tooltips: anything a tip says must
 be optional or also said elsewhere. The page uses no `title` attribute, with
 two exceptions where a tooltip can't attach: the `<title>` inside the map's SVG
 dependency lines and their drag handles, and the link handles and line tags the
