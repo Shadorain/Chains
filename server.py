@@ -18,6 +18,7 @@ purpose, so existing installs and scripts carry on working.
 """
 import argparse
 import base64
+import contextlib
 import hashlib
 import hmac
 import http.client
@@ -82,6 +83,21 @@ def db():
     con.row_factory = sqlite3.Row
     con.execute("PRAGMA foreign_keys=ON")
     return con
+
+
+@contextlib.contextmanager
+def txn():
+    """LOCK plus one SQLite transaction, committed on success and rolled back on an error. BEGIN IMMEDIATE takes the
+    database's write lock before the first read, so a rev read inside is still current when the update lands, even
+    with another server process on the same data folder (LOCK only covers this one)."""
+    with LOCK:
+        con = db()
+        try:
+            con.execute("BEGIN IMMEDIATE")
+            with con:
+                yield con
+        finally:
+            con.close()
 
 
 def private(path):
@@ -1305,12 +1321,8 @@ def int_pull(kind, scope, manual=False):
         if manual:
             INT_MANUAL[key] = time.time()
     try:
-        with LOCK:
-            con = db()
-            try:
-                r = int_row(con, kind)
-            finally:
-                con.close()
+        with txn() as con:
+            r = int_row(con, kind)
         recs, err = None, None
         if not r or not r["enabled"]:
             err = "%s is turned off in Settings > Integrations" % INT_KINDS[kind].label
@@ -1325,21 +1337,16 @@ def int_pull(kind, scope, manual=False):
                 sys.stderr.write("integration %s: unexpected reply (%s)\n" % (kind, type(e).__name__))
                 err = "%s sent a reply the server could not read" % INT_KINDS[kind].label
         now = time.time()
-        with LOCK:
-            con = db()
-            try:
-                with con:
-                    if recs is not None:
-                        con.execute("INSERT OR REPLACE INTO int_pulls(int_id,scope,ts,records,error,error_ts) VALUES(?,?,?,?,NULL,NULL)",
-                                    (kind, scope, now, json.dumps(recs, separators=(",", ":"))))
-                    else:
-                        # Not an upsert: ON CONFLICT … DO UPDATE needs SQLite 3.24, newer than some Python 3.8 builds.
-                        if not con.execute("UPDATE int_pulls SET error=?,error_ts=? WHERE int_id=? AND scope=?",
-                                           (err, now, kind, scope)).rowcount:
-                            con.execute("INSERT INTO int_pulls(int_id,scope,error,error_ts) VALUES(?,?,?,?)",
-                                        (kind, scope, err, now))
-            finally:
-                con.close()
+        with txn() as con:
+            if recs is not None:
+                con.execute("INSERT OR REPLACE INTO int_pulls(int_id,scope,ts,records,error,error_ts) VALUES(?,?,?,?,NULL,NULL)",
+                            (kind, scope, now, json.dumps(recs, separators=(",", ":"))))
+            else:
+                # Not an upsert: ON CONFLICT … DO UPDATE needs SQLite 3.24, newer than some Python 3.8 builds.
+                if not con.execute("UPDATE int_pulls SET error=?,error_ts=? WHERE int_id=? AND scope=?",
+                                   (err, now, kind, scope)).rowcount:
+                    con.execute("INSERT INTO int_pulls(int_id,scope,error,error_ts) VALUES(?,?,?,?)",
+                                (kind, scope, err, now))
     finally:
         with INT_GUARD:
             INT_RUNNING.discard(key)
@@ -1388,17 +1395,12 @@ def int_prune(con, links):
 def poll_once(now=None):
     """Background pull for every provider whose interval has passed, for each scope a plan links to."""
     now = now or time.time()
-    with LOCK:
-        con = db()
-        try:
-            with con:
-                due = [r["id"] for r in con.execute("SELECT id,interval FROM integrations WHERE enabled=1 AND interval>0")
-                       if r["id"] in INT_KINDS and now - INT_POLLED.get(r["id"], 0) >= r["interval"] * 60]
-                links = int_links(con) if due else {}
-                if due:
-                    int_prune(con, links)
-        finally:
-            con.close()
+    with txn() as con:
+        due = [r["id"] for r in con.execute("SELECT id,interval FROM integrations WHERE enabled=1 AND interval>0")
+               if r["id"] in INT_KINDS and now - INT_POLLED.get(r["id"], 0) >= r["interval"] * 60]
+        links = int_links(con) if due else {}
+        if due:
+            int_prune(con, links)
     for kind in due:
         INT_POLLED[kind] = now
         for scope in links.get(kind, []):
@@ -1665,13 +1667,8 @@ class Api(BaseHTTPRequestHandler):
             if parts[1:2] == ["integrations"] or (len(parts) == 4 and parts[1] == "plans" and parts[3] in ("sync", "push")):
                 res = self.route_int(method, parts[1:], q, b, user)
             else:
-                with LOCK:
-                    con = db()
-                    try:
-                        with con:
-                            res = self.route(method, parts[1:], q, b, con, user)
-                    finally:
-                        con.close()
+                with txn() as con:
+                    res = self.route(method, parts[1:], q, b, con, user)
         except ValueError as e:
             res = {"error": str(e)}, 400
         except Exception as e:  # keep the server up; details go to the log, not the client
@@ -1810,13 +1807,8 @@ class Api(BaseHTTPRequestHandler):
         err = lambda code, msg, **extra: (dict(error=msg, **extra), code)
 
         def tx(fn):
-            with LOCK:
-                con = db()
-                try:
-                    with con:
-                        return fn(con)
-                finally:
-                    con.close()
+            with txn() as con:
+                return fn(con)
 
         if p == ["integrations"] and method == "GET":
             items = tx(lambda con: [int_public(k, int_row(con, k)) for k in INT_KINDS]) if CFG["integrations"] else []
