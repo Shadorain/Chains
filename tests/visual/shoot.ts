@@ -1,9 +1,9 @@
-// Visual parity: screenshots the same scripted states from the classic page (/) and the React page (/next/) and writes a
-// pixel diff per state, plus a summary table. Dev-only.
-//   python3 server.py --port 8730 --data <empty temp folder> &        # any planner server
-//   (cd web && bun scripts/dev.ts --port 8731 --api http://127.0.0.1:8730) &
-//   cd web && bun run shoot [-- --base http://127.0.0.1:8731 --only shell,settings-gen --admin-token <the server's>]
-// settings-int-unlocked needs the server started with --integrations and its admin token (or PLANNER_INTEGRATIONS_ADMIN_TOKEN).
+// Visual check: screenshots the same scripted states from a reference page (--old, for example the last classic release
+// or a previous build) and this one (--new), and writes a pixel diff per state, plus a summary table. Dev-only.
+//   <reference server> --port 8730 --data <empty temp folder> &
+//   bun run server/main.ts --port 8731 --data <another empty temp folder> &
+//   cd web && bun run shoot [-- --old http://127.0.0.1:8730/ --new http://127.0.0.1:8731/ --only shell,settings-gen --admin-token <the servers'>]
+// settings-int-unlocked needs both servers started with --integrations and one admin token (or PLANNER_INTEGRATIONS_ADMIN_TOKEN).
 // Output: web/.shots/<state>-<theme>-<width>-{old,new,diff}.png and web/.shots/summary.md.
 //
 // Browser: headless Chromium through playwright-core (a web/ dev dependency that downloads no browser), using
@@ -18,7 +18,7 @@ import type { Browser, Page } from 'playwright-core';
 
 const ROOT = join(import.meta.dir, '..', '..');
 const { chromium } = createRequire(join(ROOT, 'web', 'package.json'))('playwright-core') as typeof PW;
-const { values: o } = parseArgs({ options: { base: { type: 'string', default: 'http://127.0.0.1:8731' }, out: { type: 'string', default: join(ROOT, 'web', '.shots') }, only: { type: 'string', default: '' }, threshold: { type: 'string', default: '0.1' }, 'admin-token': { type: 'string', default: process.env.PLANNER_INTEGRATIONS_ADMIN_TOKEN || '' } } });
+const { values: o } = parseArgs({ options: { old: { type: 'string', default: 'http://127.0.0.1:8730/' }, new: { type: 'string', default: 'http://127.0.0.1:8731/' }, out: { type: 'string', default: join(ROOT, 'web', '.shots') }, only: { type: 'string', default: '' }, threshold: { type: 'string', default: '0.1' }, 'admin-token': { type: 'string', default: process.env.PLANNER_INTEGRATIONS_ADMIN_TOKEN || '' } } });
 
 /** A state: steps run on a page that has its plan open. Both pages share ids, so one script drives both. */
 interface State { name: string; run?: (p: Page) => Promise<void> }
@@ -78,14 +78,14 @@ const NOW = new Date('2026-12-03T15:00:00Z');
 // Only the save time is hidden: it differs between the two pages' loads.
 const MASK = '#save{visibility:hidden!important}';
 
-async function shoot(b: Browser, path: string, st: State, theme: string, [w, h]: readonly [number, number]) {
+async function shoot(b: Browser, url: string, st: State, theme: string, [w, h]: readonly [number, number]) {
   const ctx = await b.newContext({ viewport: { width: w, height: h }, deviceScaleFactor: 1, reducedMotion: 'reduce', colorScheme: theme as 'light' | 'dark' });
   await ctx.addInitScript(([t, tok]) => { localStorage.setItem('planner.user', 'Visual Test'); localStorage.setItem('planner.namehint', '1'); localStorage.setItem('planner.theme', t!); if (tok) sessionStorage.setItem('planner.intadmin', tok) }, [theme, st.name.endsWith('unlocked') ? o['admin-token']! : '']);
   const p = await ctx.newPage(), errors: string[] = [];
   p.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') errors.push(m.text()) });
   p.on('pageerror', e => errors.push(String(e)));
   await p.clock.setFixedTime(NOW);
-  await p.goto(o.base + path);
+  await p.goto(url);
   await p.waitForSelector('#plans .rli.on[data-plan]'); await p.waitForSelector('#tal .ptx');
   await p.addStyleTag({ content: MASK });
   await st.run?.(p);
@@ -137,7 +137,7 @@ for (const st of STATES) {
   if (only && !only.has(st.name)) continue;
   for (const theme of THEMES) for (const sz of SIZES) {
     const tag = `${st.name}-${theme}-${sz[0]}`;
-    const old = await shoot(b, '/', st, theme, sz), neu = await shoot(b, '/next/', st, theme, sz);
+    const old = await shoot(b, o.old!, st, theme, sz), neu = await shoot(b, o.new!, st, theme, sz);
     const d = await diff(b, old.png, neu.png), ok = d.share <= limit && d.size[0] === d.size[2] && d.size[1] === d.size[3];
     writeFileSync(join(o.out!, tag + '-old.png'), old.png); writeFileSync(join(o.out!, tag + '-new.png'), neu.png); writeFileSync(join(o.out!, tag + '-diff.png'), d.png);
     if (!ok) bad++;
@@ -147,6 +147,6 @@ for (const st of STATES) {
   }
 }
 await b.close();
-writeFileSync(join(o.out!, 'summary.md'), `Visual parity, / vs /next/ (threshold ${o.threshold}% of pixels; sub-pixel shifts, yellow in the diff images, not counted; the save time masked)\n\n${rows.join('\n')}\n`);
+writeFileSync(join(o.out!, 'summary.md'), `Visual check, ${o.old} vs ${o.new} (threshold ${o.threshold}% of pixels; sub-pixel shifts, yellow in the diff images, not counted; the save time masked)\n\n${rows.join('\n')}\n`);
 console.log(`\n${bad ? bad + ' state(s) differ' : 'all states match'}; images and summary.md in ${o.out}`);
 process.exit(bad ? 1 : 0);

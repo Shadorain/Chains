@@ -2,7 +2,10 @@
 
     python3 -m unittest discover -s tests -v
 
-Each run starts the server (server.py, or PLANNER_SERVER_CMD) on a free port with a throwaway data folder, so it
+The API contract suite: plain HTTP against a running server, so it holds the Bun server to the API the page and
+existing installs rely on. Python is only needed to run these tests, never to run Relyk Chains.
+
+Each run starts the server (bun run server/main.ts, or PLANNER_SERVER_CMD) on a free port with a throwaway data folder, so it
 never touches data/planner.db.
 """
 import json
@@ -23,10 +26,10 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 
 def server_cmd():
-    """The command that starts the server under test, run from the repo root: PLANNER_SERVER_CMD (for example
-    "bun run server/main.ts" or a built binary such as dist/relyk-chains-linux-x64), or server.py by default."""
+    """The command that starts the server under test, run from the repo root: PLANNER_SERVER_CMD (for example a built
+    binary such as dist/relyk-chains-linux-x64), or the server from source with bun ($BUN, else bun on PATH)."""
     cmd = os.environ.get("PLANNER_SERVER_CMD")
-    return shlex.split(cmd) if cmd else [sys.executable, os.path.join(ROOT, "server.py")]
+    return shlex.split(cmd) if cmd else [os.environ.get("BUN") or shutil.which("bun") or "bun", "run", "server/main.ts"]
 
 
 def free_port():
@@ -124,18 +127,17 @@ class ServerTest(unittest.TestCase):
         self.assertIn(b"<!DOCTYPE html>", body[:200])
 
     def test_assets_are_served_with_types(self):
-        for path, ctype in (("/app.css", "text/css"), ("/js/core.js", "application/javascript"),
-                            ("/js/wiring.js", "application/javascript")):
+        for path, ctype in (("/app.css", "text/css"), ("/app.js", "application/javascript")):
             with urllib.request.urlopen("http://127.0.0.1:%d%s" % (self.port, path), timeout=5) as r:
                 self.assertEqual(r.status, 200, path)
                 self.assertEqual(r.headers.get_content_type(), ctype, path)
-        code, _ = self.call("GET", "/js/missing.js")
+        code, _ = self.call("GET", "/missing.js")
         self.assertEqual(code, 404)
 
     def test_no_path_traversal(self):
-        code, _ = self.call("GET", "/../server.py")
+        code, _ = self.call("GET", "/../package.json")
         self.assertEqual(code, 404)
-        code, _ = self.call("GET", "/%2e%2e/server.py")
+        code, _ = self.call("GET", "/%2e%2e/package.json")
         self.assertEqual(code, 404)
 
     def test_create_get_list(self):
