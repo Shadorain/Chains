@@ -14,10 +14,10 @@
 .rail .btn.icon:hover{color:var(--railstrong)}
 .rail .btn[aria-pressed=true]{background:var(--railon);color:var(--railstrong);border-color:transparent}
 .brand{display:flex;align-items:center;gap:var(--s3);padding:var(--s1) var(--s3) var(--s2);font-size:var(--t-lg)}
-.brand h1{margin:0;font-size:inherit;font-weight:700;line-height:inherit}
+.brand h1{margin:0;font-size:inherit;font-weight:var(--w-bold);line-height:inherit}
 /* Skip link: off screen until focused, then the first thing on the page. Its shadow comes with focus, or it would
    reach down into the page from above the top edge. */
-.skip{position:fixed;left:var(--s3);top:var(--s3);z-index:var(--z-toast);padding:var(--s2) var(--s4);background:var(--bg);color:var(--accent);border:1px solid var(--hair);border-radius:var(--r-md);font-weight:600;transform:translateY(calc(-100% - var(--s4)))}
+.skip{position:fixed;left:var(--s3);top:var(--s3);z-index:var(--z-toast);padding:var(--s2) var(--s4);background:var(--bg);color:var(--accent);border:1px solid var(--hair);border-radius:var(--r-2);font-weight:var(--w-medium);transform:translateY(calc(-100% - var(--s4)))}
 .skip:focus{transform:none;box-shadow:var(--e2)}
 #views:focus{outline:none}
 /* The mark (index.html, also the favicon): a mirrored K, since Relyk is Kyler backwards, drawn as two predecessors joining into one bar at a milestone gate. */
@@ -26,31 +26,31 @@
 .rail-acts .btn{min-height:var(--ctl-sm);padding:0 var(--s3);font-size:var(--t-sm)}
 .rqw{position:relative;display:block;margin-bottom:var(--s2);color:var(--railmute)}
 .rqw>.ico{position:absolute;left:var(--s3);top:50%;transform:translateY(-50%);font-size:var(--ico-sm);pointer-events:none}
-.rq{display:block;width:100%;height:var(--ctl-sm);padding:0 var(--s3) 0 calc(var(--s3) + var(--ico-sm) + var(--s3));border:1px solid var(--railline);border-radius:var(--r-md);background:var(--railfield);color:var(--railstrong);font-size:var(--t-sm)}
+.rq{display:block;width:100%;height:var(--ctl-sm);padding:0 var(--s3) 0 calc(var(--s3) + var(--ico-sm) + var(--s3));border:1px solid var(--railline);border-radius:var(--r-2);background:var(--railfield);color:var(--railstrong);font-size:var(--t-sm)}
 .rq::placeholder{color:var(--railmute)}
 /* Plans header: the section summary, with the archived-plans toggle at its right end. */
 .rsh{position:relative}
 .rsh>.rarch{position:absolute;top:0;right:0;width:26px;min-height:26px;font-size:var(--t-md)}
-.rsec>summary{display:flex;align-items:center;gap:var(--s2);height:26px;padding:0 var(--s3) 0 var(--s1);color:var(--railmute);font-size:var(--t-xs);font-weight:700;letter-spacing:.04em;text-transform:uppercase;cursor:pointer;list-style:none}
+.rsec>summary{display:flex;align-items:center;gap:var(--s2);height:26px;padding:0 var(--s3) 0 var(--s1);color:var(--railmute);font-size:var(--t-xs);font-weight:var(--w-bold);letter-spacing:.04em;text-transform:uppercase;cursor:pointer;list-style:none}
 .rsec>summary::-webkit-details-marker{display:none}
 .rsec>summary>.cv{font-size:var(--ico-sm);transition:transform var(--dur)}
 .rsec[open]>summary>.cv{transform:rotate(90deg)}
 .rsec>summary:hover{color:var(--railstrong)}
-.rsec>summary>span:last-child{margin-left:auto;font-weight:500;letter-spacing:0;font-variant-numeric:tabular-nums}
+.rsec>summary>span:last-child{margin-left:auto;font-weight:var(--w-regular);letter-spacing:0;font-variant-numeric:tabular-nums}
 .rsh .rsec>summary>span:last-child{margin-right:26px}
 .plans,.rail-rel-l{display:flex;flex-direction:column;gap:var(--s1);overflow:auto;margin-top:var(--s1)}
 .plans{max-height:45vh}.rail-rel-l{max-height:40vh}
 #rail-rel{margin-top:var(--s3)}
-.rli{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:var(--s1) var(--s3);border:0;border-radius:var(--r-md);background:none;color:inherit;text-align:left;font-size:var(--t-sm);cursor:pointer}
+.rli{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:var(--s1) var(--s3);border:0;border-radius:var(--r-2);background:none;color:inherit;text-align:left;font-size:var(--t-sm);cursor:pointer}
 .rli:hover{background:var(--railhi)}
-.rli.on{background:var(--railon);box-shadow:inset 2px 0 0 var(--railacc)}
+.rli.on{background:var(--railon);box-shadow:var(--sel-bar)}
 .rln{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .rlt{font-size:var(--t-xs);color:var(--railmute);white-space:nowrap;font-variant-numeric:tabular-nums}
 .rli .pa{grid-column:2/-1;justify-self:start;margin:var(--s1) 0 var(--s2)}
-.pdot{width:6px;height:6px;border-radius:50%;background:var(--railmute);opacity:.6}
+.pdot{width:6px;height:6px;border-radius:var(--r-full);background:var(--railmute);opacity:.6}
 .rli.on .pdot{background:var(--railacc);opacity:1}
 .pe{margin:var(--s2) var(--s3);color:var(--railmute);font-size:var(--t-sm)}
-.rail-rel-d{width:8px;height:8px;border-radius:50%;border:1.5px solid var(--railmute)}
+.rail-rel-d{width:8px;height:8px;border-radius:var(--r-full);border:1.5px solid var(--railmute)}
 .rail-rel-d.active{background:linear-gradient(90deg,var(--railmute) 50%,transparent 50%)}
 .rail-rel-d.released{background:var(--railmute)}
 .rail-rel-d.bad{border-color:var(--late);background:var(--late)}
@@ -63,28 +63,28 @@
 .appbar>.btn.quiet:hover{color:var(--ink)}
 .appbar>.btn.icon{width:var(--ctl-sm)}
 #rail-tg{display:none}
-.ttl{flex:0 1 460px;padding:var(--s2) var(--s3);border:1px solid transparent;border-radius:var(--r-md);background:none;font-size:var(--t-lg);font-weight:700;line-height:1.25}
+.ttl{flex:0 1 460px;padding:var(--s2) var(--s3);border:1px solid transparent;border-radius:var(--r-2);background:none;font-size:var(--t-lg);font-weight:var(--w-bold);line-height:1.25}
 .ttl:hover{border-color:var(--hair)}
 .ttl:focus{border-color:var(--accent);outline:none}
 .save{display:inline-flex;align-items:center;gap:var(--s2);font-size:var(--t-xs);color:var(--mute);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.save:not(:empty)::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:var(--ok);opacity:.8}
-.save.err{color:var(--late);font-weight:600}
+.save:not(:empty)::before{content:'';flex:none;width:6px;height:6px;border-radius:var(--r-full);background:var(--ok);opacity:.8}
+.save.err{color:var(--late);font-weight:var(--w-medium)}
 .save.err::before{background:var(--late)}
 .save.pend::before{background:var(--mute)}
-.appbar .asof{font-weight:500}
+.appbar .asof{font-weight:var(--w-regular)}
 .appbar .asof .ico{font-size:var(--ico-sm)}
 /* Rail footer (decision 34): you and the app, pinned to the bottom of the rail (and of the phone drawer) however far
    the plan list scrolls. The account button shows the initials in a round avatar and the name (a person icon, "Add your
    name" and a small dot until one is set) and opens the account menu upward; the gear opens Settings (#apd). */
 .rail-ft{position:sticky;bottom:calc(-1*var(--s4));z-index:1;display:flex;align-items:center;gap:var(--s2);margin:auto calc(-1*var(--s4)) calc(-1*var(--s4));padding:var(--s3) var(--s4);background:var(--rail);border-top:1px solid var(--railline)}
-.rail-me{position:relative;flex:1;display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl);padding:0 var(--s3) 0 var(--s1);border:0;border-radius:var(--r-md);background:none;color:inherit;font-size:var(--t-sm);font-weight:600;text-align:left;cursor:pointer}
+.rail-me{position:relative;flex:1;display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl);padding:0 var(--s3) 0 var(--s1);border:0;border-radius:var(--r-2);background:none;color:inherit;font-size:var(--t-sm);font-weight:var(--w-medium);text-align:left;cursor:pointer}
 .rail-me:hover,.rail-me[aria-expanded=true]{background:var(--railhi)}
 .rail-mn{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.rail-me.nudge .rail-mn{color:var(--railmute);font-weight:500}
+.rail-me.nudge .rail-mn{color:var(--railmute);font-weight:var(--w-regular)}
 .rail-me>.cv{font-size:var(--ico-sm);color:var(--railmute)}
-.avi{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:50%;background:var(--railon);color:var(--railink);font-size:var(--t-xs);font-weight:700;letter-spacing:.02em}
+.avi{flex:none;display:grid;place-items:center;width:28px;height:28px;border-radius:var(--r-full);background:var(--railon);color:var(--railink);font-size:var(--t-xs);font-weight:var(--w-bold);letter-spacing:.02em}
 .avi .ico{font-size:var(--ico-md)}
-.rail-me.nudge::after{content:'';position:absolute;top:5px;left:25px;width:8px;height:8px;border-radius:50%;background:var(--railacc);box-shadow:0 0 0 2px var(--rail)}
+.rail-me.nudge::after{content:'';position:absolute;top:5px;left:25px;width:8px;height:8px;border-radius:var(--r-full);background:var(--railacc);box-shadow:0 0 0 2px var(--rail)}
 .rail-ft>.btn.icon{width:var(--ctl);min-height:var(--ctl);border-color:transparent;font-size:var(--t-lg)}
 .menu.acct{min-width:280px;padding:var(--s2) var(--s4) var(--s4)}
 .menu.acct .field{margin-top:var(--s3)}
@@ -106,34 +106,34 @@
 .aps-hd .btn.icon{align-self:center}
 .aps-bd{flex:1;display:grid;grid-template-columns:200px minmax(0,1fr);min-height:0}
 .aps-nav{display:flex;flex-direction:column;gap:1px;padding:var(--s4) var(--s3);border-right:1px solid var(--line);background:var(--pane)}
-.aps-nav>button{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:0 var(--s3);border:0;border-radius:var(--r-md);background:none;color:var(--mute);font-size:var(--t-md);font-weight:600;text-align:left;white-space:nowrap;cursor:pointer}
+.aps-nav>button{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:0 var(--s3);border:0;border-radius:var(--r-2);background:none;color:var(--mute);font-size:var(--t-md);font-weight:var(--w-medium);text-align:left;white-space:nowrap;cursor:pointer}
 .aps-nav>button:hover{background:var(--hover);color:var(--ink)}
-.aps-nav>button[aria-selected=true]{background:var(--accentbg);color:var(--ink)}
+.aps-nav>button[aria-selected=true]{background:var(--accent-soft);color:var(--accent)}
 .aps-nav>button[aria-selected=true]>.ico{color:var(--accent)}
 .aps-nav>button:focus-visible{outline-offset:-2px}
 .aps-pn{overflow:auto;padding:var(--s5) var(--s6) var(--s6)}
 .aps-pn:focus-visible{outline-offset:-2px}
 .aprow{display:grid;grid-template-columns:120px minmax(0,1fr);align-items:center;gap:var(--s4);min-height:var(--ctl);padding:var(--s3) 0}
 .aprow+.aprow{border-top:1px solid var(--line)}
-.aprow>:first-child{font-size:var(--t-sm);font-weight:600;color:var(--mute)}
+.aprow>:first-child{font-size:var(--t-sm);font-weight:var(--w-medium);color:var(--mute)}
 .aprow:has(.hint)>:first-child{align-self:start;padding-top:var(--s1)}
-.aprow .ckf{margin:0;font-weight:400}
+.aprow .ckf{margin:0;font-weight:var(--w-regular)}
 .aprow .hint{margin:var(--s1) 0 0}
 .aps .seg.thm{justify-self:start}
 .apacts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);margin-top:var(--s4);padding-top:var(--s4);border-top:1px solid var(--line)}
 .apacts>.hint{flex-basis:100%;margin:0}
 .aps-ft{justify-content:flex-end;margin:0;padding:var(--s3) var(--s6);border-top:1px solid var(--line)}
-.ckf{display:flex;align-items:flex-start;gap:var(--s3);margin-top:var(--s3);font-size:var(--t-md);font-weight:600;cursor:pointer}
+.ckf{display:flex;align-items:flex-start;gap:var(--s3);margin-top:var(--s3);font-size:var(--t-md);font-weight:var(--w-medium);cursor:pointer}
 .ckf>input{margin-top:3px}
-.ckf .hint{display:block;margin-top:var(--s1);font-weight:400}
+.ckf .hint{display:block;margin-top:var(--s1);font-weight:var(--w-regular)}
 /* Settings > Integrations: one card per tracker (.icard) with a single head row (name, Off / Read only / Can write chip,
    switch); an off card is only its head. .icard-dep holds the deployment tabs; .icard-f lays fields out two to a row
    (.ifw spans both). .ilock: the locked or unlocked bar above the cards. */
-.icard{margin-top:var(--s3);padding:var(--s3) var(--s4);border:1px solid var(--line);border-radius:var(--r-md)}
+.icard{margin-top:var(--s3);padding:var(--s3) 0;border-top:1px solid var(--line)}
 .icard:not(.off){padding-bottom:var(--s4)}
 .icard-hd{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm)}
 .icard-hd h4{margin:0;font-size:var(--t-md)}
-.icard h5{margin:var(--s5) 0 0;font-size:var(--t-xs);font-weight:700;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.icard h5{margin:var(--s5) 0 0;font-size:var(--t-xs);font-weight:var(--w-bold);color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
 .icard .more{margin-top:var(--s4)}
 .icard-dep{margin-top:var(--s3)}
 .icard-f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s4);align-items:start}
@@ -141,7 +141,7 @@
 .icard-f .ifw{grid-column:1/-1}
 .icard-f .hint{margin:var(--s1) 0 0}
 .icard .btns>.hint{margin:0}
-.ilock{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s3);padding:var(--s2) var(--s3);background:var(--pane);border-radius:var(--r-md)}
+.ilock{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);margin-bottom:var(--s3);padding:var(--s2) var(--s3);background:var(--pane);border-radius:var(--r-2)}
 .ilock-t{flex:1 1 220px;font-size:var(--t-sm);color:var(--mute)}
 /* The token field and Unlock never wrap apart; only the explanation does. */
 .ilock-f{display:flex;flex:0 1 auto;gap:var(--s2);margin-left:auto}
@@ -149,8 +149,8 @@
 .ilock-m{margin:calc(-1*var(--s2)) 0 var(--s3)}
 .ilock-m:empty{margin:0}
 /* A switch: a checkbox with role=switch, a pill with a knob that slides over when on. */
-input.tgl{width:32px;height:18px;border-radius:var(--r-pill);place-content:center start;padding:0 2px}
-input.tgl::before{width:12px;height:12px;border-radius:50%;background:var(--edge);-webkit-mask:none;mask:none;transform:none;transition:transform var(--dur),background-color var(--dur)}
+input.tgl{width:32px;height:18px;border-radius:var(--r-full);place-content:center start;padding:0 2px}
+input.tgl::before{width:12px;height:12px;border-radius:var(--r-full);background:var(--edge);-webkit-mask:none;mask:none;transform:none;transition:transform var(--dur),background-color var(--dur)}
 input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .chip>.ico{margin-right:var(--s1);vertical-align:-2px}
 .ckf .vkb{margin-left:var(--s2)}
@@ -161,7 +161,7 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 /* Toolbar: one row directly above the view (decision 16), sticky under the app bar; it scrolls sideways rather than wrap.
    Labelled controls (view tabs, Filter, Add, View) keep their words; Undo, zoom, Legend and Full screen are icon-only.
    Phones wrap it onto two rows instead, with Filter, View and Add icon-only (decision 44). */
-.toolbar{position:sticky;top:var(--ab,0px);z-index:var(--z-toolbar);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s1);padding:var(--s1) var(--s2);overflow-x:auto;scrollbar-width:thin;background:var(--chrome);border:1px solid var(--hair);border-radius:var(--r-lg)}
+.toolbar{position:sticky;top:var(--ab,0px);z-index:var(--z-toolbar);display:flex;flex-wrap:nowrap;align-items:center;gap:var(--s1);padding:var(--s1) var(--s2);overflow-x:auto;scrollbar-width:thin;background:var(--chrome);border:1px solid var(--hair);border-radius:var(--r-3)}
 .toolbar>*{flex:none}
 .toolbar .btn{min-height:var(--ctl-sm);font-size:var(--t-sm)}
 .toolbar .btn.icon{width:var(--ctl-sm);color:var(--ink)}
@@ -184,13 +184,13 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .app.fullmap #views{flex:1;display:flex;flex-direction:column}
 .app.fullmap .board{flex:1}
 /* Sample-plan note: one slim dismissible line per plan. */
-.note{display:flex;align-items:center;gap:var(--s3);margin:0;padding:var(--s2) var(--s2) var(--s2) var(--s4);border-radius:var(--r-md);background:var(--accentbg);color:var(--ink);font-size:var(--t-sm)}
+.note{display:flex;align-items:center;gap:var(--s3);margin:0;padding:var(--s2) var(--s2) var(--s2) var(--s4);border-radius:var(--r-2);background:var(--accent-soft);color:var(--ink);font-size:var(--t-sm)}
 .note[hidden]{display:none}
 .note .nti{color:var(--accent);font-size:var(--ico-md)}
 .note p{flex:1;margin:0}
 /* Filter menu: status checkboxes with counts, quick picks and a note. */
 .menu.fl{min-width:280px;padding:var(--s3)}
-.fo{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:0 var(--s3);border-radius:var(--r-md);cursor:pointer}
+.fo{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:0 var(--s3);border-radius:var(--r-2);cursor:pointer}
 .fo:hover{background:var(--hover)}
 .fo:focus-within:has(:focus-visible){background:var(--hover)}
 .fo .dot{margin:0}
@@ -201,7 +201,7 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 /* "Showing X of Y tasks" under the toolbar while a filter is on (decision 18). */
 .fltsum{margin:calc(-1*var(--s3)) 0 0 var(--s3);font-size:var(--t-sm);color:var(--mute)}
 .fltsum b{color:var(--ink)}
-.fltsum button{padding:var(--s2);border:0;background:none;color:var(--accent);font-size:var(--t-sm);font-weight:600;cursor:pointer}
+.fltsum button{padding:var(--s2);border:0;background:none;color:var(--accent);font-size:var(--t-sm);font-weight:var(--w-medium);cursor:pointer}
 .fltsum button:hover{text-decoration:underline}
 /* Legend container (contents further down). Placed by placeMenu() like a menu. */
 .lgd{width:min(1120px,calc(100vw - 16px));font-size:var(--t-sm);line-height:1.35;color:var(--mute)}
@@ -217,8 +217,8 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .smry{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s3);min-height:28px;font-size:var(--t-sm)}
 .tpg{display:flex;align-items:center;gap:var(--s2) var(--s3);flex:0 1 auto;min-width:0}
 .pb{display:flex;align-items:stretch;gap:var(--s1);width:clamp(90px,8vw,140px);height:18px;flex:none}
-.pbs{position:relative;flex:1 1 0;min-width:6px;padding:0;border:0;border-radius:var(--r-sm);background:none;cursor:pointer;--c:var(--mute)}
-.pbs::before{content:'';position:absolute;inset:6px 0;border-radius:var(--r-sm);background:var(--c);transition:inset var(--dur)}
+.pbs{position:relative;flex:1 1 0;min-width:6px;padding:0;border:0;border-radius:var(--r-1);background:none;cursor:pointer;--c:var(--mute)}
+.pbs::before{content:'';position:absolute;inset:6px 0;border-radius:var(--r-1);background:var(--c);transition:inset var(--dur)}
 .pbs:hover::before{inset:4px 0}
 .pbs[aria-pressed=true]::before{inset:3px 0;box-shadow:var(--ring-on)}
 .pb:has([aria-pressed=true]) .pbs:not([aria-pressed=true])::before{opacity:.35}
@@ -233,10 +233,10 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
 .ptx{white-space:nowrap}
 .ptx b{font-variant-numeric:tabular-nums}
 .pmeta{color:var(--mute);white-space:nowrap;min-width:0;overflow:hidden;text-overflow:ellipsis}
-.pmeta>span::before{content:'·';margin-right:var(--s3);color:var(--mute);font-weight:400}
-.pmx{border:0;border-radius:var(--r-sm);background:none;padding:var(--s1) var(--s2);margin:calc(-1*var(--s1)) calc(-1*var(--s2));color:inherit;font-size:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
+.pmeta>span::before{content:'·';margin-right:var(--s3);color:var(--mute);font-weight:var(--w-regular)}
+.pmx{border:0;border-radius:var(--r-1);background:none;padding:var(--s1) var(--s2);margin:calc(-1*var(--s1)) calc(-1*var(--s2));color:inherit;font-size:inherit;cursor:pointer;text-decoration:underline dotted;text-underline-offset:3px}
 .pmx:hover{color:var(--accent);text-decoration-style:solid}
-.pmx[aria-pressed=true]{background:var(--accentbg);color:var(--accent);text-decoration:none}
+.pmx[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);text-decoration:none}
 .att{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s5)}
 /* Above phone width the summary's parts are its own items: problems (spaced by their dots, no separators, so no line
    starts with one) wrap one at a time only when the line is full, and the muted milestones and externals text goes
@@ -248,17 +248,18 @@ input.tgl:checked::before{background:var(--onfill);transform:translateX(14px)}
  .pmeta>span{display:block;overflow:hidden;text-overflow:ellipsis}
  @container (width < 300px){.pmeta>span{visibility:hidden}}
 }
-/* A problem: coloured text with a dot, coloured by --k. */
-.chip.alert{display:inline-flex;align-items:center;max-width:none;min-height:24px;padding:0 var(--s2);margin:0 calc(-1*var(--s2));border:0;border-radius:var(--r-sm);background:none;color:var(--k);font-size:var(--t-sm);font-weight:600;line-height:1.2;cursor:pointer;--k:var(--red)}
+/* A problem: a dot and a count in its colour (--k), then plain words. */
+.chip.alert{display:inline-flex;align-items:center;max-width:none;min-height:var(--ctl-xs);padding:0 var(--s2);margin:0 calc(-1*var(--s2));border:0;border-radius:var(--r-1);background:none;color:var(--ink);font-size:var(--t-sm);font-weight:var(--w-regular);line-height:1.2;cursor:pointer;--k:var(--red)}
 .chip.alert>span{display:inline-flex;align-items:center;gap:var(--s2)}
-.chip.alert>span::before{content:'';flex:none;width:6px;height:6px;border-radius:50%;background:currentColor}
-.chip.alert b{font-variant-numeric:tabular-nums}
+.chip.alert>span::before{content:'';flex:none;width:6px;height:6px;border-radius:var(--r-full);background:var(--k)}
+/* Quiet text; only the dot and the count take the problem's colour. */
+.chip.alert b{color:var(--k);font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
 .chip.alert:hover>span{text-decoration:underline;text-underline-offset:3px}
 .chip.alert[aria-pressed=true]{background:color-mix(in srgb,var(--k) 10%,transparent)}
 .chip.alert[aria-pressed=true]>span{text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:3px}
 .chip.alert.a-late{--k:var(--late)}
 .chip.alert.a-risk{--k:var(--late)}
-.chip.alert.a-risk>span::before{background:none;box-shadow:inset 0 0 0 1.5px currentColor}
-.chip.amore{display:none;align-items:center;gap:var(--s2);min-height:24px;padding:0 var(--s3);border:1px solid var(--hair);background:var(--bg);color:var(--ink);font-size:var(--t-sm);cursor:pointer}
-.aok{display:inline-flex;align-items:center;gap:var(--s2);font-weight:600;color:var(--ok)}
+.chip.alert.a-risk>span::before{background:none;box-shadow:inset 0 0 0 1.5px var(--k)}
+.chip.amore{display:none;align-items:center;gap:var(--s2);min-height:var(--ctl-xs);padding:0 var(--s3);border:1px solid var(--hair);background:var(--bg);color:var(--ink);font-size:var(--t-sm);cursor:pointer}
+.aok{display:inline-flex;align-items:center;gap:var(--s2);font-weight:var(--w-medium);color:var(--ok)}
 .smry .asof{display:none;color:var(--mute)}

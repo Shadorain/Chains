@@ -1,13 +1,13 @@
 /* ======================================================================= dependency map, timeline and Gantt */
-.board{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-lg);overflow:clip;background:var(--bg);touch-action:pan-y pinch-zoom}
+.board{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-3);overflow:clip;background:var(--bg);touch-action:pan-y pinch-zoom}
 .grid{position:relative}
 .hdr{position:sticky;top:var(--stk,0px);z-index:6;background:var(--bg);border-bottom:1px solid var(--hair)}
 .hst{position:relative;display:flex}
-.corner{position:relative;z-index:7;flex:none;background:var(--bg);border-right:1px solid var(--hair);padding:calc(6px*var(--z,1)) calc(12px*var(--z,1));display:flex;align-items:end;font-size:calc(var(--t-xs)*var(--z,1));font-weight:600;color:var(--mute)}
+.corner{position:relative;z-index:7;flex:none;background:var(--bg);border-right:1px solid var(--hair);padding:calc(6px*var(--z,1)) calc(12px*var(--z,1));display:flex;align-items:end;font-size:calc(var(--t-xs)*var(--z,1));font-weight:var(--w-medium);color:var(--mute)}
 .ch{flex:none;display:flex;flex-direction:column;justify-content:flex-start;padding:calc(6px*var(--z,1)) calc(10px*var(--z,1));border-left:1px solid var(--line);font-size:calc(var(--t-xs)*var(--z,1));line-height:1.3;overflow:hidden}
 .ch.now{background:color-mix(in srgb,var(--late) 8%,var(--bg))}
 .ch .dt{display:block;color:var(--ink);white-space:nowrap}
-.ch b{display:block;font-size:calc(var(--t-md)*var(--z,1));font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ch b{display:block;font-size:calc(var(--t-md)*var(--z,1));font-weight:var(--w-medium);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .ch span{color:var(--mute)}
 .labels{position:relative;z-index:5;background:var(--bg);border-right:1px solid var(--hair);container:wbs/inline-size}
 /* Jumping to an item (reveal) keeps it clear of the sticky header above and the sideways scrollbar below. */
@@ -18,7 +18,7 @@
 .hsb>i{display:block;height:1px}
 .hsb::-webkit-scrollbar{height:11px}
 .hsb::-webkit-scrollbar-track{background:var(--bg)}
-.hsb::-webkit-scrollbar-thumb{background:var(--conc);border:2px solid var(--bg);border-radius:var(--r-md)}
+.hsb::-webkit-scrollbar-thumb{background:var(--conc);border:2px solid var(--bg);border-radius:var(--r-2)}
 .hsb::-webkit-scrollbar-thumb:hover{background:var(--mute)}
 @supports not selector(::-webkit-scrollbar){
  .hsb{scrollbar-width:thin;scrollbar-color:var(--conc) var(--bg)}
@@ -38,32 +38,32 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .grid.lbn .lr{overflow:hidden}
 .grid.lbn .lr .ow{display:none}
 .lr{position:relative;display:flex;align-items:center;gap:calc(6px*var(--z,1));padding-right:calc(10px*var(--z,1));border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent);cursor:pointer;white-space:nowrap;font-size:calc(var(--t-md)*var(--z,1));background:var(--bg)}
-.lr.obj{background:var(--pane);font-weight:600}
-.lr.feat{font-weight:600}
+.lr.obj{background:var(--pane);font-weight:var(--w-medium)}
+.lr.feat{font-weight:var(--w-medium)}
 /* Section bands (Releases, Milestones, External dependencies): a quiet pane with ink label, muted count and a thin rule,
    so they group rows without outweighing the blocked and late work below them. */
-.lr.msh,.lr.exth,.lr.rlh{background:var(--pane);color:var(--ink);font-weight:600;font-size:calc(var(--t-sm)*var(--z,1));border-bottom-color:var(--hair)}
+.lr.msh,.lr.exth,.lr.rlh{background:var(--pane);color:var(--ink);font-weight:var(--w-medium);font-size:calc(var(--t-sm)*var(--z,1));border-bottom-color:var(--hair)}
 .lr .ico{font-size:calc(var(--t-md)*var(--z,1))}
 .lr.ms,.lr.ext{background:var(--bg)}
 .lr:not(.msh,.exth,.rlh):hover .nm{text-decoration:underline}
 .lr.on{box-shadow:inset 3px 0 0 var(--ink)}
 .lr .cd{flex:none;color:var(--mute);font-size:calc(var(--t-sm)*var(--z,1));font-variant-numeric:tabular-nums}
 .lr .cd.idk,.tll .cd.idk{max-width:12em;overflow:hidden;text-overflow:ellipsis}
-.lr .ky{flex:none;font-size:calc(var(--t-sm)*var(--z,1));color:var(--accent);font-weight:600;white-space:nowrap}
+.lr .ky{flex:none;font-size:calc(var(--t-sm)*var(--z,1));color:var(--accent);font-weight:var(--w-medium);white-space:nowrap}
 /* Ticket keys that link to the team's tracker (plan settings > Ticket link address, or an item's link override). */
 .tkl,.lr .cd.tkl{color:var(--accent);text-decoration:underline;text-decoration-thickness:1px;text-underline-offset:2px}
 .tkl:hover{text-decoration-thickness:2px}
 .lr:has(.idk){overflow:hidden}
 .lr .nm{flex:1 1 auto;min-width:min(7em,40%);overflow:hidden;text-overflow:ellipsis}
 /* One meta per row (owner, note or state). It never shrinks to a stub: it keeps ~6ch or the narrow column hides it. */
-.lr .ow{flex:0 1 auto;min-width:6ch;max-width:8em;overflow:hidden;text-overflow:ellipsis;font-size:calc(var(--t-xs)*var(--z,1));color:var(--mute);font-weight:400}
+.lr .ow{flex:0 1 auto;min-width:6ch;max-width:8em;overflow:hidden;text-overflow:ellipsis;font-size:calc(var(--t-xs)*var(--z,1));color:var(--mute);font-weight:var(--w-regular)}
 .lr>.chip{flex:none}
 @container wbs (max-width:299px){.lr .ow{display:none}}
-.car{flex:none;width:max(24px,calc(24px*var(--z,1)));height:max(24px,calc(24px*var(--z,1)));padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--mute);cursor:pointer;font-size:calc(var(--t-md)*var(--z,1));display:grid;place-items:center}
+.car{flex:none;width:max(24px,calc(24px*var(--z,1)));height:max(24px,calc(24px*var(--z,1)));padding:0;border:0;border-radius:var(--r-1);background:none;color:var(--mute);cursor:pointer;font-size:calc(var(--t-md)*var(--z,1));display:grid;place-items:center}
 .car:hover{background:var(--hover);color:var(--ink)}
 /* "+" on objective and feature rows: adds a feature or task. Touch screens always show it in the row. With a mouse it shows
    on hover or keyboard focus, over the owner and release tag (hidden meanwhile), so nothing shifts. */
-.lra{flex:none;display:grid;place-items:center;width:max(24px,calc(24px*var(--z,1)));height:max(24px,calc(24px*var(--z,1)));padding:0;border:0;border-radius:var(--r-sm);background:none;color:var(--mute);font-size:calc(var(--t-md)*var(--z,1));cursor:pointer}
+.lra{flex:none;display:grid;place-items:center;width:max(24px,calc(24px*var(--z,1)));height:max(24px,calc(24px*var(--z,1)));padding:0;border:0;border-radius:var(--r-1);background:none;color:var(--mute);font-size:calc(var(--t-md)*var(--z,1));cursor:pointer}
 .lra:hover{background:var(--hover);color:var(--accent)}
 @media(hover:hover){
  .lr .lra{position:absolute;right:calc(8px*var(--z,1));top:50%;transform:translateY(-50%);opacity:0}
@@ -82,10 +82,10 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .rbg.msh,.rbg.exth{background:color-mix(in srgb,var(--pane) 55%,transparent)}
 /* Priority rows (#73): the "Not prioritized" divider, each task's rank and its feature pill (stripe in the feature's colour). */
 .rbg.nph{background:color-mix(in srgb,var(--pane) 50%,transparent);box-shadow:inset 0 1px 0 var(--hair)}
-.lr.nph{cursor:default;box-shadow:inset 0 1px 0 var(--hair);background:var(--pane);color:var(--mute);font-size:calc(var(--t-xs)*var(--z,1));font-weight:700;text-transform:uppercase;letter-spacing:.04em}.lr.nph:hover .nm{text-decoration:none}.lr.nph .ow{text-transform:none;letter-spacing:0}
-.lr .prk{flex:none;font-weight:800;font-size:calc(var(--t-sm)*var(--z,1));font-variant-numeric:tabular-nums}
-.fpl{flex:0 1 auto;display:inline-flex;gap:.35em;max-width:11em;overflow:hidden;white-space:nowrap;font-size:calc(var(--t-xs)*var(--z,1));font-weight:600;font-style:normal;line-height:calc(18px*var(--z,1));padding:0 calc(7px*var(--z,1));border:1px solid var(--hair);border-left:calc(4px*var(--z,1)) solid var(--fpc,var(--mute));border-radius:var(--r-sm);background:var(--bg);color:var(--ink)}
-.fpl b{flex:none;font-weight:700;font-variant-numeric:tabular-nums}.fpl span{overflow:hidden;text-overflow:ellipsis}.grid.lbn .fpl span{display:none}
+.lr.nph{cursor:default;box-shadow:inset 0 1px 0 var(--hair);background:var(--pane);color:var(--mute);font-size:calc(var(--t-xs)*var(--z,1));font-weight:var(--w-bold);text-transform:uppercase;letter-spacing:.04em}.lr.nph:hover .nm{text-decoration:none}.lr.nph .ow{text-transform:none;letter-spacing:0}
+.lr .prk{flex:none;font-weight:var(--w-bold);font-size:calc(var(--t-sm)*var(--z,1));font-variant-numeric:tabular-nums}
+.fpl{flex:0 1 auto;display:inline-flex;gap:.35em;max-width:11em;overflow:hidden;white-space:nowrap;font-size:calc(var(--t-xs)*var(--z,1));font-weight:var(--w-medium);font-style:normal;line-height:calc(18px*var(--z,1));padding:0 calc(7px*var(--z,1));border:1px solid var(--hair);border-left:calc(4px*var(--z,1)) solid var(--fpc,var(--mute));border-radius:var(--r-1);background:var(--bg);color:var(--ink)}
+.fpl b{flex:none;font-weight:var(--w-bold);font-variant-numeric:tabular-nums}.fpl span{overflow:hidden;text-overflow:ellipsis}.grid.lbn .fpl span{display:none}
 /* On a Priority row the name keeps at least 4em and the feature pill about its number; the pill's name and the owner give way first. */
 .lr.pm{overflow:hidden}.lr.pm .nm{flex:1 1 6em;min-width:4em}.lr.pm .ow{flex:0 1 auto;min-width:1.8em}.lr.pm .fpl{flex:0 3 auto;min-width:3.6em}
 .edges{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:1}
@@ -112,16 +112,16 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .e.cl1.bk{stroke-width:4.8}
 .e.cl.sat{stroke-dasharray:6 5;opacity:1}
 .lk.cl{border-width:2px}
-.b,.sp{position:absolute;z-index:2;border-radius:var(--r-sm);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-size:calc(var(--t-sm)*var(--z,1));padding:0 calc(8px*var(--z,1))}
+.b,.sp{position:absolute;z-index:2;border-radius:var(--r-1);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer;font-size:calc(var(--t-sm)*var(--z,1));padding:0 calc(8px*var(--z,1))}
 .b{border:1.5px solid var(--ink);background:var(--bg);cursor:grab;touch-action:none;--fc:0 0 transparent;--ls:0 0 transparent;--od:0 0 transparent;--cr:0 0 transparent;box-shadow:var(--fc),var(--ls),var(--od),var(--cr)}
-.b .cd{font-weight:800;margin-right:calc(5px*var(--z,1));font-variant-numeric:tabular-nums}
+.b .cd{font-weight:var(--w-bold);margin-right:calc(5px*var(--z,1));font-variant-numeric:tabular-nums}
 .b.doing{background:color-mix(in srgb,var(--doing) 24%,var(--bg));border-color:var(--doing)}
 .b.done{background:color-mix(in srgb,var(--ok) 40%,transparent);border-color:var(--ok)}
 .b.ready::before{content:'';display:inline-block;width:calc(8px*var(--z,1));height:calc(8px*var(--z,1));margin-right:calc(6px*var(--z,1));background:var(--yel);border:1px solid var(--onyel);vertical-align:0}
 .b.waiting{background:color-mix(in srgb,var(--todo) 16%,var(--bg));border-color:var(--todo);border-style:dashed}
 .b.lchain{border-color:var(--late);border-width:2px}
 .b.chain{border-color:var(--red)}
-.b.blocked{background:var(--redbg);border-color:var(--red);border-width:2px;color:var(--ink)}
+.b.blocked{background:var(--red-soft);border-color:var(--red);border-width:2px;color:var(--ink)}
 .b.blocked .cd{color:var(--red)}
 .b.warn::after{content:'';position:absolute;top:0;right:0;border-top:10px solid var(--red);border-left:10px solid transparent}
 .b.crit{--cr:var(--crit-halo)}
@@ -137,7 +137,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .mk{position:absolute;z-index:3;width:calc(15px*var(--z,1));height:calc(15px*var(--z,1));transform:rotate(45deg);border:2px solid var(--ink);background:var(--bg);cursor:pointer}
 .mk.lchain{border-color:var(--late)}
 .mk.reached{background:var(--ink)}
-.mk.chain{border-color:var(--red);background:var(--redbg)}
+.mk.chain{border-color:var(--red);background:var(--red-soft)}
 .mk.late{background:var(--late);border-color:var(--late)}
 .mk.risk{border-color:var(--late)}
 /* Releases row in the map header (#45): a section-style label pinned to the left, the step lines, and per release a
@@ -174,7 +174,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .sp.feat{background:color-mix(in srgb,var(--conc) 55%,var(--bg))}
 /* Objective span: a thin summary bracket in the Gantt summary tones (bar plus end ticks turned down toward the rows below), drawn inside a transparent hit area. --p is the share of features done. */
 .sp.obj{background:none;padding:0}
-.sp.obj::before{content:'';position:absolute;left:0;right:0;top:calc(50% - 4px*var(--z,1));height:calc(8px*var(--z,1));box-sizing:border-box;border:1px solid var(--planb);border-radius:var(--r-sm);background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 45%,var(--plan)) var(--p,0%),var(--plan) 0)}
+.sp.obj::before{content:'';position:absolute;left:0;right:0;top:calc(50% - 4px*var(--z,1));height:calc(8px*var(--z,1));box-sizing:border-box;border:1px solid var(--planb);border-radius:var(--r-1);background:linear-gradient(90deg,color-mix(in srgb,var(--ok) 45%,var(--plan)) var(--p,0%),var(--plan) 0)}
 .sp.obj::after{content:'';position:absolute;left:0;right:0;top:calc(50% + 3px*var(--z,1));height:calc(9px*var(--z,1));border:solid var(--planb);border-width:0 calc(2px*var(--z,1))}
 .sp.obj span{position:absolute;left:calc(8px*var(--z,1));right:calc(8px*var(--z,1));bottom:0;overflow:hidden;text-overflow:ellipsis;text-align:right;font-size:calc(var(--t-xs)*var(--z,1));line-height:calc(14px*var(--z,1));color:var(--mute)}
 .sp.obj:hover{--planb:var(--mute)}
@@ -186,10 +186,10 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .grid.sfo .chart :is(.b,.sp,.mk,.xk,.xb,.xd).dim{opacity:.12}
 .tl,.lgd{--z:1}
 .tlsp{flex:1}
-.tk{position:absolute;height:18px;border-radius:var(--r-sm);background:var(--plan);border:1px solid var(--planb);cursor:grab;touch-action:none}
+.tk{position:absolute;height:18px;border-radius:var(--r-1);background:var(--plan);border:1px solid var(--planb);cursor:grab;touch-action:none}
 .tk.blk{border:2px solid var(--red)}
 .tko{position:absolute;height:18px;pointer-events:auto}
-.sg{position:absolute;top:3px;height:10px;border-radius:var(--r-sm);pointer-events:none}
+.sg{position:absolute;top:3px;height:10px;border-radius:var(--r-1);pointer-events:none}
 .tk .sg{top:3px}
 .tko .sg{top:4px}
 .sg.prog{background:var(--doing)}
@@ -199,21 +199,21 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .th{position:absolute;top:-4px;bottom:-4px;width:12px;cursor:ew-resize;z-index:1}
 .th.l{left:-6px}
 .th.r{right:-6px}
-.th::after{content:'';position:absolute;top:6px;bottom:6px;left:5px;width:2px;border-radius:var(--r-sm);background:var(--ink);opacity:0}
+.th::after{content:'';position:absolute;top:6px;bottom:6px;left:5px;width:2px;border-radius:var(--r-1);background:var(--ink);opacity:0}
 .tk:hover .th::after,.tk.tdrag .th::after{opacity:1}
 .tk.tdrag,.tmk.tdrag{z-index:5;box-shadow:var(--e1);cursor:grabbing}
 .tk.draw{border-style:dashed;border-color:var(--ink)}
-.tsum{position:absolute;height:10px;border-radius:var(--r-sm);background:var(--plan);border:1px solid var(--planb);cursor:pointer}
-.tsum i{position:absolute;left:0;top:0;bottom:0;background:var(--ok);border-radius:var(--r-sm)}
-.tsum .cap{position:absolute;left:-3px;top:-3px;bottom:-3px;width:6px;border-radius:var(--r-sm)}
+.tsum{position:absolute;height:10px;border-radius:var(--r-1);background:var(--plan);border:1px solid var(--planb);cursor:pointer}
+.tsum i{position:absolute;left:0;top:0;bottom:0;background:var(--ok);border-radius:var(--r-1)}
+.tsum .cap{position:absolute;left:-3px;top:-3px;bottom:-3px;width:6px;border-radius:var(--r-1)}
 .tsum.obj{height:12px;border:2px solid var(--ink)}
 .tsum.obj::before,.tsum.obj::after{content:'';position:absolute;top:100%;border-top:6px solid var(--ink);border-left:5px solid transparent;border-right:5px solid transparent}
 .tsum.obj::before{left:-2px}
 .tsum.obj::after{right:-2px}
 .tsum.late{border-color:var(--late)}
 .tsum.obj.late::before,.tsum.obj.late::after{border-top-color:var(--late)}
-.tsl{position:absolute;z-index:1;font-size:var(--t-sm);line-height:18px;white-space:nowrap;color:var(--mute);pointer-events:none;padding:0 var(--s2);background:var(--bg);border-radius:var(--r-sm)}
-.tsl b{color:var(--ink);font-weight:700}
+.tsl{position:absolute;z-index:1;font-size:var(--t-sm);line-height:18px;white-space:nowrap;color:var(--mute);pointer-events:none;padding:0 var(--s2);background:var(--bg);border-radius:var(--r-1)}
+.tsl b{color:var(--ink);font-weight:var(--w-bold)}
 .tsl .ltc{color:var(--late)}
 .tmk{position:absolute;cursor:pointer}
 .tmk .dia,.tmk .xq{display:block;margin:0;width:15px;height:15px}
@@ -227,22 +227,22 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .tl{position:relative;z-index:5;background:var(--bg);border-bottom:1px solid var(--hair)}
 /* Timeline/Gantt heading: a slim toggle row (chevron, title, muted range); the scale controls appear when open. */
 .tlh{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2) var(--s4);min-height:34px;padding:var(--s1) var(--s4) var(--s1) var(--s2);background:var(--bg);font-size:var(--t-sm)}
-.tlh>b{font-size:var(--t-sm);font-weight:600}
+.tlh>b{font-size:var(--t-sm);font-weight:var(--w-medium)}
 .tlh .muted{margin:0;font-size:var(--t-xs)}
 /* The map's timeline scrolls on its own, both ways, within the height sizes.js gives it; the Gantt's slides with #ganttv (scroll.js). */
 .tlb{overflow:auto;position:relative;border-top:1px solid var(--line)}
 .tli{position:relative}
 .tla{position:sticky;top:0;z-index:3;height:42px;background:var(--bg);border-bottom:1px solid var(--hair);display:flex}
-.tlc{position:sticky;left:0;z-index:4;flex:none;height:41px;background:var(--bg);border-right:1px solid var(--hair);padding:var(--s2) var(--s4);font-size:var(--t-xs);font-weight:600;color:var(--mute);display:flex;align-items:end}
+.tlc{position:sticky;left:0;z-index:4;flex:none;height:41px;background:var(--bg);border-right:1px solid var(--hair);padding:var(--s2) var(--s4);font-size:var(--t-xs);font-weight:var(--w-medium);color:var(--mute);display:flex;align-items:end}
 .tlx{position:relative;flex:none;height:41px}
 .tlu{position:absolute;height:20px;border-left:1px solid var(--line);font-size:var(--t-xs);padding-left:var(--s2);white-space:nowrap;overflow:hidden;line-height:20px;color:var(--mute)}
-.tlu.up{top:0;color:var(--ink);font-weight:600;border-left-color:var(--hair)}
+.tlu.up{top:0;color:var(--ink);font-weight:var(--w-medium);border-left-color:var(--hair)}
 .tlu.lo{top:21px}
-.tlu.now{color:var(--ink);font-weight:700;background:color-mix(in srgb,var(--ink) 6%,transparent)}
+.tlu.now{color:var(--ink);font-weight:var(--w-bold);background:var(--hover)}
 .tlrow{display:flex;height:30px;border-bottom:1px solid color-mix(in srgb,var(--line) 70%,transparent)}
 .tll{position:sticky;left:0;z-index:2;flex:none;background:var(--bg);border-right:1px solid var(--hair);display:flex;align-items:center;gap:var(--s3);padding-right:var(--s3);font-size:var(--t-sm);white-space:nowrap;overflow:hidden;cursor:pointer}
-.tll.obj{background:var(--pane);font-weight:600}
-.tll.feat{font-weight:600}
+.tll.obj{background:var(--pane);font-weight:var(--w-medium)}
+.tll.feat{font-weight:var(--w-medium)}
 .tll .cd{color:var(--mute);flex:none}
 .tll .nm{overflow:hidden;text-overflow:ellipsis}
 .tll:hover .nm{text-decoration:underline}
@@ -257,7 +257,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .tlt{position:absolute;top:0;bottom:0;width:2px;background:var(--ink);opacity:.7}
 .tlr{position:absolute;top:0;bottom:0;border-left:2px dashed var(--mute)}
 /* Gantt view: the timeline's parts, full height, its header sticky under the toolbar. */
-.ganttv{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-lg);overflow:clip;touch-action:pan-y pinch-zoom}
+.ganttv{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-3);overflow:clip;touch-action:pan-y pinch-zoom}
 .ganttv .tl{position:static;border-bottom:0}
 .ganttv .tlb{overflow:visible}
 .ganttv .tla{top:var(--stk,0px)}
@@ -266,15 +266,15 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 /* Dragging, linking and panning on the map. */
 .b.drag{z-index:8;cursor:grabbing;opacity:.95;box-shadow:var(--e2)!important;transition:none}
 .grid.dragging .lk,.grid.dragging .edges{opacity:.35}
-.ghost{position:absolute;top:0;z-index:1;border:2px dashed var(--ok);background:color-mix(in srgb,var(--ok) 10%,transparent);pointer-events:none}
+.ghost{position:absolute;top:0;z-index:1;border:2px dashed var(--ok);background:color-mix(in srgb,var(--ok-soft) 60%,transparent);pointer-events:none}
 .ghost.bad{border-color:var(--red);background:color-mix(in srgb,var(--red) 9%,transparent)}
-.ghost span{position:absolute;top:6px;left:6px;right:6px;font-size:var(--t-sm);font-weight:700;color:var(--ok);background:var(--bg);padding:var(--s1) var(--s2);border-radius:var(--r-sm);white-space:normal;line-height:1.3}
+.ghost span{position:absolute;top:6px;left:6px;right:6px;font-size:var(--t-sm);font-weight:var(--w-bold);color:var(--ok);background:var(--bg);padding:var(--s1) var(--s2);border-radius:var(--r-1);white-space:normal;line-height:1.3}
 .ghost.bad span{color:var(--red)}
 .grid .mk,.grid .xk,.grid .rmk{cursor:grab;touch-action:none}
 .mk.drag,.xk.drag,.rmk.drag{z-index:8;cursor:grabbing;transition:none}
 .ghost.gl{width:0;border-width:0 0 0 2px;background:none}
 .ghost.gl span{right:auto;left:8px;white-space:nowrap}
-.lkh{position:absolute;z-index:6;width:calc(12px*var(--z,1));height:calc(12px*var(--z,1));transform:translate(-50%,-50%);border-radius:50%;border:2px solid var(--accent);background:var(--bg);box-shadow:0 0 0 2px var(--bg);cursor:crosshair;touch-action:none}
+.lkh{position:absolute;z-index:6;width:calc(12px*var(--z,1));height:calc(12px*var(--z,1));transform:translate(-50%,-50%);border-radius:var(--r-full);border:2px solid var(--accent);background:var(--bg);box-shadow:0 0 0 2px var(--bg);cursor:crosshair;touch-action:none}
 .lkh:hover,.lkh.on{background:var(--accent)}
 .grid.dragging .lkh{display:none}
 .grid.linking,.grid.linking *{cursor:crosshair}
@@ -286,7 +286,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 /* Nudging a line by hand: an invisible 8px band over each piece that can move (.v slides sideways, .h up and down), tinted on hover and while dragged. */
 .lnh{stroke:transparent;stroke-width:8;pointer-events:stroke;cursor:ew-resize;touch-action:none}
 .lnh.h{cursor:ns-resize}
-.lnh:hover,.lnh.on{stroke:color-mix(in srgb,var(--accent) 35%,transparent)}
+.lnh:hover,.lnh.on{stroke:var(--accent-line)}
 .grid.lnx,.grid.lnx *{cursor:ew-resize}
 .grid.lny,.grid.lny *{cursor:ns-resize}
 .grid:is(.dragging,.linking,.rowdrag) .lnh,.board.spacepan .lnh,.lgd .lnh{pointer-events:none}
@@ -298,27 +298,27 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .grid.rowdrag .lr:hover .nm{text-decoration:none}
 .rdl{position:absolute;right:0;z-index:3;height:0;margin-top:-1.5px;border-top:3px solid var(--ok);pointer-events:none}
 .rdl.bad{border-top-color:transparent}
-.rdl span{position:absolute;right:6px;top:3px;font-size:var(--t-sm);font-weight:700;color:var(--ok);background:var(--bg);border:1px solid currentColor;padding:var(--s1) var(--s2);border-radius:var(--r-sm);white-space:nowrap;line-height:1.3}
+.rdl span{position:absolute;right:6px;top:3px;font-size:var(--t-sm);font-weight:var(--w-bold);color:var(--ok);background:var(--bg);border:1px solid currentColor;padding:var(--s1) var(--s2);border-radius:var(--r-1);white-space:nowrap;line-height:1.3}
 .rdl.bad span{color:var(--red);top:-12px}
 .lkd{position:absolute;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none;z-index:6}
 .lkd .e{stroke-width:2.4;stroke-dasharray:6 4}
 .lkd.idle,.lke.idle,.lkt.idle{--c:var(--mute)}
 .lkd.bad,.lke.bad,.lkt.bad{--c:var(--red)}
-.lke{position:absolute;z-index:6;width:calc(5px*var(--z,1));transform:translate(-50%,-50%);border-radius:var(--r-sm);background:var(--c);pointer-events:none}
-.lkt{position:absolute;z-index:7;transform:translate(-50%,-100%);font-size:calc(var(--t-sm)*var(--z,1));font-weight:700;line-height:calc(18px*var(--z,1));padding:0 calc(6px*var(--z,1));border:1.5px solid var(--c);border-radius:var(--r-sm);color:var(--c);background:var(--bg);white-space:nowrap;pointer-events:none}
+.lke{position:absolute;z-index:6;width:calc(5px*var(--z,1));transform:translate(-50%,-50%);border-radius:var(--r-1);background:var(--c);pointer-events:none}
+.lkt{position:absolute;z-index:7;transform:translate(-50%,-100%);font-size:calc(var(--t-sm)*var(--z,1));font-weight:var(--w-bold);line-height:calc(18px*var(--z,1));padding:0 calc(6px*var(--z,1));border:1.5px solid var(--c);border-radius:var(--r-1);color:var(--c);background:var(--bg);white-space:nowrap;pointer-events:none}
 .xd{position:absolute;z-index:2;font-size:calc(var(--t-xs)*var(--z,1));color:var(--mute);white-space:nowrap;line-height:calc(18px*var(--z,1));pointer-events:none;padding:0 var(--s1);background:color-mix(in srgb,var(--bg) 85%,transparent)}
-.xd.late{color:var(--late);font-weight:700}
-.xk{position:absolute;z-index:3;width:calc(14px*var(--z,1));height:calc(14px*var(--z,1));border:2px solid var(--ink);border-radius:var(--r-sm);background:var(--bg);cursor:pointer}
+.xd.late{color:var(--late);font-weight:var(--w-bold)}
+.xk{position:absolute;z-index:3;width:calc(14px*var(--z,1));height:calc(14px*var(--z,1));border:2px solid var(--ink);border-radius:var(--r-1);background:var(--bg);cursor:pointer}
 .xk.lchain{border-color:var(--late)}
 .xq.delivered,.xk.delivered{background:var(--ink)}
 .xq.committed,.xk.committed{background:linear-gradient(135deg,var(--bg) 50%,var(--ink) 50%)}
 .xq.atrisk,.xk.atrisk{border-color:var(--late)}
-.xq.blocked,.xk.blocked{border-color:var(--red);background:var(--redbg)}
+.xq.blocked,.xk.blocked{border-color:var(--red);background:var(--red-soft)}
 .xk.late{background:var(--late);border-color:var(--late)}
 .xk.crit{box-shadow:var(--crit-halo)}
 .xk.on{outline:2px solid var(--ink);outline-offset:3px}
 /* An external's run up to its gate: a thin dashed rail, tinted when blocked or at risk so it still reads as late. */
-.xb{position:absolute;z-index:2;height:calc(3px*var(--z,1));border-radius:var(--r-sm);background:repeating-linear-gradient(90deg,var(--conc) 0 6px,transparent 6px 10px);cursor:pointer}
+.xb{position:absolute;z-index:2;height:calc(3px*var(--z,1));border-radius:var(--r-1);background:repeating-linear-gradient(90deg,var(--conc) 0 6px,transparent 6px 10px);cursor:pointer}
 .xb.delivered{background:var(--conc)}
 .xb.blocked{background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--red) 70%,var(--bg)) 0 6px,transparent 6px 10px)}
 .xb.atrisk{background:repeating-linear-gradient(90deg,color-mix(in srgb,var(--late) 70%,var(--bg)) 0 6px,transparent 6px 10px)}

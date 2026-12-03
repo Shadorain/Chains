@@ -11,7 +11,7 @@
     are step 11, which Radix tunes to 4.5:1 on its grounds. Late is Brown 11 in light (Amber and Orange 11 miss 4.5:1
     on --chrome and --pane)
     and Orange 11 in dark (dark Amber 11 is yellow and would read as ready). --edge: a field's border, step 9 since
-    step 8 is under 3:1 against the ground. --solid/--onsolid:
+    step 8 is under 3:1 against the ground. --solid/--on-solid:
     the primary button, the selected tab and a ticked box, Indigo 9 with white text in both themes. --onfill: text on
     the step-11 fills (red, late, the accent as a fill), pale in dark mode so they take dark text. --onyel: ink on
     safety yellow, the same in both themes. --raised/--raised2: the ground and inner ground of menus, dialogs and
@@ -23,11 +23,12 @@
  --ink:var(--slate-12);--mute:var(--slate-11);
  --line:var(--slate-6);--hair:var(--slate-7);
  --edge:var(--slate-9);--conc:var(--slate-7);
- --accent:var(--indigo-11);--accentbg:var(--indigo-3);
- --solid:var(--indigo-9);--solidhi:var(--indigo-10);--onsolid:#fff;
+ --accent:var(--indigo-11);--accent-soft:var(--indigo-3);--accent-line:var(--indigo-6);
+ --solid:var(--indigo-9);--solid-hover:var(--indigo-10);--on-solid:#fff;
  /* --onyel is light Slate 12 in both themes (safety yellow doesn't change), so it is written out. */
- --yel:var(--yellow-9);--onyel:#1c2024;--onfill:light-dark(#fff,var(--slate-1));
- --red:var(--red-11);--redbg:var(--red-3);
+ --yel:var(--yellow-9);--yel-soft:var(--yellow-3);--onyel:#1c2024;--onfill:light-dark(#fff,var(--slate-1));
+ /* -soft: a state's tinted ground (step 3) for callouts and ghosts; the state colour stays for text and borders. */
+ --red:var(--red-11);--red-soft:var(--red-3);--ok-soft:var(--grass-3);
  --ok:var(--grass-11);--late:light-dark(var(--brown-11),var(--orange-11));
  --doing:var(--blue-11);--todo:light-dark(var(--slate-9),var(--slate-10));
  --FS:var(--ink);--SS:light-dark(color-mix(in srgb,var(--teal-11) 80%,var(--teal-12)),var(--teal-11));--FF:var(--violet-11);
@@ -49,10 +50,10 @@
  /* Spacing, a 4px base (s1 the 2px hairline gap) */
  --s1:2px;--s2:4px;--s3:8px;--s4:12px;--s5:16px;--s6:24px;--s7:32px;
  /* Radius */
- --r-sm:3px;--r-md:6px;--r-lg:8px;--r-pill:999px;
+ --r-1:4px;--r-2:6px;--r-3:8px;--r-full:9999px;
  /* Type. Map text scales with the map zoom: calc(var(--t-sm)*var(--z,1)). */
  --font:system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;--mono:ui-monospace,Menlo,Consolas,monospace;
- --t-xs:12px;--t-sm:13px;--t-md:14px;--t-lg:16px;--t-xl:20px;--t-2xl:24px;
+ --t-xs:12px;--t-sm:13px;--t-md:14px;--t-lg:16px;--t-xl:20px;
  /* Weights: regular for text, medium for labels, headings and controls, bold for numbers and state words only. */
  --w-regular:400;--w-medium:600;--w-bold:700;
  /* Control heights: --ctl in dialogs and menus, --ctl-sm in panels, toolbars and the grid, --ctl-xs for chips and
@@ -65,8 +66,9 @@
  --e2:0 12px 32px color-mix(in srgb,var(--shade) 36%,transparent);
  --e3:0 24px 60px color-mix(in srgb,var(--shade) 50%,transparent);
  /* Rings drawn with box-shadow: --ring-on a pressed part of the summary bar (a ground gap, then the accent), --crit-halo
-    the yellow halo round critical-path bars, milestones and externals. */
- --ring-on:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent);--crit-halo:0 0 0 3px var(--yel);
+    the yellow halo round critical-path bars, milestones and externals. --sel-bar: the one marker of a selected row
+    (Releases, Quick find, the rail's plans), an accent bar at its left edge. */
+ --ring-on:0 0 0 2px var(--bg),0 0 0 3.5px var(--accent);--crit-halo:0 0 0 3px var(--yel);--sel-bar:inset 3px 0 0 var(--accent);
  /* Focus and motion */
  --focus:2px solid var(--accent);--dur:.18s;
  /* Layers (z-index), one scale for the page, lowest first: the sticky toolbar and app bar, side panels (an .aux panel
