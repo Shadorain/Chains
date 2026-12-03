@@ -1,7 +1,7 @@
 # web/ architecture
 
-How the React app is put together, the rules every surface follows, and where each classic surface landed. Read
-`docs/DESIGN.md` for the look and `docs/ARCHITECTURE.md` for the model and the server.
+How the React app is put together and the rules every surface follows. What each part does (data flow, the store,
+the map's drag layer, the server): `docs/ARCHITECTURE.md`. The look: `docs/DESIGN.md`.
 
 ## Layout
 
@@ -9,10 +9,11 @@ How the React app is put together, the rules every surface follows, and where ea
 web/
   index.html            page template: theme script, app.css, <!--sprite--> (filled from src/sprite.svg), #root, app.js
   scripts/build.ts      Bun.build → dist/ (iife app.js, app.css joined from src/styles/); --watch rebuilds on change
+  scripts/radix.ts      generates src/styles/radix.css from @radix-ui/colors
   src/
     styles/             every style: radix.css (generated), tokens.css, then one file per part; palette.ts PAL (docs/DESIGN.md)
-    main.tsx            createRoot + boot()
-    App.tsx             the classic <body>: #app (rail, scrim, main), #dr, #hp, dialogs, #toast
+    main.tsx            createRoot + boot(); StrictMode in the development build
+    App.tsx             the page's body: #app (rail, scrim, main), #dr, #hp, dialogs, #toast
     model/              pure TypeScript, no React, no DOM (golden-tested)
       types.ts          Plan, Item, Link, Computed, ViewCtx…
       core.ts           constants, dates, mk, sample, blank, norm, tkUrl…
@@ -31,20 +32,22 @@ web/
       sizes.ts          panel, column, step and timeline sizes; hscroll.ts sideways scrolling; cell.ts small shared cells
       api.ts            the HTTP API (unchanged paths and shapes), download()
       prefs.ts          every planner.* localStorage key, theme
-    ui/                 Icon (the sprite), menus (Radix patterns), back (focus return)
+    ui/                 Dialog (the modal shell), menus (Radix patterns), controls (icon button, panel header, segmented
+                        control, check row, date flag), Icon (the sprite), back (focus return)
     surfaces/           one file per surface: Rail, Main (app bar, summary, toolbar, tabs), Map (+ mapLayout, mapDrag),
                         Timeline, Grid, Gantt, Releases, Editor (+ ItemEditor, ReleaseEditor, PlanSettings, edparts),
                         PanelEdge, History, Import, Find, Keys, Sync, Settings, Integrations; rowbits holds row pieces
                         the views share
   test/                 golden.test.ts (model, links, items, exports) and import.test.ts (import, sync) against the
-                        classic page's model files, frozen in test/classic/ and run in node:vm
+                        classic page's model files, frozen in test/classic/ and run in node:vm; styles.test.ts
+                        (radix.css is generated, the palette)
 ```
 
 ## Where a surface goes
 
 One file in `src/surfaces/`, named after the surface (`Map.tsx`, `Editor.tsx`, `Grid.tsx`, `Gantt.tsx`, `Releases.tsx`,
-`History.tsx`, `Import.tsx`, `Find.tsx`). It renders into the container the shell already has, keeping the classic
-ids:
+`History.tsx`, `Import.tsx`, `Find.tsx`). It renders into the container the shell already has, keeping the ids the
+classic page had:
 
 | Surface | Container (in) | Shown when |
 |---|---|---|
@@ -78,17 +81,16 @@ touch the DOM) goes in `src/model/` with a golden test, never in a component.
 
 | Change | Call | Undo | Saved |
 |---|---|---|---|
-| A plan edit (rule 4) | `mutate((S, C) => { … })` | one step | yes, debounced |
+| A plan edit (AGENTS.md rule 5) | `mutate((S, C) => { … })` | one step | yes, debounced |
 | Typing in a plan field | `beginEdit()` on focus, `soft(S => { … })` on input | one step per field visit | yes |
 | View fields kept in the plan (`collapsed`, `msCollapsed`…, VIEW_KEYS in server/config.ts) | `editView((S, C) => { … })` | no | yes, no new rev |
 | View state | `setView({ … })` | no | no (except `S.view`) |
 | A per-browser preference | a setter in `store.ts` (`setLines`, `setTheme`, `setFlt`…) writing `prefs.ts` keys | no | localStorage |
 
-- `mutate()` edits `S` in place, then recomputes `C` (the classic `render()` minus drawing), publishes and schedules a
-  save. Return values pass through.
+- `mutate()` edits `S` in place, then recomputes `C`, publishes and schedules a save. Return values pass through.
 - `soft()` publishes `S` at once (the field shows what was typed) with the last `C`, and recomputes 180 ms later. Only
   for value changes, never structure (adding, deleting, moving items).
-- Saving follows `store.js` exactly: `PUT /api/plans/:id` with `base_rev`; 409 opens the conflict dialog and holds
+- Saving: `PUT /api/plans/:id` with `base_rev`; 409 opens the conflict dialog and holds
   autosave until Load or Keep; 404 stops saving; 5xx and network errors retry after 5 s. `flush()` waits for a save in
   flight; call it before anything that reads the saved plan on the server (Save version, Live sync).
 - New preferences: add the key to `K` in `prefs.ts` under `planner.` (AGENTS.md: stored names keep "planner").
@@ -131,7 +133,7 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 ## Adding checks
 
 - Model: a case in `test/golden.test.ts`. Load the classic function into the vm context (`classic()`, or slice it from
-  its file as `classicExport()` does) and compare canonical output with `toEqual`.
+  its file as `slice()` in `test/import.test.ts` does) and compare canonical output with `toEqual`.
 - Deliberate divergences from the classic code, each with its own test instead of a golden comparison:
   - Import and Live sync key lookups by names from the file or tracker (objectives, features, releases, rows) in `Map`s.
     Classic `import.js` uses plain `{}`, so a row named `__proto__` writes onto `Object.prototype`
@@ -141,27 +143,9 @@ Radix parts are unstyled; the classic classes style them. Two patterns, in `src/
 - Visual: add a `State` to `STATES` in `tests/visual/shoot.ts`. Run `bun run shoot -- --old <reference> --new <this build> --only <state>`; a state passes at
   ≤0.1% differing pixels. Look at `<state>-<theme>-<width>-diff.png` (red: different, yellow: sub-pixel shift).
 
-## Port checklist
+## Where the classic code went
 
-Every classic surface was ported (R2) before the classic page was removed (R3). Where each one landed:
-
-| Surface | Classic sources | React |
-|---|---|---|
-| Shell: rail, app bar, summary, toolbar, menus, Legend, zoom, full screen | `index.html`, `wiring.js`, `handlers.js` | `Rail.tsx`, `Main.tsx`, `ui/menus.tsx` |
-| Settings and Integrations | `wiring.js`, `sync.js` (intRender…) | `Settings.tsx`, `Integrations.tsx` |
-| Map, links, drags, sizes, timeline | `map.js`, `links.js`, `drag.js`, `sizes.js`, `scroll.js` | `Map.tsx`, `mapLayout.tsx`, `mapDrag.ts`, `Timeline.tsx`, `state/sizes.ts`, `state/hscroll.ts`, `model/links.ts` |
-| Editor drawer and Plan settings | `editor.js`, `handlers.js`, `actions.js` | `Editor.tsx`, `ItemEditor.tsx`, `ReleaseEditor.tsx`, `PlanSettings.tsx`, `edparts.tsx`, `PanelEdge.tsx`, `state/items.ts`, `model/items.ts` |
-| Live sync and Send changes | `sync.js` | `Sync.tsx` (`LiveSync` in Plan settings, `SyncRunner`), `model/sync.ts` |
-| Grid | `grid.js` | `Grid.tsx` |
-| Gantt | `views.js` renderGantt, `map.js` renderTimeline | `Gantt.tsx`, `Timeline.tsx` |
-| Releases list and page | `views.js` | `Releases.tsx`, `state/releases.ts` |
-| History and Save version | `history.js`, `wiring.js` | `History.tsx` |
-| Import (CSV, xlsx, Jira, plan files, backups) | `import.js` | `Import.tsx`, `model/import.ts` |
-| Quick find and the shortcuts panel | `find.js` | `Find.tsx` |
-| Page keys (L, T, Ctrl/Cmd Z, Ctrl/Cmd K, `/`, `?`, Esc) | `handlers.js`, `find.js`, `sizes.js` | `Keys.tsx`; drags cancel on Esc first (capture listeners in `mapDrag.ts` and `Timeline.tsx`) |
-| Downloads | `actions.js` | `model/export.ts`, `state/api.ts` download |
-| Toasts | `actions.js` toast | `store.ts` `toast`, `toastClear` |
-| Re-render on resize | `wiring.js` ResizeObserver | `Map.tsx`, `Gantt.tsx` |
-
-Checks: `tests/ui/smoke.mjs` carries every check the classic page's smoke test had, and `tests/visual/shoot.ts`
-covers each surface's states.
+The classic page (plain scripts, no build step) was ported surface by surface, then removed. Each file's opening
+comment names the classic functions it replaces; the frozen copies in `test/classic/` are only for the golden tests.
+`tests/ui/smoke.mjs` carries every check the classic page's smoke test had, and `tests/visual/shoot.ts` covers each
+surface's states.

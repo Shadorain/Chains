@@ -1,10 +1,10 @@
 // The one store: the plan S, computed C, the open plan, the plan list, saving, and every piece of view state.
 // Components read it through the hooks in hooks.ts and change it only through the actions here:
-// - mutate(fn): every plan edit (AGENTS.md rule 4). Takes an Undo snapshot, recomputes, autosaves.
+// - mutate(fn): every plan edit (AGENTS.md rule 5). Takes an Undo snapshot, recomputes, autosaves.
 // - beginEdit() + soft(fn): typing in a field. One Undo snapshot per field visit, a debounced recompute and save.
 // - setView(patch): view-only state (selection, filters, zoom…). Never saved with the plan, never in Undo.
-// Saving, conflicts and the change log follow store.js exactly: PUT with base_rev, 409 opens the conflict dialog and
-// holds autosave, the server keeps view-only saves without a new rev and writes the field-level change log.
+// Saving: PUT with base_rev, 409 opens the conflict dialog and holds autosave; the server keeps view-only saves without
+// a new rev and writes the field-level change log (docs/ARCHITECTURE.md, Saving).
 import { blank, norm, sample } from '../model/core';
 import { FST, recalc } from '../model/compute';
 import type { Computed, Flt, Plan, ViewCtx } from '../model/types';

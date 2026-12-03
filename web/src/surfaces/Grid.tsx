@@ -1,6 +1,6 @@
 // The Grid view (grid.js): the plan as a spreadsheet. Arrow keys and Tab move the selected cell (Tab leaves the Grid
 // past either end), Enter, F2, a double click or a second click edits it. Each cell editor keeps its own local value
-// while it's open (AGENTS.md gotcha), and commits once on Enter, Tab, change (selects) or blur.
+// while it's open (web/ARCHITECTURE.md, Reading state), and commits once on Enter, Tab, change (selects) or blur.
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent } from 'react';
 import { clampLag, dn, fd, KIND, lagTxt, link, mk, nid, okd, todayIso, XS, XSL } from '../model/core';
 import { downOf, held, idk, lateHeld, lvlOf, prioPut, rowsVisible, tasksUnder } from '../model/compute';

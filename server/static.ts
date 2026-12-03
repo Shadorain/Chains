@@ -7,7 +7,7 @@ import { extname, join, posix, sep } from "node:path";
 const pyBasename = (p: string) => p.slice(p.lastIndexOf("/") + 1);
 
 export interface StaticFiles {
-  /** The file's bytes for a request path's `rel` (no leading slash), applying server.py's rules, or null for 404. */
+  /** The file's bytes for a path's `rel` (no leading slash), applying the Python server's rules, or null for 404. */
   resolve(rel: string): { data: Uint8Array; name: string } | null;
   read(rel: string): string | null;
 }
@@ -72,7 +72,7 @@ export function embeddedFiles(map: Record<string, string>): StaticFiles {
   };
 }
 
-// mimetypes.guess_type for what the page ships, with .js and .css pinned as server.py pins them.
+// mimetypes.guess_type for what the page ships, with .js and .css pinned as the Python server pinned them.
 const TYPES: Record<string, string> = {
   ".html": "text/html", ".htm": "text/html", ".css": "text/css", ".js": "application/javascript", ".mjs": "text/javascript",
   ".json": "application/json", ".svg": "image/svg+xml", ".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",

@@ -15,7 +15,7 @@ labels: enhancement
 ## Done when
 
 - [ ] <!-- observable result -->
-- [ ] Works in Map, Grid and Gantt (or say which views it applies to)
+- [ ] Works in Map, Grid, Gantt and Releases (or say which views it applies to)
 - [ ] Old plans still load
 
 ## Notes for the agent

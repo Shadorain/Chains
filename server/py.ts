@@ -1,11 +1,11 @@
-// Python semantics the port depends on, so replies, stored JSON and change-log text match server.py byte for byte:
+// Python semantics the port depends on, so replies, stored JSON and change-log text match the Python server's exactly:
 // json.dumps formatting, str()/repr(), truthiness, str.strip(), urllib.parse and int() parsing.
 
-/** Raised where server.py raises ValueError: the request handler turns it into a 400 with this message. */
+/** Raised where the Python server raised ValueError: the request handler turns it into a 400 with this message. */
 export class ValueErr extends Error {}
 
 export type Dict = Record<string, unknown>;
-// A value read out of parsed JSON whose shape server.py checks at runtime (isinstance, or by failing with
+// A value read out of parsed JSON whose shape the Python server checked at runtime (isinstance, or by failing with
 // AttributeError/TypeError). The port keeps those checks at the same places instead of declaring shapes up front.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export type PyVal = any;
@@ -348,7 +348,7 @@ export function unquote(s: string): string {
   });
 }
 
-/** parse_qs(q) reduced to its last value per name, as server.py's {k: v[-1]}; blank values are dropped. */
+/** parse_qs(q) reduced to its last value per name, as the Python server's {k: v[-1]}; blank values are dropped. */
 export function parseQs(q: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const part of q.split("&")) {
@@ -383,7 +383,7 @@ export const urlencode = (q: [string, unknown][]) => q.map(([k, v]) => quotePlus
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const p2 = (n: number) => String(n).padStart(2, "0");
 
-/** time.strftime with the C locale, local time, for the few formats server.py uses. */
+/** time.strftime with the C locale, local time, for the few formats the Python server used. */
 export function strftime(fmt: string, secs = now()): string {
   const d = new Date(secs * 1000);
   return fmt.replace(/%([YmdHMSb])/g, (_, c: string) => {

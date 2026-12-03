@@ -4,11 +4,12 @@
 //     relyk-chains --port 9000 --data /srv/planner-data
 //     relyk-chains --host 0.0.0.0       # let other machines on the network in
 //     relyk-chains --open               # also open it in the default browser
-//     relyk-chains --integrations       # allow live links to Jira (the only outside calls it ever makes)
+//     relyk-chains --integrations --integrations-admin-token-file <file>
+//                                       # allow live links to Jira, GitHub or GitLab (the only outside calls it makes)
 //
-// From source: bun run server/main.ts. Environment variables PLANNER_HOST, PLANNER_PORT, PLANNER_DATA,
-// PLANNER_COALESCE_SECONDS, PLANNER_BACKUPS, PLANNER_INTEGRATIONS=1 and PLANNER_INTEGRATIONS_ADMIN_TOKEN do the
-// same. They and the planner.db file name keep the app's old name on purpose, so existing installs carry on working.
+// From source: bun run server/main.ts. --help lists every flag; each but --open has a PLANNER_* environment variable
+// (config.ts). They and the planner.db file name keep the app's old name on purpose, so existing installs carry on
+// working.
 import { createHash } from "node:crypto";
 import { lookup, lookupService } from "node:dns/promises";
 import { readFileSync, statSync } from "node:fs";
@@ -24,7 +25,7 @@ import { inlineScriptCsp } from "./security";
 import { diskFiles, embeddedFiles } from "./static";
 
 const embedded = globalThis.__RELYK_EMBED;
-// server.py's ROOT: the folder of the program, so the default data folder sits beside it.
+// The Python server's ROOT: the folder of the program, so the default data folder sits beside it.
 const ROOT = embedded ? dirname(process.execPath) : resolve(import.meta.dir, "..");
 
 /** sys.exit(msg): the message on stderr, status 1. */
@@ -153,7 +154,7 @@ async function main(): Promise<void> {
     port: a.port,
     // A stalled client must not hold a connection forever.
     idleTimeout: 30,
-    // The handler refuses bodies over MAX_BODY itself (by Content-Length, before reading), with server.py's 400.
+    // The handler refuses bodies over MAX_BODY itself (by Content-Length, before reading), with Python's 400.
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     development: false,
     fetch: handle,

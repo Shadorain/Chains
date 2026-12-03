@@ -1,4 +1,4 @@
-// The model's shapes, as norm() leaves them. Ported from tests/types/globals.d.ts; keep the two in step until R3.
+// The model's shapes, as norm() leaves them.
 
 export type ItemType = 'obj' | 'feat' | 'task' | 'ms' | 'ext';
 export type LinkType = 'FS' | 'SS' | 'FF' | 'SF';

@@ -49,7 +49,8 @@ To keep it running in the background, starting by itself:
 
 ## Options
 
-Flags go after the program's name; each has an environment variable too.
+Flags go after the program's name; each but `--open` has an environment
+variable too. `--help` lists them.
 
 | Flag | Variable | Default | What it does |
 |---|---|---|---|
@@ -103,8 +104,8 @@ docker run -d ... -p 8080:8080 -e PLANNER_ALLOWED_HOSTS=planner.corp ...   # sam
   one. Any version can be restored (the state before is kept too) or downloaded.
 - **Change log**: one line per changed field, with who and when. Each item's
   editor has its own *Change history*.
-- **Names**: set *Your name* in the account menu (the round button at the top
-  right). It is sent with each save and shown in history.
+- **Names**: set *Your name* in the account menu (the round button at the foot
+  of the sidebar) or in *Settings*. It is sent with each save and shown in history.
 
 ## Import and export
 
@@ -137,8 +138,8 @@ docker run -d ... -p 8080:8080 -e PLANNER_ALLOWED_HOSTS=planner.corp ...   # sam
 
 ## Moving plans to and from Jira
 
-Everything goes through files; the app never talks to Jira itself, so it still
-works on a network with no Jira access.
+This route goes through files, so it works on a network with no Jira access.
+For a live link that the server keeps in step, see *Integrations*.
 
 **From Jira.** In Jira (Cloud or Data Center), search for the issues you want and
 choose *Export* > *Export CSV (all fields)*. In Relyk Chains, choose *Import* and
@@ -204,8 +205,7 @@ openssl rand -base64 24 > admin-token && chmod 600 admin-token
 ```
 
 - **The server makes every call, never the browser.** Without `--integrations`
-  it makes none; *Settings* > *Integrations* says how to turn them on (and,
-  opened from disk, that they need the server).
+  it makes none; *Settings* > *Integrations* says how to turn them on.
 - **Set it up in *Settings* > *Integrations* > *Jira*** (unlock first, see
   below). Pick the deployment with the tabs, **Cloud** or **Data Center/Server**;
   only that one's fields show and are used. Cloud: your site's
@@ -421,16 +421,20 @@ agents alike. Then read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md),
 ```sh
 bun install                    # dev tools and the page's packages (web/ too)
 bun run dev                    # page rebuilt on change, server from source on :8090 with .data-dev
-bun run test                   # server unit tests and the page's golden tests
+bun run test                   # server unit tests, the page's golden and style tests
 bun run typecheck              # tsc over server/, scripts/ and web/
+bun run lint                   # ESLint, then Ruff over tests/*.py (install Ruff once: pipx install ruff)
 bun run build                  # the page, then the five binaries and SHA256SUMS, into dist/
-python3 -m unittest discover -s tests -v       # the API contract suite against the server from source
-PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64 python3 -m unittest discover -s tests   # the same against a binary
-cd tests/ui && npm ci --ignore-scripts && node smoke.mjs   # UI smoke test (Node 18+); takes PLANNER_SERVER_CMD too
+bun scripts/build.ts linux-x64 # one binary only (linux-arm64, windows-x64, darwin-arm64, darwin-x64)
+bun run test:api               # the API contract suite against the server from source
+PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64 bun run test:api   # the same against a binary
+bun run test:ui                # UI smoke test in jsdom (Node 18+); takes PLANNER_SERVER_CMD too
 ```
 
-Python (3.8+, standard library) and Node are needed only to run those tests,
-never to run Relyk Chains.
+Building needs Bun 1.4 or later; cross-compiling downloads each target's Bun
+runtime once. Python (3.8+, standard library) and Node are needed only to run
+the tests, never to run Relyk Chains. The screenshot comparison is in
+[web/README.md](web/README.md).
 
 ## API
 
