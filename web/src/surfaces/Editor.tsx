@@ -69,7 +69,8 @@ export function Editor({ openSettings }: { openSettings: () => void }) {
   if (v.calOpen && !it && !rx) body = <PlanSettings S={S} openSettings={openSettings} />;
   else if (rx) body = <ReleaseEditor key={rx.r.id} C={C} v={v} rx={rx} />;
   else if (it) body = <ItemEditor key={it.id} S={S} C={C} v={v} it={it} />;
-  return <aside id="dr" ref={ref} className={'panel' + (open ? ' open' : '')} aria-label="Edit item">{body}{open ? <FocusProbe box={ref} onGone={x => { gone.current = x }} /> : null}</aside>;
+  // The probe comes first: React removes children in order, so it reads focus before the fields go.
+  return <aside id="dr" ref={ref} className={'panel' + (open ? ' open' : '')} aria-label="Edit item">{open ? <FocusProbe box={ref} onGone={x => { gone.current = x }} /> : null}{body}</aside>;
 }
 /** Records, as the drawer's fields unmount and before the commit removes them, whether focus was in them. */
 function FocusProbe({ box, onGone }: { box: React.RefObject<HTMLElement | null>; onGone: (inside: boolean) => void }) {
