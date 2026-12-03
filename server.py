@@ -65,7 +65,8 @@ CREATE INDEX IF NOT EXISTS ix_changes_item ON changes(plan_id, item_id, id);
 """
 
 CFG = {"data": None, "coalesce": 120, "allowed": set(), "any_host": False, "backups": 14, "csp": None,
-       "integrations": False, "admin_token": "", "admin_from": "", "pull_timeout": 120, "sync_gap": 30}
+       "integrations": False, "admin_token": "", "admin_from": "", "pull_timeout": 120, "sync_gap": 30,
+       "user_header": "", "users": {}}
 WRITE_METHODS = ("POST", "PUT", "PATCH", "DELETE")
 # Plan keys that are only how one viewer looks at the plan; changing them alone is not an edit.
 VIEW_KEYS = ("view", "relOpen", "msCollapsed", "extCollapsed", "relCollapsed", "tl", "sample")
@@ -1544,6 +1545,20 @@ class Api(BaseHTTPRequestHandler):
 
     # helpers
     def user(self):
+        """Who is asking. With --trust-user-header, the sign-in proxy's header (its --users display name if it has
+        one), or None when the request doesn't carry exactly one; X-User is ignored. Else the page's X-User."""
+        h = CFG["user_header"]
+        if h:
+            got = self.headers.get_all(h) or []
+            # Two copies mean the proxy passed on one the client sent instead of replacing it: trust neither.
+            u = got[0].strip() if len(got) == 1 else ""
+            if not u:
+                return None
+            try:  # http.server reads headers as Latin-1; proxies send UTF-8
+                u = u.encode("latin-1").decode("utf-8")
+            except UnicodeError:
+                pass
+            return (CFG["users"].get(u.lower()) or u)[:80]
         u = unquote(self.headers.get("X-User", "") or "").strip()
         return (u or "unknown")[:80]
 
@@ -1630,6 +1645,11 @@ class Api(BaseHTTPRequestHandler):
             if method != "GET":
                 return self.fail(405, "Method not allowed", close=True)
             return self.serve_static(url.path)
+        user = self.user()
+        # Health stays open so container health checks and the page's first probe work without a sign-in.
+        if user is None and parts[1:] != ["health"]:
+            return self.fail(401, "Not signed in: this server takes your name from the sign-in proxy's %s header, "
+                                  "and this request has no single one" % CFG["user_header"], close=True)
         # Read the body before taking the lock, and answer after releasing it, so one slow
         # client can't stall everyone.
         try:
@@ -1643,13 +1663,13 @@ class Api(BaseHTTPRequestHandler):
         try:
             # Integration calls wait on outside servers, so they take LOCK only around their own reads and writes.
             if parts[1:2] == ["integrations"] or (len(parts) == 4 and parts[1] == "plans" and parts[3] in ("sync", "push")):
-                res = self.route_int(method, parts[1:], q, b)
+                res = self.route_int(method, parts[1:], q, b, user)
             else:
                 with LOCK:
                     con = db()
                     try:
                         with con:
-                            res = self.route(method, parts[1:], q, b, con)
+                            res = self.route(method, parts[1:], q, b, con, user)
                     finally:
                         con.close()
         except ValueError as e:
@@ -1659,12 +1679,15 @@ class Api(BaseHTTPRequestHandler):
             res = {"error": "Server error"}, 500
         self.send_json(res[0], res[1])
 
-    def route(self, method, p, q, b, con):
+    def route(self, method, p, q, b, con, user):
         """Return (body, status). Runs inside the transaction; the caller sends after commit."""
-        user = self.user()
         err = lambda code, msg, **extra: (dict(error=msg, **extra), code)
         if p == ["health"]:
-            return {"ok": True, "version": VERSION}, 200
+            h = {"ok": True, "version": VERSION}
+            if CFG["user_header"]:
+                # The page shows this name, read only, instead of the one typed in Your name.
+                h.update(signin=True, user=user)
+            return h, 200
         if p == ["plans"] and method == "GET":
             arch = q.get("archived") == "1"
             rows = con.execute("SELECT * FROM plans WHERE archived=? ORDER BY updated DESC", (1 if arch else 0,)).fetchall()
@@ -1782,9 +1805,8 @@ class Api(BaseHTTPRequestHandler):
         # Behind a reverse proxy every client shares the proxy's address, so a lockout there locks out everyone.
         return admin_check(self.client_address[0], (self.headers.get("X-Admin-Token") or "").strip())
 
-    def route_int(self, method, p, q, b):
+    def route_int(self, method, p, q, b, user):
         """Integration endpoints. Returns (body, status); provider calls run without LOCK."""
-        user = self.user()
         err = lambda code, msg, **extra: (dict(error=msg, **extra), code)
 
         def tx(fn):
@@ -2015,6 +2037,13 @@ def main():
                     help="Seconds one sync may take in total before the server gives up on it")
     ap.add_argument("--integrations-sync-gap", type=int, default=int(os.environ.get("PLANNER_INTEGRATIONS_SYNC_GAP", "30")),
                     help="Seconds between two manual syncs of the same issues")
+    ap.add_argument("--trust-user-header", default=os.environ.get("PLANNER_USER_HEADER", ""),
+                    help="Take each person's name from this header, set by a sign-in proxy (e.g. Remote-User), instead of the "
+                         "name typed in the page; requests without it get 401. Only safe when nothing but that proxy can reach "
+                         "the server, and the proxy replaces any copy of the header a browser sends")
+    ap.add_argument("--users", default=os.environ.get("PLANNER_USERS", ""),
+                    help="With --trust-user-header: a JSON file of sign-in names to display names, "
+                         "{\"alex@agency.mil\": \"Alex Kim\"}; anyone not in it is shown by their sign-in name")
     a = ap.parse_args()
     # Everything the server writes (planner.db, its WAL, backups, the secrets file) is for its own account only.
     os.umask(0o077)
@@ -2046,6 +2075,26 @@ def main():
                          else "env" if CFG["admin_token"] else "")
     CFG["pull_timeout"] = max(5, a.integrations_pull_timeout)
     CFG["sync_gap"] = max(0, a.integrations_sync_gap)
+    hdr = a.trust_user_header.strip()
+    if hdr and not re.fullmatch(r"[A-Za-z0-9!#$%&'*+.^_`|~-]+", hdr):
+        sys.exit("--trust-user-header needs a header name, such as Remote-User, not %r." % hdr)
+    if hdr.lower() == "x-user":
+        sys.exit("--trust-user-header can't be X-User: the page sends that header itself with whatever name is typed. "
+                 "Use the header your sign-in proxy sets, such as Remote-User.")
+    CFG["user_header"] = hdr
+    if a.users:
+        if not hdr:
+            sys.exit("--users maps sign-in names to display names, so it needs --trust-user-header too.")
+        try:
+            with open(a.users, encoding="utf-8") as fh:
+                names = json.load(fh)
+        except (OSError, ValueError) as e:
+            sys.exit("Can't read the users file %s: %s" % (a.users, e))
+        if not isinstance(names, dict) or not all(isinstance(k, str) and isinstance(v, str) for k, v in names.items()):
+            sys.exit("The users file %s must be one JSON object of sign-in name to display name, "
+                     "like {\"alex@agency.mil\": \"Alex Kim\"}." % a.users)
+        # Sign-in names match whatever their case: proxies differ in how they spell an email address.
+        CFG["users"] = {k.strip().lower(): v.strip() for k, v in names.items() if v.strip()}
     short = ("--integrations needs an admin token of at least 16 characters, from PLANNER_INTEGRATIONS_ADMIN_TOKEN or "
              "--integrations-admin-token-file (--integrations-admin-token also works, but shows it in the process list). "
              "Without it anyone who can open the app could point the server at another address or turn writing on. "
@@ -2074,6 +2123,9 @@ def main():
     srv = ThreadingHTTPServer((a.host, a.port), Api)
     shown = "localhost" if a.host in ("127.0.0.1", "0.0.0.0") else a.host
     print("Relyk Chains %s running at http://%s:%d  (data: %s)" % (VERSION, shown, a.port, CFG["data"]), flush=True)
+    if hdr:
+        print("Names in History come from the sign-in proxy's %s header%s." %
+              (hdr, " (display names from %s)" % a.users if a.users else ""), flush=True)
     print("Press Ctrl+C to stop.", flush=True)
     if a.open:
         import webbrowser

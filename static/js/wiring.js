@@ -115,18 +115,25 @@ $('#plan-q').addEventListener('input',Store.renderPlans);
 $('#show-arch').onclick=async()=>{Store.showArch=!Store.showArch;$('#rail-plans').open=true;if(Store.showArch){try{Store.archList=await Store.db.list(true)}catch(e){Store.archList=[]}}Store.renderPlans()};
 $('#new-plan').onclick=async()=>{await Store.newPlan(Core.blank(),'Untitled plan');Core.ttl.focus();Core.ttl.select()};
 $('#imp-file').onclick=()=>{$('#app').classList.remove('railopen');Import.openImport()};
-// Your name: in the account menu and in Settings, both kept in step and saved per browser.
+// Your name: in the account menu and in Settings, both kept in step and saved per browser. When the server takes names
+// from a sign-in proxy (Store.db.signin), both show that name read only.
 for(const id of ['me','ap-me']){
  const f=$('#'+id);
  f.addEventListener('input',()=>{for(const o of [$('#me'),$('#ap-me')])if(o!==f)o.value=f.value;meBtn()});
- f.addEventListener('change',()=>{Store.LS.set('planner.user',f.value.trim());Actions.toast('Name saved. Your next changes will show it in History.')});
+ f.addEventListener('change',()=>{if(f.readOnly)return;Store.LS.set('planner.user',f.value.trim());Actions.toast('Name saved. Your next changes will show it in History.')});
+}
+function meLoad(){
+ const si=Store.db.signin,n=si?Store.db.who:Store.LS.get('planner.user')||'';
+ for(const f of [$('#me'),$('#ap-me')]){f.value=n;f.readOnly=si;f.title=si?'From your sign-in. The server records your changes under this name.':''}
+ $('#me-h').textContent=!si?'Shown next to your changes in History.':n?'From your sign-in. Shown next to your changes in History.':'Your sign-in did not reach the server. Reload the page, or sign in again.';
+ meBtn();
 }
 // The account button at the foot of the rail: the viewer's initials and name, or a person icon with a small dot and
 // "Add your name" while no name is set.
 function meBtn(){
  const n=$('#me').value.trim(),ini=n.split(/\s+/).slice(0,2).map(w=>w[0]).join('').toUpperCase(),b=$('#acct-btn');
  $('#avi').innerHTML=ini?esc(ini):icn('user');$('#me-n').textContent=n||'Add your name';b.classList.toggle('nudge',!n);
- b.title=n?`${n}: your name, theme and connection`:'Add your name, and choose a theme';b.setAttribute('aria-label',b.title);
+ b.title=n?(Store.db.signin?`Signed in as ${n}: theme and connection`:`${n}: your name, theme and connection`):'Add your name, and choose a theme';b.setAttribute('aria-label',b.title);
 }
 // Settings (decisions 34, 40): the viewer's own preferences and where plans are kept, from the rail's footer or the
 // account menu, one section at a time; the last one shown opens again. Plan settings (openCal) stay with the plan, under More.
@@ -214,7 +221,7 @@ const ro=new ResizeObserver(()=>{if(C&&Math.abs(Core.views.clientWidth-Store.las
 ro.observe(Core.views);
 Store.boot();
 const ns={
- apClose,apTab,fltLoad,meBtn,menuClose,menuSet,renderFlt,rowsLoad,verOpen,
+ apClose,apTab,fltLoad,meLoad,menuClose,menuSet,renderFlt,rowsLoad,verOpen,
  // State: other files read and set these through the namespace.
  get menuOn(){return menuOn},set menuOn(v){menuOn=v}
 };
