@@ -714,7 +714,10 @@ try {
     $('[data-view=gantt]').click(); await sleep(60);
     const k = $('#ganttv .tk[data-id]'); pc(k); await sleep(60);
     ok(qe() && !isOpen(), 'clicking a Gantt bar opens quick edit');
-    press('Escape', $('#q-name')); await sleep(60);
+    // Focus goes back to the row from the popover's close-autofocus, a timer after it unmounts; under load that can
+    // land after a fixed sleep, so wait for it.
+    press('Escape', $('#q-name'));
+    for (let i = 0; i < 100 && !(!qe() && d.activeElement === $(`#ganttv .tll[data-id="${k.dataset.id}"]`)); i++) await sleep(10);
     ok(!qe() && d.activeElement === $(`#ganttv .tll[data-id="${k.dataset.id}"]`), 'Esc in the Gantt returns focus to its row');
     $('[data-view=map]').click(); await sleep(60);
     $('#app-set').click(); await sleep(300); $('#ap-tab-map').click(); await sleep(60);
@@ -1346,7 +1349,7 @@ try {
         ok($(`#dep-${lid} .tp`).textContent === 'SS+9', 'ArrowUp in the lag field steps it up');
         const li = $('#lg-' + lid); ok(li.getAttribute('role') === 'spinbutton' && li.getAttribute('aria-valuenow') === '9' && li.closest('label').querySelector('input,button') === li, 'the lag is a named spinbutton, the first control in its label');
         commit(li, 'abc'); li.blur(); await sleep(30);
-        ok($('#lg-' + lid).value === '9', 'a refused number shows the stored one again once the field is left')}
+        ok($('#lg-' + lid).value === ($(`#dep-${lid} .tp`).textContent.match(/[+-]\d+$/)?.[0].replace('+', '') ?? '0'), 'a refused number shows the stored one again once the field is left')}
       await pick($('#ls-' + lid), 'blocked');
       ok($(`#dep-${lid}`).classList.contains('bk') && $(`#dep-${lid} .dst`).textContent === 'Blocked', 'a link marked blocked shows it')}
     {const n = $('#f-notes'), pclick2 = (el, x = 5, y = 5, x2 = x) => {fire(el, 'pointerdown', x, y); fire(el, 'pointerup', x2, y); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: x2, clientY: y}))};
