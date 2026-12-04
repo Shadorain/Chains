@@ -6,6 +6,7 @@
 // allowance and the rev), Esc puts the block back, and a saved change gets a toast with Undo. Touch keeps scrolling.
 import type { PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidayDates, isoDay, workdays } from '../../../shared/dates';
+import { entryDays, shiftDays, type DaySpec } from '../../../shared/timeoff';
 import { pl } from '../model/core';
 import { cell } from '../state/cell';
 import { holidayYears, overridesOf } from '../state/holidays';
@@ -15,14 +16,14 @@ import { addMonth, dayRange } from './Ooo';
 
 /** The preview while a block is dragged: the entry at its new days (`o`, drawn even in a month it wasn't loaded
  * for, after the drag turned the month), the hint, and whether it may not go there. */
-export interface BlockDrag { id: number; start: string; end: string; hint: string; bad: boolean; o: OooEntry }
+export interface BlockDrag { id: number; start: string; end: string; days: DaySpec[]; hint: string; bad: boolean; o: OooEntry }
 export const oooDrag = cell<BlockDrag | null>(null);
 
 /** The entries a view draws for `ooo` (one person's or everyone's): the dragged one at its new days, added when the
  * month shown didn't load it; one that would overlap stays put. */
 export function withDrag(ooo: OooEntry[], pv: BlockDrag | null, person?: number): OooEntry[] {
   if (!pv || pv.bad) return ooo;
-  const moved = { ...pv.o, start: pv.start, end: pv.end };
+  const moved = { ...pv.o, start: pv.start, end: pv.end, days: pv.days };
   if (ooo.some(x => x.id === pv.id)) return ooo.map(x => (x.id === pv.id ? moved : x));
   return person === undefined || person === pv.o.person_id ? [...ooo, moved] : ooo;
 }
@@ -47,7 +48,14 @@ function clash(o: OooEntry, start: string, end: string): string {
   return x ? `Overlaps ${dayRange(x.start < start ? start : x.start, x.end > end ? end : x.end)}` : '';
 }
 
-const workText = (a: string, b: string) => pl(workdays(a, b, holidayDates(a, b, overridesOf(holidayYears.get()))), 'working day');
+const holOver = (a: string, b: string) => holidayDates(a, b, overridesOf(holidayYears.get()));
+
+/** The days `o` has at `start`–`end`, as the server will keep them (#207): moved, each keeps its type; resized, a new
+ * day takes the nearest day's. */
+function movedDays(o: OooEntry, start: string, end: string): DaySpec[] {
+  const k = dayNum(start)! - dayNum(o.start)!, moved = k !== 0 && dayNum(end)! - dayNum(o.end)! === k;
+  return entryDays(start, end, o.days.length ? (moved ? shiftDays(o.days, k) : o.days) : null, 'pto', holOver(start, end));
+}
 
 /** Press handler for an editable block. `whose`: "your" or "Alex's", for the toast. */
 export function pressBlock(e: RPointerEvent, o: OooEntry, whose: string, dayAt: DayAt): void {
@@ -59,7 +67,7 @@ export function pressBlock(e: RPointerEvent, o: OooEntry, whose: string, dayAt: 
   let moved = false, turnT: ReturnType<typeof setTimeout> | undefined, turning = 0;
   const show = (start: string, end: string) => {
     const bad = clash(o, start, end);
-    oooDrag.set({ id: o.id, start, end, bad: !!bad, hint: bad || `${dayRange(start, end)} · ${workText(start, end)}`, o });
+    oooDrag.set({ id: o.id, start, end, days: movedDays(o, start, end), bad: !!bad, hint: bad || `${dayRange(start, end)} · ${pl(workdays(start, end, holOver(start, end)), 'working day')}`, o });
   };
   const stop = () => {
     window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up, true);
@@ -111,7 +119,7 @@ async function save(o: OooEntry, start: string, end: string, whose: string) {
   const verb = end !== o.end && start !== o.start && dayNum(end)! - dayNum(start)! === dayNum(o.end)! - dayNum(o.start)! ? 'Moved' : 'Changed';
   try {
     const saved = await editOoo(o, { start, end });
-    if (saved) toast(`${verb} ${whose} OOO to ${dayRange(start, end)}`, { label: 'Undo', run: () => void undo(saved, o.start, o.end) });
+    if (saved) toast(`${verb} ${whose} time off to ${dayRange(start, end)}`, { label: 'Undo', run: () => void undo(saved, o.start, o.end) });
   } catch (e) {
     toast((e as Error).message);
   } finally {

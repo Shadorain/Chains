@@ -161,6 +161,8 @@ export function initDb(): boolean {
     // Floating holidays (#149): an OOO entry's type, and a person's own allowance (null: everyone's).
     addColumn(c, "ooo", "kind", "TEXT NOT NULL DEFAULT 'ooo'");
     addColumn(c, "people", "floating_allowance", "INTEGER");
+    // Time off types per day (#207): each working day's type and OOO times, as JSON; null on an entry saved before.
+    addColumn(c, "ooo", "days", "TEXT");
     old = {};
     for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
       old[r.id] = r.token;

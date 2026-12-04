@@ -35,18 +35,72 @@
 .ooo-g td.drag,.ooo-g tr.can td.drag:hover{background:var(--accent-soft)}
 
 .ooo-c{position:relative}
-.ooo-b{display:block;width:calc(100% - 2*var(--s1));height:calc(var(--ctl) - 2*var(--s2));margin:0 var(--s1);padding:0 var(--s2);border:1px solid var(--ooo-line);border-radius:var(--r-1);background:var(--ooo);color:var(--accent);font:inherit;font-size:var(--t-xs);font-weight:var(--w-medium);line-height:calc(var(--ctl) - 2*var(--s2) - 2px);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-.ooo-b:hover{border-color:var(--accent)}
+/* A block (#207): a grid of the entry's days, each piece in its type's colour (surfaces/oooTypes.tsx). The block
+   itself has no ground, so weekends and holidays inside it show through. */
+.ooo-b{position:absolute;top:var(--s2);left:0;display:grid;align-items:center;width:calc(var(--span)*(100% + 1px) - 1px);height:calc(var(--ctl) - 2*var(--s2));margin:0;padding:0;border:0;border-radius:var(--r-1);background:none;color:inherit;font:inherit;font-size:var(--t-xs);font-weight:var(--w-medium);text-align:left;cursor:pointer}
 .ooo-b.ro{cursor:default}
-.ooo-b.ro:hover{border-color:var(--ooo-line)}
+.ooo-b.none{border:1px dashed var(--line)}
+.tt-seg{display:flex;align-items:center;gap:var(--s1);min-width:0;height:100%;margin:0 var(--s1);padding:0 var(--s2);border-radius:var(--r-1);overflow:hidden;white-space:nowrap;font-size:var(--t-xs);font-weight:var(--w-medium);line-height:1}
+.tt-seg.pto{background:var(--tt-pto);color:var(--on-tt)}
+.tt-seg.holiday{background:var(--tt-hol);color:var(--on-tt)}
+.tt-seg.ooo{border:1px dashed var(--tt-ooo);border-radius:var(--r-full);background:var(--tt-ooo-soft);color:var(--tt-ooo-ink)}
+.tt-seg.ooo.dot{justify-self:center;justify-content:center;width:calc(var(--ctl) - 2*var(--s2));margin:0;padding:0}
+.tt-seg .ico{flex:none;width:12px;height:12px}
+.tt-seg .who-dot{width:8px;height:8px;border-radius:var(--r-full);box-shadow:0 0 0 1px var(--on-tt)}
+.tt-seg.ooo .who-dot{box-shadow:none}
+.tt-tag{flex:none;font-weight:var(--w-bold);letter-spacing:.02em}
+.tt-l,.tt-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.tt-t{display:flex;align-items:center;gap:var(--s1)}
+.ooo-b.mv:hover .tt-seg,.ooo-b:focus-visible .tt-seg{box-shadow:inset 0 0 0 1px var(--ink)}
+.ooo-b.dragging{cursor:grabbing}
+.ooo-b.dragging .tt-seg{box-shadow:var(--e2)}
+.ooo-b.bad .tt-seg{border:1px solid var(--red);background:var(--red-soft);color:var(--red)}
 
-.dlg.ooo-dlg{width:min(460px,100%)}
+/* The key under each view, and the chips and swatches that use the same colours. */
+.tt-legend{display:flex;flex-wrap:wrap;gap:var(--s2) var(--s5);margin:var(--s3) 0 0;color:var(--mute);font-size:var(--t-xs)}
+.tt-legend span{display:inline-flex;align-items:center;gap:var(--s2)}
+.tt-sw{display:inline-block;flex:none;width:12px;height:12px;border-radius:var(--r-1);font-style:normal}
+.tt-sw.pto{background:var(--tt-pto)}
+.tt-sw.holiday{background:var(--tt-hol)}
+.tt-sw.ooo{border:1px dashed var(--tt-ooo);border-radius:var(--r-full);background:var(--tt-ooo-soft)}
+.tt-sw.fed,.om-sw.hol{border:1px solid var(--line);background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--cal-holink) 30%,transparent) 0 1px,transparent 1px 4px) var(--cal-hol)}
+.tt-chip{display:inline-flex;align-items:center;gap:var(--s1);margin-left:var(--s1);padding:0 var(--s2);border-radius:var(--r-full);font-size:var(--t-xs);font-weight:var(--w-medium);line-height:1.6}
+.tt-chip.pto{background:var(--tt-pto-soft);color:var(--tt-pto-ink)}
+.tt-chip.holiday{background:var(--tt-hol-soft);color:var(--tt-hol-ink)}
+.tt-chip.ooo{background:var(--tt-ooo-soft);color:var(--tt-ooo-ink)}
+.tt-chip .ico{width:11px;height:11px}
+
+/* Add time off (#207): the range, then every day in it, each working day with its type and an OOO day's times. */
+.dlg.ooo-dlg{width:min(580px,100%)}
 .ooo-dlg form{display:flex;flex-direction:column;gap:var(--s3)}
 .ooo-dates{display:grid;grid-template-columns:1fr 1fr;gap:var(--s3)}
 .ooo-dlg .hint{margin:0}
+.ooo-days{max-height:min(48vh,420px);overflow:auto;border:1px solid var(--line);border-radius:var(--r-2)}
+.ooo-all{position:sticky;top:0;z-index:1;display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2) var(--s3);padding:var(--s2) var(--s3);border-bottom:1px solid var(--line);background:var(--chrome);font-size:var(--t-sm);font-weight:var(--w-medium)}
+.ooo-days ul{margin:0;padding:0;list-style:none}
+.ooo-days li{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s2) var(--s3);border-top:1px solid var(--line);font-size:var(--t-sm)}
+.ooo-days li:first-child{border-top:0}
+.ooo-days li.wk{background:var(--cal-wk);color:var(--mute)}
+.ooo-days li.hol{background:var(--cal-hol);color:var(--cal-holink)}
+.ooo-dl{flex:none;width:7em;font-weight:var(--w-medium);line-height:var(--ctl-sm)}
+.ooo-why{line-height:var(--ctl-sm)}
+.ooo-dr,.ooo-one{display:flex;flex-direction:column;align-items:flex-start;gap:var(--s2);min-width:0}
+.ooo-type>button[data-type=pto][aria-pressed=true]{background:var(--tt-pto);color:var(--on-tt);box-shadow:none}
+.ooo-type>button[data-type=holiday][aria-pressed=true]{background:var(--tt-hol);color:var(--on-tt);box-shadow:none}
+.ooo-type>button[data-type=ooo][aria-pressed=true]{background:var(--tt-ooo);color:var(--on-tt);box-shadow:none}
+.ooo-away{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2);color:var(--tt-ooo-ink)}
+.ooo-away .sel{width:auto;min-width:7.5em}
+.ooo-hrs{color:var(--ink);font-weight:var(--w-medium)}
+.ooo-dlg .ooo-full{flex-basis:100%;color:var(--mute)}
+.ooo-full .lnk{padding:0}
+.ooo-uses{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s1)}
+.ooo-fl-left.bad{color:var(--red)}
+.menu .cm-mk .tt-sw{margin:0}
 @media(max-width:600px){
  .ooo-dates{grid-template-columns:1fr}
  .ooo-g{--cal-who:var(--cal-who-sm)}
+ .ooo-days li{flex-wrap:wrap}
+ .ooo-dl{width:100%}
 }
 
 /* Holidays dialog (#104): a year's federal holidays with their switches, the extra days off, and a row to add one. */
@@ -123,11 +177,7 @@
 .vel-over{color:var(--late)}
 .vel-na{font-weight:var(--w-bold)}
 
-/* Floating holidays (#149): a dashed, green block with a sun, so it differs by more than color; the balance under the
-   name; the November reminder reuses the capacity note's box. */
-.ooo-b.fl,.ooo-b.fl.ro:hover{border-style:dashed;border-color:var(--ok);background:var(--ooo-fl);color:var(--ok)}
-.ooo-b.fl:hover{border-color:var(--ok);border-style:solid}
-.ooo-b .ico{width:12px;height:12px;margin-right:var(--s1);vertical-align:-2px}
+/* Floating holidays (#149): the balance under the name; the November reminder reuses the capacity note's box. */
 .ooo-g tbody .ooo-who{line-height:1.25}
 .ooo-nm,.ooo-fl{display:block;overflow:hidden;text-overflow:ellipsis}
 .ooo-fl{color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-regular)}
@@ -136,10 +186,6 @@
 .fl-remind .ico{color:var(--ok)}
 .fl-set{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
 .fl-set .numf{width:7.5em}
-/* A one-day floating holiday is too narrow for words: the sun alone, the tooltip and label name it. */
-.ooo-b.fl.one{padding:0;text-align:center}
-.ooo-b.fl.one .ooo-bt{display:none}
-.ooo-b.fl.one .ico{margin:0}
 .fl-all{margin-bottom:var(--s3);font-weight:var(--w-medium)}
 .ooo-fl .ico{display:none;width:11px;height:11px;margin-right:2px;vertical-align:-1px}
 #fl-people .pt-meta{white-space:normal}
@@ -147,13 +193,11 @@
 
 /* Moving and resizing a block (#189): grab the middle, or the handle at either end that shows on hover. */
 .ooo-wrap{position:relative}
-.ooo-b.mv{position:relative;cursor:grab}
+.ooo-b.mv{cursor:grab}
 .ooo-h{position:absolute;top:0;bottom:0;width:var(--s2);cursor:ew-resize;opacity:0}
-.ooo-h.l{left:0;border-left:3px solid var(--accent)}
-.ooo-h.r{right:0;border-right:3px solid var(--accent)}
+.ooo-h.l{left:0;z-index:1;border-left:3px solid var(--ink)}
+.ooo-h.r{right:0;z-index:1;border-right:3px solid var(--ink)}
 .ooo-b.mv:hover .ooo-h,.ooo-b.dragging .ooo-h{opacity:1}
-.ooo-b.dragging{cursor:grabbing;box-shadow:var(--e2)}
-.ooo-b.bad,.ooo-b.bad:hover{border-color:var(--red);background:var(--red-soft);color:var(--red)}
 .ooo-hint{position:absolute;right:0;bottom:100%;z-index:2;margin:0 0 var(--s1);padding:var(--s1) var(--s3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--raised);font-size:var(--t-sm);font-weight:var(--w-medium);box-shadow:var(--e1)}
 .ooo-hint.bad{border-color:var(--red);color:var(--red)}
 
@@ -172,20 +216,22 @@
 .om-day:focus-visible{outline-offset:-2px}
 .om-day.wk{background:var(--cal-wk)}
 .om-day.hol{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--cal-holink) 22%,transparent) 0 1px,transparent 1px 6px) var(--cal-hol)}
-.om-day.drag{background:var(--ooo)}
+.om-day.drag{background:var(--accent-soft)}
 .om-dn{flex:none;min-width:1.8em;height:1.8em;line-height:1.8em;border-radius:var(--r-full);font-size:var(--t-sm);font-weight:var(--w-medium);text-align:center}
 .om-day.out .om-dn{color:var(--mute);font-weight:var(--w-regular)}
 .om-day.tdy .om-dn{background:var(--accent);color:var(--onfill)}
 .om-hn{flex:1;min-width:0;overflow:hidden;color:var(--cal-holink);font-size:var(--t-xs);font-weight:var(--w-medium);line-height:1.8em;white-space:nowrap;text-overflow:ellipsis}
-.om-bar{position:relative;z-index:1;min-width:0;margin:0 var(--s2);padding:0 var(--s3);border:0;border-radius:var(--r-1);background:var(--who);color:var(--on-who);font:inherit;font-size:var(--t-xs);font-weight:var(--w-medium);line-height:var(--om-bar);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
-.om-bar.cl{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}
-.om-bar.cr{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
-.om-bar.fl{background:repeating-linear-gradient(135deg,var(--who) 0 6px,color-mix(in srgb,var(--who) 75%,var(--who-x)) 6px 12px)}
+/* A bar is a grid of its days in the week, coloured by type (#207); the pieces carry the colour. */
+.om-bar{position:relative;z-index:1;display:grid;min-width:0;height:var(--om-bar);margin:0;padding:0;border:0;background:none;color:inherit;font:inherit;font-size:var(--t-xs);font-weight:var(--w-medium);text-align:left;cursor:pointer}
+.om-bar .tt-seg{margin:0 var(--s2)}
+.om-bar.cl .tt-seg:first-child{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}
+.om-bar.cr .tt-seg:last-of-type{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
 .om-bar.ro{cursor:default}
 .om-bar.mv{cursor:grab}
-.om-bar.dragging{cursor:grabbing;box-shadow:var(--e2)}
-.om-bar.bad{background:var(--red)}
-.om-bar .ooo-h{border-color:var(--on-who)}
+.om-bar.mv:hover .tt-seg,.om-bar:focus-visible .tt-seg{box-shadow:inset 0 0 0 1px var(--ink)}
+.om-bar.dragging{cursor:grabbing}
+.om-bar.dragging .tt-seg{box-shadow:var(--e2)}
+.om-bar.bad .tt-seg{border:1px solid var(--red);background:var(--red-soft);color:var(--red)}
 .om-bar.mv:hover .ooo-h,.om-bar.dragging .ooo-h{opacity:1}
 .adding .om-bar{pointer-events:none}
 .om-more{grid-row:5;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;z-index:1;align-self:start;justify-self:start;margin:0 var(--s2);padding:0 var(--s2);border:0;border-radius:var(--r-1);background:none;color:var(--mute);font:inherit;font-size:var(--t-xs);font-weight:var(--w-medium);cursor:pointer}
@@ -206,8 +252,7 @@
 .om-shows{display:grid;gap:var(--s2)}
 .om-show{display:flex;align-items:center;gap:var(--s2);font-size:var(--t-sm);cursor:pointer}
 .om-sw{display:inline-block;width:14px;height:14px;border:1px solid var(--line);border-radius:var(--r-1)}
-.om-sw.hol{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--cal-holink) 30%,transparent) 0 1px,transparent 1px 4px) var(--cal-hol)}
-.om-sw.fl{background:repeating-linear-gradient(135deg,var(--mute) 0 2px,transparent 2px 4px)}
+
 /* Narrow: the people become a row of chips above the grid; on phones bars keep the first name only. */
 @media(max-width:900px){
   .om{grid-template-columns:minmax(0,1fr);gap:var(--s3)}
@@ -218,9 +263,8 @@
   .om-shows{display:flex;flex-wrap:wrap;gap:var(--s4)}
 }
 @media(max-width:600px){
-  .om-note,.om-more-w{display:none}
+  .om-bar .tt-l,.om-more-w{display:none}
   .om-day{padding:var(--s1)}
   .om-dows span{padding:var(--s2) var(--s1)}
-  .om-bar{padding:0 var(--s2)}
-  .om-bar.cl,.om-bar.cr{padding:0 var(--s1)}
+  .om-bar .tt-seg{padding:0 var(--s1)}
 }

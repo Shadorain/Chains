@@ -12,6 +12,8 @@ import { CFG } from "./config";
 import { BY_NAME, display, personById, stale } from "./people";
 import { head, now, strip, type Dict } from "./compat";
 import { teamHolidays } from "./holidays";
+import { daysOf, type OooRow } from "./ooo";
+import { daysOff } from "../shared/timeoff";
 import { dateArg, err, type Reply } from "./routes";
 
 // "end" is an SQL keyword, so it is quoted wherever it is named.
@@ -106,7 +108,7 @@ function sprintPeople(con: Database, s: SprintRow): Person[] {
 }
 
 /** One person's available SP and flag in a sprint (#106), the one rule every page shows:
- * - available = their full SP − OOO working days in the sprint, never below 0 (null with nothing planned). Full SP is
+ * - available = their full SP − their days off in the sprint (PTO and Holiday working days, #207), never below 0 (null with nothing planned). Full SP is
  *   the planned SP as the PM entered it; Accept and Edit on a flag lower planned SP but keep the full SP (base_sp),
  *   so the flag clears and comes back only if the OOO grows;
  * - flag "open" when planned > available, "ack" while a PM's *Keep anyway* still holds (it recorded this many OOO
@@ -124,7 +126,9 @@ function sprintTable(con: Database, s: SprintRow): Dict {
   const ps = sprintPeople(con, s), hol = teamHolidays(con, s.start, s.end), ended = s.end < today(CFG.timezone);
   const caps = new Map((con.query("SELECT * FROM capacity WHERE sprint_id=?").all(s.id) as CapRow[]).map(c => [c.person_id, c]));
   const acks = new Map((con.query("SELECT person_id, ack_ooo_days FROM capacity_ack WHERE sprint_id=?").all(s.id) as { person_id: number; ack_ooo_days: number }[]).map(a => [a.person_id, a.ack_ooo_days]));
-  const blocks = con.query('SELECT person_id, start, "end" FROM ooo WHERE start<=? AND "end">=?').all(s.end, s.start) as { person_id: number; start: string; end: string }[];
+  // Only whole days off count (#207): PTO and Holiday days; part-day OOO doesn't change capacity.
+  const blocks = (con.query('SELECT * FROM ooo WHERE start<=? AND "end">=?').all(s.end, s.start) as OooRow[])
+    .flatMap(o => daysOff(daysOf(con, o)).map(d => ({ person_id: o.person_id, start: d.day, end: d.day })));
   const rows = ps.map(p => {
     const c = caps.get(p.id) ?? null;
     const ooo = oooDays(blocks.filter(o => o.person_id === p.id).map(o => ({ from: o.start, to: o.end })), s.start, s.end, hol);

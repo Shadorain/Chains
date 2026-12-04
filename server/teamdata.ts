@@ -4,6 +4,7 @@
 // never by row ids. Restoring matches on those and updates instead of adding a second copy. Admins only: anyone else's
 // export is as before, and older readers ignore the key.
 import type { Database } from "bun:sqlite";
+import { badDays, cleanDays, workingDays, type DaySpec } from "../shared/timeoff";
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { defaultAllowance, setDefaultAllowance } from "./floating";
@@ -22,7 +23,8 @@ export function exportTeamData(con: Database): Dict | null {
   if (!people.length && !teams.length) return null;
   return {
     format: FORMAT, teams, people, floating_default: defaultAllowance(con),
-    ooo: all('SELECT p.login, o.start, o."end", o.note, o.kind FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id'),
+    ooo: all<Dict>('SELECT p.login, o.start, o."end", o.note, o.kind, o.days FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id')
+      .map(o => ({ ...o, days: o.days === null ? null : JSON.parse(o.days as string) as unknown })),
     holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
     sprints: all('SELECT t.name team, s.name, s.start, s."end", s.ext_id, s.board_id FROM sprints s JOIN teams t ON t.id=s.team_id ORDER BY s.team_id, s.start'),
     capacity: all(`SELECT t.name team, s.start, s."end", p.login, c.planned_sp, c.base_sp, c.completed_sp, c.ext_id, a.ack_ooo_days
@@ -81,15 +83,17 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   for (const o of list(td.ooo)) {
     const pid = personId(o.login), start = day(o.start), end = day(o.end), note = typeof o.note === "string" ? head(strip(o.note), 80) : "";
     if (pid === null || !start || !end || end < start) { skipped++; continue }
-    const same = con.query('SELECT id, note, kind FROM ooo WHERE person_id=? AND start=? AND "end"=?').get(pid, start, end) as { id: number; note: string; kind: string } | null;
-    // An older file has no types: an entry here keeps its own, a new one is plain OOO.
+    const same = con.query('SELECT id, note, kind, days FROM ooo WHERE person_id=? AND start=? AND "end"=?').get(pid, start, end) as { id: number; note: string; kind: string; days: string | null } | null;
+    // An older file has no kind or no days: an entry here keeps its own, a new one is plain OOO (PTO days, #207).
     const kind = o.kind === "floating" || o.kind === "ooo" ? o.kind : same?.kind ?? "ooo";
+    const days = Array.isArray(o.days) ? fileDays(o.days, start, end) : o.days === null ? null : same?.days ?? null;
+    if (days === undefined) { skipped++; continue }
     if (same) {
-      if (same.note !== note || same.kind !== kind) { con.query("UPDATE ooo SET note=?, kind=?, updated=?, rev=rev+1 WHERE id=?").run(note, kind, ts, same.id); bump("ooo", false) }
+      if (same.note !== note || same.kind !== kind || same.days !== days) { con.query("UPDATE ooo SET note=?, kind=?, days=?, updated=?, rev=rev+1 WHERE id=?").run(note, kind, days, ts, same.id); bump("ooo", false) }
       continue;
     }
     if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(pid, end, start)) { skipped++; continue }
-    con.query('INSERT INTO ooo(person_id, start, "end", note, kind, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(pid, start, end, note, kind, me.id, ts, ts);
+    con.query('INSERT INTO ooo(person_id, start, "end", note, kind, days, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(pid, start, end, note, kind, days, me.id, ts, ts);
     bump("ooo", true);
   }
   for (const h of list(td.holidays)) {
@@ -151,4 +155,10 @@ export function routeTeamRestore(method: string, p: string[], b: Dict, con: Data
   const td = b.team_data;
   if (!td || typeof td !== "object" || Array.isArray(td)) return err(400, "team_data must be the team_data from an export");
   return [restoreTeamData(con, me, td as Dict), 200];
+}
+
+/** An entry's days from a file (#207), as stored; undefined when they aren't valid for `start` to `end` (checked
+ * against weekdays only: the holidays in the file being restored may not be here yet). */
+function fileDays(days: unknown[], start: string, end: string): string | undefined {
+  return badDays(days, workingDays(start, end, new Set())) ? undefined : JSON.stringify(cleanDays(days as DaySpec[]));
 }

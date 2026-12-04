@@ -7,6 +7,7 @@ import { can, canSee, type Person } from "./access";
 import { dumps, loads, toInt, type Dict } from "./compat";
 import { offKinds } from "./modules";
 import type { Reply } from "./routes";
+import { tally, type DaySpec } from "../shared/timeoff";
 
 // No foreign keys: the history of a deleted team or person stays readable.
 export const CHANGES_SCHEMA = `
@@ -23,6 +24,15 @@ const ROLE_AS: Record<string, string> = { admin: "an admin", pm: "a PM", member:
  * by the record's team (canSee). describe() words one change for History. */
 interface Kind { directory: boolean; describe: (who: string, before: Dict | null, after: Dict | null, team: (id: unknown) => string, self: boolean) => string }
 
+// ": 2 PTO days, 1 Holiday, 2.5 h OOO", or '' for a record without days.
+function types(x: Dict): string {
+  if (!Array.isArray(x.days)) return "";
+  const t = tally(x.days as DaySpec[]), parts: string[] = [];
+  if (t.pto) parts.push(`${t.pto} PTO ${t.pto === 1 ? "day" : "days"}`);
+  if (t.holiday) parts.push(`${t.holiday} Holiday`);
+  if (t.oooHours) parts.push(`${t.oooHours} h OOO`);
+  return parts.length ? ": " + parts.join(", ") : "";
+}
 const KINDS: Record<string, Kind> = {
   person: { directory: true, describe: (who, b, a, team, self) => {
     if (!b) return self ? `${String(a!.name)} signed in for the first time` : `${who} added ${String(a!.name)}`;
@@ -43,10 +53,12 @@ const KINDS: Record<string, Kind> = {
   // "Pat marked Mo out Dec 1 to Dec 5, 2026 (Vacation)"; your own OOO reads "their".
   ooo: { directory: false, describe: (who, b, a, _team, self) => {
     const r = (a ?? b)!, whose = (x: Dict) => (self ? "their" : `${String(x.name)}'s`);
-    const fl = (x: Dict) => (x.kind === "floating" ? "floating holiday" : "OOO");
-    if (!b) return `${who} marked ${self ? "themselves" : String(r.name)} out ${span(r)}` + (r.kind === "floating" ? " on a floating holiday" : "");
+    // Records from before types per day (#207) have a kind instead of days.
+    const fl = (x: Dict) => (x.kind === "floating" ? "floating holiday" : x.days ? "time off" : "OOO");
+    if (!b) return `${who} marked ${self ? "themselves" : String(r.name)} out ${span(r)}` + (r.kind === "floating" ? " on a floating holiday" : types(r));
     if (!a) return `${who} removed ${whose(b)} ${fl(b)} ${span(b)}`;
     if (span(a) === span(b) && a.kind !== b.kind) return `${who} marked ${whose(a)} OOO ${span(a)} as ${a.kind === "floating" ? "a floating holiday" : "out of office"}`;
+    if (span(a) === span(b) && types(a) !== types(b)) return `${who} changed ${whose(a)} time off ${span(a)} to${types(a).slice(1)}`;
     return `${who} changed ${whose(a)} ${fl(a)} from ${span(b)} to ${span(a)}`;
   } },
   // "Ada set everyone's floating holidays to 2 a year"; "Pat gave Mo 3 floating holidays a year"

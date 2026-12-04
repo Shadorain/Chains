@@ -53,7 +53,7 @@ describe("TeamDataTest", () => {
       // Floating holidays (#149): Mo's own allowance and a floating day travel too.
       const mo = (await ok(onDemo(ADA, "GET", "/api/people"))).find((p: Json) => p.login === MO).id;
       await ok(onDemo(PAT, "PUT", `/api/floating/people/${mo}`, { allowance: 3 }));
-      await ok(onDemo(MO, "POST", "/api/ooo", { start: "2027-03-02", end: "2027-03-03", kind: "floating" }));
+      await ok(onDemo(MO, "POST", "/api/ooo", { start: "2027-03-02", end: "2027-03-03", type: "holiday" }));
       file = await ok(onDemo(ADA, "GET", "/api/export"));
       const td = file.team_data;
       expect(td.format).toBe(1);
@@ -61,7 +61,7 @@ describe("TeamDataTest", () => {
       expect(td.people.map((p: Json) => p.login).sort()).toEqual(["ada@demo.example", "mo@demo.example", "new@demo.example", "pat@demo.example", "sam@demo.example"]);
       expect(td.people.find((p: Json) => p.login === MO)).toEqual({ login: MO, name: "Mo Member", team: "Data platform", role: "member", ext_id: null, floating_allowance: 3 });
       expect(td.floating_default).toBe(2);
-      expect(td.ooo.filter((o: Json) => o.kind === "floating" && o.login === MO).map((o: Json) => o.start)).toEqual(["2027-03-02"]);
+      expect(td.ooo.filter((o: Json) => o.login === MO && o.days?.[0]?.type === "holiday").map((o: Json) => [o.start, o.days])).toEqual([["2027-03-02", [{ day: "2027-03-02", type: "holiday" }, { day: "2027-03-03", type: "holiday" }]]]);
       expect([td.sprints.length, td.capacity.length, td.holidays.length]).toEqual([10, 40, 1]);
       expect(td.ooo.length).toBeGreaterThan(3);
     },
@@ -100,15 +100,16 @@ describe("TeamDataTest", () => {
       expect([s.summary, s.skipped]).toEqual(["Nothing new; 2 skipped", 2]);
     },
 
-    async test_3a_an_older_file_keeps_floating_days() {
-      // A file from before #149 has no `kind`: entries here keep theirs, new ones are plain OOO.
+    async test_3a_an_older_file_keeps_types() {
+      // A file from before #149 has no `kind` and one from before #207 no `days`: entries here keep theirs; new ones
+      // are PTO (Out of office) or Holiday (Floating holiday) on each working day.
       const old = structuredClone(file.team_data);
-      for (const o of old.ooo) delete o.kind;
-      old.ooo.push({ login: MO, start: "2027-04-05", end: "2027-04-05", note: "" });
+      for (const o of old.ooo) { delete o.kind; delete o.days }
+      old.ooo.push({ login: MO, start: "2027-04-05", end: "2027-04-05", note: "" }, { login: MO, start: "2027-04-07", end: "2027-04-08", note: "", kind: "floating" });
       const r = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { ooo: old.ooo } }));
-      expect(r.ooo.added).toBe(1);
-      const kinds = (await ok(onFresh(MO, "GET", "/api/ooo?from=2027-03-01&to=2027-04-30"))).ooo.map((o: Json) => [o.start, o.kind]);
-      expect(kinds).toEqual([["2027-03-02", "floating"], ["2027-04-05", "ooo"]]);
+      expect(r.ooo.added).toBe(2);
+      const types = (await ok(onFresh(MO, "GET", "/api/ooo?from=2027-03-01&to=2027-04-30"))).ooo.map((o: Json) => [o.start, o.days.map((d: Json) => d.type).join()]);
+      expect(types).toEqual([["2027-03-02", "holiday,holiday"], ["2027-04-05", "pto"], ["2027-04-07", "holiday,holiday"]]);
     },
 
     async test_3b_kept_flags_follow_the_file() {
