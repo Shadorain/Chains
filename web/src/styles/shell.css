@@ -198,6 +198,17 @@
 .pt-add{display:flex;gap:var(--s2);margin-top:var(--s3)}
 .pt-add input{flex:1}
 .pt-add .btn{flex:none}
+/* People & teams at scale (#212): a search and filter above the list, pages below it, an admin's group mapping under
+   each team, and the PM's one-click add. */
+.pt-tools{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
+.pt-q{flex:1 1 220px}
+.pt-q input{width:100%}
+.pt-pager{display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);margin-top:var(--s2)}
+.pt-map{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
+.pt-map .pt-grp{--fh:var(--ctl-sm);flex:1 1 180px;min-width:0;font-size:var(--t-sm)}
+.pt-map .seg{max-width:100%;flex-wrap:wrap}
+.pt-join{justify-self:start}
+.pt-inact .numf{margin-top:var(--s2)}
 /* Recent changes (#135): one line each, what happened and when. */
 .pt-log .pt-row{grid-template-columns:minmax(0,1fr) auto;min-height:0}
 .pt-say{font-size:var(--t-sm)}

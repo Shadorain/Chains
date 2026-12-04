@@ -161,6 +161,13 @@ export function initDb(): boolean {
     // Floating holidays (#149): an OOO entry's type, and a person's own allowance (null: everyone's).
     addColumn(c, "ooo", "kind", "TEXT NOT NULL DEFAULT 'ooo'");
     addColumn(c, "people", "floating_allowance", "INTEGER");
+    // Teams from sign-in groups (#212): a team's group, its PM group and whether it follows them; each person's last
+    // sign-in and the groups it sent.
+    addColumn(c, "teams", "grp", "TEXT");
+    addColumn(c, "teams", "pm_grp", "TEXT");
+    addColumn(c, "teams", "source", "TEXT NOT NULL DEFAULT 'chains'");
+    addColumn(c, "people", "last_seen", "REAL");
+    addColumn(c, "people", "groups", "TEXT");
     old = {};
     for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
       old[r.id] = r.token;

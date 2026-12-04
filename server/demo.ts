@@ -8,21 +8,29 @@ import { now } from "./compat";
 
 /** The header the page sets to the chosen person's sign-in id. It takes the trusted sign-in header's place. */
 export const DEMO_HEADER = "X-Demo-User";
+/** Demo sign-in's groups header (#212): a request may send its own groups in it (tests do); without it the server
+ * uses the sample person's groups, as a sign-in proxy would send them. */
+export const DEMO_GROUPS_HEADER = "X-Demo-Groups";
 
 type DemoRole = "admin" | "pm" | "member";
 
 /** One sample person: the sign-in id the page sends, the display name the server records, and the role and team
- * they are meant to have once people and teams exist (#102). team is null for someone not on a team yet. */
-interface DemoPerson { id: string; name: string; role: DemoRole; team: string | null }
+ * they are meant to have once people and teams exist (#102). team is null for someone not on a team yet. groups: what
+ * a sign-in proxy would send for them (#212). */
+interface DemoPerson { id: string; name: string; role: DemoRole; team: string | null; groups: readonly string[] }
 
 export const DEMO_TEAM = "Data platform";
+/** The sample team's group and PM group, mapped to it by the "groups" seed step (the team stays managed in Chains
+ * until an admin switches it to follow the group). */
+export const DEMO_GROUP = "/teams/data-platform", DEMO_PM_GROUP = "/teams/data-platform/pms";
 
 export const DEMO_PEOPLE: readonly DemoPerson[] = [
-  { id: "ada@demo.example", name: "Ada Admin", role: "admin", team: DEMO_TEAM },
-  { id: "pat@demo.example", name: "Pat Manager", role: "pm", team: DEMO_TEAM },
-  { id: "mo@demo.example", name: "Mo Member", role: "member", team: DEMO_TEAM },
-  { id: "sam@demo.example", name: "Sam Member", role: "member", team: DEMO_TEAM },
-  { id: "new@demo.example", name: "Nia Newcomer", role: "member", team: null },
+  { id: "ada@demo.example", name: "Ada Admin", role: "admin", team: DEMO_TEAM, groups: [DEMO_GROUP] },
+  { id: "pat@demo.example", name: "Pat Manager", role: "pm", team: DEMO_TEAM, groups: [DEMO_GROUP, DEMO_PM_GROUP] },
+  { id: "mo@demo.example", name: "Mo Member", role: "member", team: DEMO_TEAM, groups: [DEMO_GROUP] },
+  { id: "sam@demo.example", name: "Sam Member", role: "member", team: DEMO_TEAM, groups: [DEMO_GROUP] },
+  // In the team's group but not on the team yet: she joins it at her next sign-in once the team follows its group.
+  { id: "new@demo.example", name: "Nia Newcomer", role: "member", team: null, groups: [DEMO_GROUP] },
 ];
 
 /** One step of sample data. Each runs once per database, in this order, and is remembered by its key. */
@@ -96,6 +104,12 @@ const STEPS: SeedStep[] = [
     if (day.slice(0, 4) !== isoDay(t).slice(0, 4)) return;
     con.query(`INSERT INTO ooo(person_id, start, "end", note, kind, created_by, created, updated) SELECT id, ?, ?, '', 'floating', id, ?, ? FROM people p
       WHERE login='sam@demo.example' AND NOT EXISTS (SELECT 1 FROM ooo o WHERE o.person_id=p.id AND o.start<=? AND o."end">=?)`).run(day, day, ts, ts, day, day);
+  } },
+  // Teams from groups (#212): the sample team's group and PM group, still managed in Chains, so an admin only has to
+  // switch it to follow its group. A group already mapped to another team is left alone.
+  { key: "groups", run: con => {
+    con.query("UPDATE teams SET grp=?, pm_grp=? WHERE name=? AND grp IS NULL AND NOT EXISTS (SELECT 1 FROM teams WHERE grp IN (?, ?) OR pm_grp IN (?, ?))")
+      .run(DEMO_GROUP, DEMO_PM_GROUP, DEMO_TEAM, DEMO_GROUP, DEMO_PM_GROUP, DEMO_GROUP, DEMO_PM_GROUP);
   } },
 ];
 

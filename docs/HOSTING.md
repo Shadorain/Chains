@@ -154,6 +154,51 @@ Then:
 The try-it kit in `deploy/keycloak-demo` runs exactly this, in
 `oauth2-proxy.yaml`.
 
+### Teams from Keycloak groups (optional)
+
+When many people sign in but only some belong to a team, let Keycloak decide
+who is on which team. Each sign-in then puts a person on the team their groups
+say; people in no mapped group stay with no team and never show in a team's
+Calendar, Capacity or Velocity.
+
+1. In Keycloak, make a group per team, e.g. `/teams/data-platform`, and if you
+   like a group whose members are that team's PMs, e.g.
+   `/teams/data-platform/pms`. In the `chains` client's **groups** mapper, turn
+   **Full group path** on, so the groups arrive as paths. `allowedGroups` in
+   the oauth2-proxy file then needs the path too: `[/chains-users]`.
+2. In the oauth2-proxy file above, add a third header:
+
+   ```yaml
+     - name: X-Forwarded-Groups
+       values: [{ claimSource: { claim: groups } }]
+   ```
+
+   As with the other two, oauth2-proxy replaces any copy a browser sends.
+3. Start Chains with `--groups-header X-Forwarded-Groups` as well (or
+   `PLANNER_GROUPS_HEADER=X-Forwarded-Groups`). It needs
+   `--trust-user-header`.
+4. As an admin, open *Settings > People & teams*. Under each team, type its
+   Keycloak group and, optionally, its PM group, then pick **From Keycloak
+   group**. From each person's next sign-in, they are on the team (as its PM
+   if they are in the PM group), and someone who left the group leaves the
+   team. A team left on **Managed in Chains** works as before: admins and its
+   PM add people by hand, and groups never move anyone on it. A team that
+   follows its group can't be changed by hand; change the group in Keycloak.
+   If someone is in the groups of two teams, the first team made wins (a PM
+   group before a plain one).
+
+Group names can't contain a comma. Without `--groups-header`, every team is
+managed in Chains, whatever was picked.
+
+*People & teams* has a search, the filters *This team*, *No team* and *All*,
+and pages, so it works with hundreds of people. An admin can also hide people
+who haven't signed in for a number of days (they stay in History and come back
+when they sign in), and, with groups on, list only people on a team or in a
+mapped group. Everyone can still sign in and use plans either way.
+
+The try-it kit has these groups: `ana` is in `/teams/data-platform`, `pm` also
+in `/teams/data-platform/pms`, and `ben` in neither.
+
 ## 2. Install the binaries
 
 ```sh
