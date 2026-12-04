@@ -18,7 +18,8 @@ const wanted = new Set<number>();
 let asked = 0;
 async function load(): Promise<void> {
   const n = ++asked;
-  if (!people.get()) { holidayYears.set(new Map()); return }
+  // No month yet means the calendar hasn't heard the server's today; it loads again once it has.
+  if (!people.get() || !calPick.get().month) { holidayYears.set(new Map()); return }
   const y = +calPick.get().month.slice(0, 4), years = [...new Set([y - 1, y, y + 1, ...wanted])];
   const got = await Promise.all(years.map(yr => api<YearHolidays>('GET', '/api/holidays?year=' + yr)));
   if (n === asked) holidayYears.set(new Map(got.map(h => [h.year, h])));
