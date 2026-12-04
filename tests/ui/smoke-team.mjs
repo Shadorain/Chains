@@ -211,6 +211,19 @@ try {
   const av = (await api(PAT, 'GET', 'capacity?sprint=' + spr.id)).rows.find(r => r.person_id === ids[MO]).available_sp;
   capRow(D, ids[MO]).querySelector('[data-act=accept]').click(); await sleep(700);
   ok(!capRow(D, ids[MO]).dataset.flag && capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]').value === String(av), 'Accept sets planned SP to the available number and clears the flag: ' + av);
+  // velocity (#107): a chart of the last ended sprints with a table fallback, the average and the next sprint
+  ok(A.$$('#vel-chart g[data-sprint]').length === 8 && A.$$('#vel-chart g[data-sprint] rect').length === 24, 'the velocity chart shows planned, available and completed SP for the last 8 sprints');
+  const ended = (await api(MO, 'GET', 'sprints')).sprints.filter(s => s.end < today).slice(-3), avg = Math.round(ended.reduce((n, s) => n + s.totals.completed_sp, 0) / ended.length * 10) / 10;
+  ok(A.$('#vel-avg').textContent.startsWith(`Average velocity: ${avg} SP a sprint over the last 3 sprints`) && /^Based on the last 3 sprints, the team completes about [\d.]+ SP\. Sprint \d+ has [\d.]+ SP available after OOO/.test(A.$('#vel-next').textContent), 'the average of the last 3 and a suggestion for the next sprint show: ' + A.$('#vel-next').textContent);
+  A.$('#vel-table-btn').click(); await sleep(200);
+  ok(!A.$('#vel-chart') && A.$$('#vel-table tbody tr').length === 8 && A.$('#vel-table-btn').getAttribute('aria-pressed') === 'true', 'Table shows the same numbers as a table');
+  A.$('#vel-chart-btn').click(); await sleep(200);
+  ok(!A.$('#vel-people') && D.$$('#vel-people tbody tr').length === 4, 'per-person velocity is for the PM only');
+  D.$('#cap-prev').click(); await sleep(600);
+  D.commit(capRow(D, ids[SAM]).querySelector('input[data-k=completed_sp]'), '4.5'); await sleep(700);
+  const prevT = await api(PAT, 'GET', 'capacity?sprint=' + D.$('#cap-sprint').getAttribute('value'));
+  ok(prevT.rows.find(r => r.person_id === ids[SAM]).completed_sp === 4.5 && D.$('#cap-done-total').textContent === String(prevT.totals.completed_sp), 'the PM enters completed SP and the team total follows: ' + prevT.totals.completed_sp);
+  D.$('#cap-next').click(); await sleep(600);
   const nSprints = (await api(PAT, 'GET', 'sprints')).sprints.length;
   D.$('#cap-add').click(); await sleep(200);
   ok(D.$('#sp-dlg') && D.$('#sp-name').value === `Sprint ${nSprints + 1}` && /^\d+ working days/.test(D.$('#sp-days').textContent), 'Add sprint follows the last one and counts its working days');

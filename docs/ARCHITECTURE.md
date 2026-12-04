@@ -176,7 +176,8 @@ those semantics.
     OOO around the day it ran (Sam out that day, Mo the next week, Pat the
     week after) (#103); `sprints` adds ten two-week sprints, the current
     one ninth, with planned SP for everyone and completed SP for those that
-    have ended (#105).
+    have ended (#105); `velocity` adds OOO in past sprints, so their
+    available SP differ from planned (#107).
 - **People and teams** (#102, decisions 62 and 63; `server/people.ts`,
   `server/access.ts`): with a sign-in, `handleAny()` runs `signIn()` in its
   own short transaction before routing: it finds the person by sign-in id or
@@ -262,6 +263,15 @@ those semantics.
   `resolve`, which keeps `base_sp`; any other planned SP resets it. OOO
   changes call `availableIn()` before and after and return `capacity`, which
   `oooCapNote` shows on the OOO tab.
+- **Velocity** (#107, decision 69; `web/src/model/velocity.ts`,
+  `surfaces/Velocity.tsx`): the team's numbers are the sprint list's
+  `totals`; `velocity()` picks the last 8 ended sprints for the chart, the
+  average completed SP of the last 3, completed ÷ available over them, and
+  the first sprint not ended to plan against. The chart is inline SVG
+  (`niceStep()` for the scale) with a Chart/Table switch. Per person comes
+  from `GET /api/velocity` (`can(me, "team", …)`), loaded with the sprints
+  only when `can_edit`. Completed SP is `capacity.completed_sp`, so it
+  shares that row's `ext_id` for a tracker.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`

@@ -28,7 +28,7 @@ export const DEMO_PEOPLE: readonly DemoPerson[] = [
 interface SeedStep { key: string; run: (con: Database) => void }
 
 // Later tickets append steps here, never edit or reorder ones that shipped: a database seeded by an older build gets
-// only the new steps on its next start. #103 and #105 add sample OOO and sprints for these people.
+// only the new steps on its next start. #103, #105 and #107 add sample OOO, sprints and past OOO for these people.
 const STEPS: SeedStep[] = [
   // People and teams had no tables yet when this shipped (#134); "people" below writes them.
   { key: "team", run: () => {} },
@@ -68,6 +68,19 @@ const STEPS: SeedStep[] = [
         cap.run(id, m.id, planned, done, ts);
       });
     }
+  } },
+  // OOO in past sprints (#107), so velocity's available SP differ from planned: a day or three for each person.
+  { key: "velocity", run: con => {
+    const ts = now(), t = dayNum(today(CFG.timezone))!, monday = t - weekday(t), start = (i: number) => monday + (i - 9) * 14;
+    const add = con.query('INSERT INTO ooo(person_id, start, "end", note, created_by, created, updated) SELECT id, ?, ?, ?, id, ?, ? FROM people WHERE login=?');
+    const rows: [string, number, number, string][] = [
+      ["ada@demo.example", start(4) + 2, start(4) + 2, ""],
+      ["mo@demo.example", start(6) + 7, start(6) + 8, "Vacation"],
+      ["sam@demo.example", start(7) + 2, start(7) + 4, "Training"],
+      ["pat@demo.example", start(8), start(8) + 1, ""],
+      ["mo@demo.example", start(3) + 3, start(3) + 4, "Out sick"],
+    ];
+    for (const [login, a, b, note] of rows) add.run(isoDay(a), isoDay(b), note, ts, ts, login);
   } },
 ];
 

@@ -181,8 +181,15 @@ function setCap(con: Database, me: Person, s: SprintRow, p: Person, f: Partial<P
 
 /** /api/sprints and /api/capacity. null for any other path. */
 export function routeSprints(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, me: Person | null): Reply | null {
-  if (p[0] !== "sprints" && p[0] !== "capacity") return null;
+  if (p[0] !== "sprints" && p[0] !== "capacity" && p[0] !== "velocity") return null;
   if (!me) return err(404, "Sprints need a sign-in proxy (--trust-user-header)");
+  if (p[0] === "velocity") {
+    if (p.length !== 1 || method !== "GET") return err(404, "Unknown endpoint");
+    const team = teamArg(q.get("team"), me);
+    if (Array.isArray(team)) return team;
+    if (team === null || !can(me, "team", { team_id: team })) return err(403, "Only an admin or the team's PM can see velocity per person");
+    return [velocity(con, team), 200];
+  }
   if (p[0] === "sprints") {
     if (p.length === 1 && method === "GET") {
       const team = teamArg(q.get("team"), me);
@@ -290,4 +297,25 @@ function keepAnyway(con: Database, me: Person, s: SprintRow, p: Person, on: bool
     logTeamChange(con, me, "capacity_ack", `${s.id}:${p.id}`, s.team_id, rec(was?.ack_ooo_days ?? null), rec(next), now());
   }
   return [row(), 200];
+}
+
+/** How many ended sprints velocity looks back over (#107). */
+export const VELOCITY_SPRINTS = 8;
+
+/** Per-person velocity (#107): each person's planned and completed SP over the team's last VELOCITY_SPRINTS ended
+ * sprints, oldest first. Only the team's PM and admins see it. */
+function velocity(con: Database, team: number): Dict {
+  const ended = (con.query('SELECT * FROM sprints WHERE team_id=? AND "end"<? ORDER BY start DESC LIMIT ?').all(team, today(CFG.timezone), VELOCITY_SPRINTS) as SprintRow[]).reverse();
+  const tables = ended.map(s => sprintTable(con, s) as { rows: { person_id: number; name: string; in_team: boolean; planned_sp: number | null; completed_sp: number | null }[] });
+  const people = new Map<number, { person_id: number; name: string; in_team: boolean; sprints: { planned_sp: number | null; completed_sp: number | null }[] }>();
+  tables.forEach((t, i) => {
+    for (const r of t.rows) {
+      if (r.planned_sp === null && r.completed_sp === null && !r.in_team) continue;
+      const p = people.get(r.person_id) ?? { person_id: r.person_id, name: r.name, in_team: r.in_team, sprints: ended.map(() => ({ planned_sp: null, completed_sp: null })) };
+      p.sprints[i] = { planned_sp: r.planned_sp, completed_sp: r.completed_sp };
+      people.set(r.person_id, p);
+    }
+  });
+  return { sprints: ended.map(s => ({ id: s.id, name: s.name, start: s.start, end: s.end })),
+    people: [...people.values()].sort((a, b) => a.name.localeCompare(b.name, undefined, { sensitivity: "base" })) };
 }
