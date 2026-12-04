@@ -212,8 +212,9 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
       : it.type === 'task' ? [['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done'], ['blocked', 'Blocked']] : it.type === 'ms' ? [['todo', 'When links are met'], ['done', 'Mark as reached']] : XS;
     // The list opens with the editor, and focus moving into it isn't leaving the cell. Closing it ends the edit: a pick
     // has already committed (Radix reports the change first), Esc or a click away leave the value as it was. Enter picks
-    // and moves down a row, Tab moves across, as in the other cells; focus goes back to the Grid, not the gone button.
-    return <Select {...p} defaultOpen keepFocus onOpenChange={o => { if (!o) commit(mv.current) }} onBlur={e => { if (e.currentTarget.dataset.state !== 'open') commit(null) }}
+    // and moves down a row, Tab moves across, as in the other cells. Focus goes back to the Grid once the list has closed: while it's open, its
+    // focus trap pulls focus back in, and its own default would focus the gone button.
+    return <Select {...p} defaultOpen focusOnClose={() => gridEl()?.focus({ preventScroll: true })} onOpenChange={o => { if (!o) commit(mv.current) }} onBlur={e => { if (e.currentTarget.dataset.state !== 'open') commit(null) }}
       onListKeyDown={e => { if (e.key === 'Enter') mv.current = [1, 0]; else if (e.key === 'Tab') { e.preventDefault(); commit([0, e.shiftKey ? -1 : 1]) } }}
       value={val} onChange={v => { setVal(v); commit(mv.current, v) }} options={opts.map(([v, l]) => ({ v, l }))} />;
   }

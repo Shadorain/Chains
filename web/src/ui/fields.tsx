@@ -21,9 +21,9 @@ const enc = (v: string) => v === '' ? NONE : v, dec = (v: string) => v === NONE 
  * A select (.sel): a button showing the chosen words and a chevron that opens a listbox in a .menu, portalled into
  * <body>. Radix gives it keyboard use and typeahead; wrap it in a <label> to name it. Uncontrolled with defaultValue.
  */
-export function Select({ value, defaultValue, options, onChange, className, disabled, defaultOpen, onOpenChange, onListKeyDown, keepFocus, ref, ...rest }: {
+export function Select({ value, defaultValue, options, onChange, className, disabled, defaultOpen, onOpenChange, onListKeyDown, focusOnClose, ref, ...rest }: {
   value?: string; defaultValue?: string; options: readonly Opt[]; onChange?: (v: string) => void; className?: string; disabled?: boolean;
-  defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; onListKeyDown?: KeyboardEventHandler<HTMLDivElement>; keepFocus?: boolean; ref?: Ref<HTMLButtonElement>; id?: string; 'aria-label'?: string; 'aria-describedby'?: string;
+  defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; onListKeyDown?: KeyboardEventHandler<HTMLDivElement>; focusOnClose?: () => void; ref?: Ref<HTMLButtonElement>; id?: string; 'aria-label'?: string; 'aria-describedby'?: string;
   onFocus?: FocusEventHandler<HTMLButtonElement>; onBlur?: FocusEventHandler<HTMLButtonElement>; onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
 } & Data) {
   const [own, setOwn] = useState(defaultValue ?? '');
@@ -34,7 +34,7 @@ export function Select({ value, defaultValue, options, onChange, className, disa
     </RS.Trigger>
     <RS.Portal>
       <RS.Content className="menu sel-m" position="popper" side="bottom" align="start" sideOffset={4} collisionPadding={8} style={inFlow('select')}
-        onKeyDown={onListKeyDown} onCloseAutoFocus={keepFocus ? e => e.preventDefault() : undefined}>
+        onKeyDownCapture={onListKeyDown} onCloseAutoFocus={focusOnClose ? e => { e.preventDefault(); focusOnClose() } : undefined}>
         <RS.Viewport>{options.map(o => <RS.Item key={o.v} value={enc(o.v)} data-v={o.v}><RS.ItemText>{o.l}</RS.ItemText></RS.Item>)}</RS.Viewport>
       </RS.Content>
     </RS.Portal>
