@@ -223,7 +223,7 @@ function featParts({ S, C, it, id, owner, key, kk }: Parts): [ReactNode, ReactNo
       <DepBlock C={C} it={it} title="Feature depends on" say="Every task in it waits on these." />
     </>;
     side.push(<EdBox key="flow" k="flow" title="Waits on and waiting on this" say={`waits on ${waits.length}, ${feeds.length} waiting on this`}>
-      <h3>{'Every task waits on '}<span>{waits.length}</span></h3><div className="ilist">{waits.length ? waits.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">No outside dependencies.</p>}</div>
+      <h3>{'Its tasks wait on '}<span>{waits.length}</span></h3><div className="ilist">{waits.length ? waits.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">No outside dependencies.</p>}</div>
       <h3>{'Waiting on this '}<span>{feeds.length}</span></h3><div className="ilist">{feeds.length ? feeds.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">Nothing outside this feature waits on it.</p>}</div></EdBox>);
     side.push(<EdBox key="det" k="det" title="Details" say={[kk, it.color && 'color'].filter(Boolean).join(', ')}>{key}<div className="field">Color<div className="sws" role="group" aria-label="Feature color">
       {PAL.map(c => <button key={c} className={'sw2' + (pc === c ? ' on' : '')} data-col={c} style={{ background: c }} aria-label={'Color ' + c} aria-pressed={pc === c} onClick={() => mutate(S => { itm(S, id)!.color = c })}></button>)}
