@@ -1,32 +1,11 @@
 // VelocityTest: per-person velocity (#107) with demo sign-in's sample people: each person's planned and completed SP
 // over the team's last 8 ended sprints, for the team's PM and admins only.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
-
-const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example", NIA = "new@demo.example";
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, NIA, PAT, type Json } from "./helpers";
 
 describe("VelocityTest", () => {
-  let tmp: string;
-  let srv: Server;
-  let port: number;
 
-  beforeAll(async () => {
-    tmp = tempDir();
-    srv = await startServer(tmp, ["--demo-users"]);
-    port = srv.port;
-  });
-
-  afterAll(async () => {
-    await stopServer(srv);
-    removeDir(tmp);
-  });
-
-  const call = (who: string, method: string, path: string, body?: Json) => request(port, method, path, body, { "X-Demo-User": who });
-  async function as(who: string, method: string, path: string, body?: Json): Promise<Json> {
-    const [code, r] = await call(who, method, path, body);
-    expect([code < 300, r]).toEqual([true, r]);
-    return r;
-  }
+  const { call, as } = demoServer();
 
   inOrder({
     async test_1_the_pm_sees_each_persons_last_8_ended_sprints() {

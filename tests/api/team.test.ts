@@ -1,35 +1,13 @@
 // SharedTeamDataTest: live updates, revisions and change history for shared team data (#135), on people and teams,
 // with demo sign-in's sample people.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
-
-const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example", SAM = "sam@demo.example", NIA = "new@demo.example";
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, NIA, PAT, SAM, type Json } from "./helpers";
 
 describe("SharedTeamDataTest", () => {
-  let tmp: string;
-  let srv: Server;
-  let port: number;
   const id: Record<string, number> = {};
   let dp = 0, web = 0;
 
-  beforeAll(async () => {
-    tmp = tempDir();
-    srv = await startServer(tmp, ["--demo-users"]);
-    port = srv.port;
-  });
-
-  afterAll(async () => {
-    await stopServer(srv);
-    removeDir(tmp);
-  });
-
-  const call = (who: string, method: string, path: string, body?: Json) => request(port, method, path, body, { "X-Demo-User": who });
-  async function as(who: string, method: string, path: string, body?: Json): Promise<Json> {
-    const [code, r] = await call(who, method, path, body);
-    expect([code < 300, r]).toEqual([true, r]);
-    return r;
-  }
-  const seq = async () => (await as(ADA, "GET", "/api/team/changes")).seq as number;
+  const { call, as, seq } = demoServer();
   const person = async (login: string) => (await as(ADA, "GET", "/api/people")).find((p: Json) => p.login === login);
   const team = async (tid: number) => (await as(ADA, "GET", "/api/teams")).find((t: Json) => t.id === tid);
 

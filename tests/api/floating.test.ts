@@ -1,34 +1,13 @@
 // FloatingTest: floating holidays (#149) with demo sign-in's sample people: who sets the allowance, marking days and
 // the over-allowance refusal, the calendar-year reset, capacity, the reminder and the change log.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
-
-const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example", SAM = "sam@demo.example";
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, PAT, SAM, type Json } from "./helpers";
 
 describe("FloatingTest", () => {
-  let tmp: string;
-  let srv: Server;
-  let port: number;
   const id: Record<string, number> = {};
   let first = 0;
 
-  beforeAll(async () => {
-    tmp = tempDir();
-    srv = await startServer(tmp, ["--demo-users"]);
-    port = srv.port;
-  });
-
-  afterAll(async () => {
-    await stopServer(srv);
-    removeDir(tmp);
-  });
-
-  const call = (who: string, method: string, path: string, body?: Json) => request(port, method, path, body, { "X-Demo-User": who });
-  async function as(who: string, method: string, path: string, body?: Json): Promise<Json> {
-    const [code, r] = await call(who, method, path, body);
-    expect([code < 300, r]).toEqual([true, r]);
-    return r;
-  }
+  const { call, as } = demoServer();
   async function refused(who: string, method: string, path: string, body: Json, code: number): Promise<string> {
     const [c, r] = await call(who, method, path, body);
     expect([c, r]).toEqual([code, { error: expect.any(String) }]);

@@ -1,41 +1,19 @@
 // SprintsTest: sprints and story point capacity (#105) with demo sign-in's sample people: sprints that can't overlap,
 // their working days, planned SP per person with the OOO days beside it, copying forward, who may change what, the
 // change log and revisions (#135), and the tracker ids kept for a later Jira sync.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
-
-const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example", NIA = "new@demo.example";
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, NIA, PAT, type Json } from "./helpers";
 
 describe("SprintsTest", () => {
-  let tmp: string;
-  let srv: Server;
-  let port: number;
   const id: Record<string, number> = {};
   let s1 = 0, s2 = 0, other = 0;
 
-  beforeAll(async () => {
-    tmp = tempDir();
-    srv = await startServer(tmp, ["--demo-users"]);
-    port = srv.port;
-  });
-
-  afterAll(async () => {
-    await stopServer(srv);
-    removeDir(tmp);
-  });
-
-  const call = (who: string, method: string, path: string, body?: Json) => request(port, method, path, body, { "X-Demo-User": who });
-  async function as(who: string, method: string, path: string, body?: Json): Promise<Json> {
-    const [code, r] = await call(who, method, path, body);
-    expect([code < 300, r]).toEqual([true, r]);
-    return r;
-  }
+  const { call, as, seq } = demoServer();
   const refused = async (who: string, method: string, path: string, body: Json, code: number, error: string | RegExp) => {
     const [c, r] = await call(who, method, path, body);
     expect([c, r.error]).toEqual([code, typeof error === "string" ? error : expect.stringMatching(error)]);
   };
   const row = (t: Json, who: string) => t.rows.find((r: Json) => r.person_id === id[who]);
-  const seq = async () => (await as(ADA, "GET", "/api/team/changes")).seq as number;
 
   inOrder({
     async test_1_the_sample_team_has_sprints_with_sp() {
@@ -142,6 +120,18 @@ describe("SprintsTest", () => {
       expect([row(mine, MO).completed_sp, row(mine, PAT).completed_sp, row(mine, PAT).planned_sp, mine.totals.completed_sp]).toEqual([6, null, 7.5, 11.5]);
       const pm = await as(PAT, "GET", `/api/capacity?sprint=${s1}`);
       expect([row(pm, MO).completed_sp, row(pm, PAT).completed_sp]).toEqual([6, 5.5]);
+    },
+
+    async test_7c_one_sprint_by_id() {
+      // the list entry without its SP totals
+      const { totals, ...listed } = (await as(PAT, "GET", "/api/sprints")).sprints.find((s: Json) => s.id === s2);
+      expect(totals).toBeDefined();
+      expect(await as(PAT, "GET", `/api/sprints/${s2}`)).toEqual(listed);
+      expect(await as(MO, "GET", `/api/sprints/${s2}`)).toEqual(listed);
+      expect((await as(ADA, "GET", `/api/sprints/${other}`)).name).toBe("M1");
+      await refused(PAT, "GET", `/api/sprints/${other}`, undefined, 404, "Sprint not found");
+      await refused(NIA, "GET", `/api/sprints/${s2}`, undefined, 404, "Sprint not found");
+      await refused(PAT, "GET", "/api/sprints/x", undefined, 404, "Sprint not found");
     },
 
     async test_8_editing_and_deleting_sprints() {
