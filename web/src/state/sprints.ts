@@ -10,8 +10,9 @@ import { people } from './team';
 
 /** workdays: Mon–Fri from start to end, minus the team's holidays. ext_id and board_id: a tracker's ids, for later. */
 export interface Sprint { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; rev: number; workdays: number }
-/** A sprint's totals; flagged: people whose planned SP is above what's available and not kept (#106). */
-export interface Totals { planned_sp: number; available_sp: number; completed_sp: number; flagged: number }
+/** A sprint's totals; flagged: people whose planned SP is above what's available and not kept (#106); completed_n: how
+ * many people have completed SP entered (#107). */
+export interface Totals { planned_sp: number; available_sp: number; completed_sp: number; flagged: number; completed_n: number }
 export interface Sprints { team_id: number | null; can_edit: boolean; sprints: (Sprint & { totals: Totals })[] }
 /** One person's SP in a sprint; rev 0 until anything is set. ooo_days: their OOO working days in the sprint. From the
  * server's one rule (#106): available_sp (full SP less OOO days, never below 0; base_sp is the full SP when a flag was
@@ -26,6 +27,11 @@ export const sprints = cell<Sprints | null>(null);
 /** The sprint picked on the Capacity tab; null: the current one. */
 export const capPick = cell<number | null>(null);
 export const capTable = cell<CapTable | null>(null);
+/** Per-person velocity (#107): each person's planned and completed SP over the team's last ended sprints. Only for the
+ * team's PM and admins; null for everyone else. */
+export interface PersonVelocity { person_id: number; name: string; in_team: boolean; sprints: { planned_sp: number | null; completed_sp: number | null }[] }
+export interface TeamVelocity { sprints: { id: number; name: string; start: string; end: string }[]; people: PersonVelocity[] }
+export const perPerson = cell<TeamVelocity | null>(null);
 
 /** The sprint today falls in, else the next one, else the last. */
 export function currentSprint(list: readonly Sprint[], today: string): Sprint | undefined {
@@ -36,13 +42,14 @@ let asked = 0;
 /** Load the team's sprints and the picked sprint's table; a reply to an older request is dropped. */
 export async function loadSprints(): Promise<void> {
   const n = ++asked, me = people.get(), { team } = calPick.get();
-  if (!me) { sprints.set(null); capTable.set(null); return }
+  if (!me) { sprints.set(null); capTable.set(null); perPerson.set(null); return }
   const list = await api<Sprints>('GET', '/api/sprints' + (team === undefined || team === null ? '' : '?team=' + team));
   if (n !== asked) return;
   sprints.set(list);
   const pick = capPick.get(), s = list.sprints.find(x => x.id === pick) ?? currentSprint(list.sprints, todayIso());
-  const t = s ? await api<CapTable>('GET', '/api/capacity?sprint=' + s.id) : null;
-  if (n === asked) capTable.set(t);
+  const [t, v] = await Promise.all([s ? api<CapTable>('GET', '/api/capacity?sprint=' + s.id) : null,
+    list.can_edit && list.team_id !== null ? api<TeamVelocity>('GET', '/api/velocity?team=' + list.team_id) : null]);
+  if (n === asked) { capTable.set(t); perPerson.set(v) }
 }
 const reload = () => { loadSprints().catch((e: Error) => toast('Couldn\'t load the sprints: ' + e.message)) };
 people.subscribe(reload);

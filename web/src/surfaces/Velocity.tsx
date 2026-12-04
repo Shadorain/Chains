@@ -1,0 +1,88 @@
+// Velocity (#107), under the Capacity tab's table: the team's planned, available (after OOO, #106) and completed SP for
+// its last ended sprints as a bar chart drawn in plain SVG (no chart library, AGENTS.md rule 1), the same numbers as a
+// table for keyboards and screen readers, the average of the last 3 and what that means for the next sprint. The
+// team's PM and admins also see each person's completed against planned SP.
+import { useState } from 'react';
+import { AVG_OF, chartLabel, entered, niceStep, round1, velocity } from '../model/velocity';
+import { perPerson, type Sprints, type TeamVelocity } from '../state/sprints';
+import { sp } from './Capacity';
+
+const SERIES = [['planned_sp', 'Planned', 'vel-planned'], ['available_sp', 'Available', 'vel-avail'], ['completed_sp', 'Completed', 'vel-done']] as const;
+// The chart's drawing units (it scales to the width it is given): margins for the scale and the sprint names.
+const W = 640, H = 220, LEFT = 36, BOTTOM = 28, TOP = 8;
+/** About how wide one label character is in drawing units, to cut names to their band. */
+const CHAR = 7.5;
+
+export function Velocity({ list, today }: { list: Sprints; today: string }) {
+  const v = velocity(list.sprints, today), people = perPerson.use(), [asTable, setAsTable] = useState(false);
+  if (v.average === null) return <section className="vel" aria-labelledby="vel-h"><h3 id="vel-h" className="vel-h">Velocity</h3>
+    <p className="hint" id="vel-none">Velocity shows once a sprint has ended and its completed SP are in.</p></section>;
+  const next = v.next, over = v.over === 1 ? 'sprint' : `${v.over} sprints`;
+  return <section className="vel" aria-labelledby="vel-h">
+    <div className="vel-hd">
+      <h3 id="vel-h" className="vel-h">Velocity</h3>
+      <span className="grow"></span>
+      <div className="seg" role="group" aria-label="Show velocity as">
+        <button className="btn sm" id="vel-chart-btn" aria-pressed={!asTable} onClick={() => setAsTable(false)}>Chart</button>
+        <button className="btn sm" id="vel-table-btn" aria-pressed={asTable} onClick={() => setAsTable(true)}>Table</button>
+      </div>
+    </div>
+    <p className="vel-sum" id="vel-avg">Average velocity: <b>{v.average} SP</b> a sprint over the last {over}{v.ratio !== null ? `, ${Math.round(v.ratio * 100)}% of the SP available after OOO` : ''}.</p>
+    {next ? <p className="vel-sum vel-next" id="vel-next">Based on the last {over}, the team completes about {v.average} SP. {next.name}, {v.current ? 'the sprint in progress' : 'the next sprint'}, has {next.totals.available_sp} SP available after OOO
+      {next.totals.planned_sp > v.average ? <>, and <b className="vel-over">{next.totals.planned_sp} SP planned</b></> : null}.</p> : null}
+    {asTable ? <VelTable shown={v.shown} /> : <Chart shown={v.shown} />}
+    <p className="hint vel-note">The last {v.shown.length} ended {v.shown.length === 1 ? 'sprint' : 'sprints'}; the average is over the last {AVG_OF} with completed SP entered.</p>
+    {people ? <PerPerson data={people} /> : null}
+  </section>;
+}
+
+type Shown = Sprints['sprints'];
+
+function Chart({ shown }: { shown: Shown }) {
+  const max = Math.max(1, ...shown.flatMap(s => SERIES.map(([k]) => s.totals[k]))), step = niceStep(max), top = Math.ceil(max / step) * step;
+  const y = (n: number) => TOP + (H - TOP - BOTTOM) * (1 - n / top), band = (W - LEFT) / shown.length, bar = Math.min(18, (band - 12) / 3);
+  const ticks: number[] = [];
+  for (let t = 0; t <= top; t += step) ticks.push(t);
+  return <figure className="vel-fig">
+    <svg className="vel-svg" id="vel-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={`Planned, available and completed SP for the last ${shown.length} sprints. Use Table for the numbers.`}>
+      {ticks.map(t => <g key={t}><line className="vel-grid" x1={LEFT} x2={W} y1={y(t)} y2={y(t)} /><text className="vel-ax" x={LEFT - 6} y={y(t)} dy="0.32em" textAnchor="end">{t}</text></g>)}
+      {shown.map((s, i) => {
+        const x0 = LEFT + i * band + (band - bar * 3) / 2, done = entered(s), lbl = chartLabel(s.name, Math.floor(band / CHAR));
+        return <g key={s.start} data-sprint={s.name} data-entered={done ? undefined : 'no'}>
+          {SERIES.map(([k, l, c], j) => k === 'completed_sp' && !done
+            ? <text key={k} className="vel-ax vel-na" x={x0 + j * bar + bar / 2} y={y(0) - 4} textAnchor="middle">?<title>{`${s.name}: completed SP not entered yet`}</title></text>
+            : <rect key={k} className={c} x={x0 + j * bar} y={y(s.totals[k])} width={bar - 2} height={y(0) - y(s.totals[k])} data-k={k}><title>{`${s.name}: ${l} ${s.totals[k]} SP`}</title></rect>)}
+          <text className="vel-ax" x={LEFT + i * band + band / 2} y={H - 8} textAnchor="middle">{lbl}{lbl !== s.name ? <title>{s.name}</title> : null}</text>
+        </g>;
+      })}
+    </svg>
+    <figcaption className="vel-key">{SERIES.map(([k, l, c]) => <span key={k}><svg className="vel-sw" viewBox="0 0 10 10" aria-hidden="true"><rect className={c} width="10" height="10" rx="2" /></svg>{l}</span>)}
+      {shown.some(s => !entered(s)) ? <span><b className="vel-na">?</b> Completed SP not entered yet</span> : null}</figcaption>
+  </figure>;
+}
+
+function VelTable({ shown }: { shown: Shown }) {
+  return <div className="cap-scroll"><table className="cap-t vel-t" id="vel-table" aria-label="Planned, available and completed SP per sprint">
+    <thead><tr><th scope="col" className="cap-who">Sprint</th>{SERIES.map(([k, l]) => <th key={k} scope="col">{l} SP</th>)}</tr></thead>
+    <tbody>{shown.map(s => <tr key={s.start}><th scope="row" className="cap-who">{s.name}</th>{SERIES.map(([k]) => <td key={k}>{k === 'completed_sp' && !entered(s) ? <span className="muted">Not entered yet</span> : s.totals[k]}</td>)}</tr>)}</tbody>
+  </table></div>;
+}
+
+/** Each person's completed of planned SP per sprint, and their totals. PMs and admins only (the server checks). */
+function PerPerson({ data }: { data: TeamVelocity }) {
+  return <>
+    <h4 className="vel-h4" id="vel-pp-h">Per person</h4>
+    <p className="hint">Completed of planned SP. Only the team's PM and admins see this.</p>
+    <div className="cap-scroll"><table className="cap-t vel-pp" id="vel-people" aria-labelledby="vel-pp-h">
+      <thead><tr><th scope="col" className="cap-who">Person</th>{data.sprints.map(s => <th key={s.id} scope="col">{s.name}</th>)}<th scope="col">Total</th></tr></thead>
+      <tbody>{data.people.map(p => {
+        const done = p.sprints.reduce((n, x) => n + (x.completed_sp ?? 0), 0), plan = p.sprints.reduce((n, x) => n + (x.planned_sp ?? 0), 0);
+        return <tr key={p.person_id} data-person={p.person_id}>
+          <th scope="row" className="cap-who">{p.name}</th>
+          {p.sprints.map((x, i) => <td key={data.sprints[i]!.id} className={x.completed_sp !== null && x.planned_sp !== null && x.completed_sp < x.planned_sp ? 'vel-under' : undefined}>{sp(x.completed_sp)} / {sp(x.planned_sp)}</td>)}
+          <td>{round1(done)} / {round1(plan)}</td>
+        </tr>;
+      })}</tbody>
+    </table></div>
+  </>;
+}

@@ -542,7 +542,13 @@ available (3 days OOO)" with Accept, Edit and Keep anyway; a kept one
 (`.cap-ack`) is untinted with muted text. The sprint line under the title
 gives planned, available and the flagged count in `--late`. A PM's Calendar
 button carries a `.cal-badge` with the count, and the OOO tab shows the
-change to capacity in an `.ooo-capnote` bar with a `--late` edge.
+change to capacity in an `.ooo-capnote` bar with a `--late` edge. Velocity
+(`.vel`) sits under the table, at most `--vel-w` wide: a plain SVG bar chart,
+three bars a sprint in `--vel-planned`, `--vel-avail` and `--vel-done`, grid
+lines in `--line` and labels in `--mute`, a key below, and a Chart/Table
+switch (`.seg`, `aria-pressed`); on a phone the chart keeps `--vel-min` and
+scrolls sideways. The per-person table marks completed below planned in
+`--late`.
 
 ### Icons `.ico`
 One inline SVG sprite at the top of `<body>` in `index.html` (`<symbol id="i-NAME">`,

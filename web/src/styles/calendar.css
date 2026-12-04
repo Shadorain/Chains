@@ -98,3 +98,27 @@
 .cal-badge{display:inline-block;min-width:1.6em;line-height:1.6;padding:0 var(--s1);border-radius:var(--r-full);background:var(--late);color:var(--onfill);font-size:var(--t-xs);font-weight:var(--w-bold);text-align:center}
 .ooo-capnote{display:flex;align-items:center;gap:var(--s2);margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--line);border-left:3px solid var(--late);border-radius:var(--r-2);background:var(--raised)}
 .ooo-capnote p{flex:1;margin:0}
+
+/* Velocity (#107): a plain SVG bar chart (three bars per sprint, colours from tokens), its key, a Chart/Table switch,
+   and the per-person table for PMs; under-delivery there is the late colour. */
+.vel{margin-top:var(--s5)}
+.vel-hd{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
+.vel-h{margin:0;font-size:var(--t-md);font-weight:var(--w-bold)}
+.vel-h4{margin:var(--s4) 0 var(--s1);font-size:var(--t-sm);font-weight:var(--w-bold)}
+.vel-sum{max-width:var(--vel-w);margin:0 0 var(--s3)}
+.vel-fig{max-width:var(--vel-w);margin:0;overflow-x:auto}
+.vel-svg{display:block;width:100%;min-width:var(--vel-min);height:auto}
+.vel-grid{stroke:var(--line);stroke-width:1}
+.vel-ax{fill:var(--mute);font-size:11px}
+.vel-planned{fill:var(--vel-planned)}
+.vel-avail{fill:var(--vel-avail)}
+.vel-done{fill:var(--vel-done)}
+.vel-key{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s1);color:var(--mute);font-size:var(--t-sm)}
+.vel-key span{display:inline-flex;align-items:center;gap:var(--s1)}
+.vel-sw{width:10px;height:10px}
+.vel-note{margin:var(--s2) 0 0}
+.vel-pp td.vel-under{color:var(--late)}
+.vel-hd{max-width:var(--vel-w)}
+.vel-next{margin-top:calc(-1*var(--s2))}
+.vel-over{color:var(--late)}
+.vel-na{font-weight:var(--w-bold)}

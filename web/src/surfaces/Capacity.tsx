@@ -16,6 +16,7 @@ import { DialogShell } from '../ui/Dialog';
 import { NumberField, Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { dayRange } from './Ooo';
+import { Velocity } from './Velocity';
 
 /** "9 working days". */
 const workText = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
@@ -44,7 +45,7 @@ export function Capacity() {
     </div>
     {team === null ? <p className="hint" id="cap-noteam">You are not on a team yet, so there are no sprints to show. Ask your PM to add you to a team.</p>
       : !list.sprints.length ? <p className="hint" id="cap-empty">{list.can_edit ? 'Add your team\'s first sprint to plan its story points.' : 'Your PM hasn\'t added any sprints yet.'}</p>
-      : table ? <Table t={table} first={i === 0} /> : null}
+      : table ? <><Table t={table} first={i === 0} /><Velocity list={list} today={cal.today} /></> : null}
     {!list.can_edit && team !== null ? <p className="hint" id="cap-ro">Only your team's PM or an admin can change sprints and story points.</p> : null}
     {form && team !== null ? <SprintForm sprint={form.sprint} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setForm(null)} /> : null}
   </section>;
