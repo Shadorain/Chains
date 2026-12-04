@@ -24,7 +24,7 @@ What runs:
   `oauth2-proxy-v7.15.6.<linux|darwin>-<amd64|arm64>.tar.gz` from
   [its releases](https://github.com/oauth2-proxy/oauth2-proxy/releases)
   elsewhere and pass `--oauth2-proxy path/to/oauth2-proxy`. The Keycloak image
-  (`quay.io/keycloak/keycloak:26.4`) must be pullable or already loaded.
+  (`quay.io/keycloak/keycloak:26.4.7`) must be pullable or already loaded.
 
 ## Start
 
@@ -98,7 +98,7 @@ want to see how the `chains` client is set up. It matches HOSTING.md step 1.
 ```sh
 deploy/keycloak-demo/stop.sh           # stop; keeps the data for next time
 deploy/keycloak-demo/stop.sh --clean   # also delete the container, the data and the oauth2-proxy download
-docker rmi quay.io/keycloak/keycloak:26.4   # if you want the disk space back
+docker rmi quay.io/keycloak/keycloak:26.4.7   # if you want the disk space back
 ```
 
 Logs, data and PID files are in `$TMPDIR/chains-keycloak-demo` (or

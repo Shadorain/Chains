@@ -23,6 +23,8 @@ browser --https--> oauth2-proxy (port 443) --http, this machine only--> relyk-ch
 
 ## What you need
 
+Use Keycloak 26.4.4 or later: earlier versions can refuse the sign-in right after a sign-out with "Code not valid" ([keycloak#43853](https://github.com/keycloak/keycloak/issues/43853)); signing in again works.
+
 - One Linux machine with systemd. 1 CPU and 1 GB of RAM are plenty for a team.
 - A DNS name for it, such as `chains.corp`, and a certificate for that name from
   your internal CA (a `.crt` file with the chain, and its `.key`).

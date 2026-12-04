@@ -61,7 +61,8 @@ export function listedFilter(con: Database, me: Person): (p: Person) => boolean 
   const mapped = s.mapped_only && groupsOn() ? mappedGroups(con) : null;
   return p => {
     if (p.id === me.id) return true;
-    if (cutoff !== null && (p.last_seen ?? p.created) < cutoff) return false;
+    // Never hides the viewer's own team: its tools list them anyway.
+    if (cutoff !== null && (p.team_id === null || p.team_id !== me.team_id) && (p.last_seen ?? p.created) < cutoff) return false;
     return !mapped || p.team_id !== null || storedGroups(p).some(g => mapped.has(g));
   };
 }

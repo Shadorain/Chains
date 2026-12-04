@@ -35,7 +35,7 @@ function TeamRow({ t, groups }: { t: Team; groups: boolean }) {
     {canRename ? <CommitInput className="pt-name" aria-label={`Team name, ${t.name}`} value={t.name} onCommit={v => { if (v.trim() && v.trim() !== t.name) run(renameTeam(t, v)) }} /> : <span className="pt-name">{t.name}</span>}
     <span className="pt-meta">{t.follows ? `${size} · from ${t.group ?? ''}` : size}</span>
     {t.can.includes('delete') ? <IconButton icon="trash" className="sm" label={`Delete team ${t.name}`} tip="Delete this team. Its people and plans are left with no team." onClick={() => run(deleteTeam(t))} /> : null}
-    {groups && t.can.includes('map') ? <TeamGroups t={t} /> : null}
+    {(groups || t.source === 'group') && t.can.includes('map') ? <TeamGroups t={t} /> : null}
   </li>;
 }
 
@@ -77,6 +77,8 @@ function PeopleList({ data }: { data: P }) {
     peoplePage(filter, q, offset, PAGE).then(r => { if (live) setPage(r) }).catch((e: Error) => toast('Couldn\'t load people: ' + e.message));
     return () => { live = false };
   }, [filter, q, offset, data]);
+  // The list shrank below this page (someone was moved or hidden): back to the last page there is.
+  if (page && page.total > 0 && page.offset === offset && offset >= page.total) setOffset(Math.floor((page.total - 1) / PAGE) * PAGE);
   const n = page?.counts, count = (k: keyof NonNullable<typeof n>) => (n ? ` (${n[k]})` : '');
   const choices = [...(mine ? [{ v: 'team' as const, label: `This team${count('team')}` }] : []), { v: 'none' as const, label: `No team${count('none')}` }, { v: 'all' as const, label: `All${count('all')}` }];
   const end = page ? Math.min(page.offset + page.people.length, page.total) : 0;

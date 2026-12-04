@@ -116,6 +116,9 @@ describe("GroupsTest", () => {
       expect(await refused(ROOT, "PATCH", `/api/people/${ids[0]}`, { team_id: teams.web })).toBe("Data platform follows its sign-in group: change the group instead");
       await refused(ROOT, "PATCH", `/api/people/${ids[0]}`, { team_id: null });
       await refused(ROOT, "PATCH", `/api/people/${ids[0]}`, { role: "pm" });
+      // An admin can still make someone on it an admin, and take that back.
+      expect((await as(ROOT, "PATCH", `/api/people/${ids[0]}`, { role: "admin" })).role).toBe("admin");
+      expect((await as(ROOT, "PATCH", `/api/people/${ids[0]}`, { role: "member" })).role).toBe("member");
       const someone = (await as(ROOT, "GET", "/api/people?filter=none&q=user2&limit=1")).people[0];
       await refused(ROOT, "PATCH", `/api/people/${someone.id}`, { team_id: teams.dp });
       // The PM of a following team can't add anyone by hand either; names still change.
@@ -166,11 +169,15 @@ describe("GroupsTest", () => {
       const con = new Database(tmp + "/planner.db");
       con.run("PRAGMA busy_timeout=5000");
       con.query("UPDATE people SET last_seen=last_seen-40*86400 WHERE login BETWEEN ? AND ?").run(user(100), user(149));
+      con.query("UPDATE people SET last_seen=last_seen-40*86400 WHERE login=?").run(user(250));
       con.close();
       await as(ROOT, "PATCH", "/api/teams/settings", { inactive_days: 30 });
       const all = await as(user(9), "GET", "/api/people?filter=all&limit=25");
       expect([all.total, all.counts.none]).toEqual([251, 240]);
       expect((await as(user(9), "GET", "/api/people?q=user120&limit=5")).total).toBe(0);
+      // Never hidden from their own team: Web's PM still sees user250, the admin (on no team) doesn't.
+      expect((await as(user(9), "GET", "/api/people?q=user250&limit=5")).total).toBe(1);
+      expect((await as(ROOT, "GET", "/api/people?filter=all&limit=1")).total).toBe(250);
       // History still names them, and they're back as soon as they sign in.
       const h = await as(ROOT, "GET", "/api/team/history?limit=500");
       expect(h.some((c: Json) => c.summary === `${user(120)} signed in for the first time`)).toBe(true);
@@ -211,6 +218,29 @@ describe("GroupsSettingsTest", () => {
       r = await runServer(["--port", String(freePort()), "--data", tmp, "--trust-user-header", "Remote-User", "--groups-header", "remote-user"]);
       expect([r.code !== 0, r.stderr.includes("--groups-header must be another header")]).toEqual([true, true]);
     } finally {
+      removeDir(tmp);
+    }
+  });
+
+  test("test_a_team_left_in_group_mode_stays_editable_without_the_header", async () => {
+    const tmp = tempDir();
+    const h = { "Remote-User": ROOT };
+    let s = await startServer(tmp, ["--trust-user-header", "Remote-User", "--groups-header", "X-Groups", "--admins", ROOT]);
+    let id: number;
+    try {
+      id = (await request(s.port, "POST", "/api/teams", { name: "Data platform" }, h))[1].id;
+      expect((await request(s.port, "PATCH", `/api/teams/${id}`, { group: DP, source: "group" }, h))[0]).toBe(200);
+    } finally {
+      await stopServer(s);
+    }
+    s = await startServer(tmp, ["--trust-user-header", "Remote-User", "--admins", ROOT]);
+    try {
+      const [c1, t1] = await request(s.port, "PATCH", `/api/teams/${id}`, { name: "Data" }, h);
+      expect([c1, t1.name, t1.source, t1.follows]).toEqual([200, "Data", "group", false]);
+      const [c2, t2] = await request(s.port, "PATCH", `/api/teams/${id}`, { source: "chains" }, h);
+      expect([c2, t2.source]).toEqual([200, "chains"]);
+    } finally {
+      await stopServer(s);
       removeDir(tmp);
     }
   });

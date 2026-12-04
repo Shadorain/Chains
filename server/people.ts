@@ -114,7 +114,7 @@ function personCan(me: Person, p: Person, follow: Set<number>): string[] {
   if (teamOk || can(me, "self", { team_id: p.team_id, person_id: p.id })) out.push("name");
   const into = p.team_id !== null || me.role === "admin" || !follow.has(me.team_id ?? -1);
   if (teamOk && !followed && into) out.push("team");
-  if (!followed && !isListedAdmin(p.login) && (me.role === "admin" || (p.team_id !== null && can(me, "team", { team_id: p.team_id })))) out.push("role");
+  if ((!followed || me.role === "admin") && !isListedAdmin(p.login) && (me.role === "admin" || (p.team_id !== null && can(me, "team", { team_id: p.team_id })))) out.push("role");
   return out;
 }
 
@@ -262,7 +262,8 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
       const role = b.role as Role;
       if (!ROLES.includes(role)) return err(400, "role must be admin, pm or member");
       if (isListedAdmin(x.login) && role !== "admin") return err(400, "This person is an admin from --admins; take them off that list first");
-      if (role !== x.role && x.team_id !== null && follow.has(x.team_id)) return err(403, `${teamById(con, x.team_id)!.name} follows its sign-in group: its PMs come from its PM group`);
+      // An admin may still make someone on it an admin, or take that away; PM and member come from the groups.
+      if (role !== x.role && role !== "admin" && x.role !== "admin" && x.team_id !== null && follow.has(x.team_id)) return err(403, `${teamById(con, x.team_id)!.name} follows its sign-in group: its PMs come from its PM group`);
       if (role !== x.role && (!allowed.includes("role") || (role === "admin" && me.role !== "admin"))) {
         return err(403, role === "admin" ? "Only an admin can make someone an admin" : NOT_ALLOWED);
       }
@@ -311,7 +312,8 @@ function mapArgs(con: Database, b: Dict, id: number, next: { grp: string | null;
     if (b.source !== "chains" && b.source !== "group") return err(400, "source must be chains or group");
     next.source = b.source;
   }
-  if (next.source === "group" && !groupsOn()) return err(400, "Teams from sign-in groups need the server's --groups-header setting");
+  // Only turning group mode on needs the header: a team left in it on a server without one stays renameable.
+  if (b.source === "group" && !groupsOn()) return err(400, "Teams from sign-in groups need the server's --groups-header setting");
   if (next.source === "group" && !next.grp) return err(400, "Name the team's group before it can follow it");
   if (next.grp && next.grp === next.pm_grp) return err(400, "The PM group must be another group than the team's");
   for (const g of [next.grp, next.pm_grp]) {
