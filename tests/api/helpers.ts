@@ -4,7 +4,8 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { connect } from "node:net";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { setDefaultTimeout } from "bun:test";
+import { afterAll, beforeAll, expect, setDefaultTimeout } from "bun:test";
+export { today } from "../../shared/dates";
 
 setDefaultTimeout(30_000);
 
@@ -112,7 +113,7 @@ export async function request(port: number, method: string, path: string, body?:
   return [r.status, r.body];
 }
 
-/** A request the way the old suite's api() sent it, failing on an error status. */
+/** A request as user "Tester" (X-User), failing on an error status. */
 export async function api(port: number, method: string, path: string, body?: Json): Promise<Json> {
   const [code, r] = await request(port, method, path, body, { "X-User": "Tester" });
   if (code >= 400) throw new Error(`${method} ${path}: ${code} ${dumps(r)}`);
@@ -141,13 +142,39 @@ export function plan(name = "Obj", status = "todo"): Json {
   };
 }
 
-/** Today as time.strftime("%Y-%m-%d") in local time. */
-export function today(): string {
-  const d = new Date();
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
-}
-
 /** Tests in a group share one server's state, and the contract was written for running them in name order: keep it. */
 export function inOrder(cases: Record<string, () => Promise<void>>, register: (name: string, fn: () => Promise<void>) => void): void {
   for (const name of Object.keys(cases).sort()) register(name, cases[name]!);
+}
+
+/** The demo sign-in's sample people (--demo-users), by login. */
+export const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example", SAM = "sam@demo.example", NIA = "new@demo.example";
+
+/**
+ * One server with --demo-users and its own data folder for the calling describe(): started in beforeAll, stopped in
+ * afterAll. call() sends a request as a sample person; as() also fails on an error status; seq() is the change counter.
+ */
+export function demoServer() {
+  let tmp: string;
+  let srv: Server;
+  const d = {
+    port: 0,
+    call: (who: string, method: string, path: string, body?: Json) => request(d.port, method, path, body, { "X-Demo-User": who }),
+    async as(who: string, method: string, path: string, body?: Json): Promise<Json> {
+      const [code, r] = await d.call(who, method, path, body);
+      expect([code < 300, r]).toEqual([true, r]);
+      return r;
+    },
+    seq: async () => (await d.as(ADA, "GET", "/api/team/changes")).seq as number,
+  };
+  beforeAll(async () => {
+    tmp = tempDir();
+    srv = await startServer(tmp, ["--demo-users"]);
+    d.port = srv.port;
+  });
+  afterAll(async () => {
+    await stopServer(srv);
+    removeDir(tmp);
+  });
+  return d;
 }
