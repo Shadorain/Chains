@@ -1,7 +1,8 @@
 // Demo sign-in (--demo-users): sample people the page can switch between, and the sample data they share. Only used
 // when the setting is on; without it nothing here runs and the X-Demo-User header is ignored.
 import type { Database } from "bun:sqlite";
-import { dayNum, isoDay, today, weekday } from "../shared/dates";
+import { dayNum, isWorkday, isoDay, today, weekday } from "../shared/dates";
+import { teamHolidays } from "./holidays";
 import { CFG } from "./config";
 import { now } from "./py";
 
@@ -28,7 +29,8 @@ export const DEMO_PEOPLE: readonly DemoPerson[] = [
 interface SeedStep { key: string; run: (con: Database) => void }
 
 // Later tickets append steps here, never edit or reorder ones that shipped: a database seeded by an older build gets
-// only the new steps on its next start. #103, #105 and #107 add sample OOO, sprints and past OOO for these people.
+// only the new steps on its next start. #103, #105, #107 and #149 add sample OOO, sprints, past OOO
+// and a floating holiday for these people.
 const STEPS: SeedStep[] = [
   // People and teams had no tables yet when this shipped (#134); "people" below writes them.
   { key: "team", run: () => {} },
@@ -81,6 +83,19 @@ const STEPS: SeedStep[] = [
       ["mo@demo.example", start(3) + 3, start(3) + 4, "Out sick"],
     ];
     for (const [login, a, b, note] of rows) add.run(isoDay(a), isoDay(b), note, ts, ts, login);
+  } },
+  // Floating holidays (#149): 2 a year for everyone, and Sam took one in Sprint 8 (when that was this year).
+  { key: "floating", run: con => {
+    const ts = now(), t = dayNum(today(CFG.timezone))!;
+    // Thursday two weeks back, or the working day before it when that is a holiday.
+    let n = t - weekday(t) - 14 + 3;
+    const hol = teamHolidays(con, isoDay(n - 14), isoDay(n));
+    while (!isWorkday(isoDay(n), hol)) n--;
+    const day = isoDay(n);
+    con.query("INSERT INTO team_settings(key, value) VALUES ('floating_default', '2') ON CONFLICT(key) DO NOTHING").run();
+    if (day.slice(0, 4) !== isoDay(t).slice(0, 4)) return;
+    con.query(`INSERT INTO ooo(person_id, start, "end", note, kind, created_by, created, updated) SELECT id, ?, ?, '', 'floating', id, ?, ? FROM people p
+      WHERE login='sam@demo.example' AND NOT EXISTS (SELECT 1 FROM ooo o WHERE o.person_id=p.id AND o.start<=? AND o."end">=?)`).run(day, day, ts, ts, day, day);
   } },
 ];
 

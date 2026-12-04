@@ -1,6 +1,6 @@
 // Right-click menus (decision 55): one Radix ContextMenu for the whole page. A capture-phase listener works out what
 // was right-clicked (an item, the multi-selection, a dependency line, a step header, a plan or release in the sidebar,
-// empty map space) and opens the menu there through a hidden trigger; anything else, and every text field, keeps the
+// empty map space, an OOO block you may change) and opens the menu there through a hidden trigger; anything else, and every text field, keeps the
 // browser's own menu. The ContextMenu key and Shift+F10 open it on the focused element, a long press on touch.
 // Each entry runs an action the page already has.
 import * as CM from '@radix-ui/react-context-menu';
@@ -13,8 +13,9 @@ import { download, fileSafe } from '../state/api';
 import { addHome, addItem, collapseFeatures, expandAll, openRel, zoomBy, zoomTo } from '../state/actions';
 import { usePlan } from '../state/hooks';
 import { del, go } from '../state/items';
+import { calendar, editOoo, type OooKind } from '../state/ooo';
 import { delRel, relShow } from '../state/releases';
-import { archivePlan, duplicatePlan, editView, mutate, openPlan, setView, store } from '../state/store';
+import { archivePlan, duplicatePlan, editView, mutate, openPlan, setView, store, toast } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { CtxItem as I, CtxSep as Sep, CtxSub as Sub, inFlow } from '../ui/menus';
 import { bulkStatus, chainAll, deleteAll, mselClear, setRelAll, STATUS } from './Bulk';
@@ -24,13 +25,14 @@ import { lineLink } from './mapDrag';
 import { openItem } from './QuickEdit';
 
 type Tgt = { k: 'item'; id: string } | { k: 'multi' } | { k: 'line'; id: string; from: string } | { k: 'step'; s: number }
-  | { k: 'plan'; id: string } | { k: 'rel'; id: string } | { k: 'map' };
+  | { k: 'plan'; id: string } | { k: 'rel'; id: string } | { k: 'map' } | { k: 'ooo'; id: number };
 
 /** What a right-click on t is for, or null to leave the browser's menu (text fields, anything without actions). */
 function resolve(t: Element): Tgt | null {
   if (t.closest('input,textarea,select,a[href],[contenteditable]:not([contenteditable=false]),.menu,[role=dialog]')) return null;
   const { v, plan: { C } } = store.get(), d = (s: string) => t.closest<HTMLElement>(s)?.dataset;
   let x;
+  if ((x = d('#ooo-grid button[data-ooo]'))) return { k: 'ooo', id: +x.ooo! };
   if ((x = d('#plans [data-plan]'))) return { k: 'plan', id: x.plan! };
   if ((x = d('[data-rp]')) && x.rp) return { k: 'rel', id: x.rp };
   if ((x = d('#grid [data-rmk]'))) return { k: 'rel', id: x.rmk! };
@@ -134,6 +136,7 @@ function Body({ t }: { t: Tgt }) {
     case 'plan': return <PlanMenu id={t.id} />;
     case 'rel': return <RelMenu id={t.id} />;
     case 'map': return <MapMenu />;
+    case 'ooo': return <OooMenu id={t.id} />;
   }
 }
 
@@ -256,5 +259,18 @@ function MapMenu() {
     <Sep />
     <I data-cm="exp" onSelect={expandAll}><Ico n="unfold" />Expand all</I>
     <I data-cm="col" onSelect={collapseFeatures}><Ico n="fold" />Collapse features</I>
+  </>;
+}
+
+/** An OOO block (#149): its type, Out of office or Floating holiday (offered once floating holidays are set up), and
+ * the form. The server refuses a floating holiday past what's left; that shows as a toast. */
+function OooMenu({ id }: { id: number }) {
+  const data = calendar.use(), o = data?.ooo.find(x => x.id === id); if (!o) return null;
+  const set = (k: OooKind) => { if (k !== o.kind) editOoo(o, { kind: k }).catch((e: Error) => toast(e.message)) };
+  const kinds: [OooKind, string][] = [['ooo', 'Out of office'], ['floating', 'Floating holiday']];
+  return <>
+    <p className="cm-hd">{data!.people.find(p => p.id === o.person_id)?.name ?? 'OOO'}</p>
+    {data!.floating || o.kind === 'floating' ? <>{kinds.map(([k, l]) => <I key={k} data-kind={k} onSelect={() => set(k)}><Ico n={k === 'floating' ? 'sun' : 'calendar'} />{l}{k === o.kind ? <Ico n="check" c="cm-on" /> : null}</I>)}<Sep /></> : null}
+    <I data-cm="ooo-open" onSelect={() => later(() => document.querySelector<HTMLElement>(`#ooo-grid button[data-ooo="${id}"]`)?.click())}><Ico n="pencil" />Change or delete…</I>
   </>;
 }

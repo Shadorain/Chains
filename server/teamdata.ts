@@ -7,6 +7,7 @@ import type { Database } from "bun:sqlite";
 import { dayNum } from "../shared/dates";
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
+import { defaultAllowance, setDefaultAllowance } from "./floating";
 import { head, now, strip, type Dict } from "./py";
 import type { Reply } from "./routes";
 
@@ -18,12 +19,12 @@ const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 /** Everything shared, or null when there is none (a server without a sign-in, or before anyone signed in). */
 export function exportTeamData(con: Database): Dict | null {
   const all = <T>(sql: string) => con.query(sql).all() as T[];
-  const people = all<Dict>("SELECT p.login, p.name, t.name team, p.role, p.ext_id FROM people p LEFT JOIN teams t ON t.id=p.team_id ORDER BY p.id");
+  const people = all<Dict>("SELECT p.login, p.name, t.name team, p.role, p.ext_id, p.floating_allowance FROM people p LEFT JOIN teams t ON t.id=p.team_id ORDER BY p.id");
   const teams = all<Dict>("SELECT name, ext_id FROM teams ORDER BY id");
   if (!people.length && !teams.length) return null;
   return {
-    format: FORMAT, teams, people,
-    ooo: all('SELECT p.login, o.start, o."end", o.note FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id'),
+    format: FORMAT, teams, people, floating_default: defaultAllowance(con),
+    ooo: all('SELECT p.login, o.start, o."end", o.note, o.kind FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id'),
     holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
     sprints: all('SELECT t.name team, s.name, s.start, s."end", s.ext_id, s.board_id FROM sprints s JOIN teams t ON t.id=s.team_id ORDER BY s.team_id, s.start'),
     capacity: all(`SELECT t.name team, s.start, s."end", p.login, c.planned_sp, c.base_sp, c.completed_sp, c.ext_id, a.ack_ooo_days
@@ -32,10 +33,11 @@ export function exportTeamData(con: Database): Dict | null {
   };
 }
 
-type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks", { added: number; updated: number }>;
+type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks" | "floating", { added: number; updated: number }>;
 const LABELS: [keyof Count, string, string][] = [
   ["people", "person", "people"], ["teams", "team", "teams"], ["ooo", "OOO entry", "OOO entries"], ["holidays", "holiday change", "holiday changes"],
   ["sprints", "sprint", "sprints"], ["capacity", "capacity row", "capacity rows"], ["acks", "kept flag", "kept flags"],
+  ["floating", "floating holiday allowance", "floating holiday allowances"],
 ];
 
 const list = (v: unknown): Dict[] => (Array.isArray(v) ? v.filter((x): x is Dict => !!x && typeof x === "object" && !Array.isArray(x)) : []);
@@ -53,6 +55,8 @@ export function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   const teamId = (name: unknown) => (typeof name === "string" ? (con.query("SELECT id FROM teams WHERE name=?").get(name) as { id: number } | null)?.id ?? null : null);
   const personId = (login: unknown) => (typeof login === "string" ? (con.query("SELECT id FROM people WHERE login=?").get(login) as { id: number } | null)?.id ?? null : null);
 
+  const allowance = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 50 ? v : null);
+  if (allowance(td.floating_default) !== null && setDefaultAllowance(con, me, allowance(td.floating_default)!, ts)) bump("floating", false);
   for (const t of list(td.teams)) {
     const name = text(t.name, 80);
     if (!name) { skipped++; continue }
@@ -64,10 +68,13 @@ export function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
     const login = text(p.login, 200), role = ROLES.includes(p.role as never) ? p.role as string : "member";
     if (!login) { skipped++; continue }
     const name = typeof p.name === "string" ? head(strip(p.name), 80) : "", team = teamId(p.team), id = personId(login);
+    // An older file has no allowances: a person's own stays as it is here.
+    const own = Object.hasOwn(p, "floating_allowance") ? allowance(p.floating_allowance) : undefined;
     if (id === null) {
-      con.query("INSERT INTO people(login, name, team_id, role, created, ext_id) VALUES (?, ?, ?, ?, ?, ?)").run(login, name, team, role, ts, opt(p.ext_id));
+      con.query("INSERT INTO people(login, name, team_id, role, created, ext_id, floating_allowance) VALUES (?, ?, ?, ?, ?, ?, ?)").run(login, name, team, role, ts, opt(p.ext_id), own ?? null);
       bump("people", true);
     } else {
+      if (own !== undefined && con.query("UPDATE people SET floating_allowance=?, rev=rev+1 WHERE id=? AND floating_allowance IS NOT ?").run(own, id, own).changes) bump("floating", false);
       // The admin restoring keeps their own role, so a restore can't lock them out halfway.
       const r = id === me.id ? me.role : role;
       if (con.query("UPDATE people SET name=?, team_id=?, role=?, ext_id=?, rev=rev+1 WHERE id=? AND (name IS NOT ? OR team_id IS NOT ? OR role IS NOT ? OR ext_id IS NOT ?)")
@@ -77,10 +84,15 @@ export function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   for (const o of list(td.ooo)) {
     const pid = personId(o.login), start = day(o.start), end = day(o.end), note = typeof o.note === "string" ? head(strip(o.note), 80) : "";
     if (pid === null || !start || !end || end < start) { skipped++; continue }
-    const same = con.query('SELECT id, note FROM ooo WHERE person_id=? AND start=? AND "end"=?').get(pid, start, end) as { id: number; note: string } | null;
-    if (same) { if (same.note !== note) { con.query("UPDATE ooo SET note=?, updated=?, rev=rev+1 WHERE id=?").run(note, ts, same.id); bump("ooo", false) } continue }
+    const same = con.query('SELECT id, note, kind FROM ooo WHERE person_id=? AND start=? AND "end"=?').get(pid, start, end) as { id: number; note: string; kind: string } | null;
+    // An older file has no types: an entry here keeps its own, a new one is plain OOO.
+    const kind = o.kind === "floating" || o.kind === "ooo" ? o.kind : same?.kind ?? "ooo";
+    if (same) {
+      if (same.note !== note || same.kind !== kind) { con.query("UPDATE ooo SET note=?, kind=?, updated=?, rev=rev+1 WHERE id=?").run(note, kind, ts, same.id); bump("ooo", false) }
+      continue;
+    }
     if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(pid, end, start)) { skipped++; continue }
-    con.query('INSERT INTO ooo(person_id, start, "end", note, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)').run(pid, start, end, note, me.id, ts, ts);
+    con.query('INSERT INTO ooo(person_id, start, "end", note, kind, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(pid, start, end, note, kind, me.id, ts, ts);
     bump("ooo", true);
   }
   for (const h of list(td.holidays)) {

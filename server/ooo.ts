@@ -10,6 +10,7 @@ import { CFG } from "./config";
 import { teamHolidays } from "./holidays";
 import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
+import { balance, defaultAllowance, floatingOn, overAllowance } from "./floating";
 import { head, now, strip, type Dict } from "./py";
 import type { Reply } from "./routes";
 
@@ -22,7 +23,8 @@ CREATE TABLE IF NOT EXISTS ooo(
 CREATE INDEX IF NOT EXISTS ix_ooo_person ON ooo(person_id, start);
 `;
 
-interface OooRow { id: number; person_id: number; start: string; end: string; note: string; created_by: number | null; created: number; updated: number; rev: number }
+interface OooRow { id: number; person_id: number; start: string; end: string; note: string; kind: Kind; created_by: number | null; created: number; updated: number; rev: number }
+type Kind = "ooo" | "floating";
 
 const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 const NOT_ALLOWED = "Only an admin, the team's PM or the person themselves can change their OOO";
@@ -30,9 +32,9 @@ const NOT_ALLOWED = "Only an admin, the team's PM or the person themselves can c
 const MAX_DAYS = 366;
 
 const oooById = (con: Database, id: number) => con.query("SELECT * FROM ooo WHERE id=?").get(id) as OooRow | null;
-const oooJson = (r: OooRow): Dict => ({ id: r.id, person_id: r.person_id, start: r.start, end: r.end, note: r.note, rev: r.rev, updated: r.updated });
+const oooJson = (r: OooRow): Dict => ({ id: r.id, person_id: r.person_id, start: r.start, end: r.end, note: r.note, kind: r.kind, rev: r.rev, updated: r.updated });
 // What the change log keeps: whose it is, by name and team as they were then.
-const oooRec = (r: OooRow, p: Person): Dict => ({ id: r.id, person_id: p.id, name: display(p), team_id: p.team_id, start: r.start, end: r.end, note: r.note, rev: r.rev });
+const oooRec = (r: OooRow, p: Person): Dict => ({ id: r.id, person_id: p.id, name: display(p), team_id: p.team_id, start: r.start, end: r.end, note: r.note, kind: r.kind, rev: r.rev });
 
 /** May `me` change `p`'s OOO? Their own, their team's PM, or an admin. */
 const mayEdit = (me: Person, p: Person) => can(me, "self", { team_id: p.team_id, person_id: p.id });
@@ -41,8 +43,10 @@ function dateArg(v: unknown, what: string): string | Reply {
   return typeof v === "string" && dayNum(v) !== null ? v : err(400, `${what} must be a date, YYYY-MM-DD`);
 }
 
-/** start, end and note from the body, each falling back to `was` (an edit sends only what changed). */
-function fields(b: Dict, was: { start: string; end: string; note: string } | null): { start: string; end: string; note: string } | Reply {
+type Fields = { start: string; end: string; note: string; kind: Kind };
+
+/** start, end, note and kind from the body, each falling back to `was` (an edit sends only what changed). */
+function fields(b: Dict, was: Fields | null): Fields | Reply {
   const start = Object.hasOwn(b, "start") || !was ? dateArg(b.start, "start") : was.start;
   if (typeof start !== "string") return start;
   const end = Object.hasOwn(b, "end") || !was ? dateArg(b.end, "end") : was.end;
@@ -54,7 +58,9 @@ function fields(b: Dict, was: { start: string; end: string; note: string } | nul
     if (typeof b.note !== "string") return err(400, "note must be text");
     note = head(strip(b.note), 80);
   }
-  return { start, end, note };
+  const kind = Object.hasOwn(b, "kind") ? b.kind : was?.kind ?? "ooo";
+  if (kind !== "ooo" && kind !== "floating") return err(400, 'kind must be "ooo" or "floating"');
+  return { start, end, note, kind };
 }
 
 /** 400 when the person already has OOO on one of these days: one entry per day keeps the calendar readable. */
@@ -70,6 +76,21 @@ function capacityMoved(con: Database, p: Person, from: string, to: string, befor
     const was = before.get(id);
     return was && was.available_sp !== a.available_sp ? [{ sprint_id: id, sprint: a.sprint, planned_sp: a.planned_sp, from: was.available_sp, to: a.available_sp }] : [];
   });
+}
+
+/** Floating holidays (#149) for the calendar: the balances in `year` that `me` may see (their own; a PM's or admin's,
+ * the team shown), and from 1 November of this year, who still has days left to use by 31 December. null while no
+ * allowance is set anywhere, so the page hides the feature. */
+function floatingView(con: Database, me: Person, ps: Person[], year: number, day: string): Dict | null {
+  if (!floatingOn(con)) return null;
+  const mine = ps.filter(x => x.id === me.id || can(me, "team", { team_id: x.team_id }));
+  const thisYear = +day.slice(0, 4);
+  const left = day.slice(5) >= "11-01" ? mine.map(x => balance(con, x, thisYear)).filter(x => x.left > 0) : [];
+  return {
+    year, default: defaultAllowance(con), can_set_default: me.role === "admin",
+    people: mine.map(x => ({ ...balance(con, x, year), can_set: can(me, "team", { team_id: x.team_id }) && (x.role !== "admin" || me.role === "admin") })),
+    reminder: left.length ? { year: thisYear, by: `${thisYear}-12-31`, people: left.map(x => ({ person_id: x.person_id, name: x.name, left: x.left })) } : null,
+  };
 }
 
 /** The people whose rows the calendar shows: a team's members, or just `me` for someone with no team. */
@@ -104,6 +125,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
       team_id: team, today: day, from, to, out_today: out,
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
       ooo: list.map(o => ({ ...oooJson(o), workdays: workdays(o.start, o.end, hol) })),
+      floating: floatingView(con, me, ps, +from.slice(0, 4), day),
     }, 200];
   }
   if (p.length === 1 && method === "POST") {
@@ -113,11 +135,11 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     if (!mayEdit(me, person)) return err(403, NOT_ALLOWED);
     const f = fields(b, null);
     if (Array.isArray(f)) return f;
-    const clash = overlap(con, person.id, f.start, f.end, 0);
+    const clash = overlap(con, person.id, f.start, f.end, 0) ?? (f.kind === "floating" ? overAllowance(con, person, f.start, f.end, 0) : null);
     if (clash) return clash;
     const ts = now(), before = availableIn(con, person, f.start, f.end);
-    const id = Number(con.query('INSERT INTO ooo(person_id, start, "end", note, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)')
-      .run(person.id, f.start, f.end, f.note, me.id, ts, ts).lastInsertRowid);
+    const id = Number(con.query('INSERT INTO ooo(person_id, start, "end", note, kind, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
+      .run(person.id, f.start, f.end, f.note, f.kind, me.id, ts, ts).lastInsertRowid);
     const r = oooById(con, id)!;
     logTeamChange(con, me, "ooo", id, person.team_id, null, oooRec(r, person), ts);
     return [{ ...oooJson(r), capacity: capacityMoved(con, person, f.start, f.end, before) }, 201];
@@ -142,10 +164,11 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
   const f = fields(b, r);
   if (Array.isArray(f)) return f;
   const lo = f.start < r.start ? f.start : r.start, hi = f.end > r.end ? f.end : r.end, before = availableIn(con, person, lo, hi);
-  if (f.start !== r.start || f.end !== r.end || f.note !== r.note) {
-    const clash = overlap(con, person.id, f.start, f.end, r.id);
+  if (f.start !== r.start || f.end !== r.end || f.note !== r.note || f.kind !== r.kind) {
+    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? (f.kind === "floating" && (r.kind !== "floating" || f.start !== r.start || f.end !== r.end)
+      ? overAllowance(con, person, f.start, f.end, r.id) : null);
     if (clash) return clash;
-    con.query('UPDATE ooo SET start=?, "end"=?, note=?, updated=?, rev=rev+1 WHERE id=?').run(f.start, f.end, f.note, ts, r.id);
+    con.query('UPDATE ooo SET start=?, "end"=?, note=?, kind=?, updated=?, rev=rev+1 WHERE id=?').run(f.start, f.end, f.note, f.kind, ts, r.id);
     logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(r, person), oooRec(oooById(con, r.id)!, person), ts);
   }
   return [{ ...oooJson(oooById(con, r.id)!), capacity: capacityMoved(con, person, lo, hi, before) }, 200];

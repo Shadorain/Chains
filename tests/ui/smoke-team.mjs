@@ -66,6 +66,8 @@ try {
   const html = await (await fetch(origin)).text();
   const ids = Object.fromEntries((await api(MO, 'GET', 'people')).map(p => [p.login, p.id]));
   const today = (await api(MO, 'GET', 'health')).today;
+  // Sam's sample floating day (#149) is this year's unless the seed fell in last year.
+  const samLeft = (await api(PAT, 'GET', 'ooo')).floating.people.find(p => p.person_id === ids[SAM]).left;
   const A = await page(MO, html);
   const {$, $$} = A;
 
@@ -89,7 +91,12 @@ try {
   cal.blur(); cal.click(); await sleep(300);
   ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
   ok($('#cal-tab-ooo').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the OOO tab shows this month');
-  ok($$('#ooo-grid tbody tr').map(r => r.querySelector('th').textContent).join() === 'Ada Admin,Mo Member (you),Pat Manager,Sam Member', 'one row per person in my team');
+  ok($$('#ooo-grid tbody tr').map(r => r.querySelector('.ooo-nm').textContent).join() === 'Ada Admin,Mo Member (you),Pat Manager,Sam Member', 'one row per person in my team');
+  // floating holidays (#149): my balance under my name, and from 1 November the reminder
+  const flText = r => r.querySelector('.ooo-fl')?.textContent;
+  ok(flText(A.row(ids[MO])) === `Floating: 2 of 2 left (${today.slice(0, 4)})` && !flText(A.row(ids[SAM])), 'my row shows my floating holidays left; a member sees no one else\'s: ' + flText(A.row(ids[MO])));
+  ok(today.slice(5) >= '11-01' ? $('#fl-remind')?.textContent === `2 floating holidays left, use by Dec 31. They don't carry over to ${+today.slice(0, 4) + 1}.` : !$('#fl-remind'),
+    'from 1 November a reminder says how many are left to use by Dec 31: ' + $('#fl-remind')?.textContent);
   ok($$('#ooo-grid thead th.wk').length >= 8 && $('#ooo-grid thead th.tdy')?.dataset.date === today, 'weekends are shaded and today is marked');
   ok(A.block(ids[SAM], 'Training'), 'the sample OOO shows: Sam is out today');
   ok($$('#ooo-grid tr.can').map(r => +r.dataset.person).join() === String(ids[MO]), 'a member can change only their own row');
@@ -142,10 +149,35 @@ try {
   A.block(ids[MO], 'Course').click(); await sleep(200); $('#ooo-del').click(); await sleep(600);
   ok(!$('#ooo-dlg') && !A.block(ids[MO], 'Course'), 'Delete removes it');
 
+  // marking a floating holiday (#149), with the form and with a right-click
+  const year = days[0].slice(0, 4), fday = days[days.indexOf(mon) + 9];
+  $('#ooo-add').click(); await sleep(200);
+  A.commit($('#ooo-start'), fday); A.commit($('#ooo-end'), fday); await A.pick($('#ooo-kind'), 'floating');
+  ok($('#ooo-fl-left')?.textContent === `Mo Member has 2 of 2 floating holidays left in ${year}. Unused days don't carry over.`, 'choosing Floating holiday says how many are left: ' + $('#ooo-fl-left')?.textContent);
+  $('#ooo-save').click(); await sleep(600);
+  const fl = A.block(ids[MO], 'Floating');
+  ok(fl && fl.dataset.kind === 'floating' && fl.classList.contains('fl') && fl.querySelector('svg') && /: Floating holiday, /.test(fl.getAttribute('aria-label')), 'a floating holiday shows with its own mark and says so');
+  ok(flText(A.row(ids[MO])) === `Floating: 1 of 2 left (${year})`, 'and the balance goes down: ' + flText(A.row(ids[MO])));
+  $('#ooo-add').click(); await sleep(200);
+  A.commit($('#ooo-start'), days[days.indexOf(mon) + 14]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 16]); await A.pick($('#ooo-kind'), 'floating');
+  $('#ooo-save').click(); await sleep(600);
+  ok(new RegExp(`^That would use [23] floating holidays in ${year}, but Mo Member has 1 of 2 left$`).test($('#ooo-err')?.textContent), 'marking more than is left is refused with a message: ' + $('#ooo-err')?.textContent);
+  $('#ooo-cancel').click(); await sleep(200);
+  const cm = el => el.dispatchEvent(new A.w.MouseEvent('contextmenu', {bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 40}));
+  cm(fl); await sleep(80);
+  ok($('#cm [data-kind=floating] .cm-on') && $('#cm [data-kind=ooo]'), 'right-click on my block offers its type, Floating holiday ticked');
+  $('#cm [data-kind=ooo]').click(); await sleep(700);
+  ok(A.block(ids[MO], 'OOO')?.dataset.kind === 'ooo' && flText(A.row(ids[MO])) === `Floating: 2 of 2 left (${year})`, 'Out of office in the menu turns it back into plain OOO');
+  cm(A.block(ids[MO], 'OOO')); await sleep(80); $('#cm [data-kind=floating]').click(); await sleep(700);
+  ok(A.block(ids[MO], 'Floating')?.dataset.kind === 'floating' && flText(A.row(ids[MO])) === `Floating: 1 of 2 left (${year})`, 'and Floating holiday marks it again');
+
   // a second person: the PM, live updates both ways (#135)
   const B = await page(PAT, html);
   B.$('#cal-btn').click(); await sleep(200); B.$('#cal-next').click(); await sleep(250); B.$('#cal-next').click(); await sleep(400);
   ok(B.block(ids[MO], 'Vacation') && B.$$('#ooo-grid tr.can').length === 4, 'the PM sees Mo\'s OOO and can change anyone\'s in the team');
+  ok(B.$$('#ooo-grid .ooo-fl').length === 4 && B.block(ids[MO], 'Floating'), 'the PM sees everyone\'s floating holidays left, and Mo\'s floating day');
+  ok(today.slice(5) >= '11-01' ? B.$('#fl-remind')?.textContent.endsWith(`Still to use by Dec 31: Ada Admin (2), Mo Member (2)${samLeft ? `, Sam Member (${samLeft})` : ''}.`) : !B.$('#fl-remind'),
+    'from 1 November the PM sees who on the team still has days: ' + B.$('#fl-remind')?.textContent);
   B.$('#ooo-add').click(); await sleep(200); B.$('#ooo-who').click(); await sleep(60);
   ok(B.$('.sel-m')?.classList.contains('indlg'), 'the Who list in Add OOO opens over the dialog too');
   esc(B); await sleep(200); esc(B); await sleep(200);
@@ -159,7 +191,7 @@ try {
   ok(B.block(ids[MO], 'Dentist'), 'Mo\'s new OOO shows on the PM\'s page without a reload');
   await api(PAT, 'PATCH', 'people/' + ids[MO], {name: 'Mo M'});
   await A.refresh();
-  ok(A.row(ids[MO]).querySelector('th').textContent === 'Mo M (you)', 'a name the PM changed shows on Mo\'s calendar without a reload');
+  ok(A.row(ids[MO]).querySelector('.ooo-nm').textContent === 'Mo M (you)', 'a name the PM changed shows on Mo\'s calendar without a reload');
   B.close();
 
   // team-wide holidays (#104): on every row, named on hover; everyone reads the list, an admin changes it for everyone

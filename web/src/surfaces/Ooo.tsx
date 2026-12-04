@@ -1,11 +1,13 @@
 // The Calendar's OOO tab (#103): the month as a grid, one row per person in the team and one column per day, weekends
 // shaded and the team's holidays (#104) marked on every row. Drag across your own row (or, as a PM or admin, anyone's
 // in your team) or use Add OOO to mark days out; click a block to change or delete it. The server decides who may
-// change what (`can_edit`). On a phone the grid scrolls sideways under the names.
+// change what (`can_edit`). On a phone the grid scrolls sideways under the names. Floating holidays (#149): an entry's
+// type is Out of office or Floating holiday (the form, or right-click a block); each row shows what's left this year,
+// and from 1 November a reminder names who still has days to use.
 import { useEffect, useState, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidayDates, holidays, isoDay, weekday, workdays } from '../../../shared/dates';
 import { holidayYears, overridesOf } from '../state/holidays';
-import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
+import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, type CalData, type CalPerson, type FloatBalance, type OooEntry, type OooKind } from '../state/ooo';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
 import { IconButton } from '../ui/controls';
@@ -59,8 +61,9 @@ export function Ooo() {
     </div>
     {me.team_id === null && data.team_id === null ? <p className="hint" id="ooo-noteam">You are not on a team yet, so only your own days show. Ask your PM to add you to a team.</p> : null}
     <CapNote data={data} meId={me.id} />
+    <Remind data={data} meId={me.id} />
     <Grid data={data} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />
-    {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} onClose={() => setForm(null)} /> : null}
+    {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
   </section>;
 }
@@ -74,6 +77,25 @@ function CapNote({ data, meId }: { data: CalData; meId: number }) {
   return <div className="ooo-capnote" role="status" id="ooo-capnote">
     <Ico n="alert" /><p>This {text}.</p>
     <IconButton icon="x" className="quiet sm" label="Dismiss" onClick={() => oooCapNote.set(null)} />
+  </div>;
+}
+
+/** "1 floating holiday" / "2 floating holidays". */
+export const floatDays = (n: number) => `${n} floating ${n === 1 ? 'holiday' : 'holidays'}`;
+const byDay = (d: string) => short(d).replace(/^(\w+) 0?/, '$1 ');
+
+/** From 1 November (#149): "1 floating holiday left, use by Dec 31", and for a PM or admin, who on the team still has
+ * days. Nothing carries into next year. */
+function Remind({ data, meId }: { data: CalData; meId: number }) {
+  const r = data.floating?.reminder;
+  if (!r) return null;
+  const own = r.people.find(p => p.person_id === meId), others = r.people.filter(p => p.person_id !== meId), by = byDay(r.by);
+  return <div className="ooo-capnote fl-remind" role="status" id="fl-remind">
+    <Ico n="sun" /><p>
+      {own ? <>{`${floatDays(own.left)} left, use by ${by}. They don't carry over to ${r.year + 1}.`}</> : null}
+      {own && others.length ? ' ' : null}
+      {others.length ? `Still to use by ${by}: ${others.map(p => `${p.name} (${p.left})`).join(', ')}.` : null}
+    </p>
   </div>;
 }
 
@@ -93,13 +115,13 @@ function Grid({ data, drag, setDrag, open, meId }: { data: CalData; drag: { pers
           return name ? <Tip key={n} tip={name}>{th}</Tip> : th;
         })}
       </tr></thead>
-      <tbody>{data.people.map(p => <Row key={p.id} p={p} you={p.id === meId} days={days} cls={cls} hol={hol} ooo={data.ooo.filter(o => o.person_id === p.id)} drag={drag?.person === p.id ? drag : null} setDrag={setDrag} open={open} />)}</tbody>
+      <tbody>{data.people.map(p => <Row key={p.id} p={p} you={p.id === meId} fl={data.floating?.people.find(b => b.person_id === p.id)} year={data.floating?.year ?? 0} days={days} cls={cls} hol={hol} ooo={data.ooo.filter(o => o.person_id === p.id)} drag={drag?.person === p.id ? drag : null} setDrag={setDrag} open={open} />)}</tbody>
     </table>
   </div>;
 }
 
-function Row({ p, you, days, cls, hol, ooo, drag, setDrag, open }: {
-  p: CalPerson; you: boolean; days: number[]; cls: (n: number) => string | undefined; hol: ReadonlyMap<string, string>; ooo: OooEntry[]; drag: { a: string; b: string } | null;
+function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
+  p: CalPerson; you: boolean; fl: FloatBalance | undefined; year: number; days: number[]; cls: (n: number) => string | undefined; hol: ReadonlyMap<string, string>; ooo: OooEntry[]; drag: { a: string; b: string } | null;
   setDrag: (d: { person: number; a: string; b: string } | null) => void; open: (f: Form) => void;
 }) {
   const [da, db] = drag ? (drag.a < drag.b ? [drag.a, drag.b] : [drag.b, drag.a]) : ['', ''];
@@ -110,11 +132,12 @@ function Row({ p, you, days, cls, hol, ooo, drag, setDrag, open }: {
     const n = days[i]!, d = isoDay(n), o = ooo.find(x => x.start <= d && x.end >= d);
     if (o) {
       const last = Math.min(dayNum(o.end)!, days[days.length - 1]!), span = last - n + 1;
-      const lbl = `${p.name}: ${o.note || 'Out of office'}, ${dayRange(o.start, o.end)}, ${workText(o.workdays)}`;
+      const fh = o.kind === 'floating', what = fh ? 'Floating holiday' + (o.note ? ` (${o.note})` : '') : o.note || 'Out of office';
+      const lbl = `${p.name}: ${what}, ${dayRange(o.start, o.end)}, ${workText(o.workdays)}`, txt = <>{fh ? <Ico n="sun" /> : null}<span className="ooo-bt">{o.note || (fh ? 'Floating' : 'OOO')}</span></>;
       cells.push(<td key={n} colSpan={span} className="ooo-c">
         <Tip tip={lbl}>{p.can_edit
-          ? <button className="ooo-b" data-ooo={o.id} aria-label={lbl + '. Change or delete'} onClick={() => open({ person: p.id, start: o.start, end: o.end, entry: o })}>{o.note || 'OOO'}</button>
-          : <span className="ooo-b ro" data-ooo={o.id} role="img" tabIndex={0} aria-label={lbl}>{o.note || 'OOO'}</span>}</Tip>
+          ? <button className={'ooo-b' + (fh ? ' fl' : '') + (fh && span === 1 ? ' one' : '')} data-ooo={o.id} data-kind={o.kind} aria-label={lbl + '. Change or delete'} onClick={() => open({ person: p.id, start: o.start, end: o.end, entry: o })}>{txt}</button>
+          : <span className={'ooo-b ro' + (fh ? ' fl' : '') + (fh && span === 1 ? ' one' : '')} data-ooo={o.id} data-kind={o.kind} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>}</Tip>
       </td>);
       i += span - 1;
       continue;
@@ -124,12 +147,14 @@ function Row({ p, you, days, cls, hol, ooo, drag, setDrag, open }: {
     cells.push(<td key={n} className={c} data-date={d} data-tip={hol.get(d)} onPointerDown={down(d)} onPointerEnter={() => { if (drag) setDrag({ person: p.id, a: drag.a, b: d }) }}></td>);
   }
   return <tr data-person={p.id} className={p.can_edit ? 'can' : undefined}>
-    <th scope="row" className="ooo-who">{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</th>
+    <th scope="row" className="ooo-who"><span className="ooo-nm">{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</span>
+      {fl && (fl.allowance || fl.used) ? <span className="ooo-fl" data-fl={fl.left}><Ico n="sun" /><span className="ooo-lg">Floating: </span>{`${fl.left} of ${fl.allowance} left`}<span className="ooo-lg">{` (${year})`}</span></span> : null}</th>
     {cells}
   </tr>;
 }
 
-function OooForm({ form, people: ps, onClose }: { form: Form; people: CalPerson[]; onClose: () => void }) {
+function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalPerson[]; data: CalData; onClose: () => void }) {
+  const [kind, setKind] = useState<OooKind>(form.entry?.kind ?? 'ooo');
   const [person, setPerson] = useState(form.person), [start, setStart] = useState(form.start), [end, setEnd] = useState(form.end);
   const [note, setNote] = useState(form.entry?.note ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const who = ps.find(p => p.id === person)?.name ?? '', ov = overridesOf(holidayYears.use());
@@ -139,7 +164,7 @@ function OooForm({ form, people: ps, onClose }: { form: Form; people: CalPerson[
   };
   const save = () => {
     if (!start || !end) { setErr('Pick the first and the last day.'); return }
-    void run(() => (form.entry ? editOoo(form.entry, { start, end, note }) : addOoo(person, { start, end, note })));
+    void run(() => (form.entry ? editOoo(form.entry, { start, end, note, kind }) : addOoo(person, { start, end, note, kind })));
   };
   const title = form.entry ? `Change ${who}'s OOO` : 'Add OOO';
   return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h">
@@ -150,6 +175,9 @@ function OooForm({ form, people: ps, onClose }: { form: Form; people: CalPerson[
         <DateField id="ooo-start" label="First day" value={start} clearable={false} onChange={v => { setStart(v); if (v && end && end < v) setEnd(v) }} />
         <DateField id="ooo-end" label="Last day" value={end} min={start || undefined} clearable={false} onChange={setEnd} />
       </div>
+      {data.floating || kind === 'floating' ? <label className="field">Type<Select id="ooo-kind" value={kind} onChange={v => setKind(v as OooKind)}
+        options={[{ v: 'ooo', l: 'Out of office' }, { v: 'floating', l: 'Floating holiday' }]} /></label> : null}
+      {kind === 'floating' ? <FloatLeft data={data} person={person} start={start} /> : null}
       <p className="hint" id="ooo-days" aria-live="polite">{start && end && end >= start ? `${workText(workdays(start, end, holidayDates(start, end, ov)))}. Full days only; weekends and holidays don't count.` : 'Full days only; weekends and holidays don\'t count.'}</p>
       <label className="field">Note (optional)<input id="ooo-note" maxLength={80} placeholder="Vacation, Training…" value={note} onChange={e => setNote(e.target.value)} /></label>
       {err ? <p className="ferr" id="ooo-err" role="alert">{err}</p> : null}
@@ -161,4 +189,11 @@ function OooForm({ form, people: ps, onClose }: { form: Form; people: CalPerson[
       </div>
     </form>
   </DialogShell>;
+}
+
+/** In the form, for a floating holiday: what the person has left in the year the month shows. */
+function FloatLeft({ data, person, start }: { data: CalData; person: number; start: string }) {
+  const b = data.floating?.people.find(x => x.person_id === person);
+  if (!b || (start && +start.slice(0, 4) !== data.floating!.year)) return null;
+  return <p className="hint" id="ooo-fl-left">{`${b.name} has ${b.left} of ${floatDays(b.allowance)} left in ${data.floating!.year}. Unused days don't carry over.`}</p>;
 }

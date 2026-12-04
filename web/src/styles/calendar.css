@@ -122,3 +122,24 @@
 .vel-next{margin-top:calc(-1*var(--s2))}
 .vel-over{color:var(--late)}
 .vel-na{font-weight:var(--w-bold)}
+
+/* Floating holidays (#149): a dashed, green block with a sun, so it differs by more than color; the balance under the
+   name; the November reminder reuses the capacity note's box. */
+.ooo-b.fl,.ooo-b.fl.ro:hover{border-style:dashed;border-color:var(--ok);background:var(--ok-soft);color:var(--ok)}
+.ooo-b.fl:hover{border-color:var(--ok);border-style:solid}
+.ooo-b .ico{width:12px;height:12px;margin-right:var(--s1);vertical-align:-2px}
+.ooo-g tbody .ooo-who{line-height:1.25}
+.ooo-nm,.ooo-fl{display:block;overflow:hidden;text-overflow:ellipsis}
+.ooo-fl{color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-regular)}
+.fl-remind{border-left-color:var(--ok)}
+.fl-remind .ico{color:var(--ok)}
+.fl-set{display:flex;align-items:center;gap:var(--s2);flex-wrap:wrap}
+.fl-set .numf{width:7.5em}
+/* A one-day floating holiday is too narrow for words: the sun alone, the tooltip and label name it. */
+.ooo-b.fl.one{padding:0;text-align:center}
+.ooo-b.fl.one .ooo-bt{display:none}
+.ooo-b.fl.one .ico{margin:0}
+.fl-all{margin-bottom:var(--s3);font-weight:var(--w-medium)}
+.ooo-fl .ico{display:none;width:11px;height:11px;margin-right:2px;vertical-align:-1px}
+#fl-people .pt-meta{white-space:normal}
+@media(max-width:600px){.ooo-fl .ooo-lg{display:none}.ooo-fl .ico{display:inline-block}}

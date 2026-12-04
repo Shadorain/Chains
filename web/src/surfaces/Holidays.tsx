@@ -1,15 +1,18 @@
 // The Calendar's Holidays dialog (#104): a year's federal holidays on their observed dates and the extra days off,
 // for everyone to read. Admins turn a holiday off for that year, turn it back on, add a day off with a name, or
-// remove one; the server checks it and logs it (#135), and the change shows for everyone.
+// remove one; the server checks it and logs it (#135), and the change shows for everyone. Floating holidays (#149):
+// an admin sets how many everyone gets a year, and a PM or admin gives one person a different number.
 import { useEffect, useState } from 'react';
 import { addDayOff, dropOverride, holidayYears, turnOff, wantYear, type YearHolidays } from '../state/holidays';
+import { calendar, setFloatDefault, setFloatOwn } from '../state/ooo';
 import { toast } from '../state/store';
+import { people } from '../state/team';
 import { IconButton } from '../ui/controls';
 import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
-import { Checkbox } from '../ui/fields';
+import { Checkbox, NumberField } from '../ui/fields';
 import { Ico } from '../ui/Icon';
-import { dayRange } from './Ooo';
+import { dayRange, floatDays } from './Ooo';
 
 const WD = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
 const when = (d: string) => `${WD.format(new Date(d + 'T00:00:00Z'))}, ${dayRange(d, d)}`;
@@ -30,6 +33,7 @@ export function HolidaysDialog({ year: start, onClose }: { year: number; onClose
     </div>
     <p>The US federal holidays on their observed dates (a Saturday holiday is observed the Friday before, a Sunday one the Monday after), and any extra days off. They show on everyone's calendar and don't count as working days.</p>
     {data ? <Year data={data} /> : <p className="hint">Loading…</p>}
+    <Floating />
     <div className="btns"><span className="grow"></span><button className="btn" id="hol-close" onClick={onClose}>Close</button></div>
   </DialogShell>;
 }
@@ -68,4 +72,30 @@ function AddDay({ year }: { year: number }) {
     <button type="submit" className="btn" id="hol-add-btn"><Ico n="plus" />Add day off</button>
     {err ? <p className="ferr" id="hol-err" role="alert">{err}</p> : null}
   </form>;
+}
+
+/** A whole number from 0 to 50 typed in, or null. */
+const count = (v: string) => (/^\d+$/.test(v.trim()) && +v <= 50 ? +v : null);
+
+/** Floating holidays (#149): everyone's yearly allowance (an admin changes it; 0 turns the feature off) and, for the
+ * team the calendar shows, each person's, which their PM or an admin can set apart from everyone's. */
+function Floating() {
+  const cal = calendar.use(), me = people.use()?.me, f = cal?.floating ?? null;
+  const admin = me?.role === 'admin', def = f?.default ?? 0, set = f?.people.filter(p => p.can_set) ?? [];
+  if (!admin && !set.length) return null;
+  return <>
+    <h3 className="pt-h" id="fl-h">Floating holidays</h3>
+    <p className="hint">Days off each person gets per calendar year, to use when they like. Unused days are lost on 1 January.</p>
+    {admin ? <div className="fl-set fl-all">Everyone gets
+      <NumberField id="fl-default" min={0} max={50} value={String(def)} aria-label="Floating holidays per year for everyone"
+        onCommit={v => { const n = count(v); if (n !== null && n !== def) run(setFloatDefault(n)) }} />a year{def ? null : ', so floating holidays are off'}</div> : null}
+    {set.length ? <ul className="pt-list" id="fl-people">{set.map(p => <li key={p.person_id} className="pt-row hol-row" data-person={p.person_id}>
+      <span className="pt-who"><span className="pt-name">{p.name}</span><span className="pt-meta">{`${p.own ? floatDays(p.allowance) + ' a year, their own' : 'Same as everyone'} · ${p.used} used in ${f!.year}`}</span></span>
+      <span className="fl-set">
+        <NumberField min={0} max={50} value={String(p.allowance)} aria-label={`${p.name}'s floating holidays per year`}
+          onCommit={v => { const n = count(v); if (n !== null && n !== p.allowance) run(setFloatOwn(p.person_id, n)) }} />
+        {p.own ? <IconButton icon="reset" className="sm" label={`Give ${p.name} the same as everyone`} onClick={() => run(setFloatOwn(p.person_id, null))} /> : null}
+      </span>
+    </li>)}</ul> : null}
+  </>;
 }
