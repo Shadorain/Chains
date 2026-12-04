@@ -1,35 +1,13 @@
 // OooTest: the shared OOO calendar (#103) with demo sign-in's sample people: who sees and changes whose OOO, the
 // change log and revisions (#135), and the sample OOO.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
-
-const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example", SAM = "sam@demo.example", NIA = "new@demo.example";
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, NIA, PAT, removeDir, request, SAM, startServer, stopServer, tempDir, type Json } from "./helpers";
 
 describe("OooTest", () => {
-  let tmp: string;
-  let srv: Server;
-  let port: number;
   const id: Record<string, number> = {};
   let dp = 0, web = 0, mine = 0;
 
-  beforeAll(async () => {
-    tmp = tempDir();
-    srv = await startServer(tmp, ["--demo-users"]);
-    port = srv.port;
-  });
-
-  afterAll(async () => {
-    await stopServer(srv);
-    removeDir(tmp);
-  });
-
-  const call = (who: string, method: string, path: string, body?: Json) => request(port, method, path, body, { "X-Demo-User": who });
-  async function as(who: string, method: string, path: string, body?: Json): Promise<Json> {
-    const [code, r] = await call(who, method, path, body);
-    expect([code < 300, r]).toEqual([true, r]);
-    return r;
-  }
-  const seq = async () => (await as(ADA, "GET", "/api/team/changes")).seq as number;
+  const { call, as, seq } = demoServer();
   const RANGE = "from=2030-01-01&to=2030-12-31";
 
   inOrder({

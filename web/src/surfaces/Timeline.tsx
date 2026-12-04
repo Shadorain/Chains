@@ -3,7 +3,8 @@
 // (drag.js tdMove/tdEnd, including drawing a bar for an undated task).
 import { Fragment, useLayoutEffect } from 'react';
 import type { CSSProperties, KeyboardEvent, MouseEvent, PointerEvent as RPointerEvent, ReactNode } from 'react';
-import { days, dn, dObj, fd, fr, iso, LBL, MON, uLabel, uNext, uStart, ZO } from '../model/core';
+import { days, dn, dObj, fd, fr, LBL, MON, uLabel, uNext, uStart, ZO } from '../model/core';
+import { isoDay } from '../../../shared/dates';
 import { featsOf, idk, lvlOf, tasksUnder } from '../model/compute';
 import type { Computed, Item, Plan, Release, Row } from '../model/types';
 import { usePlan, useStore } from '../state/hooks';
@@ -19,7 +20,7 @@ export const tl = { reset: true };
 /** The drawn geometry the date drag reads (classic Core.tlGeo); null while the timeline is collapsed. */
 const drawn: { geo: { lo: number; ppd: number; RH2: number; ids: string[] } | null } = { geo: null };
 
-export interface TlBody { h: number; max: boolean }
+interface TlBody { h: number; max: boolean }
 const isHead = (r: Row) => r.type === 'msh' || r.type === 'exth' || r.type === 'nph';
 
 /** What the timeline will draw: rows, date range and sizes, without drawing it. body: the map's chosen box height. */
@@ -73,7 +74,7 @@ function tdEnd(cancel: boolean) {
   const [s, en, D] = tdRange(t), C = store.get().plan.C, n = C.map[t.id]!, c = C.lbl[n.id];
   undrag(t);
   if (cancel || (D === 0 && t.mode !== 'n')) { toastClear(); return }
-  mutate(() => { if (t.mode === 'd') n.due = iso(s); else if (t.mode === 's') n.startBy = iso(s); else if (t.mode === 'e') n.due = iso(en); else { n.startBy = iso(s); n.due = iso(en) } });
+  mutate(() => { if (t.mode === 'd') n.due = isoDay(s); else if (t.mode === 's') n.startBy = isoDay(s); else if (t.mode === 'e') n.due = isoDay(en); else { n.startBy = isoDay(s); n.due = isoDay(en) } });
   toast(t.mode === 'd' ? `${c} ${n.type === 'ext' ? 'expected' : 'due'} ${fd(s)}.` : t.mode === 's' ? `${c} start by ${fd(s)}.` : t.mode === 'e' ? `${c} due ${fd(en)}.` : `${c} start by ${fd(s)}, due ${fd(en)}.`);
 }
 let tdOn = false;

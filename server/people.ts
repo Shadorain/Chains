@@ -7,7 +7,7 @@ import { can, canSetPlanTeam, isListedAdmin, ROLES, type Person, type Role } fro
 import { lastChangedBy, logTeamChange, routeChanges } from "./changes";
 import { CFG } from "./config";
 import { head, lower, now, strip, type Dict } from "./py";
-import type { Reply } from "./routes";
+import { err, type Reply } from "./routes";
 
 // ids are AUTOINCREMENT so a deleted team's id is never reused; ext_id matches a tracker's user or team later.
 export const PEOPLE_SCHEMA = `
@@ -21,7 +21,6 @@ CREATE TABLE IF NOT EXISTS people(
 
 interface TeamRow { id: number; name: string; created: number; ext_id: string | null; rev: number }
 
-const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 
 /** The name shown for a person: the one set in People & teams, else --users', else the proxy's (--name-header), else
  * the sign-in id. */

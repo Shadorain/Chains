@@ -1,7 +1,8 @@
 // compute(), relStats(), calc(), recalc(), the status filter, rowsVisible(), selChain() and focusSet().
 // Ported from the classic core.js (kept in web/test/classic/). The classic page read globals (S, C, map, kids, sel, …); here each function takes the
 // plan, the computed results and the view state it needs. test/golden.test.ts checks them against core.js.
-import { dn, todayIso, fd, days } from './core';
+import { dn, fd, days } from './core';
+import { today } from '../../../shared/dates';
 import type { Computed, DateFlags, Flt, HeadRow, Item, Link, Plan, RelStat, Row, ViewCtx } from './types';
 
 type Base = Omit<Computed, 'rel' | 'fs' | 'hr' | 'T' | 'df' | 'endOf' | 'lateUp'>;
@@ -75,7 +76,7 @@ export const lateHeld = (C: Computed, id: string) => !C.done(id) && (C.lateUp?.[
 export const linkState = (C: Computed, l: Link) => l.st === 'blocked' ? 'Blocked' : C.sat(l) ? 'Satisfied' : 'Open';
 
 /** Per release: land, the step its last task lands in; at, the gate its map triangle sits on; what's left to ship it (#70). */
-export function relStats(S: Plan, C: Computed): RelStat[] {
+function relStats(S: Plan, C: Computed): RelStat[] {
  return S.releases.map(r => {
   const ts = C.order.filter(t => C.relOf[t.id] === r.id), set = new Set(ts.map(t => t.id)), ua = [...upOf(C, [...set])].filter(d => !C.done(d));
   const todo = ts.filter(t => t.status !== 'done').map(t => t.id), up = ua.filter(d => C.isT(d) && !set.has(d)), ms = ua.filter(C.isM), xt = ua.filter(C.isX), land = ts.length ? Math.max(...ts.map(t => C.step[t.id]!)) : 0;
@@ -85,8 +86,8 @@ export function relStats(S: Plan, C: Computed): RelStat[] {
 export const rkTxt = (C: Computed, f: DateFlags) => (f.rkBy || []).map(o => `${C.lbl[o.id]} is ${C.isX(o.id) ? 'expected' : 'due'} ${fd(o.pd)}, ${days(o.d)} after this ${o.kind === 'start' ? 'should start' : 'is due'}`).join('; ');
 
 /** Dates: late starts, overdue, at risk and held up by overdue work, as of the plan's status date (or today). Fills C. */
-export function calc(S: Plan, C: Computed) {
- const T = dn(S.cal.asof) ?? dn(todayIso())!, F: Record<string, DateFlags> = {}, map = C.map;
+function calc(S: Plan, C: Computed) {
+ const T = dn(S.cal.asof) ?? dn(today())!, F: Record<string, DateFlags> = {}, map = C.map;
  const endOf = (id: string): number | null => { const n = map[id]; if (!n || n.type === 'feat' || n.type === 'obj') return null; if (n.type === 'task') return n.status === 'done' ? dn(n.doneOn) : dn(n.due); if (n.type === 'ext') return n.status === 'delivered' ? dn(n.doneOn) : dn(n.due); return dn(n.due) };
  const risk = (n: Item, sb: number | null, due: number | null) => { const out: NonNullable<DateFlags['rkBy']> = []; for (const l of C.links(n)) { if (C.sat(l)) continue; const pd = endOf(l.id); if (pd === null) continue; const start = l.type[1] === 'S' && sb !== null, lim = start ? sb : due; if (lim !== null && pd > lim) out.push({ id: l.id, pd, d: pd - lim, kind: start ? 'start' : 'due' }) } return out };
  for (const t of C.order) {
@@ -109,7 +110,7 @@ export function calc(S: Plan, C: Computed) {
 }
 
 /** The selection after a recalc: ids that no longer exist are dropped, as the classic recalc() did. */
-export interface Recalced { C: Computed; sel: string | null; selRel: string | null; relPage: string | null; relHide: string | null }
+interface Recalced { C: Computed; sel: string | null; selRel: string | null; relPage: string | null; relHide: string | null }
 /** compute, relStats, calc, then the filter and "Hide the rest" sets. Returns C and the view state it corrected. */
 export function recalc(S: Plan, v: ViewCtx): Recalced {
  const C = compute(S); C.rel = relStats(S, C); calc(S, C);
@@ -125,7 +126,7 @@ export function recalc(S: Plan, v: ViewCtx): Recalced {
 export const FST: [string, string][] = [['ready', 'Ready to start'], ['waiting', 'To do, waiting on a link'], ['doing', 'In progress'], ['blocked', 'Blocked'], ['done', 'Done']];
 export const fltOn = (flt: Flt) => flt.hide.length > 0;
 /** The ids the status filter shows, or null with it off. The open item and the open release's work always show. */
-export function fltSet(S: Plan, C: Computed, v: Pick<ViewCtx, 'flt' | 'sel' | 'selRel'>): Set<string> | null {
+function fltSet(S: Plan, C: Computed, v: Pick<ViewCtx, 'flt' | 'sel' | 'selRel'>): Set<string> | null {
  if (!fltOn(v.flt)) return null;
  const s = new Set<string>(), h = new Set(v.flt.hide), hd = h.has('done'), sel = v.sel;
  const rx = v.selRel ? C.rel.find(x => x.r.id === v.selRel) : undefined;
@@ -145,7 +146,7 @@ export function stepsShown(C: Computed, flt: Flt) {
  return s.size ? [...s].sort((a, b) => a - b) : all;
 }
 /** "Hide the rest" (#70): with a release selected on the map, only the rows holding what focusSet() highlights. */
-export function relHideSet(S: Plan, C: Computed, v: ViewCtx): Set<string> | null {
+function relHideSet(S: Plan, C: Computed, v: ViewCtx): Set<string> | null {
  if (!v.relHide || v.relHide !== v.selRel || v.view !== 'map') return null;
  const F = focusSet(C, v); if (!F) return null;
  const s = new Set(F);

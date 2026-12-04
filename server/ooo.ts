@@ -12,7 +12,7 @@ import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
 import { balance, defaultAllowance, floatingOn, overAllowance } from "./floating";
 import { head, now, strip, type Dict } from "./py";
-import type { Reply } from "./routes";
+import { dateArg, err, type Reply } from "./routes";
 
 // "end" is an SQL keyword, so it is quoted wherever it is named.
 export const OOO_SCHEMA = `
@@ -26,7 +26,6 @@ CREATE INDEX IF NOT EXISTS ix_ooo_person ON ooo(person_id, start);
 interface OooRow { id: number; person_id: number; start: string; end: string; note: string; kind: Kind; created_by: number | null; created: number; updated: number; rev: number }
 type Kind = "ooo" | "floating";
 
-const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 const NOT_ALLOWED = "Only an admin, the team's PM or the person themselves can change their OOO";
 /** The longest span one OOO entry, or one calendar request, may cover. */
 const MAX_DAYS = 366;
@@ -38,10 +37,6 @@ const oooRec = (r: OooRow, p: Person): Dict => ({ id: r.id, person_id: p.id, nam
 
 /** May `me` change `p`'s OOO? Their own, their team's PM, or an admin. */
 const mayEdit = (me: Person, p: Person) => can(me, "self", { team_id: p.team_id, person_id: p.id });
-
-function dateArg(v: unknown, what: string): string | Reply {
-  return typeof v === "string" && dayNum(v) !== null ? v : err(400, `${what} must be a date, YYYY-MM-DD`);
-}
 
 type Fields = { start: string; end: string; note: string; kind: Kind };
 

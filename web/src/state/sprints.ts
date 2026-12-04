@@ -1,7 +1,7 @@
 // The Calendar's sprints and story point capacity (#105), shared team data behind a sign-in only. Loaded whenever the
 // people lists load (on sign-in, on a demo switch, and when the team change counter moves, #135), so they are live the
 // same way; null without a sign-in. Who may change them comes from the server (`can_edit`), which enforces it.
-import { todayIso } from '../model/core';
+import { today } from '../../../shared/dates';
 import { api, ApiError } from './api';
 import { cell } from './cell';
 import { calendar, calPick } from './ooo';
@@ -34,19 +34,19 @@ export interface TeamVelocity { sprints: { id: number; name: string; start: stri
 export const perPerson = cell<TeamVelocity | null>(null);
 
 /** The sprint today falls in, else the next one, else the last. */
-export function currentSprint(list: readonly Sprint[], today: string): Sprint | undefined {
+function currentSprint(list: readonly Sprint[], today: string): Sprint | undefined {
   return list.find(s => s.end >= today) ?? list[list.length - 1];
 }
 
 let asked = 0;
 /** Load the team's sprints and the picked sprint's table; a reply to an older request is dropped. */
-export async function loadSprints(): Promise<void> {
+async function loadSprints(): Promise<void> {
   const n = ++asked, me = people.get(), { team } = calPick.get();
   if (!me) { sprints.set(null); capTable.set(null); perPerson.set(null); return }
   const list = await api<Sprints>('GET', '/api/sprints' + (team === undefined || team === null ? '' : '?team=' + team));
   if (n !== asked) return;
   sprints.set(list);
-  const pick = capPick.get(), s = list.sprints.find(x => x.id === pick) ?? currentSprint(list.sprints, todayIso());
+  const pick = capPick.get(), s = list.sprints.find(x => x.id === pick) ?? currentSprint(list.sprints, today());
   const [t, v] = await Promise.all([s ? api<CapTable>('GET', '/api/capacity?sprint=' + s.id) : null,
     list.can_edit && list.team_id !== null ? api<TeamVelocity>('GET', '/api/velocity?team=' + list.team_id) : null]);
   if (n === asked) { capTable.set(t); perPerson.set(v) }
@@ -68,7 +68,7 @@ async function change(method: string, url: string, body: unknown, what: string) 
   }
   await loadSprints();
 }
-export interface SprintFields { name: string; start: string; end: string }
+interface SprintFields { name: string; start: string; end: string }
 export async function addSprint(team: number, f: SprintFields) {
   const s = await api<Sprint>('POST', '/api/sprints', { team_id: team, ...f });
   capPick.set(s.id);

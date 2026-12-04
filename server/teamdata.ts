@@ -4,17 +4,15 @@
 // never by row ids. Restoring matches on those and updates instead of adding a second copy. Admins only: anyone else's
 // export is as before, and older readers ignore the key.
 import type { Database } from "bun:sqlite";
-import { dayNum } from "../shared/dates";
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { defaultAllowance, setDefaultAllowance } from "./floating";
 import { head, now, strip, type Dict } from "./py";
-import type { Reply } from "./routes";
+import { dateOrNull as day, err, type Reply } from "./routes";
 
 /** The format of `team_data`; a later change adds fields, so a reader takes what it knows. */
 const FORMAT = 1;
 
-const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 
 /** Everything shared, or null when there is none (a server without a sign-in, or before anyone signed in). */
 export function exportTeamData(con: Database): Dict | null {
@@ -43,12 +41,11 @@ const LABELS: [keyof Count, string, string][] = [
 const list = (v: unknown): Dict[] => (Array.isArray(v) ? v.filter((x): x is Dict => !!x && typeof x === "object" && !Array.isArray(x)) : []);
 const text = (v: unknown, max = 200): string | null => (typeof v === "string" && strip(v) ? head(strip(v), max) : null);
 const opt = (v: unknown): string | null => (typeof v === "string" && v ? head(v, 64) : null);
-const day = (v: unknown): string | null => (typeof v === "string" && dayNum(v) !== null ? v : null);
 const sp = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 999 && Number.isInteger(v * 2) ? v : null);
 
 /** Restore `td` (an export's team_data) into this server, matching instead of duplicating. Records that can't be
  * placed (a bad date, OOO or a sprint overlapping a different one already here) are skipped and counted. */
-export function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
+function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   const ts = now(), n = Object.fromEntries(LABELS.map(([k]) => [k, { added: 0, updated: 0 }])) as Count;
   let skipped = 0;
   const bump = (k: keyof Count, added: boolean) => { n[k][added ? "added" : "updated"]++ };

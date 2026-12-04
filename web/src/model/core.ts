@@ -13,7 +13,7 @@ export const RST: Record<string, string> = { planned: 'Planned', active: 'In pro
 export const TOGK = { __ms: 'msCollapsed', __ext: 'extCollapsed', __rel: 'relCollapsed' } as const;
 export const KIND: Record<ItemType, string> = { obj: 'Objective', feat: 'Feature', task: 'Task', ms: 'Milestone', ext: 'External dependency' };
 export const XS: [string, string][] = [['pending', 'Not delivered yet'], ['committed', 'Committed to a date'], ['atrisk', 'At risk (their call)'], ['blocked', 'Blocked'], ['delivered', 'Delivered']];
-export const XSV = XS.map(x => x[0]);
+const XSV = XS.map(x => x[0]);
 export const XSL: Record<string, string> = Object.fromEntries(XS);
 export const lagTxt = (l: Pick<Link, 'lag'>) => l.lag ? (l.lag > 0 ? '+' : '−') + Math.abs(l.lag) : '';
 export const tag = (l: Link) => l.type + lagTxt(l) + (l.st === 'blocked' ? ' blocked' : '');
@@ -22,15 +22,17 @@ const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const okd = (v: unknown) => ISO.test(String(v ?? '')) ? String(v) : '';
 /** A YYYY-MM-DD date as a day number (days since 1970-01-01, UTC); null when it isn't one. Feb 31 rolls over, as the classic dn did. */
 export const dn = (v: unknown): number | null => { if (!ISO.test(String(v ?? ''))) return null; const [y, m, d] = String(v).split('-').map(Number) as [number, number, number]; return ymdNum(y, m, d) };
-export const iso = isoDay;
-/** Today in the browser's own time zone, as the plan's status date always used. */
-export const todayIso = () => today();
 export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+/** Weekday names, Monday first (shared/dates weekday() numbering). */
+export const DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 export const fd = (n: number) => { const d = new Date(n * 864e5); return MON[d.getUTCMonth()] + ' ' + d.getUTCDate() };
 export const fr = (a: number, b: number) => { const A = new Date(a * 864e5), B = new Date(b * 864e5); return a === b ? fd(a) : A.getUTCMonth() === B.getUTCMonth() ? `${fd(a)}–${B.getUTCDate()}` : `${fd(a)} – ${fd(b)}` };
-export const days = (n: number) => n + (n === 1 ? ' day' : ' days');
-export const defCal = () => ({ asof: '' });
-export interface Zoom { label: string; ppd: number; bot: string; top: string }
+/** "1 day", "3 days"; `many` for irregular plurals. */
+export const pl = (n: number, one: string, many = one + 's') => `${n} ${n === 1 ? one : many}`;
+export const days = (n: number) => pl(n, 'day');
+const defCal = () => ({ asof: '' });
+interface Zoom { label: string; ppd: number; bot: string; top: string }
 export const ZO: Record<string, Zoom> = { days: { label: 'Days', ppd: 28, bot: 'day', top: 'month' }, weeks: { label: 'Weeks', ppd: 9, bot: 'week', top: 'month' }, months: { label: 'Months', ppd: 2.6, bot: 'month', top: 'year' }, quarters: { label: 'Quarters', ppd: 1, bot: 'quarter', top: 'year' } };
 export const dObj = (n: number) => new Date(n * 864e5);
 const U = (Y: number, M: number) => Math.round(Date.UTC(Y, M, 1) / 864e5);
@@ -39,8 +41,8 @@ export const uNext = (n: number, u: string) => { const d = dObj(n), y = d.getUTC
 export const uLabel = (n: number, u: string, top?: boolean) => { const d = dObj(n), m = d.getUTCMonth(), y = d.getUTCFullYear(); return u === 'day' ? String(d.getUTCDate()) : u === 'week' ? MON[m] + ' ' + d.getUTCDate() : u === 'month' ? (top ? '' : MON[m]!) : u === 'quarter' ? 'Q' + (Math.floor(m / 3) + 1) : String(y) };
 export const link = (id: string, type: LinkType = 'FS', lag = 0, st: Link['st'] = 'auto', note = ''): Link => ({ id, type, lag, st, note });
 /** A link's optional nudge: where its line on the map was moved by hand, per piece (see route() in links.ts). */
-export const NZK = ['x', 'a', 'b', 'y', 's', 'e'] as const;
-export const normNudge = (v: unknown): Nudge | null => { if (!v || typeof v !== 'object') return null; const o: Nudge = {}; for (const k of NZK) { const n = Math.round(+(v as any)[k]); if (Number.isFinite(n) && n) o[k] = Math.max(-999, Math.min(999, n)) } return Object.keys(o).length ? o : null };
+const NZK = ['x', 'a', 'b', 'y', 's', 'e'] as const;
+const normNudge = (v: unknown): Nudge | null => { if (!v || typeof v !== 'object') return null; const o: Nudge = {}; for (const k of NZK) { const n = Math.round(+(v as any)[k]); if (Number.isFinite(n) && n) o[k] = Math.max(-999, Math.min(999, n)) } return Object.keys(o).length ? o : null };
 /** The same nudges give the same text; '' when there are none. */
 export const nzSig = (n: Nudge | null | undefined) => { const s = NZK.map(k => n?.[k] || 0).join(); return /[^0,]/.test(s) ? s : '' };
 /** A new item with every field defaulted. */
@@ -53,7 +55,7 @@ export const tkKey = (it: Item) => String((it.type === 'ext' ? it.ref : it.key) 
 export const tkUrl = (S: Plan, it: Item) => { if (it.type === 'ms') return ''; const o = okUrl(it.url), k = tkKey(it); if (o || !k) return o; const a = okUrl(S.ticketUrl); return (it.type === 'ext' && okUrl(k)) || (a ? a + encodeURIComponent(k) : '') };
 
 export function sample(): Plan {
- const items: Item[] = [], ids: Record<string, string> = {}, R0 = nid(), R1 = nid(), R2 = nid(), T0 = dn(todayIso())!, rd = (n: number) => iso(T0 + n);
+ const items: Item[] = [], ids: Record<string, string> = {}, R0 = nid(), R1 = nid(), R2 = nid(), T0 = dn(today())!, rd = (n: number) => isoDay(T0 + n);
  const a = (code: string, type: ItemType, name: string, o: any = {}) => { const id = nid(); ids[code] = id; const p = type === 'ms' || type === 'ext' ? (o.under ? ids[o.under]! : null) : code.includes('.') ? ids[code.split('.').slice(0, -1).join('.')]! : null; const it = mk(id, type, p, name, { ...o, deps: (o.deps || []).map((d: any) => Array.isArray(d) ? link(ids[d[0]]!, d[1], d[2] || 0, d[3] || 'auto', d[4] || '') : link(ids[d]!)) }); if (o.earliest) it.earliest = o.earliest; items.push(it) };
  // milestones (gates)
  a('M1','ms','Dev environment ready',{owner:'Alex',status:'done',target:'Before PI planning',due:rd(-20),notes:'Marked reached by hand: it depended on work outside this plan.'});

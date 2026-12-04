@@ -1,33 +1,12 @@
 // HolidaysTest: team-wide holidays (#104) with demo sign-in's sample people: the built-in observed federal holidays,
 // an admin's changes (a holiday off for a year, extra days off), who may make them, the change log and working days.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
-
-const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example";
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, PAT, removeDir, request, startServer, stopServer, tempDir, type Json } from "./helpers";
 
 describe("HolidaysTest", () => {
-  let tmp: string;
-  let srv: Server;
-  let port: number;
   let off = 0, add = 0;
 
-  beforeAll(async () => {
-    tmp = tempDir();
-    srv = await startServer(tmp, ["--demo-users"]);
-    port = srv.port;
-  });
-
-  afterAll(async () => {
-    await stopServer(srv);
-    removeDir(tmp);
-  });
-
-  const call = (who: string, method: string, path: string, body?: Json) => request(port, method, path, body, { "X-Demo-User": who });
-  async function as(who: string, method: string, path: string, body?: Json): Promise<Json> {
-    const [code, r] = await call(who, method, path, body);
-    expect([code < 300, r]).toEqual([true, r]);
-    return r;
-  }
+  const { call, as } = demoServer();
   const dates = async (year: number) => (await as(MO, "GET", `/api/holidays?year=${year}`)).holidays.map((h: Json) => h.date);
 
   inOrder({

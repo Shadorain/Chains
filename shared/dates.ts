@@ -115,7 +115,7 @@ export function workdays(from: string, to: string, holidays: Days = []): number 
 }
 
 /** A person's time off, both ends included. */
-export interface DayRange { from: string; to: string }
+interface DayRange { from: string; to: string }
 
 /** How many working days of the time off in `blocks` fall from `from` to `to` (both included). A day covered by
  * two blocks counts once. */

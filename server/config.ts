@@ -38,7 +38,7 @@ export const CFG = {
   timezone: "UTC",
 };
 
-export interface Args {
+interface Args {
   host: string;
   port: number;
   data: string;

@@ -200,6 +200,21 @@ describe("ServerTest", () => {
       expect(code).toBe(404);
     },
 
+    async test_patch_name_renames_the_plan() {
+      const p = await newPlan("Before");
+      const [code, after] = await call("PATCH", "/api/plans/" + p.id, { name: "After" });
+      expect(code).toBe(200);
+      let r = after;
+      expect([r.id, r.name, r.rev, r.updated_by]).toEqual([p.id, "After", p.rev + 1, "Tester"]);
+      [, r] = await call("GET", "/api/plans/" + p.id);
+      expect([r.name, r.data.title, r.data.items[0].name]).toEqual(["After", "After", "Obj"]);
+      // an empty name is ignored, and a long one is cut to 200 characters
+      [, r] = await call("PATCH", "/api/plans/" + p.id, { name: "" });
+      expect([r.name, r.rev]).toEqual(["After", p.rev + 1]);
+      [, r] = await call("PATCH", "/api/plans/" + p.id, { name: "x".repeat(250) });
+      expect([r.name, r.rev]).toEqual(["x".repeat(200), p.rev + 2]);
+    },
+
     async test_archived_must_be_a_bool() {
       const p = await newPlan();
       for (const bad of ["false", 0, 1, null]) {

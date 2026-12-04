@@ -9,7 +9,7 @@
 .btn.quiet{border-color:transparent;background:none;padding:0 var(--s3)}
 .btn.quiet:hover{background:var(--hover)}
 .btn.quiet:disabled{background:none}
-.btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
+.btn[aria-pressed=true]{background:var(--pick);color:var(--accent);border-color:var(--pick-line)}
 .btn.danger{color:var(--red)}
 .btn.danger:hover{background:var(--red-soft);border-color:var(--red)}
 .btn[data-armed]{background:var(--red);border-color:var(--red);color:var(--onfill)}
@@ -35,7 +35,7 @@
 .seg{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1);background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-3)}
 .seg>button{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-width:max-content;min-height:calc(var(--ctl-sm) - 2px);padding:0 var(--s3);border:0;border-radius:var(--r-2);background:none;color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-medium);white-space:nowrap;cursor:pointer}
 .seg>button:hover{color:var(--ink);background:var(--hover)}
-.seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--pick);color:var(--accent);box-shadow:inset 0 0 0 1px var(--pick-line)}
 .seg>button:disabled{opacity:.4;cursor:default;background:none}
 
 /* Menu: a popover list under its button, opened, closed and placed by Radix (Menu and Pop in ui/menus.tsx). One family with the
@@ -46,6 +46,8 @@
    paints --bg, --pane or --chrome (buttons, fields, callouts) sits on it rather than on the page's ground. */
 .menu,.lgd,.dlg,.panel{--bg:var(--raised);--pane:var(--raised2);--chrome:var(--raised2)}
 .menu,.lgd{position:fixed;z-index:var(--z-menu);background:var(--bg);border:1px solid var(--rim);border-radius:var(--r-3);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
+/* A pop-up opened from inside a dialog (ui/menus.tsx usePopClass) sits over the dialog and its backdrop. */
+.menu.indlg{z-index:var(--z-menu-dlg)}
 .menu[hidden],.lgd[hidden]{display:none}
 .menu:focus,.lgd:focus{outline:none}
 .menu{display:flex;flex-direction:column;gap:1px;min-width:240px;max-width:min(340px,calc(100vw - 16px));padding:var(--s2)}
@@ -94,10 +96,9 @@
 .panel.open+.drh{display:block}
 .panel.aux+.drh{z-index:var(--z-panel-aux)}
 /* Resize edge (.sep, sepHandle() in core.js): a 12px grab strip, placed by its own class, whose middle 4px lights up on
-   hover, keyboard focus or while it's dragged. .sep-v drags sideways, .sep-h up and down. */
+   hover, keyboard focus or while it's dragged. .sep-v drags sideways. */
 .sep::after{content:'';position:absolute}
 .sep-v::after{top:0;bottom:0;left:4px;width:4px}
-.sep-h::after{left:0;right:0;top:2px;height:4px}
 .sep:focus{outline:none}
 .sep:is(:hover,:focus-visible)::after,.grid:has(.lbw:hover) .lbw::after,html.drdrag .drh::after,html.lbdrag .lbw::after,html.stdrag .stw::after,html.tzdrag .tlrz::after,html.gndrag .gnw::after{background:var(--accent)}
 html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
@@ -133,7 +134,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .chip.dir.fdn{background:var(--mark);color:var(--bg)}
 .chip.dir.rpre{border-style:dashed}
 .chip.late{color:var(--late);border:1.5px solid var(--late);font-weight:var(--w-bold)}
-.chip.late.rk{border-style:dashed}
+.chip.late.rk{border-style:var(--rk-style);background:var(--rk-bg)}
 .chip.late.bad{color:var(--red);border-color:var(--red)}
 .chip.st{justify-self:start;padding:var(--s1) var(--s3);font-size:var(--t-sm)}
 .chip.st.active{background:var(--conc)}
@@ -157,8 +158,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
    buttons the field's height (the tall --ctl on touch screens). A DateField (.datef) is a text input with clear and
    calendar buttons inside its right edge; its calendar is a .menu (.dcal) of day cells, today ringed, the date filled.
    .field is the label wrapping a control (the words above it); a .hint paragraph follows it, .ferr inside a hint names
-   a problem. .two puts two fields side by side; .w2 pairs its two children when the panel is wide, and two .two rows
-   inside make one row of four. */
+   a problem. .two puts two fields side by side. */
 :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),.sel,textarea){--fh:var(--ctl);display:block;width:100%;min-height:var(--fh);padding:0 var(--s3);border:1px solid var(--edge);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font-size:var(--t-md);font-weight:var(--w-regular);line-height:1.3;transition:border-color var(--dur)}
 :where(.panel,.gt) :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]),.sel,.numf){--fh:var(--ctl-sm)}
 :where(textarea){min-height:84px;padding:var(--s2) var(--s3);line-height:1.45;resize:vertical}
@@ -234,7 +234,6 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .srch>.ico{position:absolute;left:var(--s3);top:50%;transform:translateY(-50%);font-size:var(--ico-sm);color:var(--mute);pointer-events:none}
 .srch>input{padding-left:calc(var(--s3) + var(--ico-sm) + var(--s2))}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
-@container (min-width:680px){.w2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s3)}.w2>.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Callout: .info is a state summary box (.blocked red, .ready yellow); .info.warn a red-ruled warning. */
 .info{margin-top:var(--s4);padding:var(--s3) var(--s4);background:var(--pane);border-radius:var(--r-2)}
@@ -286,7 +285,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .dot.lchain{border-color:var(--late);border-width:2px}
 .dot.chain{border-color:var(--red)}
 .dia{width:calc(10px*var(--z,1));height:calc(10px*var(--z,1));margin:0 calc(10px*var(--z,1));transform:rotate(45deg)}
-.dia.reached{background:var(--mark)}
+.dia.reached{background:var(--ok);border-color:var(--ok)}
 .dia.chain{border-color:var(--red);background:var(--red-soft)}
 .xq{width:calc(11px*var(--z,1));height:calc(11px*var(--z,1));margin:0 calc(9px*var(--z,1));border-radius:var(--r-1)}
 /* Link tag: a link's type and lag, lettered in the link's colour (decision 4). .bk blocked. */

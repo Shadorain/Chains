@@ -295,7 +295,7 @@ export function pyInt(v: unknown): number {
 
 const SCHEME_RE = /^([A-Za-z][A-Za-z0-9+.-]*):/;
 
-export interface Split { scheme: string; netloc: string; path: string; params: string; query: string; fragment: string }
+interface Split { scheme: string; netloc: string; path: string; params: string; query: string; fragment: string }
 
 /** urlparse(url): scheme, netloc, path, params, query, fragment, as urllib.parse splits them. */
 export function urlparse(url: string): Split {

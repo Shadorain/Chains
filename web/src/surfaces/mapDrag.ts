@@ -20,7 +20,7 @@ import type { Geo, GeoLine } from './mapLayout';
 import { rowPad } from './mapLayout';
 import { tdActive } from './Timeline';
 
-export interface MapCtx {
+interface MapCtx {
   board: HTMLElement;
   grid: () => HTMLElement;
   geo: () => Geo;

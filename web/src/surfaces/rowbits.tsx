@@ -3,16 +3,16 @@ import type { ReactNode } from 'react';
 import { days, dn, KIND, LBL, tkKey, tkUrl } from '../model/core';
 import { held, lateHeld, tasksUnder } from '../model/compute';
 import type { Computed, Item, Plan } from '../model/types';
-import { palNow } from '../styles/palette';
+import { palCss, palNow } from '../styles/palette';
 
 // A stored colour is any value from a plan file.
 // eslint-disable-next-line @typescript-eslint/no-base-to-string
-export const okc = (v: unknown) => /^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : '';
+const okc = (v: unknown) => /^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : '';
 
-/** The feature colour of a row: its own (feature) or its parent feature's. */
+/** The feature colour of a row as CSS: its own (feature) or its parent feature's. */
 export function fcol(C: Computed, n: Item): string | null {
   const f = n.type === 'feat' ? n : n.type === 'obj' ? null : n.parent && C.map[n.parent]?.type === 'feat' ? C.map[n.parent]! : null;
-  return f && palNow(okc(f.color));
+  return f && palCss(palNow(okc(f.color)));
 }
 export function Fcs({ C, n }: { C: Computed; n: Item }) {
   const c = fcol(C, n);

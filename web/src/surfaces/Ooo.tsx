@@ -16,15 +16,12 @@ import { DialogShell } from '../ui/Dialog';
 import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
+import { DOW, MONTHS, pl } from '../model/core';
 
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const short = (s: string) => SHORT.format(new Date(s + 'T00:00:00Z'));
 /** "Dec 1" or "Dec 1 to Dec 5". */
 export const dayRange = (a: string, b: string) => (a === b ? short(a) : `${short(a)} to ${short(b)}`);
-/** "3 working days". */
-const workText = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
 /** YYYY-MM moved by k months. */
 const addMonth = (m: string, k: number) => { const [y, n] = m.split('-').map(Number); return new Date(Date.UTC(y!, n! - 1 + k, 1)).toISOString().slice(0, 7) };
 const monthLabel = (m: string) => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
@@ -133,7 +130,7 @@ function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
     if (o) {
       const last = Math.min(dayNum(o.end)!, days[days.length - 1]!), span = last - n + 1;
       const fh = o.kind === 'floating', what = fh ? 'Floating holiday' + (o.note ? ` (${o.note})` : '') : o.note || 'Out of office';
-      const lbl = `${p.name}: ${what}, ${dayRange(o.start, o.end)}, ${workText(o.workdays)}`, txt = <>{fh ? <Ico n="sun" /> : null}<span className="ooo-bt">{o.note || (fh ? 'Floating' : 'OOO')}</span></>;
+      const lbl = `${p.name}: ${what}, ${dayRange(o.start, o.end)}, ${pl(o.workdays, 'working day')}`, txt = <>{fh ? <Ico n="sun" /> : null}<span className="ooo-bt">{o.note || (fh ? 'Floating' : 'OOO')}</span></>;
       cells.push(<td key={n} colSpan={span} className="ooo-c">
         <Tip tip={lbl}>{p.can_edit
           ? <button className={'ooo-b' + (fh ? ' fl' : '') + (fh && span === 1 ? ' one' : '')} data-ooo={o.id} data-kind={o.kind} aria-label={lbl + '. Change or delete'} onClick={() => open({ person: p.id, start: o.start, end: o.end, entry: o })}>{txt}</button>
@@ -148,7 +145,7 @@ function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
   }
   return <tr data-person={p.id} className={p.can_edit ? 'can' : undefined}>
     <th scope="row" className="ooo-who"><span className="ooo-nm">{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</span>
-      {fl && (fl.allowance || fl.used) ? <span className="ooo-fl" data-fl={fl.left}><Ico n="sun" /><span className="ooo-lg">Floating: </span>{`${fl.left} of ${fl.allowance} left`}<span className="ooo-lg">{` (${year})`}</span></span> : null}</th>
+      {fl && (fl.allowance || fl.used) ? <span className="ooo-fl" data-fl={fl.left}><Ico n="sun" /><span className="ooo-lg">Floating: </span><span className="ooo-fln">{`${fl.left} of ${fl.allowance}`}</span> left<span className="ooo-lg">{` (${year})`}</span></span> : null}</th>
     {cells}
   </tr>;
 }
@@ -178,7 +175,7 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
       {data.floating || kind === 'floating' ? <label className="field">Type<Select id="ooo-kind" value={kind} onChange={v => setKind(v as OooKind)}
         options={[{ v: 'ooo', l: 'Out of office' }, { v: 'floating', l: 'Floating holiday' }]} /></label> : null}
       {kind === 'floating' ? <FloatLeft data={data} person={person} start={start} /> : null}
-      <p className="hint" id="ooo-days" aria-live="polite">{start && end && end >= start ? `${workText(workdays(start, end, holidayDates(start, end, ov)))}. Full days only; weekends and holidays don't count.` : 'Full days only; weekends and holidays don\'t count.'}</p>
+      <p className="hint" id="ooo-days" aria-live="polite">{start && end && end >= start ? `${pl(workdays(start, end, holidayDates(start, end, ov)), 'working day')}. Full days only; weekends and holidays don't count.` : 'Full days only; weekends and holidays don\'t count.'}</p>
       <label className="field">Note (optional)<input id="ooo-note" maxLength={80} placeholder="Vacation, Training…" value={note} onChange={e => setNote(e.target.value)} /></label>
       {err ? <p className="ferr" id="ooo-err" role="alert">{err}</p> : null}
       <div className="btns">

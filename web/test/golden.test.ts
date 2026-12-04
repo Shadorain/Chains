@@ -10,6 +10,7 @@ import * as cm from '../src/model/compute';
 import * as links from '../src/model/links';
 import * as ex from '../src/model/export';
 import * as it2 from '../src/model/items';
+import { isoDay, today } from '../../shared/dates';
 import type { Computed, Flt, Link, Plan, View, ViewCtx } from '../src/model/types';
 
 // The classic page's model, kept as the reference the port must match (it no longer ships).
@@ -201,7 +202,7 @@ describe('model matches core.js', () => {
   test('date and text helpers', () => {
     const O = classic().Core;
     for (const n of [0, 19000, 20000, 20424, 20454, 20500, 21000]) {
-      expect(core.fd(n)).toBe(O.fd(n)); expect(core.iso(n)).toBe(O.iso(n)); expect(core.fr(n, n + 3)).toBe(O.fr(n, n + 3)); expect(core.fr(n, n + 40)).toBe(O.fr(n, n + 40));
+      expect(core.fd(n)).toBe(O.fd(n)); expect(isoDay(n)).toBe(O.iso(n)); expect(core.fr(n, n + 3)).toBe(O.fr(n, n + 3)); expect(core.fr(n, n + 40)).toBe(O.fr(n, n + 40));
       for (const u of ['day', 'week', 'month', 'quarter', 'year']) { expect(core.uStart(n, u)).toBe(O.uStart(n, u)); expect(core.uNext(n, u)).toBe(O.uNext(n, u)); expect(core.uLabel(n, u, false)).toBe(O.uLabel(n, u, false)); expect(core.uLabel(n, u, true)).toBe(O.uLabel(n, u, true)) }
     }
     for (const v of ['2026-12-03', '2026-2-3', '', null, 'x', '1999-12-31']) { expect(core.dn(v)).toBe(O.dn(v)); expect(core.okd(v)).toBe(O.okd(v)) }
@@ -210,7 +211,7 @@ describe('model matches core.js', () => {
     // normNudge() is private in core.js; norm() of the old-format plan covers it. nzSig() is public.
     for (const n of [null, {}, { x: 3, y: -999 }, { a: 0, e: 4 }]) expect(core.nzSig(n)).toBe(O.nzSig(n));
     for (const u of ['https://a.b/c', 'javascript:x', ' http://x y', 'HTTP://OK']) expect(core.okUrl(u)).toBe(O.okUrl(u));
-    expect(core.todayIso()).toBe(O.todayIso());
+    expect(today()).toBe(O.todayIso());
   });
 
   test('ticket links', () => {

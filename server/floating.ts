@@ -12,7 +12,7 @@ import { CFG } from "./config";
 import { teamHolidays } from "./holidays";
 import { display, personById } from "./people";
 import { now, type Dict } from "./py";
-import type { Reply } from "./routes";
+import { err, type Reply } from "./routes";
 
 /** Server-wide settings shared by every team, one row per key. */
 export const SETTINGS_SCHEMA = `
@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS team_settings(key TEXT PRIMARY KEY, value TEXT NOT NU
 const MAX = 50;
 const DEFAULT_KEY = "floating_default";
 
-const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 const days = (n: number) => `${n} floating ${n === 1 ? "holiday" : "holidays"}`;
 
 /** The allowance everyone gets per year, unless their own is set; 0 when no admin has set one. */
@@ -54,7 +53,7 @@ function usedIn(con: Database, person: number, year: number, skip = 0): number {
   return list.reduce((n, o) => n + workdays(o.start < a ? a : o.start, o.end > z ? z : o.end, hol), 0);
 }
 
-export interface Balance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean }
+interface Balance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean }
 
 /** A person's floating holidays in `year`: allowance, used and left (never below 0); own: their own allowance is set. */
 export function balance(con: Database, p: Person, year: number): Balance {

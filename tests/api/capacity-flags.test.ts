@@ -1,35 +1,14 @@
 // CapacityFlagsTest: OOO flags on capacity (#106) with demo sign-in's sample people. Available SP is planned SP less
 // the OOO working days in the sprint (weekends and holidays never count), never below 0; a person short of their plan
 // is flagged until the PM accepts, edits or keeps it, and a later OOO change re-raises a kept flag.
-import { afterAll, beforeAll, describe, expect, test } from "bun:test";
-import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
-
-const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example", SAM = "sam@demo.example";
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, PAT, SAM, type Json } from "./helpers";
 
 describe("CapacityFlagsTest", () => {
-  let tmp: string;
-  let srv: Server;
-  let port: number;
   const id: Record<string, number> = {};
   let sp = 0, moOoo = 0;
 
-  beforeAll(async () => {
-    tmp = tempDir();
-    srv = await startServer(tmp, ["--demo-users"]);
-    port = srv.port;
-  });
-
-  afterAll(async () => {
-    await stopServer(srv);
-    removeDir(tmp);
-  });
-
-  const call = (who: string, method: string, path: string, body?: Json) => request(port, method, path, body, { "X-Demo-User": who });
-  async function as(who: string, method: string, path: string, body?: Json): Promise<Json> {
-    const [code, r] = await call(who, method, path, body);
-    expect([code < 300, r]).toEqual([true, r]);
-    return r;
-  }
+  const { call, as } = demoServer();
   const table = () => as(MO, "GET", `/api/capacity?sprint=${sp}`);
   /** [ooo_days, available_sp, flag] for one person. */
   const row = async (who: string) => { const r = (await table()).rows.find((x: Json) => x.person_id === id[who]); return [r.ooo_days, r.available_sp, r.flag] };

@@ -17,39 +17,63 @@
     safety yellow, the same in both themes. --raised/--raised2: the ground and inner ground of menus, dialogs and
     side panels, which sit a step above the page in dark mode (shadows barely show there); see .menu. --rim: their
     border, 3:1 against the dark page. --shade: shadow colour, the elevation tokens mix it down to their own strength. */
- /* Dark: the page sits on Slate 2, not near-black 1, and the chrome and bands share step 3, so fewer greys compete. */
+ /* Dark: the page sits on Slate 2, not near-black 1, the chrome on step 3 and panes (bands, cards, table heads) a step
+    above it on 4, so surfaces read as layers (#158). */
  --bg:light-dark(var(--slate-1),var(--slate-2));--chrome:light-dark(var(--slate-2),var(--slate-3));
- --pane:var(--slate-3);--raised:light-dark(var(--slate-1),var(--slate-3));
+ --pane:light-dark(var(--slate-3),var(--slate-4));--raised:light-dark(var(--slate-1),var(--slate-3));
  --raised2:light-dark(var(--slate-3),var(--slate-4));--rim:light-dark(var(--slate-7),var(--slate-8));
  --ink:var(--slate-12);--mute:var(--slate-11);
- /* --mark: ink as a shape (glyph fills and outlines, the plain link line), a step softer in dark so marks don't glare. */
- --mark:light-dark(var(--slate-12),var(--slate-11));
- --line:var(--slate-6);--hair:var(--slate-7);
+ /* --mark: ink as a shape (glyph fills and outlines, the plain link line). */
+ --mark:var(--slate-12);
+ /* Row and column rules: a step stronger in dark, where step 6 and 7 all but vanish on the page (#158). */
+ --line:light-dark(var(--slate-6),var(--slate-7));--hair:light-dark(var(--slate-7),var(--slate-8));
  --edge:var(--slate-9);--conc:var(--slate-7);
  --accent:var(--indigo-11);--accent-soft:var(--indigo-3);--accent-line:var(--indigo-6);
+ /* --pick/--pick-line: the ground and border of a picked segment or pressed toggle. Light keeps the soft accent; dark
+    takes a neutral raised ground (with accent text) so the indigo fills stay for the primary action (#158). */
+ --pick:light-dark(var(--accent-soft),var(--raised2));--pick-line:light-dark(var(--accent-line),var(--hair));
  --solid:var(--indigo-9);--solid-hover:var(--indigo-10);--on-solid:#fff;
  /* --onyel is light Slate 12 in both themes (safety yellow doesn't change), so it is written out. */
  --yel:var(--yellow-9);--yel-soft:var(--yellow-3);--onyel:#1c2024;--onfill:light-dark(#fff,var(--slate-1));
+ /* --demo-ink: the demo banner's text and icon on --yel-soft: ink in light, yellow in dark so the strip reads as a quiet
+    yellow note rather than the brightest thing on the page (#158). */
+ --demo-ink:light-dark(var(--ink),var(--yellow-11));
  /* -soft: a state's tinted ground (step 3) for callouts and ghosts; the state colour stays for text and borders. */
  /* Dark state colours are step 11 mixed a fifth of the way to Slate 11: still 4.5:1 text, without the pastel neon of
     raw dark step 11 on a dark ground. */
  --red:light-dark(var(--red-11),color-mix(in oklab,var(--red-11) 80%,var(--slate-11)));--red-soft:var(--red-3);--ok-soft:var(--grass-3);
  --ok:light-dark(var(--grass-11),color-mix(in oklab,var(--grass-11) 80%,var(--slate-11)));
  --late:light-dark(var(--brown-11),color-mix(in oklab,var(--orange-11) 80%,var(--slate-11)));
- --late-soft:var(--orange-3);
+ /* Dark --late-soft is Orange 4 pulled more than halfway to the page, so a flagged row is a calm amber tint, not a brown
+    flood, and field borders on it keep 3:1 (#158). */
+ --late-soft:light-dark(var(--orange-3),color-mix(in oklab,var(--orange-4) 45%,var(--slate-2)));
+ /* An at-risk chip: dashed in light; solid on a --late-soft ground in dark, where a dash reads as disabled (#158). The
+    style is set by theme at the foot of this file. */
+ --rk-bg:light-dark(transparent,var(--late-soft));--rk-style:dashed;
  --doing:light-dark(var(--blue-11),color-mix(in oklab,var(--blue-11) 80%,var(--slate-11)));--todo:light-dark(var(--slate-9),var(--slate-10));
  --FS:var(--mark);--SS:light-dark(color-mix(in srgb,var(--teal-11) 80%,var(--teal-12)),var(--teal-11));--FF:var(--violet-11);
  --SF:var(--plum-11);
- /* Roles. --plan/--planb: timeline plan bars. --hover: Slate's alpha step 4, so it shows on any ground. */
- --plan:var(--slate-4);--planb:var(--slate-8);
+ /* Roles. --plan/--planb: timeline plan bars; --planb outlines the bar, so it is step 9 for 3:1 on the page (#158).
+    --hover: Slate's alpha step 4, so it shows on any ground. */
+ --plan:light-dark(var(--slate-4),var(--slate-5));--planb:var(--slate-9);
  --hover:var(--slate-a4);
  /* The sample-plan note: a soft indigo band in light, a plain band in dark. */
  --note:light-dark(var(--indigo-3),var(--slate-3));
- /* The Calendar (#103): weekends a step down, team holidays violet (no status uses it), OOO blocks the soft accent. */
- --cal-wk:var(--slate-3);--cal-hol:var(--violet-3);--cal-holink:var(--violet-11);
+ /* The Calendar (#103): weekends a step down, team holidays violet (no status uses it) and hatched, so they differ from
+    weekends by more than hue. Dark takes stronger steps for both, which barely show on the dark page otherwise (#158).
+    --cal-tdy: the lines either side of today's column, 3:1 in dark (the accent's border step, --accent-line, is under
+    2:1 there). --ooo/--ooo-line and --ooo-fl: an OOO block's ground and border, and a floating holiday's ground: the soft
+    accent and soft green in light, two steps lighter in dark so a block sits on the grid, not in it. */
+ --cal-wk:light-dark(var(--slate-3),var(--slate-5));--cal-hol:light-dark(var(--violet-3),var(--violet-4));--cal-holink:var(--violet-11);
+ --cal-tdy:light-dark(var(--indigo-6),var(--indigo-9));
+ --ooo:light-dark(var(--accent-soft),var(--indigo-5));--ooo-line:light-dark(var(--accent-line),var(--indigo-9));
+ --ooo-fl:light-dark(var(--ok-soft),var(--grass-5));
+ /* The floating-holiday balance's numbers: muted in light, ink in dark, where muted 12px text recedes (#158). */
+ --fl-num:light-dark(var(--mute),var(--ink));
  --cal-who:180px;--cal-who-sm:120px;--cal-day:30px;
  --cap-num:136px;--cap-min:720px;--cap-flag:300px;
- --vel-w:720px;--vel-min:520px;--vel-planned:var(--slate-8);--vel-avail:var(--indigo-8);--vel-done:var(--grass-9);
+ /* Velocity bars are chart marks: step 9 (Grass 10 in light) for 3:1 on the page in both themes (#158). */
+ --vel-w:720px;--vel-min:520px;--vel-planned:var(--slate-9);--vel-avail:var(--indigo-9);--vel-done:light-dark(var(--grass-10),var(--grass-9));
  --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:light-dark(rgb(0 0 0/.4),rgb(0 0 0/.6));
  /* The rail (sidebar) is dark in both themes (.rail is color-scheme:dark, so these take the dark steps there): Indigo's
     grounds (2-4) under Slate's borders and text. --brand is Indigo 9 (also the logo), --railacc the accent. */
@@ -58,10 +82,12 @@
  --railstrong:#fff;--railacc:var(--indigo-11);--brand:var(--indigo-9);--brandhi:var(--indigo-10);
  /* The logo's ground (also the favicon's, written out in index.html). */
  --logo:#1864cb;
- /* Feature palette: the values of PAL (styles/palette.ts, stored on items), for the legend. Light
-    Radix steps in both themes, like the stored colours they mirror. */
- --pal-1:#0588f0;--pal-2:#0d9b8a;--pal-3:#654dc4;--pal-4:#dc3b5d;--pal-5:#ab6400;
- --pal-6:#3e9b4f;--pal-7:#5c7c2f;--pal-8:#a144af;--pal-9:#0797b9;--pal-10:#60646c;
+ /* Feature palette: the values of PAL (styles/palette.ts, stored on items). Rows and bars paint a palette colour through
+    these (palCss), so a theme can retune it. Light Radix steps in both themes, like the stored colours, except Violet,
+    Plum and Slate, which take their dark step 10 in dark (Violet nudged 15% toward 11, for 3:1 on the plan bar's ground
+    too): the light ones are under 3:1 on the dark page (#158). */
+ --pal-1:#0588f0;--pal-2:#0d9b8a;--pal-3:light-dark(var(--violet-10),color-mix(in oklab,var(--violet-10) 85%,var(--violet-11)));--pal-4:#dc3b5d;--pal-5:#ab6400;
+ --pal-6:#3e9b4f;--pal-7:#5c7c2f;--pal-8:var(--plum-10);--pal-9:#0797b9;--pal-10:light-dark(var(--slate-11),var(--slate-10));
  /* Spacing, a 4px base (s1 the 2px hairline gap) */
  --s1:2px;--s2:4px;--s3:8px;--s4:12px;--s5:16px;--s6:24px;--s7:32px;
  /* Radius */
@@ -88,16 +114,17 @@
  --focus:2px solid var(--accent);--dur:.18s;
  /* Layers (z-index), one scale for the page, lowest first: the sticky toolbar and app bar, side panels (an .aux panel
     over the editor), the rail, the phone drawer's scrim and drawer, menus (over panels and the drawer the account menu
-    opens from), dialogs, then toasts and the skip link. Inside a view (.board, .ganttv, .gridv isolate their own stack)
-    and inside one component, plain 1-8 order the layers locally and never meet this scale. */
- --z-toolbar:15;--z-appbar:16;--z-panel:22;--z-panel-aux:23;--z-rail:30;--z-scrim:44;--z-drawer:45;--z-menu:47;--z-dlg:50;--z-tip:55;--z-toast:60;
+    opens from), dialogs, pop-ups opened from inside a dialog (.menu.indlg), then tooltips, toasts and the skip link.
+    Inside a view (.board, .ganttv, .gridv isolate their own stack) and inside one component, plain 1-8 order the
+    layers locally and never meet this scale. */
+ --z-toolbar:15;--z-appbar:16;--z-panel:22;--z-panel-aux:23;--z-rail:30;--z-scrim:44;--z-drawer:45;--z-menu:47;--z-dlg:50;--z-menu-dlg:52;--z-tip:55;--z-toast:60;
  /* Glyphs CSS draws: --chk, the sprite's check as a mask (painted in any colour); --chev, the sprite's chev-down as a
     select's background in the --mute of the theme in use (a background image can't take currentColor). */
  --chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
  --chev-l:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2360646c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
  --chev-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b4ba' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
  --chev:var(--chev-l)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--chev:var(--chev-d);--rail:var(--slate-1);--railhi:var(--slate-3);--railon:var(--slate-4);--railedge:var(--slate-5)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark;--chev:var(--chev-d);--rail:var(--slate-1);--railhi:var(--slate-3);--railon:var(--slate-4);--railedge:var(--slate-5);--rk-style:solid}
 /* A dark page takes a neutral rail a step below it, not the navy one that frames the light page. */
-@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--chev:var(--chev-d);--rail:var(--slate-1);--railhi:var(--slate-3);--railon:var(--slate-4);--railedge:var(--slate-5)}}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--chev:var(--chev-d);--rail:var(--slate-1);--railhi:var(--slate-3);--railon:var(--slate-4);--railedge:var(--slate-5);--rk-style:solid}}
 @media(prefers-reduced-motion:reduce){:root{--dur:0s}}

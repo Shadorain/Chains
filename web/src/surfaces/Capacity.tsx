@@ -17,13 +17,10 @@ import { NumberField, Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { dayRange } from './Ooo';
 import { Velocity } from './Velocity';
+import { pl } from '../model/core';
 
-/** "9 working days". */
-const workText = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
 /** "Sprint 14 · Jan 5 to Jan 16 · 9 working days". */
-export const sprintLabel = (s: Sprint) => `${s.name} · ${dayRange(s.start, s.end)} · ${workText(s.workdays)}`;
-/** "2 people flagged". */
-export const flaggedText = (n: number) => `${n} ${n === 1 ? 'person' : 'people'} flagged`;
+const sprintLabel = (s: Sprint) => `${s.name} · ${dayRange(s.start, s.end)} · ${pl(s.workdays, 'working day')}`;
 /** SP as shown: halves kept, nothing set as a dash. */
 export const sp = (v: number | null) => (v === null ? '–' : String(v));
 
@@ -37,7 +34,7 @@ export function Capacity() {
     <div className="cal-bar" role="toolbar" aria-label="Sprint">
       <IconButton icon="chev-left" className="quiet" id="cap-prev" label="Previous sprint" disabled={i <= 0} onClick={() => go(-1)} />
       {list.sprints.length ? <Select id="cap-sprint" className="cap-pick" aria-label="Sprint" value={String(s?.id ?? '')} onChange={v => capPick.set(+v)}
-        options={list.sprints.map(x => ({ v: String(x.id), l: `${x.name} · ${dayRange(x.start, x.end)}${x.totals.flagged ? ` · ${flaggedText(x.totals.flagged)}` : ''}` }))} /> : <span className="cap-none">No sprints yet</span>}
+        options={list.sprints.map(x => ({ v: String(x.id), l: `${x.name} · ${dayRange(x.start, x.end)}${x.totals.flagged ? ` · ${pl(x.totals.flagged, 'person', 'people')} flagged` : ''}` }))} /> : <span className="cap-none">No sprints yet</span>}
       <IconButton icon="chev-right" className="quiet" id="cap-next" label="Next sprint" disabled={i < 0 || i >= list.sprints.length - 1} onClick={() => go(1)} />
       <span className="grow"></span>
       {list.can_edit && s ? <button className="btn" id="cap-edit" onClick={() => setForm({ sprint: s })}><Ico n="pencil" />Edit sprint</button> : null}
@@ -57,7 +54,7 @@ function Table({ t, first }: { t: CapTable; first: boolean }) {
     <div className="cap-hd">
       <div className="cap-ttl">
         <h3 id="cap-ttl">{sprintLabel(s)}</h3>
-        <p className="cap-sum" id="cap-sum">Planned {t.totals.planned_sp} SP · Available {t.totals.available_sp} SP{t.totals.flagged ? <> · <span className="cap-flagged">{flaggedText(t.totals.flagged)}</span></> : null}{t.ended ? ' · Ended' : ''}</p>
+        <p className="cap-sum" id="cap-sum">Planned {t.totals.planned_sp} SP · Available {t.totals.available_sp} SP{t.totals.flagged ? <> · <span className="cap-flagged">{pl(t.totals.flagged, 'person', 'people')} flagged</span></> : null}{t.ended ? ' · Ended' : ''}</p>
       </div>
       {edit ? <button className="btn sm" id="cap-copy" disabled={first} onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy planned SP from the previous sprint</button> : null}
     </div>
@@ -136,7 +133,7 @@ function SprintForm({ sprint, team, last, today, onClose }: { sprint: Sprint | n
         <DateField id="sp-start" label="First day" value={start} clearable={false} onChange={v => { setStart(v); if (v && end && end < v) setEnd(v) }} />
         <DateField id="sp-end" label="Last day" value={end} min={start || undefined} clearable={false} onChange={setEnd} />
       </div>
-      <p className="hint" id="sp-days" aria-live="polite">{start && end && end >= start ? `${workText(workdays(start, end, holidayDates(start, end, ov)))}: Monday to Friday, without holidays.` : 'Monday to Friday, without holidays.'} Sprints can't overlap.</p>
+      <p className="hint" id="sp-days" aria-live="polite">{start && end && end >= start ? `${pl(workdays(start, end, holidayDates(start, end, ov)), 'working day')}: Monday to Friday, without holidays.` : 'Monday to Friday, without holidays.'} Sprints can't overlap.</p>
       {err ? <p className="ferr" id="sp-err" role="alert">{err}</p> : null}
       <div className="btns">
         {sprint ? <button type="button" className="btn danger" id="sp-del" disabled={busy} onClick={() => void run(() => deleteSprint(sprint))}><Ico n="trash" />Delete</button> : null}

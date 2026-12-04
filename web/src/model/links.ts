@@ -101,7 +101,7 @@ export function laneOut(rts: RouteTask[], go: (t: RouteTask) => void, sp: number
  }
 }
 // How often two right-angled lines cross (touching ends don't count).
-export function xings(p: Pt[], q: Pt[]) {
+function xings(p: Pt[], q: Pt[]) {
  let n=0;
  for(let i=1;i<p.length;i++)for(let j=1;j<q.length;j++){
   const a=p[i-1]!,b=p[i]!,c=q[j-1]!,d=q[j]!,ah=Math.abs(a[1]-b[1])<.5;if(ah===(Math.abs(c[1]-d[1])<.5))continue;

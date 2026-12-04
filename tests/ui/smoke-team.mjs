@@ -92,6 +92,20 @@ try {
   // adding with the form
   $('#ooo-add').click(); await settle();
   ok($('#ooo-dlg') && !$('#ooo-who'), 'Add OOO opens a form; a member adds only their own');
+  // pop-ups opened from a dialog sit over it (#160): the date picker takes the dialog's layer, a picked day fills the
+  // field and leaves the dialog open, and Esc closes the picker before the dialog
+  const calBtn = () => $('#ooo-start').parentElement.querySelector('.datef-b[aria-label^="Choose date"]');
+  const esc = P => (P.d.activeElement ?? P.d.body).dispatchEvent(new P.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+  calBtn().click(); await settle();
+  const d15 = $$('.dcal td[data-date]').find(td => td.dataset.date.endsWith('-15'))?.dataset.date;
+  ok($('.dcal')?.classList.contains('indlg') && !$('.menu:not(.indlg)'), 'the First day picker opens on the layer over the dialog');
+  $(`.dcal td[data-date="${d15}"]`).click(); await settle();
+  ok($('#ooo-start').value === d15 && !$('.dcal') && $('#ooo-dlg'), 'picking a day fills First day and keeps the dialog open');
+  calBtn().click(); await settle(); esc(A); await settle();
+  ok(!$('.dcal') && $('#ooo-dlg'), 'Esc closes the picker first, leaving the dialog open');
+  esc(A); await settle();
+  ok(!$('#ooo-dlg'), 'a second Esc closes the dialog');
+  $('#ooo-add').click(); await settle();
   A.commit($('#ooo-start'), mon); A.commit($('#ooo-end'), wed); A.typeTo($('#ooo-note'), 'Vacation'); await settle();
   ok($('#ooo-days').textContent.startsWith('3 working days'), 'the form counts working days: ' + $('#ooo-days').textContent);
   $('#ooo-save').click(); await settle();
@@ -145,6 +159,9 @@ try {
   ok(B.$$('#ooo-grid .ooo-fl').length === 4 && B.block(ids[MO], 'Floating'), 'the PM sees everyone\'s floating holidays left, and Mo\'s floating day');
   ok(today.slice(5) >= '11-01' ? B.$('#fl-remind')?.textContent.endsWith(`Still to use by Dec 31: Ada Admin (2), Mo Member (2)${samLeft ? `, Sam Member (${samLeft})` : ''}.`) : !B.$('#fl-remind'),
     'from 1 November the PM sees who on the team still has days: ' + B.$('#fl-remind')?.textContent);
+  B.$('#ooo-add').click(); await settle(); B.$('#ooo-who').click(); await settle();
+  ok(B.$('.sel-m')?.classList.contains('indlg'), 'the Who list in Add OOO opens over the dialog too');
+  esc(B); await settle(); esc(B); await settle();
   B.block(ids[MO], 'Vacation').click(); await settle();
   B.typeTo(B.$('#ooo-note'), 'Out sick'); B.$('#ooo-save').click(); await settle();
   await A.refresh();
