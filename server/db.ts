@@ -7,6 +7,7 @@ import { CHANGES_SCHEMA } from "./changes";
 import { HOLIDAYS_SCHEMA } from "./holidays";
 import { OOO_SCHEMA } from "./ooo";
 import { PEOPLE_SCHEMA } from "./people";
+import { SETTINGS_SCHEMA } from "./floating";
 import { SPRINTS_SCHEMA } from "./sprints";
 import { dumps, truthy, type Dict } from "./py";
 
@@ -145,6 +146,7 @@ export function initDb(): boolean {
     c.run(OOO_SCHEMA);
     c.run(HOLIDAYS_SCHEMA);
     c.run(SPRINTS_SCHEMA);
+    c.run(SETTINGS_SCHEMA);
     // When a version row was first made, so autosave merging can't slide forever.
     addColumn(c, "versions", "created", "REAL");
     // A plan's optional team (#102): a column, not a plan field, so restoring an old version keeps the plan's team.
@@ -156,6 +158,9 @@ export function initDb(): boolean {
     addColumn(c, "people", "proxy_name", "TEXT NOT NULL DEFAULT ''");
     // The full SP an accepted or edited flag was counted from (#106).
     addColumn(c, "capacity", "base_sp", "REAL");
+    // Floating holidays (#149): an OOO entry's type, and a person's own allowance (null: everyone's).
+    addColumn(c, "ooo", "kind", "TEXT NOT NULL DEFAULT 'ooo'");
+    addColumn(c, "people", "floating_allowance", "INTEGER");
     old = {};
     for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
       old[r.id] = r.token;

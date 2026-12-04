@@ -240,6 +240,17 @@ those semantics.
   month changes, and `overridesOf()` feeds the same `holidays()` and
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
+- **Floating holidays** (#149, decision 73; `server/floating.ts`): an OOO
+  entry's `kind` (`ooo`, the default, or `floating`), everyone's yearly
+  allowance in `team_settings` (key `floating_default`) and a person's own in
+  `people.floating_allowance` (null: everyone's). Used days are the working
+  days (`teamHolidays()`) of floating entries in a calendar year, so the
+  balance starts again on 1 January. `overAllowance()` runs on every POST or
+  PATCH that is or becomes floating. `/api/ooo` returns `floating` (balances
+  and the November reminder) built by `floatingView()`; the grid, the form,
+  the right-click menu (`OooMenu` in `surfaces/ContextMenus.tsx`) and the
+  Holidays dialog's allowance section read it. Changes log a
+  `KINDS.floating` change.
 - **Sprints and capacity** (#105, decision 67; `server/sprints.ts`,
   `web/src/state/sprints.ts`, `surfaces/Capacity.tsx`): `sprints(id,
   team_id, name, start, end, ext_id, board_id, created, updated, rev)` and

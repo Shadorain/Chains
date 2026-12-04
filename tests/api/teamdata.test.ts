@@ -4,7 +4,7 @@
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
 import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
 
-const ADA = "ada@demo.example", MO = "mo@demo.example", ROOT = "root@corp.example";
+const ADA = "ada@demo.example", MO = "mo@demo.example", PAT = "pat@demo.example", ROOT = "root@corp.example";
 
 describe("TeamDataTest", () => {
   let tmp: string, tmp2: string;
@@ -50,12 +50,18 @@ describe("TeamDataTest", () => {
     async test_1_only_an_admins_export_has_team_data() {
       expect(Object.keys(await ok(onDemo(MO, "GET", "/api/export")))).toEqual(["exported", "version", "plans"]);
       await ok(onDemo(ADA, "POST", "/api/holidays", { kind: "add", date: "2027-03-01", name: "Office closure" }));
+      // Floating holidays (#149): Mo's own allowance and a floating day travel too.
+      const mo = (await ok(onDemo(ADA, "GET", "/api/people"))).find((p: Json) => p.login === MO).id;
+      await ok(onDemo(PAT, "PUT", `/api/floating/people/${mo}`, { allowance: 3 }));
+      await ok(onDemo(MO, "POST", "/api/ooo", { start: "2027-03-02", end: "2027-03-03", kind: "floating" }));
       file = await ok(onDemo(ADA, "GET", "/api/export"));
       const td = file.team_data;
       expect(td.format).toBe(1);
       expect(td.teams).toEqual([{ name: "Data platform", ext_id: null }]);
       expect(td.people.map((p: Json) => p.login).sort()).toEqual(["ada@demo.example", "mo@demo.example", "new@demo.example", "pat@demo.example", "sam@demo.example"]);
-      expect(td.people.find((p: Json) => p.login === MO)).toEqual({ login: MO, name: "Mo Member", team: "Data platform", role: "member", ext_id: null });
+      expect(td.people.find((p: Json) => p.login === MO)).toEqual({ login: MO, name: "Mo Member", team: "Data platform", role: "member", ext_id: null, floating_allowance: 3 });
+      expect(td.floating_default).toBe(2);
+      expect(td.ooo.filter((o: Json) => o.kind === "floating" && o.login === MO).map((o: Json) => o.start)).toEqual(["2027-03-02"]);
       expect([td.sprints.length, td.capacity.length, td.holidays.length]).toEqual([10, 40, 1]);
       expect(td.ooo.length).toBeGreaterThan(3);
     },
@@ -65,7 +71,9 @@ describe("TeamDataTest", () => {
       expect((await ok(onFresh(ROOT, "GET", "/api/export"))).team_data).toMatchObject({ teams: [], people: [{ login: ROOT, role: "admin" }], sprints: [] });
       const r = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: file.team_data }));
       const ooo = file.team_data.ooo.length;
-      expect(r.summary).toBe(`5 people, 1 team, ${ooo} OOO entries, 1 holiday change, 10 sprints, 40 capacity rows`);
+      expect(r.summary).toBe(`5 people, 1 team, ${ooo} OOO entries, 1 holiday change, 10 sprints, 40 capacity rows, 1 floating holiday allowance`);
+      const fl = (await ok(onFresh(MO, "GET", "/api/ooo?from=2027-03-01&to=2027-03-31"))).floating;
+      expect([fl.default, fl.people.map((b: Json) => [b.allowance, b.used, b.left, b.own])]).toEqual([2, [[3, 2, 1, true]]]);
       expect([r.people, r.teams, r.skipped]).toEqual([{ added: 5, updated: 0 }, { added: 1, updated: 0 }, 0]);
       expect(await snapshot(onFresh, ROOT)).toEqual(await snapshot(onDemo, ADA));
       const h = await ok(onFresh(ROOT, "GET", "/api/team/history?limit=1"));

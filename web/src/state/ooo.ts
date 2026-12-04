@@ -7,9 +7,19 @@ import { toast } from './store';
 import { people } from './team';
 
 /** workdays: the server's count of working days in it (weekends and the team's holidays don't count). */
-export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; rev: number; workdays: number }
+export type OooKind = 'ooo' | 'floating';
+export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; kind: OooKind; rev: number; workdays: number }
+/** Floating holidays (#149) in a year: allowance, used and left; own: the person's own allowance is set, not
+ * everyone's; can_set: `me` may change it (their PM or an admin). */
+export interface FloatBalance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean; can_set: boolean }
+/** The balances `me` may see for the month's year, and from 1 November who still has days to use by `by`. null while
+ * no allowance is set anywhere, which hides the feature. */
+export interface Floating {
+  year: number; default: number; can_set_default: boolean; people: FloatBalance[];
+  reminder: { year: number; by: string; people: { person_id: number; name: string; left: number }[] } | null;
+}
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
-export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[] }
+export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; floating: Floating | null }
 
 /** The month shown (YYYY-MM; '' until the server says what today is) and, for an admin, the team picked; undefined:
  * their own. */
@@ -65,7 +75,12 @@ async function change(method: string, url: string, body: unknown, person: number
   }
   await loadOoo();
 }
-export interface OooFields { start: string; end: string; note: string }
+export interface OooFields { start: string; end: string; note: string; kind: OooKind }
 export const addOoo = (person_id: number, f: OooFields) => change('POST', '/api/ooo', { person_id, ...f }, person_id);
-export const editOoo = (o: OooEntry, f: OooFields) => change('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
+export const editOoo = (o: OooEntry, f: Partial<OooFields>) => change('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
 export const deleteOoo = (o: OooEntry) => change('DELETE', '/api/ooo/' + o.id, { rev: o.rev }, o.person_id);
+
+/** Floating holidays (#149): everyone's yearly allowance (admins), or one person's (their PM or an admin; null goes
+ * back to everyone's). */
+export async function setFloatDefault(allowance: number) { await api('PUT', '/api/floating/default', { allowance }); await loadOoo() }
+export async function setFloatOwn(person: number, allowance: number | null) { await api('PUT', '/api/floating/people/' + person, { allowance }); await loadOoo() }

@@ -42,9 +42,19 @@ const KINDS: Record<string, Kind> = {
   // "Pat marked Mo out Dec 1 to Dec 5, 2026 (Vacation)"; your own OOO reads "their".
   ooo: { directory: false, describe: (who, b, a, _team, self) => {
     const r = (a ?? b)!, whose = (x: Dict) => (self ? "their" : `${String(x.name)}'s`);
-    if (!b) return `${who} marked ${self ? "themselves" : String(r.name)} out ${span(r)}`;
-    if (!a) return `${who} removed ${whose(b)} OOO ${span(b)}`;
-    return `${who} changed ${whose(a)} OOO from ${span(b)} to ${span(a)}`;
+    const fl = (x: Dict) => (x.kind === "floating" ? "floating holiday" : "OOO");
+    if (!b) return `${who} marked ${self ? "themselves" : String(r.name)} out ${span(r)}` + (r.kind === "floating" ? " on a floating holiday" : "");
+    if (!a) return `${who} removed ${whose(b)} ${fl(b)} ${span(b)}`;
+    if (span(a) === span(b) && a.kind !== b.kind) return `${who} marked ${whose(a)} OOO ${span(a)} as ${a.kind === "floating" ? "a floating holiday" : "out of office"}`;
+    return `${who} changed ${whose(a)} ${fl(a)} from ${span(b)} to ${span(a)}`;
+  } },
+  // "Ada set everyone's floating holidays to 2 a year"; "Pat gave Mo 3 floating holidays a year"
+  floating: { directory: true, describe: (who, _b, a) => {
+    const n = (x: Dict | null) => Number(x?.allowance ?? 0);
+    const name = typeof a?.name === "string" ? a.name : "";
+    if (!name) return `${who} set everyone's floating holidays to ${n(a)} a year`;
+    if (a?.allowance === null) return `${who} put ${name} back on everyone's floating holidays`;
+    return `${who} gave ${name} ${n(a)} floating ${n(a) === 1 ? "holiday" : "holidays"} a year`;
   } },
   // "Pat added Sprint 14 (Jan 5 to Jan 16, 2027)"
   sprint: { directory: false, describe: (who, b, a) => {
