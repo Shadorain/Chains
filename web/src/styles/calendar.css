@@ -48,3 +48,16 @@
  .ooo-dates{grid-template-columns:1fr}
  .ooo-g{--cal-who:var(--cal-who-sm)}
 }
+
+/* Holidays dialog (#104): a year's federal holidays with their switches, the extra days off, and a row to add one. */
+.dlg.hol-dlg{width:min(560px,100%)}
+.hol-hd{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s2)}
+.hol-hd h2{flex:1;margin:0;font-size:var(--t-xl)}
+.hol-y{min-width:3em;text-align:center;font-weight:var(--w-bold)}
+.hol-row{grid-template-columns:minmax(0,1fr) auto}
+/* The name and its switch share one line at every width (People's rows stack theirs on a phone). */
+.hol-row .pt-who{grid-column:auto}
+.hol-row.off .pt-name{color:var(--mute);text-decoration:line-through}
+.hol-new{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:var(--s2);align-items:center;margin-top:var(--s3)}
+.hol-new .ferr{grid-column:1/-1;margin:0}
+@media(max-width:600px){.hol-new{grid-template-columns:1fr}}

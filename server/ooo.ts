@@ -3,10 +3,11 @@
 // the row as it is now, and every change is logged in team_changes in the request's transaction. Only behind a
 // sign-in, like people and teams.
 import type { Database } from "bun:sqlite";
-import { dayNum, today } from "../shared/dates";
+import { dayNum, today, workdays } from "../shared/dates";
 import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
+import { teamHolidays } from "./holidays";
 import { display, personById, stale } from "./people";
 import { head, now, strip, type Dict } from "./py";
 import type { Reply } from "./routes";
@@ -85,10 +86,12 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     const ps = rows(con, me, team), ids = ps.map(x => x.id), marks = ids.map(() => "?").join(",");
     const list = con.query(`SELECT * FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=? ORDER BY start, id`).all(...ids, to, from) as OooRow[];
     const out = (con.query(`SELECT COUNT(DISTINCT person_id) n FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=?`).get(...ids, day, day) as { n: number }).n;
+    // Each entry's working days: weekends and the team's holidays (#104) don't count.
+    const hol = list.length ? teamHolidays(con, list[0]!.start, list.reduce((m, o) => (o.end > m ? o.end : m), list[0]!.end)) : new Set<string>();
     return [{
       team_id: team, today: day, from, to, out_today: out,
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
-      ooo: list.map(oooJson),
+      ooo: list.map(o => ({ ...oooJson(o), workdays: workdays(o.start, o.end, hol) })),
     }, 200];
   }
   if (p.length === 1 && method === "POST") {

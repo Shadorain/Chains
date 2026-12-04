@@ -46,6 +46,12 @@ const KINDS: Record<string, Kind> = {
     if (!a) return `${who} removed ${whose(b)} OOO ${span(b)}`;
     return `${who} changed ${whose(a)} OOO from ${span(b)} to ${span(a)}`;
   } },
+  // Holidays apply to everyone, so everyone signed in sees their changes. "Ada turned off Columbus Day (Oct 12, 2026)"
+  holiday: { directory: true, describe: (who, b, a) => {
+    const r = (a ?? b)!, day = DAY.format(new Date(String(r.date) + "T00:00:00Z")), name = String(r.name);
+    if (r.kind === "off") return a ? `${who} turned off ${name} (${day})` : `${who} turned ${name} back on (${day})`;
+    return a ? `${who} added a day off: ${name} (${day})` : `${who} removed the day off ${name} (${day})`;
+  } },
 };
 
 const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
