@@ -940,6 +940,12 @@ try {
     $$('#gridv td[data-k]')[0].click(); await settle(); const outStart = !tab({shiftKey: true}); await settle(); const on = tab(); await settle();
     ok(outEnd && backEnd && outStart && on, 'Tab past the last grid cell, or Shift+Tab before the first, leaves the Grid; inside it moves between cells');
     $('#gridv').dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await settle()}
+  // Dragging from a Grid cell (#192) holds the plus cursor at document level until release or cancel
+  {const at = (el, type) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, isPrimary: true}));
+    const has = () => d.documentElement.classList.contains('gtdrag'), ro = $('#gridv td.ro[data-k]');
+    at($('#gridv td.ed[data-k]'), 'pointerdown'); const on = has(); at(w, 'pointerup'); const offUp = !has();
+    at(ro, 'pointerdown'); const onRo = has(); at(w, 'pointercancel');
+    ok(on && offUp && onRo && !has(), 'a press on a Grid cell puts the drag cursor class on the document, and release or cancel removes it')}
   // Grid Name column width (#91): drag the header's right edge, arrow keys, double-click to reset; a press there
   // selects no cell and doesn't close the editor
   {const at = (el, type, x) => el.dispatchEvent(new PE(type, {bubbles: true, cancelable: true, button: 0, clientX: x, clientY: 5, isPrimary: true}));
