@@ -22,6 +22,9 @@ export interface Item {
   team: string; ref: string; color: string; key: string; url: string;
   /** Import only: a group the import made up rather than read from a row. */
   auto?: boolean;
+  /** Milestones and externals (#175): shown at its own row in its group, right after the row with this id ('' for
+   * first); with no parent, between objectives. Absent: at the end of its objective or feature, or in its top section. */
+  after?: string;
 }
 
 export type RelStatus = 'planned' | 'active' | 'released';

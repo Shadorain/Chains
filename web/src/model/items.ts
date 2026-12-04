@@ -1,13 +1,38 @@
 // Item structure edits from actions.js (placeItem, del, move, prioMove's target), pure: they edit S in place and are
 // called inside mutate(). Golden-tested against the classic actions.js.
-import { prioPut, rowsVisible } from './compute';
+import { groupOf, groupRows, inTop, prioPut, ROOT, rowOrder, rowsVisible } from './compute';
 import type { Computed, Item, Plan } from './types';
 
 /** Puts item id under parent p (null: top level), just before or after sibling ref, or last when ref is null. Only
- * S.items order and the item's parent change. */
+ * S.items order and the item's parent change, and what was placed right after it (#175) moves up a row. */
 export function placeItem(S: Plan, C: Computed, id: string, p: string | null, ref: string | null, after?: boolean) {
-  if (ref === id) return; const it = C.map[id]!; S.items.splice(S.items.indexOf(it), 1); it.parent = p || null;
+  if (ref === id) return; const it = C.map[id]!; unanchor(S, it); S.items.splice(S.items.indexOf(it), 1); it.parent = p || null;
   S.items.splice(ref ? S.items.indexOf(C.map[ref]!) + (after ? 1 : 0) : S.items.length, 0, it);
+}
+/** Before x leaves its row (#175): a milestone or external placed right after it follows x's row above instead. */
+function unanchor(S: Plan, x: Item) {
+  const g = groupOf(x); if (g === null || !S.items.some(n => n.after === x.id)) return;
+  const R = rowOrder(S.items.filter(n => groupOf(n) === g), g, S.items.find(n => n.id === g)?.type), a = R[R.indexOf(x) - 1]?.id ?? '';
+  for (const n of S.items) if (n.after === x.id && groupOf(n) === g) n.after = a;
+}
+const rowsIn = (C: Computed, id: string, g: string | null) => g === null ? (C.isM(id) ? C.mss : C.exts).filter(inTop) : groupRows(C, g);
+/** The rows a milestone or external can sit among in group g (#175), without it: groupRows(), or for null its top section. */
+export const markRows = (C: Computed, id: string, g: string | null) => rowsIn(C, id, g).filter(n => n.id !== id);
+/** Where a milestone or external shows: its group (groupOf) and its index among markRows(). */
+export const markAt = (C: Computed, id: string) => { const g = groupOf(C.map[id]!); return { g, k: rowsIn(C, id, g).indexOf(C.map[id]!) } };
+/** Shows milestone or external id at index k of group g's rows (markRows), opening what hides it (#175). Only where its
+ * row shows changes: its parent and `after` (S.items order only in its top section, so its code stays). The end of an
+ * objective or feature with nothing else there stays without `after`, so it stays last as rows are added. */
+export function placeMark(S: Plan, C: Computed, id: string, g: string | null, k: number) {
+  const it = C.map[id]!, R = markRows(C, id, g); k = Math.max(0, Math.min(R.length, k));
+  if (g === null) placeItem(S, C, id, null, (R[k] || R[R.length - 1])?.id ?? null, k >= R.length); else unanchor(S, it);
+  delete it.after;
+  if (g !== null) {
+    it.parent = g === ROOT ? null : g;
+    if (g === ROOT || k < R.length || R.some(n => C.isP(n.id) && n.after === undefined)) { const a = R[k - 1]?.id ?? '', nx = R[k]; it.after = a; if (nx && C.isP(nx.id) && nx.after === a) nx.after = id }
+  }
+  if (g === null) { if (it.type === 'ms') S.msCollapsed = false; else S.extCollapsed = false }
+  for (let a = g && g !== ROOT ? C.map[g] : undefined; a; a = C.map[a.parent!]) a.collapsed = false;
 }
 /** What deleting id removes, and the milestones and externals shown under it that go back to their top section. */
 export function delPlan(S: Plan, id: string) {
@@ -17,7 +42,8 @@ export function delPlan(S: Plan, id: string) {
 }
 export function delApply(S: Plan, gone: Set<string>, back: Item[]) {
   const ms = back.some(i => i.type === 'ms'), xs = back.some(i => i.type === 'ext');
-  back.forEach(i => i.parent = null); if (ms) S.msCollapsed = false; if (xs) S.extCollapsed = false;
+  for (const x of S.items.filter(i => gone.has(i.id))) unanchor(S, x);
+  back.forEach(i => { i.parent = null; delete i.after }); if (ms) S.msCollapsed = false; if (xs) S.extCollapsed = false;
   S.items = S.items.filter(i => !gone.has(i.id)); S.items.forEach(i => i.deps = i.deps.filter(l => !gone.has(l.id))); S.prio = S.prio.filter(x => !gone.has(x));
 }
 /** The sibling a Move up (-1) or down (1) passes, or null at the end. */
