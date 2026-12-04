@@ -117,8 +117,15 @@ try {
   ok(!$('.dcal') && $('#ooo-dlg'), 'Esc closes the picker first, leaving the dialog open');
   esc(A); await settle();
   ok(!$('#ooo-dlg'), 'a second Esc closes the dialog');
+  // a click on the backdrop (#211) closes a form nothing was changed in; a changed one stays, nudging Save and Cancel
+  // (Radix acts on the click that follows the press.)
+  const clickBackdrop = async () => {const ov = $('#ooo-dlg').parentElement; A.ptr(ov, 'pointerdown'); A.ptr(ov, 'click'); await settle()};
+  $('#ooo-add').click(); await settle(); await clickBackdrop();
+  ok(!$('#ooo-dlg'), 'a click on the backdrop closes an unchanged Add OOO');
   $('#ooo-add').click(); await settle();
   A.commit($('#ooo-start'), mon); A.commit($('#ooo-end'), wed); A.typeTo($('#ooo-note'), 'Vacation'); await settle();
+  await clickBackdrop();
+  ok($('#ooo-dlg.nudge') && $('.dlg-nudge')?.textContent === 'You have unsaved changes: Save or Cancel' && $('#ooo-note').value === 'Vacation', 'a click on the backdrop keeps a changed form open and says why');
   ok($('#ooo-days').textContent.startsWith('3 working days'), 'the form counts working days: ' + $('#ooo-days').textContent);
   $('#ooo-save').click(); await settle();
   const vac = A.block(ids[MO], 'Vacation');
@@ -277,7 +284,8 @@ try {
   $('#hol-btn').click(); await settle();
   ok($('#hol-dlg') && $$('#hol-fed li').length >= 11 && !$('#hol-fed [role=switch]') && /Only an admin/.test($('#hol-dlg').textContent), 'a member sees the year\'s holidays but can\'t change them');
   ok(A.d.activeElement?.id === 'hol-close' && !$('.tip'), 'the Holidays dialog opens with focus on Close and no tooltip');
-  $('#hol-close').click(); await settle();
+  {const ov = $('#hol-dlg').parentElement; A.ptr(ov, 'pointerdown', {pointerType: 'touch'}); A.ptr(ov, 'click', {pointerType: 'touch'}); await settle()}
+  ok(!$('#hol-dlg'), 'a tap on the backdrop closes Holidays, which has nothing to lose');
   const C = await page('ada@demo.example', html);
   C.$('#cal-btn').click(); await settle(); await december(C);
   C.$('#hol-btn').click(); await settle();

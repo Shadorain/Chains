@@ -73,7 +73,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
     const i = secs.findIndex(s => s.k === cur), n = secs[(i + d + secs.length) % secs.length]!; e.preventDefault(); pick(n.k);
     list.current?.querySelector<HTMLElement>(`[data-aps="${n.k}"]`)?.focus();
   };
-  return <DialogShell open={open} onClose={close} ovId="apd" className="aps" labelledBy="aph" describedBy="aps-say"
+  return <DialogShell open={open} onClose={close} ovId="apd" className="aps" labelledBy="aph" describedBy="aps-say" dismiss="backdrop"
     onOpenAutoFocus={e => { e.preventDefault(); document.getElementById(cur === 'gen' ? 'ap-me' : 'ap-tab-' + cur)?.focus() }}>
           <div className="aps-hd"><h2 id="aph">Settings</h2><p className="aps-say" id="aps-say">These settings are saved in this browser only. For settings that apply to the whole plan, use <b>More &gt; Plan settings</b>.</p><IconButton icon="x" id="ap-x" label="Close settings" tip="Close" onClick={close} /></div>
           <Tabs.Root className="aps-bd" value={cur} onValueChange={pick} orientation="vertical" activationMode="automatic">

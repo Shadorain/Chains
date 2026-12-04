@@ -117,6 +117,14 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .dlg>p{margin:0 0 var(--s3);color:var(--mute)}
 .dlg textarea{height:min(46vh,360px);font:var(--t-sm)/1.4 var(--mono);background:var(--pane)}
 .dlg .panel-hd{position:static;margin:0;padding-left:var(--s5)}
+/* A changed form refused a backdrop click (#211): its Save and Cancel get the focus ring and a short shake (one of two
+   twin animations per click, so each click replays it), and .dlg-nudge says why. */
+.dlg.nudge .btns .btn:not(.danger){box-shadow:var(--ring-on)}
+.dlg.nudge[data-nudge="0"] .btns .btn:not(.danger){animation:dlg-nudge0 calc(var(--dur) * 2) ease-in-out}
+.dlg.nudge[data-nudge="1"] .btns .btn:not(.danger){animation:dlg-nudge1 calc(var(--dur) * 2) ease-in-out}
+@keyframes dlg-nudge0{25%{translate:-3px}75%{translate:3px}}
+@keyframes dlg-nudge1{25%{translate:-3px}75%{translate:3px}}
+.dlg-nudge{margin:var(--s3) 0 0;color:var(--ink);font-size:var(--t-sm);font-weight:600}
 
 /* Button rows: .btns lays out buttons (and a note) in a row; .acts is the footer row of a panel, ruled off above. */
 .btns,.acts{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);margin-top:var(--s3)}

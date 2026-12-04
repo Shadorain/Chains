@@ -23,7 +23,7 @@ export function HolidaysDialog({ year: start, onClose }: { year: number; onClose
   const [year, setYear] = useState(start), data = holidayYears.use().get(year);
   useEffect(() => { wantYear(year) }, [year]);
   // Focus Close rather than the first control (Previous year), whose tooltip would open with the dialog.
-  return <DialogShell open onClose={onClose} className="hol-dlg" id="hol-dlg" labelledBy="hol-h"
+  return <DialogShell open onClose={onClose} className="hol-dlg" id="hol-dlg" labelledBy="hol-h" dismiss="backdrop"
     onOpenAutoFocus={e => { e.preventDefault(); document.getElementById('hol-close')?.focus() }}>
     <div className="hol-hd">
       <h2 id="hol-h">Holidays</h2>
