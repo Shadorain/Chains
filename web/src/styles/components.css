@@ -46,6 +46,8 @@
    paints --bg, --pane or --chrome (buttons, fields, callouts) sits on it rather than on the page's ground. */
 .menu,.lgd,.dlg,.panel{--bg:var(--raised);--pane:var(--raised2);--chrome:var(--raised2)}
 .menu,.lgd{position:fixed;z-index:var(--z-menu);background:var(--bg);border:1px solid var(--rim);border-radius:var(--r-3);box-shadow:var(--e2);overflow:auto;overscroll-behavior:contain}
+/* A pop-up opened from inside a dialog (ui/menus.tsx usePopClass) sits over the dialog and its backdrop. */
+.menu.indlg{z-index:var(--z-menu-dlg)}
 .menu[hidden],.lgd[hidden]{display:none}
 .menu:focus,.lgd:focus{outline:none}
 .menu{display:flex;flex-direction:column;gap:1px;min-width:240px;max-width:min(340px,calc(100vw - 16px));padding:var(--s2)}
@@ -286,7 +288,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .dot.lchain{border-color:var(--late);border-width:2px}
 .dot.chain{border-color:var(--red)}
 .dia{width:calc(10px*var(--z,1));height:calc(10px*var(--z,1));margin:0 calc(10px*var(--z,1));transform:rotate(45deg)}
-.dia.reached{background:var(--mark)}
+.dia.reached{background:var(--ok);border-color:var(--ok)}
 .dia.chain{border-color:var(--red);background:var(--red-soft)}
 .xq{width:calc(11px*var(--z,1));height:calc(11px*var(--z,1));margin:0 calc(9px*var(--z,1));border-radius:var(--r-1)}
 /* Link tag: a link's type and lag, lettered in the link's colour (decision 4). .bk blocked. */

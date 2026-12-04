@@ -7,7 +7,7 @@ import * as RS from '@radix-ui/react-select';
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEventHandler, type InputHTMLAttributes, type KeyboardEventHandler, type ReactNode, type Ref } from 'react';
 import { Ico } from './Icon';
 import { PAL } from '../styles/palette';
-import { inFlow, Pop } from './menus';
+import { inFlow, Pop, usePopClass } from './menus';
 
 type Data = Partial<Record<`data-${string}`, string>>;
 
@@ -27,13 +27,13 @@ export function Select({ value, defaultValue, options, onChange, className, disa
   onFocus?: FocusEventHandler<HTMLButtonElement>; onBlur?: FocusEventHandler<HTMLButtonElement>; onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
 } & Data) {
   const [own, setOwn] = useState(defaultValue ?? '');
-  const v = value ?? own;
+  const v = value ?? own, cls = usePopClass('menu sel-m');
   return <RS.Root value={enc(v)} onValueChange={x => { const n = dec(x); if (value === undefined) setOwn(n); onChange?.(n) }} disabled={disabled} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
     <RS.Trigger {...rest} ref={ref} className={'sel' + (className ? ' ' + className : '')} value={v}>
       <RS.Value>{options.find(o => o.v === v)?.l ?? ''}</RS.Value>
     </RS.Trigger>
     <RS.Portal>
-      <RS.Content className="menu sel-m" position="popper" side="bottom" align="start" sideOffset={4} collisionPadding={8} style={inFlow('select')}
+      <RS.Content className={cls} position="popper" side="bottom" align="start" sideOffset={4} collisionPadding={8} style={inFlow('select')}
         onKeyDownCapture={onListKeyDown} onCloseAutoFocus={focusOnClose ? e => { e.preventDefault(); focusOnClose() } : undefined}>
         <RS.Viewport>{options.map(o => <RS.Item key={o.v} value={enc(o.v)} data-v={o.v}><RS.ItemText>{o.l}</RS.ItemText></RS.Item>)}</RS.Viewport>
       </RS.Content>
