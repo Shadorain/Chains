@@ -274,6 +274,14 @@ those semantics.
   from `GET /api/velocity` (`can(me, "team", …)`), loaded with the sprints
   only when `can_edit`. Completed SP is `capacity.completed_sp`, so it
   shares that row's `ext_id` for a tracker.
+- **Team data in export and restore** (#136, decision 70;
+  `server/teamdata.ts`): `exportTeamData()` writes `team_data` (`format`
+  1) into an admin's `/api/export`, every record naming the others by what
+  survives a move (team name, sign-in id, sprint team and dates), never row
+  ids. `POST /api/team/restore` (admins) upserts on those keys in one
+  transaction and logs one `KINDS.restore` change, which bumps the counter
+  so every page reloads. The page's *Import* sends a backup's `team_data`
+  after its plans; a file without it restores as before.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`

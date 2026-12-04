@@ -70,6 +70,11 @@ const KINDS: Record<string, Kind> = {
     if (!a) return `${who} took back keeping ${String(r.name)}'s ${sp} SP in ${String(r.sprint)}`;
     return `${who} kept ${String(r.name)}'s ${sp} SP in ${String(r.sprint)} with ${String(a.ack_ooo_days)} days OOO`;
   } },
+  // A restore from an export file (#136): everyone's team data may have changed. "Ada restored 12 people, 2 teams, …"
+  restore: { directory: true, describe: (who, _b, a) => {
+    if (a?.changed === false) return `${who} restored an export file with nothing new` + (typeof a.skipped === "number" && a.skipped ? ` (${a.skipped} skipped)` : "");
+    return `${who} restored ${typeof a?.summary === "string" ? a.summary : "team data"} from an export file`;
+  } },
   // Holidays apply to everyone, so everyone signed in sees their changes. "Ada turned off Columbus Day (Oct 12, 2026)"
   holiday: { directory: true, describe: (who, b, a) => {
     const r = (a ?? b)!, day = DAY.format(new Date(String(r.date) + "T00:00:00Z")), name = String(r.name);

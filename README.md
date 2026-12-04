@@ -509,12 +509,13 @@ non-integer `base_rev` gets 400.
 | GET | `/api/plans/{id}/versions/{vid}` | One version's data |
 | POST | `/api/plans/{id}/restore` | Restore `{version_id}` |
 | GET | `/api/plans/{id}/changes?item=&limit=&before=` | Change log |
-| GET | `/api/export` | Every plan, for backup |
+| GET | `/api/export` | Every plan, for backup `{exported, version, plans}`; for an admin behind a sign-in also `team_data` (people, teams, OOO, holiday changes, sprints and capacity, named by team name, sign-in id and sprint dates) when there is any |
 | GET | `/api/me` | Behind a sign-in: `{signin: true, person, team, can_create_team}`; without one `{signin: false, person: null, team: null}` |
 | GET | `/api/people` | Behind a sign-in: everyone who has signed in, `{id, login, name, team_id, role, ext_id, created, can}`; `can` lists what you may change (`name`, `team`, `role`). 404 without a sign-in |
 | PATCH | `/api/people/{id}` | `{name, team_id, role, rev}` (any of them); 403 when your role doesn't allow it; 409 `{error: "conflict", rev, updated_by, current}` when `rev` is not the stored one |
 | GET / POST | `/api/teams` | Behind a sign-in: teams `{id, name, size, ext_id, created, can}` / add one `{name}` (admins) |
 | PATCH / DELETE | `/api/teams/{id}` | Rename `{name, rev}` (its PM or an admin) / delete `{rev}` (admins); its people and plans are left with no team; 409 as for people |
+| POST | `/api/team/restore` | Admins: restore an export's `{team_data}`, matching teams by name, people by sign-in id, OOO by person and days, sprints by team and dates, and updating them instead of adding copies; OOO or a sprint overlapping a different one is skipped. Returns counts per kind and `summary` ("5 people, 1 team, 8 OOO entries, …"); *Import* calls it for a backup that has `team_data` |
 | GET | `/api/team/changes?since=` | Behind a sign-in: the change counter `{seq, changes}`; with `since`, the changes you may see after it (`{seq, at, kind, record_id, team_id}`) |
 | GET | `/api/team/history?team=&limit=&before=` | A team's changes, newest first, for its PM or an admin (every team's without `team`): `{seq, at, by, kind, record_id, team_id, before, after, summary}`; 403 for anyone else |
 | GET | `/api/ooo?from=&to=&team=` | Behind a sign-in: your team's calendar (an admin may name any `team`) from `from` to `to` (at most 366 days; default today): `{team_id, today, from, to, out_today, people, ooo}`, `people` with `can_edit`, `ooo` entries `{id, person_id, start, end, note, rev, workdays}` (`workdays`: its working days, weekends and the team's holidays left out); 403 for another team |

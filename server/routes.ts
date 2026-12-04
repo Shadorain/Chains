@@ -7,6 +7,7 @@ import type { Person } from "./access";
 import { routeHolidays } from "./holidays";
 import { routeOoo } from "./ooo";
 import { routeSprints } from "./sprints";
+import { exportTeamData, routeTeamRestore } from "./teamdata";
 import { planTeamArg, routePeople } from "./people";
 import { checkPlan, createPlan, logChange, planById, planRow, rev, savePlan, text, viewMerge, viewStrip, type PlanRow } from "./plans";
 import { dumps, eq, get, head, loads, now, pyInt, str, strftime, strip, truthy, type Dict } from "./py";
@@ -31,7 +32,7 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
   }
   // Only health is answered without a name (the handler refuses the rest with 401).
   const user = who ?? "";
-  const people = routePeople(method, p, q, b, con, me) ?? routeOoo(method, p, q, b, con, me) ?? routeHolidays(method, p, q, b, con, me)
+  const people = routeTeamRestore(method, p, b, con, me) ?? routePeople(method, p, q, b, con, me) ?? routeOoo(method, p, q, b, con, me) ?? routeHolidays(method, p, q, b, con, me)
     ?? routeSprints(method, p, q, b, con, me);
   if (people) return people;
   if (is("plans") && method === "GET") {
@@ -56,7 +57,11 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
   }
   if (is("export")) {
     const rows = con.query("SELECT * FROM plans ORDER BY name").all() as PlanRow[];
-    return [{ exported: now(), version: VERSION, plans: rows.map(r => planRow(r, true)) }, 200];
+    const out: Dict = { exported: now(), version: VERSION, plans: rows.map(r => planRow(r, true)) };
+    // People, teams and the Calendar's data (#136), for admins only; older readers ignore the key.
+    const td = me?.role === "admin" ? exportTeamData(con) : null;
+    if (td) out.team_data = td;
+    return [out, 200];
   }
   if (p.length >= 2 && p[0] === "plans") {
     const pid = p[1]!;

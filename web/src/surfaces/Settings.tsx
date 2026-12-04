@@ -44,7 +44,7 @@ function PlansPrefs({ close }: { close: () => void }) {
   const backup = async () => { try { download('relyk-chains-backup-' + todayIso() + '.json', JSON.stringify(await db.exportAll())) } catch (e) { toast((e as Error).message) } };
   return <>
     <div className="aprow"><span>Where plans are saved</span><div><Conn id="ap-conn" /><p className="hint" id="ap-store">{server.up ? `On the server at ${location.host}${server.ver ? ' (version ' + server.ver + ')' : ''}, in planner.db. Every version and the change log are saved there too.` : 'The server cannot be reached, so nothing can be saved.'}</p></div></div>
-    <div className="apacts"><button className="btn" id="ap-backup" onClick={backup}><Ico n="download" />Back up every plan</button><button className="btn" id="ap-sample" onClick={async () => { close(); await newPlan(sample(), 'Sample plan') }}><Ico n="plus" />New sample plan</button><p className="hint">To restore a backup, use <b>Import</b>. The sample plan shows every feature.</p></div>
+    <div className="apacts"><button className="btn" id="ap-backup" onClick={backup}><Ico n="download" />Back up every plan</button><button className="btn" id="ap-sample" onClick={async () => { close(); await newPlan(sample(), 'Sample plan') }}><Ico n="plus" />New sample plan</button><p className="hint">To restore a backup, use <b>Import</b>. Behind a sign-in, an admin's backup also holds the people, teams and Calendar data. The sample plan shows every feature.</p></div>
   </>;
 }
 

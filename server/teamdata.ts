@@ -1,0 +1,145 @@
+// Team data in export and restore (#136): people, teams, OOO, holiday changes, sprints and capacity travel in the
+// export file under `team_data`, next to the plans, so the Calendar can move to another server with them. Records name
+// each other by what stays the same across servers (a team's name, a person's sign-in id, a sprint's team and dates),
+// never by row ids. Restoring matches on those and updates instead of adding a second copy. Admins only: anyone else's
+// export is as before, and older readers ignore the key.
+import type { Database } from "bun:sqlite";
+import { dayNum } from "../shared/dates";
+import { ROLES, type Person } from "./access";
+import { logTeamChange } from "./changes";
+import { head, now, strip, type Dict } from "./py";
+import type { Reply } from "./routes";
+
+/** The format of `team_data`; a later change adds fields, so a reader takes what it knows. */
+const FORMAT = 1;
+
+const err = (code: number, msg: string): Reply => [{ error: msg }, code];
+
+/** Everything shared, or null when there is none (a server without a sign-in, or before anyone signed in). */
+export function exportTeamData(con: Database): Dict | null {
+  const all = <T>(sql: string) => con.query(sql).all() as T[];
+  const people = all<Dict>("SELECT p.login, p.name, t.name team, p.role, p.ext_id FROM people p LEFT JOIN teams t ON t.id=p.team_id ORDER BY p.id");
+  const teams = all<Dict>("SELECT name, ext_id FROM teams ORDER BY id");
+  if (!people.length && !teams.length) return null;
+  return {
+    format: FORMAT, teams, people,
+    ooo: all('SELECT p.login, o.start, o."end", o.note FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id'),
+    holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
+    sprints: all('SELECT t.name team, s.name, s.start, s."end", s.ext_id, s.board_id FROM sprints s JOIN teams t ON t.id=s.team_id ORDER BY s.team_id, s.start'),
+    capacity: all(`SELECT t.name team, s.start, s."end", p.login, c.planned_sp, c.base_sp, c.completed_sp, c.ext_id, a.ack_ooo_days
+      FROM capacity c JOIN sprints s ON s.id=c.sprint_id JOIN teams t ON t.id=s.team_id JOIN people p ON p.id=c.person_id
+      LEFT JOIN capacity_ack a ON a.sprint_id=c.sprint_id AND a.person_id=c.person_id ORDER BY s.team_id, s.start, p.id`),
+  };
+}
+
+type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks", { added: number; updated: number }>;
+const LABELS: [keyof Count, string, string][] = [
+  ["people", "person", "people"], ["teams", "team", "teams"], ["ooo", "OOO entry", "OOO entries"], ["holidays", "holiday change", "holiday changes"],
+  ["sprints", "sprint", "sprints"], ["capacity", "capacity row", "capacity rows"], ["acks", "kept flag", "kept flags"],
+];
+
+const list = (v: unknown): Dict[] => (Array.isArray(v) ? v.filter((x): x is Dict => !!x && typeof x === "object" && !Array.isArray(x)) : []);
+const text = (v: unknown, max = 200): string | null => (typeof v === "string" && strip(v) ? head(strip(v), max) : null);
+const opt = (v: unknown): string | null => (typeof v === "string" && v ? head(v, 64) : null);
+const day = (v: unknown): string | null => (typeof v === "string" && dayNum(v) !== null ? v : null);
+const sp = (v: unknown): number | null => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 999 && Number.isInteger(v * 2) ? v : null);
+
+/** Restore `td` (an export's team_data) into this server, matching instead of duplicating. Records that can't be
+ * placed (a bad date, OOO or a sprint overlapping a different one already here) are skipped and counted. */
+export function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
+  const ts = now(), n = Object.fromEntries(LABELS.map(([k]) => [k, { added: 0, updated: 0 }])) as Count;
+  let skipped = 0;
+  const bump = (k: keyof Count, added: boolean) => { n[k][added ? "added" : "updated"]++ };
+  const teamId = (name: unknown) => (typeof name === "string" ? (con.query("SELECT id FROM teams WHERE name=?").get(name) as { id: number } | null)?.id ?? null : null);
+  const personId = (login: unknown) => (typeof login === "string" ? (con.query("SELECT id FROM people WHERE login=?").get(login) as { id: number } | null)?.id ?? null : null);
+
+  for (const t of list(td.teams)) {
+    const name = text(t.name, 80);
+    if (!name) { skipped++; continue }
+    const id = teamId(name);
+    if (id === null) { con.query("INSERT INTO teams(name, created, ext_id) VALUES (?, ?, ?)").run(name, ts, opt(t.ext_id)); bump("teams", true) }
+    else if (con.query("UPDATE teams SET ext_id=?, rev=rev+1 WHERE id=? AND ext_id IS NOT ?").run(opt(t.ext_id), id, opt(t.ext_id)).changes) bump("teams", false);
+  }
+  for (const p of list(td.people)) {
+    const login = text(p.login, 200), role = ROLES.includes(p.role as never) ? p.role as string : "member";
+    if (!login) { skipped++; continue }
+    const name = typeof p.name === "string" ? head(strip(p.name), 80) : "", team = teamId(p.team), id = personId(login);
+    if (id === null) {
+      con.query("INSERT INTO people(login, name, team_id, role, created, ext_id) VALUES (?, ?, ?, ?, ?, ?)").run(login, name, team, role, ts, opt(p.ext_id));
+      bump("people", true);
+    } else {
+      // The admin restoring keeps their own role, so a restore can't lock them out halfway.
+      const r = id === me.id ? me.role : role;
+      if (con.query("UPDATE people SET name=?, team_id=?, role=?, ext_id=?, rev=rev+1 WHERE id=? AND (name IS NOT ? OR team_id IS NOT ? OR role IS NOT ? OR ext_id IS NOT ?)")
+        .run(name, team, r, opt(p.ext_id), id, name, team, r, opt(p.ext_id)).changes) bump("people", false);
+    }
+  }
+  for (const o of list(td.ooo)) {
+    const pid = personId(o.login), start = day(o.start), end = day(o.end), note = typeof o.note === "string" ? head(strip(o.note), 80) : "";
+    if (pid === null || !start || !end || end < start) { skipped++; continue }
+    const same = con.query('SELECT id, note FROM ooo WHERE person_id=? AND start=? AND "end"=?').get(pid, start, end) as { id: number; note: string } | null;
+    if (same) { if (same.note !== note) { con.query("UPDATE ooo SET note=?, updated=?, rev=rev+1 WHERE id=?").run(note, ts, same.id); bump("ooo", false) } continue }
+    if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(pid, end, start)) { skipped++; continue }
+    con.query('INSERT INTO ooo(person_id, start, "end", note, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)').run(pid, start, end, note, me.id, ts, ts);
+    bump("ooo", true);
+  }
+  for (const h of list(td.holidays)) {
+    const date = day(h.date), name = text(h.name, 80) ?? "";
+    if (!date || (h.kind !== "off" && h.kind !== "add")) { skipped++; continue }
+    const was = con.query("SELECT id, name FROM holiday_overrides WHERE date=? AND kind=?").get(date, h.kind) as { id: number; name: string } | null;
+    if (!was) { con.query("INSERT INTO holiday_overrides(date, name, kind, created_by, created) VALUES (?, ?, ?, ?, ?)").run(date, name, h.kind, me.id, ts); bump("holidays", true) }
+    else if (was.name !== name) { con.query("UPDATE holiday_overrides SET name=?, rev=rev+1 WHERE id=?").run(name, was.id); bump("holidays", false) }
+  }
+  const sprintId = (team: number | null, start: string | null, end: string | null) => (team === null || !start || !end ? null
+    : (con.query('SELECT id FROM sprints WHERE team_id=? AND start=? AND "end"=?').get(team, start, end) as { id: number } | null)?.id ?? null);
+  for (const s of list(td.sprints)) {
+    const team = teamId(s.team), start = day(s.start), end = day(s.end), name = text(s.name, 80);
+    if (team === null || !start || !end || end < start || !name) { skipped++; continue }
+    const id = sprintId(team, start, end);
+    if (id !== null) {
+      if (con.query("UPDATE sprints SET name=?, ext_id=?, board_id=?, updated=?, rev=rev+1 WHERE id=? AND (name IS NOT ? OR ext_id IS NOT ? OR board_id IS NOT ?)")
+        .run(name, opt(s.ext_id), opt(s.board_id), ts, id, name, opt(s.ext_id), opt(s.board_id)).changes) bump("sprints", false);
+      continue;
+    }
+    if (con.query('SELECT 1 FROM sprints WHERE team_id=? AND start<=? AND "end">=?').get(team, end, start)) { skipped++; continue }
+    con.query('INSERT INTO sprints(team_id, name, start, "end", ext_id, board_id, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(team, name, start, end, opt(s.ext_id), opt(s.board_id), ts, ts);
+    bump("sprints", true);
+  }
+  for (const c of list(td.capacity)) {
+    const sid = sprintId(teamId(c.team), day(c.start), day(c.end)), pid = personId(c.login);
+    if (sid === null || pid === null) { skipped++; continue }
+    const v = [sp(c.planned_sp), sp(c.base_sp), sp(c.completed_sp), opt(c.ext_id)] as const;
+    const was = con.query("SELECT planned_sp, base_sp, completed_sp, ext_id FROM capacity WHERE sprint_id=? AND person_id=?").get(sid, pid) as Dict | null;
+    if (!was) {
+      con.query("INSERT INTO capacity(sprint_id, person_id, planned_sp, base_sp, completed_sp, ext_id, updated_by, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)").run(sid, pid, ...v, me.id, ts);
+      bump("capacity", true);
+    } else if (was.planned_sp !== v[0] || was.base_sp !== v[1] || was.completed_sp !== v[2] || was.ext_id !== v[3]) {
+      con.query("UPDATE capacity SET planned_sp=?, base_sp=?, completed_sp=?, ext_id=?, updated_by=?, updated=?, rev=rev+1 WHERE sprint_id=? AND person_id=?").run(...v, me.id, ts, sid, pid);
+      bump("capacity", false);
+    }
+    // Keep anyway (#106) as the file has it: set, changed, or (none in the file) taken back.
+    const ack = typeof c.ack_ooo_days === "number" && Number.isInteger(c.ack_ooo_days) ? c.ack_ooo_days : null;
+    const had = (con.query("SELECT ack_ooo_days FROM capacity_ack WHERE sprint_id=? AND person_id=?").get(sid, pid) as { ack_ooo_days: number } | null)?.ack_ooo_days ?? null;
+    if (ack !== had) {
+      if (ack === null) con.query("DELETE FROM capacity_ack WHERE sprint_id=? AND person_id=?").run(sid, pid);
+      else con.query("INSERT INTO capacity_ack(sprint_id, person_id, ack_ooo_days) VALUES (?, ?, ?) ON CONFLICT(sprint_id, person_id) DO UPDATE SET ack_ooo_days=excluded.ack_ooo_days").run(sid, pid, ack);
+      bump("acks", had === null);
+    }
+  }
+  const parts = LABELS.flatMap(([k, one, many]) => { const t = n[k].added + n[k].updated; return t ? [`${t} ${t === 1 ? one : many}`] : [] });
+  const summary = (parts.join(", ") || "Nothing new") + (skipped ? `; ${skipped} skipped` : "");
+  // One change for the lot: every page reloads its team data, and History says who restored what.
+  logTeamChange(con, me, "restore", "team_data", null, null, { summary, changed: parts.length > 0, skipped }, ts);
+  return { ...n, skipped, summary };
+}
+
+/** POST /api/team/restore {team_data}: admins only. null for any other path. */
+export function routeTeamRestore(method: string, p: string[], b: Dict, con: Database, me: Person | null): Reply | null {
+  if (p[0] !== "team" || p[1] !== "restore" || p.length !== 2) return null;
+  if (!me) return err(404, "People and teams need a sign-in proxy (--trust-user-header)");
+  if (method !== "POST") return err(404, "Unknown endpoint");
+  if (me.role !== "admin") return err(403, "Only an admin can restore people, teams and calendar data");
+  const td = b.team_data;
+  if (!td || typeof td !== "object" || Array.isArray(td)) return err(400, "team_data must be the team_data from an export");
+  return [restoreTeamData(con, me, td as Dict), 200];
+}
