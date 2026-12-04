@@ -2,7 +2,7 @@
 // select on (web/ARCHITECTURE.md).
 import { useState } from 'react';
 import { useStore, useView } from './state/hooks';
-import { conflictKeep, conflictLoad, setView } from './state/store';
+import { conflictKeep, conflictLoad, setView, toastClear } from './state/store';
 import { moduleOn, people } from './state/team';
 import { Calendar } from './surfaces/Calendar';
 import { Editor } from './surfaces/Editor';
@@ -33,7 +33,8 @@ function Conflict() {
 
 function Toast() {
   const t = useStore(s => s.toast);
-  return <div id="toast" className="toast" role="status" hidden={!t}>{t?.msg}</div>;
+  return <div id="toast" className="toast" role="status" hidden={!t}>{t?.msg}
+    {t?.act ? <button className="btn sm toast-act" id="toast-act" onClick={() => { const run = t.act!.run; toastClear(); run() }}>{t.act.label}</button> : null}</div>;
 }
 
 export function App() {

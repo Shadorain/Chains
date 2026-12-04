@@ -60,7 +60,8 @@ export interface AppState {
   save: SaveLine;
   /** Set while a 409 waits on the conflict dialog: its message. */
   conflict: string | null;
-  toast: { msg: string; n: number } | null;
+  /** act: one button in the toast (Undo after moving an OOO block, #189). */
+  toast: { msg: string; n: number; act?: ToastAct } | null;
   me: string; theme: Theme;
   /** Whether the sample note was dismissed for the open plan. */
   noteX: boolean;
@@ -141,7 +142,9 @@ export function setView(p: Partial<ViewState>) { commit(state.plan.S, { ...state
 
 // ------------------------------------------------------------------ toasts
 let toastT: Timer;
-export function toast(msg: string) { clearTimeout(toastT); set({ toast: { msg, n: (state.toast?.n || 0) + 1 } }); toastT = setTimeout(() => set({ toast: null }), 4200) }
+export interface ToastAct { label: string; run: () => void }
+/** Show a message; with `act`, a button too, and the toast stays a little longer so it can be reached. */
+export function toast(msg: string, act?: ToastAct) { clearTimeout(toastT); set({ toast: { msg, n: (state.toast?.n || 0) + 1, act } }); toastT = setTimeout(() => set({ toast: null }), act ? 8000 : 4200) }
 /** Hides the toast now (a cancelled drag takes back the toast it was updating). */
 export function toastClear() { clearTimeout(toastT); if (state.toast) set({ toast: null }) }
 
