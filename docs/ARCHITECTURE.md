@@ -685,7 +685,13 @@ selectors) and rewrites every reference to it.
   Shift+Enter, features, objectives, `planner.clickopens = 'panel'` and windows
   600px or narrower open the drawer. The popover leaves outside presses to the
   page (`onInteractOutside` prevented), so a drag on a bar never closes it and
-  the views' own clicks switch or toggle it.
+  the views' own clicks switch or toggle it. After the commit that draws the
+  chain, a layout effect measures the popover and picks its side
+  (`qePlace.ts` `bestSide`: overlap with `path.e.cl` samples, `.lk.cl` tags
+  and `.fup`/`.fdn` items on `#board`). A header drag moves Radix's wrapper
+  directly and writes `v.qePos` on drop, after which the popover is anchored
+  to that point; `v.qeMin` collapses it. `commit()` clears both when `qe`
+  changes or stops matching `sel`.
 - **Multi-select and the bulk bar** (`surfaces/Bulk.tsx`, decision 54): `v.msel`
   lists the picked ids in the order picked; it is view state, never saved, and
   cleared on opening a plan or an item. Shift+click toggles (map, Gantt),

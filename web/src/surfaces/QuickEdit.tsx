@@ -2,8 +2,10 @@
 // fields people change most; its header button swaps it for the drawer. Cmd/Ctrl+click, the Full panel preference
 // (Settings > Map), features, objectives and a phone-width window open the drawer directly, as a click did before.
 // The item stays v.sel, so the dependency chain highlight and Esc work as with the drawer; v.qe marks it as quick.
+// It opens on the side that covers least of that chain (qePlace.ts); its header drags it anywhere (v.qePos) and
+// collapses it to the header (v.qeMin), both until it closes (#179).
 import * as PO from '@radix-ui/react-popover';
-import { useMemo } from 'react';
+import { useLayoutEffect, useMemo, useState, type PointerEvent as RPointerEvent } from 'react';
 import { KIND, XS } from '../model/core';
 import type { Computed, Item, Plan } from '../model/types';
 import { usePlan, useStore } from '../state/hooks';
@@ -15,6 +17,7 @@ import { inFlow } from '../ui/menus';
 import { DateIn } from './edparts';
 import { edBack } from './Editor';
 import { F, itm, relName, relOpts, setStatus } from './ItemEditor';
+import { bestSide, GAP, inView, PAD, type Side } from './qePlace';
 
 /** Narrower than this, a click opens the drawer: it already fills the screen there. */
 const NARROW = 600;
@@ -44,26 +47,65 @@ function anchorOf(id: string): Element | null {
 const close = () => setView({ sel: null, selRel: null });
 const toPanel = (id: string) => { setView({ sel: id, qe: null }); requestAnimationFrame(() => document.getElementById('f-name')?.focus()) };
 
+/**
+ * A press on the header (not its buttons) drags the popover: its wrapper moves directly, the store gets the drop
+ * point once (as the map's drags do), and from then on the popover is anchored there instead of to its item.
+ */
+function dragFrom(e: RPointerEvent<HTMLElement>) {
+  if (e.button !== 0 || (e.target as Element).closest('button')) return;
+  const box = document.getElementById('qe'), wrap = box?.parentElement; if (!box || !wrap) return;
+  e.preventDefault();
+  const hd = e.currentTarget, r = box.getBoundingClientRect(), dx = e.clientX - r.left, dy = e.clientY - r.top, x0 = e.clientX, y0 = e.clientY;
+  let to: { x: number; y: number } | null = null;
+  const move = (ev: PointerEvent) => {
+    if (!to && Math.abs(ev.clientX - x0) + Math.abs(ev.clientY - y0) < 4) return;
+    to = inView(ev.clientX - dx, ev.clientY - dy, r.width, hd.offsetHeight); wrap.style.transform = `translate(${to.x}px, ${to.y}px)`;
+  };
+  const end = () => {
+    hd.removeEventListener('pointermove', move); hd.removeEventListener('pointerup', end); hd.removeEventListener('pointercancel', end);
+    if (to) setView({ qePos: to });
+  };
+  hd.setPointerCapture(e.pointerId);
+  hd.addEventListener('pointermove', move); hd.addEventListener('pointerup', end); hd.addEventListener('pointercancel', end);
+}
+
 export function QuickEdit() {
   const id = useStore(s => s.v.qe !== null && s.v.qe === s.v.sel ? s.v.qe : null), { S, C } = usePlan(), it = id ? C.map[id] : undefined;
-  const vref = useMemo(() => ({ current: { getBoundingClientRect: () => (id && anchorOf(id)?.getBoundingClientRect()) || new DOMRect() } }), [id]);
+  const pos = useStore(s => s.v.qePos), min = useStore(s => s.v.qeMin);
+  const vref = useMemo(() => ({ current: { getBoundingClientRect: () => pos ? new DOMRect(pos.x, pos.y, 0, 0) : (id && anchorOf(id)?.getBoundingClientRect()) || new DOMRect() } }), [id, pos]);
+  const [placed, setPlaced] = useState<{ id: string; side: Side } | null>(null), side = placed?.id === id ? placed.side : 'bottom';
+  const at = pos ? { side: 'bottom', sideOffset: 0, avoidCollisions: false } as const : { side, sideOffset: GAP, collisionPadding: PAD, sticky: 'always' } as const;
   return <PO.Root open={!!it} onOpenChange={o => { if (!o) close() }}>
     <PO.Anchor virtualRef={vref} />
     <PO.Portal>
-      {it ? <PO.Content key={it.id} id="qe" className="menu qe" aria-labelledby="qe-h" side="bottom" align="start" sideOffset={6} collisionPadding={8} sticky="always"
+      {it ? <PO.Content key={it.id} id="qe" className={'menu qe' + (min ? ' min' : '')} aria-labelledby="qe-h" align="start" {...at}
         style={inFlow('popover')}
         onOpenAutoFocus={e => { e.preventDefault(); document.getElementById('q-name')?.focus() }}
         // A press outside is the page's: the views switch or close it on their click, the outside click closes it after a
         // press that didn't drag (Editor.tsx useOutsideClose), so a drag on a bar leaves it open.
         onInteractOutside={e => e.preventDefault()}
         onCloseAutoFocus={e => { e.preventDefault(); const v = store.get().v; if (!v.sel && (!document.activeElement || document.activeElement === document.body)) edBack(v, it.id, null, false) }}>
-        <div className="panel-hd"><h2 id="qe-h">{`${KIND[it.type]} ${C.lbl[it.id] || ''}`}</h2>
+        <div className="panel-hd" onPointerDown={dragFrom}><h2 id="qe-h" data-tip="Drag to move it out of the way">{`${KIND[it.type]} ${C.lbl[it.id] || ''}`}</h2>
+          <IconButton icon={min ? 'chev-down' : 'chev-up'} id="qe-min" label={min ? 'Expand quick edit' : 'Collapse quick edit'} tip={min ? 'Expand' : 'Collapse to this bar'} aria-expanded={!min} onClick={() => setView({ qeMin: !min })} />
           <IconButton icon="panel" id="qe-full" label="Open in panel" tip="Open in the side panel (Cmd/Ctrl+click, Shift+Enter)" onClick={() => toPanel(it.id)} />
           <IconButton icon="x" id="qe-x" label="Close quick edit" tip="Close" onClick={close} /></div>
-        <QuickFields S={S} C={C} it={it} />
+        <Placer id={it.id} set={setPlaced} />
+        {min ? null : <QuickFields S={S} C={C} it={it} />}
       </PO.Content> : null}
     </PO.Portal>
   </PO.Root>;
+}
+
+/**
+ * Picks the side once per opening. It sits inside the content, so it runs once the portal has drawn the popover (a
+ * commit after the one that drew the item's chain), before paint.
+ */
+function Placer({ id, set }: { id: string; set: (p: { id: string; side: Side }) => void }) {
+  useLayoutEffect(() => {
+    const box = document.getElementById('qe'), a = anchorOf(id); if (!box || !a) return;
+    set({ id, side: bestSide(a.getBoundingClientRect(), box.offsetWidth, box.offsetHeight) });
+  }, [id, set]);
+  return null;
 }
 
 /** The fields: the drawer's own (same Undo, autosave and change log), the ones changed most for each kind. */
