@@ -34,7 +34,7 @@ function ymd(y: number, m: number, d: number) {
  */
 export function readDate(s: string, typing: boolean, min?: string, max?: string): string | null {
   const t = s.trim().toLowerCase(); if (!t) return '';
-  let y: number | null = null, mo = 0, d = 0, r: RegExpMatchArray | null;
+  let y: number | null = null, mo: number, d: number, r: RegExpMatchArray | null;
   if ((r = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { y = +r[1]!; mo = +r[2]!; d = +r[3]! }
   else if ((r = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/))) { const a = +r[1]!, b = +r[2]!; [mo, d] = a > 12 ? [b, a] : [a, b]; if (r[3]) y = r[3].length === 2 ? 2000 + +r[3] : +r[3] }
   else if ((r = t.match(/^(\d{1,2})[\s-]+([a-z]{3})[a-z]*\.?(?:[\s,-]+(\d{4}))?$/))) { d = +r[1]!; mo = MON3.indexOf(r[2]!) + 1; if (r[3]) y = +r[3] }
