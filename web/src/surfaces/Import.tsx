@@ -1,7 +1,7 @@
 // The Import dialog (import.js, #impd): a CSV, .xlsx or plan file chosen or pasted, each plan field's column (guessed,
 // then checked by the user), a preview of what it makes, and Import into a new plan or this one. A plan file or full
 // backup opens as new plans, never into the open one. The model is in model/import.ts.
-import { Fragment, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import { blank, norm } from '../model/core';
 import { buildImport, guessMap, IFIELDS, impApply, impNotes, impSummary, isJira, parseCSV, readXlsx, type FieldMap, type Rows } from '../model/import';
 import { api, db } from '../state/api';
@@ -64,7 +64,7 @@ function Mapping({ f, m, setM, obj, setObj, dest, setDest }: { f: File_; m: Fiel
   </>;
 }
 
-function Body() {
+function Body({ setDirty }: { setDirty: (d: boolean) => void }) {
   const { S } = usePlan(), [msg, setMsg] = useState(''), [f, setF] = useState<File_ | null>(null), [m, setM] = useState<FieldMap>({});
   const [obj, setObj] = useState(''), [dest, setDest] = useState('new'), px = useRef<HTMLTextAreaElement>(null);
   const prev = useMemo(() => {
@@ -72,6 +72,8 @@ function Body() {
     const b = buildImport({ head: f.head, rows: f.rows, m, objName: (obj || 'Imported work').trim() });
     return { b, sum: impSummary(b, dest === 'cur' ? S : null), notes: impNotes(b) };
   }, [f, m, obj, dest, S]);
+  const [typed, setTyped] = useState(false);
+  useEffect(() => { setDirty(!!f || typed) }, [f, typed, setDirty]);
   const show = (rows: Rows, name: string) => {
     if (rows.length < 2) { setMsg('That file has no data rows.'); return }
     const head = rows[0]!.map(h => String(h).trim());
@@ -99,7 +101,7 @@ function Body() {
     <h2 id="impt">Import from CSV or Excel</h2>
     <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from Relyk Chains also works. Choose a file, check which column feeds each field, then import.</p>
     <div className="btns"><input type="file" id="impf" accept=".csv,.tsv,.txt,.xlsx,.json" aria-label="Choose a CSV, Excel or plan file" onChange={e => { const fl = e.target.files?.[0]; if (fl) void file(fl) }} /><span id="impmsg" className="muted" role="status">{msg}</span></div>
-    <details className="impp"><summary><Ico n="chev-right" c="cv" />Or paste CSV text or a plan file</summary><textarea id="impx" ref={px} spellCheck={false} aria-label="CSV text or plan file" style={{ height: '140px' }}></textarea><div className="btns"><button className="btn" id="impparse" onClick={paste}>Read pasted text</button></div></details>
+    <details className="impp"><summary><Ico n="chev-right" c="cv" />Or paste CSV text or a plan file</summary><textarea id="impx" ref={px} onChange={e => setTyped(!!e.target.value.trim())} spellCheck={false} aria-label="CSV text or plan file" style={{ height: '140px' }}></textarea><div className="btns"><button className="btn" id="impparse" onClick={paste}>Read pasted text</button></div></details>
     <div id="impmap">{f && prev ? <>
       <Mapping f={f} m={m} setM={setM} obj={obj} setObj={setObj} dest={dest} setDest={setDest} />
       <p id="impsum" className="dsay">{prev.sum}</p><ul id="impnote" className="hint">{prev.notes.map(t => <li key={t}>{t}</li>)}</ul>
@@ -110,8 +112,9 @@ function Body() {
 
 /** Mounted only while open, so every opening starts empty, as openImport() reset it. */
 export function Import() {
-  const open = useView().importOpen, back = useBack(() => document.getElementById('impf'));
-  // A click on the backdrop closes Import; the conflict dialog over it doesn't.
-  return <DialogShell open={open} onClose={close} ovId="impd" className="wide" labelledBy="impt" dismiss="backdrop"
-    onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}><Body /></DialogShell>;
+  const open = useView().importOpen, back = useBack(() => document.getElementById('impf')), [dirty, setDirty] = useState(false);
+  if (!open && dirty) setDirty(false);
+  // A click on the backdrop closes Import until a file is read or text pasted; the conflict dialog over it never does.
+  return <DialogShell open={open} onClose={close} ovId="impd" className="wide" labelledBy="impt" dismiss="form" dirty={dirty}
+    onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}><Body setDirty={setDirty} /></DialogShell>;
 }

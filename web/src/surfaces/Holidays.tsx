@@ -20,10 +20,10 @@ const when = (d: string) => `${WD.format(new Date(d + 'T00:00:00Z'))}, ${dayRang
 const run = (p: Promise<void>) => { p.catch((e: Error) => toast(e.message)) };
 
 export function HolidaysDialog({ year: start, onClose }: { year: number; onClose: () => void }) {
-  const [year, setYear] = useState(start), data = holidayYears.use().get(year);
+  const [year, setYear] = useState(start), data = holidayYears.use().get(year), [dirty, setDirty] = useState(false);
   useEffect(() => { wantYear(year) }, [year]);
   // Focus Close rather than the first control (Previous year), whose tooltip would open with the dialog.
-  return <DialogShell open onClose={onClose} className="hol-dlg" id="hol-dlg" labelledBy="hol-h"
+  return <DialogShell open onClose={onClose} className="hol-dlg" id="hol-dlg" labelledBy="hol-h" dismiss="form" dirty={dirty}
     onOpenAutoFocus={e => { e.preventDefault(); document.getElementById('hol-close')?.focus() }}>
     <div className="hol-hd">
       <h2 id="hol-h">Holidays</h2>
@@ -32,13 +32,13 @@ export function HolidaysDialog({ year: start, onClose }: { year: number; onClose
       <IconButton icon="chev-right" className="quiet sm" id="hol-next" label="Next year" onClick={() => setYear(year + 1)} />
     </div>
     <p>The US federal holidays on their observed dates (a Saturday holiday is observed the Friday before, a Sunday one the Monday after), and any extra days off. They show on everyone's calendar and don't count as working days.</p>
-    {data ? <Year data={data} /> : <p className="hint">Loading…</p>}
+    {data ? <Year data={data} onDirty={setDirty} /> : <p className="hint">Loading…</p>}
     <Floating />
     <div className="btns"><span className="grow"></span><button className="btn" id="hol-close" onClick={onClose}>Close</button></div>
   </DialogShell>;
 }
 
-function Year({ data }: { data: YearHolidays }) {
+function Year({ data, onDirty }: { data: YearHolidays; onDirty: (d: boolean) => void }) {
   const edit = data.can_edit, added = data.overrides.filter(o => o.kind === 'add');
   return <>
     <h3 className="pt-h">Federal holidays</h3>
@@ -55,12 +55,15 @@ function Year({ data }: { data: YearHolidays }) {
       <span className="pt-who"><span className="pt-name">{o.name}</span><span className="pt-meta">{when(o.date)}</span></span>
       {edit ? <IconButton icon="trash" className="sm" label={`Remove ${o.name}`} onClick={() => run(dropOverride(o))} /> : null}
     </li>)}</ul> : <p className="hint" id="hol-none">None this year.</p>}
-    {edit ? <AddDay year={data.year} /> : <p className="hint">Only an admin can change holidays.</p>}
+    {edit ? <AddDay year={data.year} onDirty={onDirty} /> : <p className="hint">Only an admin can change holidays.</p>}
   </>;
 }
 
-function AddDay({ year }: { year: number }) {
+function AddDay({ year, onDirty }: { year: number; onDirty: (d: boolean) => void }) {
   const [date, setDate] = useState(''), [name, setName] = useState(''), [err, setErr] = useState('');
+  // A half-filled day off holds the dialog against a backdrop click (#211).
+  useEffect(() => { onDirty(!!date || !!name.trim()) }, [date, name, onDirty]);
+  useEffect(() => () => onDirty(false), [onDirty]);
   const add = () => {
     if (!date || !name.trim()) { setErr('Pick a day and give it a name.'); return }
     setErr('');

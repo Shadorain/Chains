@@ -19,7 +19,8 @@ const FORMAT = 1;
 export function exportTeamData(con: Database): Dict | null {
   const all = <T>(sql: string) => con.query(sql).all() as T[];
   const people = all<Dict>("SELECT p.login, p.name, t.name team, p.role, p.ext_id, p.floating_allowance FROM people p LEFT JOIN teams t ON t.id=p.team_id ORDER BY p.id");
-  const teams = all<Dict>("SELECT name, ext_id FROM teams ORDER BY id");
+  // group, pm_group and source (#212): an older reader ignores them, an older file has none.
+  const teams = all<Dict>("SELECT name, ext_id, grp AS \"group\", pm_grp AS pm_group, source FROM teams ORDER BY id");
   if (!people.length && !teams.length) return null;
   return {
     format: FORMAT, teams, people, floating_default: defaultAllowance(con),
@@ -63,6 +64,12 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
     const id = teamId(name);
     if (id === null) { con.query("INSERT INTO teams(name, created, ext_id) VALUES (?, ?, ?)").run(name, ts, opt(t.ext_id)); bump("teams", true) }
     else if (con.query("UPDATE teams SET ext_id=?, rev=rev+1 WHERE id=? AND ext_id IS NOT ?").run(opt(t.ext_id), id, opt(t.ext_id)).changes) bump("teams", false);
+    // A file from before #212 has no groups: the team keeps the ones it has here.
+    if (Object.hasOwn(t, "source")) {
+      const g = text(t.group), pg = text(t.pm_group), src = t.source === "group" && g ? "group" : "chains";
+      if (con.query("UPDATE teams SET grp=?, pm_grp=?, source=?, rev=rev+1 WHERE name=? AND (grp IS NOT ? OR pm_grp IS NOT ? OR source IS NOT ?)")
+        .run(g, pg, src, name, g, pg, src).changes && id !== null) bump("teams", false);
+    }
   }
   for (const p of list(td.people)) {
     const login = text(p.login, 200), role = ROLES.includes(p.role as never) ? p.role as string : "member";

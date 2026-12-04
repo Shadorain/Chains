@@ -7,7 +7,7 @@ import {JSDOM} from 'jsdom';
 import {startServer, fields, instrument, settle, saved} from './lib.mjs';
 
 let server, origin;
-const MO = 'mo@demo.example', PAT = 'pat@demo.example', SAM = 'sam@demo.example';
+const MO = 'mo@demo.example', PAT = 'pat@demo.example', SAM = 'sam@demo.example', NIA = 'new@demo.example';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 let fails = 0;
 const errors = [];
@@ -78,8 +78,15 @@ try {
   await A.pick($('#demo-as'), MO);
   $('#app-set').click(); await settle();
   $('#ap-tab-people').dispatchEvent(new A.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle();
-  ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 5, 'People & teams lists everyone and says who you are');
+  ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 4, 'People & teams lists my team and says who you are');
   ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
+  // search, filters and paging (#212)
+  ok($$('#pt-filter button').map(b => b.textContent).join() === 'This team (4),No team (1),All (5)', 'the filters count This team, No team and All');
+  $('#pt-filter [data-pf=none]').click(); await settle();
+  ok($$('#pt-people [data-person]').length === 1 && $(`#pt-people [data-person="${ids[NIA]}"]`), 'No team lists the one person with no team');
+  $('#pt-filter [data-pf=all]').click(); await settle();
+  A.typeTo($('#pt-q'), 'sam'); await settle();
+  ok($$('#pt-people [data-person]').length === 1 && $(`#pt-people [data-person="${ids[SAM]}"]`) && !$('#pt-pager'), 'the search finds people by name, with no pages for a short list');
   $('#ap-x').click(); await settle();
 
   // the Calendar button (#103)
@@ -124,8 +131,17 @@ try {
   ok(!$('.dcal') && $('#ooo-dlg'), 'Esc closes the picker first, leaving the dialog open');
   esc(A); await settle();
   ok(!$('#ooo-dlg'), 'a second Esc closes the dialog');
+  // a click on the backdrop (#211) closes a form nothing was changed in; a changed one stays, nudging Save and Cancel
+  // (Radix acts on the click that follows the press.)
+  const clickBackdrop = async () => {const ov = $('#ooo-dlg').parentElement; A.ptr(ov, 'pointerdown'); A.ptr(ov, 'click'); await settle()};
+  $('#ooo-add').click(); await settle(); calBtn().click(); await settle(); await clickBackdrop();
+  ok(!$('.dcal') && $('#ooo-dlg') && !$('#ooo-dlg.nudge'), 'a click on the backdrop with the date picker open closes only the picker');
+  await clickBackdrop();
+  ok(!$('#ooo-dlg'), 'a click on the backdrop closes an unchanged Add OOO');
   $('#ooo-add').click(); await settle();
   A.commit($('#ooo-start'), mon); A.commit($('#ooo-end'), wed); A.typeTo($('#ooo-note'), 'Vacation'); await settle();
+  await clickBackdrop();
+  ok($('#ooo-dlg.nudge') && $('.dlg-nudge')?.textContent === 'You have unsaved changes: Save or Cancel' && $('#ooo-note').value === 'Vacation', 'a click on the backdrop keeps a changed form open and says why');
   ok($('#ooo-uses').textContent === 'This uses 3 PTO days' && $$('#ooo-daylist li').length === 3 && $('#ooo-setall [data-type=pto][aria-pressed=true]'), 'the form lists each day, PTO by default, and counts them: ' + $('#ooo-uses').textContent);
   $('#ooo-save').click(); await settle();
   const vac = A.block(ids[MO], 'Vacation');
@@ -384,7 +400,8 @@ try {
   $('#hol-btn').click(); await settle();
   ok($('#hol-dlg') && $$('#hol-fed li').length >= 11 && !$('#hol-fed [role=switch]') && /Only an admin/.test($('#hol-dlg').textContent), 'a member sees the year\'s holidays but can\'t change them');
   ok(A.d.activeElement?.id === 'hol-close' && !$('.tip'), 'the Holidays dialog opens with focus on Close and no tooltip');
-  $('#hol-close').click(); await settle();
+  {const ov = $('#hol-dlg').parentElement; A.ptr(ov, 'pointerdown', {pointerType: 'touch'}); A.ptr(ov, 'click', {pointerType: 'touch'}); await settle()}
+  ok(!$('#hol-dlg'), 'a tap on the backdrop closes Holidays, which has nothing to lose');
   const C = await page('ada@demo.example', html);
   C.$('#cal-btn').click(); await settle(); await december(C);
   C.$('#hol-btn').click(); await settle();
@@ -393,6 +410,8 @@ try {
   sw().click(); await settle();
   const extra = $$('#ooo-grid thead th[data-date]').find(th => !th.className && +th.dataset.date.slice(8) > 1)?.dataset.date;
   C.commit(C.$('#hol-date'), extra); C.typeTo(C.$('#hol-name'), 'Office closure'); await settle();
+  {const ov = C.$('#hol-dlg').parentElement; C.ptr(ov, 'pointerdown'); C.ptr(ov, 'click'); await settle()}
+  ok(C.$('#hol-dlg.nudge') && C.$('#hol-name').value === 'Office closure', 'a half-filled Add day off keeps Holidays open on a backdrop click');
   C.$('#hol-add-btn').click(); await settle();
   ok(sw().getAttribute('aria-checked') === 'false' && /Office closure/.test(C.$('#hol-add')?.textContent ?? ''), 'the admin turns Christmas off for the year and adds a day off');
   await A.refresh();

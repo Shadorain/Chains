@@ -19,7 +19,7 @@ import { today } from "../shared/dates";
 import { backupLoop, backupSafely } from "./backups";
 import { CFG, parseArgs, VERSION } from "./config";
 import { db, initDb, SECRETS, secretsSave } from "./db";
-import { DEMO_HEADER, DEMO_PEOPLE, seedDemo } from "./demo";
+import { DEMO_GROUPS_HEADER, DEMO_HEADER, DEMO_PEOPLE, seedDemo } from "./demo";
 import { makeHandler, utf8Error } from "./http";
 import { MODULES } from "./modules";
 import { pollLoop } from "./integrations/sync";
@@ -121,6 +121,7 @@ async function main(): Promise<void> {
   if (a.demo_users) {
     CFG.demo = true;
     CFG.user_header = DEMO_HEADER;
+    CFG.groups_header = DEMO_GROUPS_HEADER;
     for (const p of DEMO_PEOPLE) CFG.users.set(lower(p.id), p.name);
   }
   const admins = a.admins.split(",").map(x => lower(strip(x))).filter(x => x);
@@ -140,6 +141,11 @@ async function main(): Promise<void> {
   if (nameHdr && !/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(nameHdr)) exit(`--name-header needs a header name, such as X-Forwarded-Name, not ${repr(nameHdr)}.`);
   if (nameHdr && lower(nameHdr) === lower(hdr)) exit("--name-header must be another header than --trust-user-header.");
   CFG.name_header = nameHdr;
+  const groupsHdr = strip(a.groups_header);
+  if (groupsHdr && !hdr) exit("--groups-header is set by the sign-in proxy, so it needs --trust-user-header too.");
+  if (groupsHdr && !/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(groupsHdr)) exit(`--groups-header needs a header name, such as X-Forwarded-Groups, not ${repr(groupsHdr)}.`);
+  if (groupsHdr && [lower(hdr), lower(nameHdr)].includes(lower(groupsHdr))) exit("--groups-header must be another header than --trust-user-header and --name-header.");
+  if (groupsHdr) CFG.groups_header = groupsHdr;
   if (a.users) {
     if (!hdr) exit("--users maps sign-in names to display names, so it needs --trust-user-header too.");
     let names: unknown;

@@ -94,7 +94,7 @@ async function send() {
 
 function SendChanges() {
   const o = out.use(), back = useBack(() => document.getElementById('syd-go'));
-  return <DialogShell open={!!o} onClose={() => out.set(null)} ovId="syd" labelledBy="sydh" onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
+  return <DialogShell open={!!o} onClose={() => out.set(null)} ovId="syd" labelledBy="sydh" dismiss="backdrop" onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
           {o ? <><h2 id="sydh">{'Send changes to ' + o.label}</h2><p id="syd-say">{`${o.say.length} ${o.say.length === 1 ? 'change goes' : 'changes go'} to ${o.label}, as you. Each one is added to History.`}</p>
             {/* A read-only summary of the changes to send, built once per opening. */}
             {/* eslint-disable-next-line @eslint-react/no-array-index-key */}
