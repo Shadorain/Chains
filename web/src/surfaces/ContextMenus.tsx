@@ -138,14 +138,19 @@ function Body({ t }: { t: Tgt }) {
 }
 
 const later = (f: () => void) => requestAnimationFrame(f);
+/** A status mark (docs/DESIGN.md, Status glyphs) in a menu item's icon column. */
+const Mk = ({ c }: { c: string }) => <span className="cm-mk"><span className={c}></span></span>;
+const STMK: Record<string, (v: string) => string> = { ms: v => v === 'done' ? 'dia reached' : 'dia', ext: v => 'xq ' + v };
+/** Kind marks as Find draws them: objectives and features take icons, the rest their map glyph. */
+const KMK: Record<string, string> = { task: 'dot', ms: 'dia', ext: 'xq' };
 /** A submenu whose one entry does it: a second, deliberate step before deleting. */
 const Confirm = ({ label, sure, onFire }: { label: string; sure: string; onFire: () => void }) =>
-  <Sub id="del" label={label}><I data-cm="del-yes" className="danger" onSelect={onFire}>{sure}</I></Sub>;
+  <Sub id="del" label={label} icon="trash" className="danger"><I data-cm="del-yes" className="danger" onSelect={onFire}><Ico n="trash" />{sure}</I></Sub>;
 function RelSub({ ids, feat }: { ids: string[]; feat?: boolean }) {
   const { S } = usePlan(), set = (r: string) => feat ? mutate((_, C) => { C.map[ids[0]!]!.rel = r }) : setRelAll(ids, r);
-  return <Sub id="rel" label="Move to release">
-    {feat ? null : <I data-rel="" onSelect={() => set('')}>Same as feature</I>}<I data-rel="-" onSelect={() => set(feat ? '' : '-')}>No release</I>
-    {S.releases.length ? <Sep /> : null}{S.releases.map(r => <I key={r.id} data-rel={r.id} onSelect={() => set(r.id)}>{r.name || 'Untitled release'}</I>)}
+  return <Sub id="rel" label="Move to release" icon="flag">
+    {feat ? null : <I data-rel="" onSelect={() => set('')}><Ico n="gantt" />Same as feature</I>}<I data-rel="-" onSelect={() => set(feat ? '' : '-')}><Ico n="x" />No release</I>
+    {S.releases.length ? <Sep /> : null}{S.releases.map(r => <I key={r.id} data-rel={r.id} onSelect={() => set(r.id)}><Ico n="flag" />{r.name || 'Untitled release'}</I>)}
   </Sub>;
 }
 
@@ -157,14 +162,14 @@ function ItemMenu({ id }: { id: string }) {
   const cur = n.type === 'ms' && n.status !== 'done' ? 'todo' : n.status, under = grp ? tasksUnder(C, n).length : 0;
   return <>
     <p className="cm-hd">{`${KIND[n.type]} ${C.lbl[id] || ''}`}</p>
-    {leaf ? <I data-cm="quick" onSelect={() => later(() => openItem(id, { el: document.querySelector(`[data-id="${id}"]`) }))}>Quick edit</I> : null}
+    {leaf ? <I data-cm="quick" onSelect={() => later(() => openItem(id, { el: document.querySelector(`[data-id="${id}"]`) }))}><Ico n="pencil" />Quick edit</I> : null}
     <I data-cm="panel" onSelect={() => later(() => openItem(id, { full: true, key: true }))}><Ico n="panel" />Open in panel</I>
-    {leaf ? <Sub id="status" label="Status">{opts.map(([v, l]) => <I key={v} data-st={v} onSelect={() => setStatus(id, v)}>{l}{v === cur ? <Ico n="check" c="cm-on" /> : null}</I>)}</Sub> : null}
+    {leaf ? <Sub id="status" label="Status" icon="status">{opts.map(([v, l]) => <I key={v} data-st={v} onSelect={() => setStatus(id, v)}><Mk c={STMK[n.type]?.(v) ?? 'dot ' + v} />{l}{v === cur ? <Ico n="check" c="cm-on" /> : null}</I>)}</Sub> : null}
     <Sep />
     <I data-cm="dep" onSelect={() => later(() => { openItem(id, { full: true }); later(() => document.getElementById('f-pick')?.click()) })}><Ico n="link" />Add dependency</I>
     {n.type === 'task' ? <I data-cm="after" onSelect={() => addItem('task', n.parent, n.id)}><Ico n="plus" />Add a task after it</I> : null}
     {grp ? <I data-cm="add" onSelect={() => addItem(n.type === 'obj' ? 'feat' : 'task', id)}><Ico n="plus" />{n.type === 'obj' ? 'Add a feature' : 'Add a task'}</I> : null}
-    {grp ? <I data-cm="fold" onSelect={() => editView((_, C) => { C.map[id]!.collapsed = !C.map[id]!.collapsed })}>{n.collapsed ? 'Expand' : 'Collapse'}</I> : null}
+    {grp ? <I data-cm="fold" onSelect={() => editView((_, C) => { C.map[id]!.collapsed = !C.map[id]!.collapsed })}><Ico n={n.collapsed ? 'unfold' : 'fold'} />{n.collapsed ? 'Expand' : 'Collapse'}</I> : null}
     {n.type === 'task' || n.type === 'feat' ? <RelSub ids={[id]} feat={n.type === 'feat'} /> : null}
     <Sep />
     <Confirm label="Delete" sure={grp ? `Delete ${C.lbl[id]} with ${under} ${under === 1 ? 'task' : 'tasks'}` : `Delete ${C.lbl[id]}`} onFire={() => del(id)} />
@@ -175,7 +180,7 @@ function MultiMenu() {
   const { C } = usePlan(), ids = store.get().v.msel.filter(id => C.map[id]), n = ids.length, bar = (b: string) => later(() => document.getElementById(b)?.click());
   return <>
     <p className="cm-hd">{`${n} selected`}</p>
-    <Sub id="status" label="Status">{STATUS.map(([v, l]) => <I key={v} data-st={v} onSelect={() => bulkStatus(ids, v)}>{l}</I>)}</Sub>
+    <Sub id="status" label="Status" icon="status">{STATUS.map(([v, l]) => <I key={v} data-st={v} onSelect={() => bulkStatus(ids, v)}><Mk c={'dot ' + v} />{l}</I>)}</Sub>
     <I data-cm="owner" onSelect={() => bar('bulk-ow-btn')}><Ico n="user" />Set owner…</I>
     <RelSub ids={ids} />
     <I data-cm="dates" onSelect={() => bar('bulk-dt-btn')}><Ico n="calendar" />Shift dates…</I>
@@ -191,10 +196,10 @@ function LineMenu({ id, from }: { id: string; from: string }) {
   const edit = (f: (S: Item['deps'][number] | undefined) => void) => mutate((_, C) => f(C.map[id]?.deps.find(x => x.id === from)));
   return <>
     <p className="cm-hd">{`${C.lbl[from]} → ${C.lbl[id]}`}</p>
-    <Sub id="type" label="Link type">{(Object.keys(TYPES) as LinkType[]).map(k => <I key={k} data-lt={k} onSelect={() => edit(x => { if (x) x.type = k })}>{`${k}: ${TYPES[k]}`}{k === l.type ? <Ico n="check" c="cm-on" /> : null}</I>)}</Sub>
-    <I data-cm="lag" onSelect={() => later(() => go(id, from))}>{`Lag${l.lag ? ` (${l.lag})` : ''}…`}</I>
+    <Sub id="type" label="Link type" icon="swap">{(Object.keys(TYPES) as LinkType[]).map(k => <I key={k} data-lt={k} onSelect={() => edit(x => { if (x) x.type = k })}>{`${k}: ${TYPES[k]}`}{k === l.type ? <Ico n="check" c="cm-on" /> : null}</I>)}</Sub>
+    <I data-cm="lag" onSelect={() => later(() => go(id, from))}><Ico n="clock" />{`Lag${l.lag ? ` (${l.lag})` : ''}…`}</I>
     <Sep />
-    <I data-cm="unlink" className="danger" onSelect={() => mutate((_, C) => { const o = C.map[id]; if (o) o.deps = o.deps.filter(x => x.id !== from) })}>Delete link</I>
+    <I data-cm="unlink" className="danger" onSelect={() => mutate((_, C) => { const o = C.map[id]; if (o) o.deps = o.deps.filter(x => x.id !== from) })}><Ico n="unlink" />Delete link</I>
   </>;
 }
 
@@ -202,7 +207,7 @@ function StepMenu({ s }: { s: number }) {
   const { S } = usePlan(), own = !!S.stepW?.[s];
   return <>
     <p className="cm-hd">{`Step ${s}`}</p>
-    <I data-cm="st-reset" disabled={!own} onSelect={() => mutate(S => { if (S.stepW) delete S.stepW[s] })}>Reset its width</I>
+    <I data-cm="st-reset" disabled={!own} onSelect={() => mutate(S => { if (S.stepW) delete S.stepW[s] })}><Ico n="reset" />Reset its width</I>
     <I data-cm="st-all" onSelect={() => later(() => openCal())}><Ico n="settings" />Step widths in Plan settings</I>
   </>;
 }
@@ -215,8 +220,8 @@ function PlanMenu({ id }: { id: string }) {
   const json = () => { const S = store.get().plan.S; download('relyk-chains-' + fileSafe(S.title) + '.json', exportText(S)) };
   return <>
     <p className="cm-hd">{name}</p>
-    <I data-cm="p-open" onSelect={() => void onPlan(id, () => {})()}>Open</I>
-    <I data-cm="p-rename" onSelect={() => void onPlan(id, rename)()}>Rename</I>
+    <I data-cm="p-open" onSelect={() => void onPlan(id, () => {})()}><Ico n="folder-open" />Open</I>
+    <I data-cm="p-rename" onSelect={() => void onPlan(id, rename)()}><Ico n="rename" />Rename</I>
     <I data-cm="p-dup" onSelect={() => void onPlan(id, duplicatePlan)()}><Ico n="copy" />Duplicate</I>
     <I data-cm="p-json" onSelect={() => void onPlan(id, json)()}><Ico n="download" />Export plan file (JSON)</I>
     <Sep />
@@ -229,7 +234,7 @@ function RelMenu({ id }: { id: string }) {
   return <>
     <p className="cm-hd">{x.r.name || 'Untitled release'}</p>
     <I data-cm="r-page" onSelect={() => openRel(id)}><Ico n="flag" />Open its page</I>
-    <I data-cm="r-edit" onSelect={() => later(() => { setView({ selRel: id, sel: null }); later(() => document.getElementById('f-name')?.focus()) })}>Edit</I>
+    <I data-cm="r-edit" onSelect={() => later(() => { setView({ selRel: id, sel: null }); later(() => document.getElementById('f-name')?.focus()) })}><Ico n="pencil" />Edit</I>
     <I data-cm="r-map" onSelect={() => { relShow(id); setView({ view: 'map', selRel: id, sel: null }) }}><Ico n="map" />Show on the map</I>
     <Sep />
     <Confirm label="Delete" sure={`Delete ${x.r.name || 'the release'}; tasks keep their place`} onFire={() => delRel(id)} />
@@ -243,13 +248,13 @@ function MapMenu() {
     ['task', 'Task', home('task') && (() => addItem('task', home('task')!.id))], ['ms', 'Milestone', () => addItem('ms')], ['ext', 'External dependency', () => addItem('ext')],
   ];
   return <>
-    <Sub id="add" label="Add" icon="plus">{add.map(([k, l, f]) => <I key={k} data-add={k} disabled={!f} onSelect={f ?? undefined}>{l}</I>)}</Sub>
+    <Sub id="add" label="Add" icon="plus">{add.map(([k, l, f]) => <I key={k} data-add={k} disabled={!f} onSelect={f ?? undefined}>{KMK[k] ? <Mk c={KMK[k]} /> : <Ico n={k === 'obj' ? 'tree' : 'gantt'} />}{l}</I>)}</Sub>
     <Sep />
     <I data-cm="zin" onSelect={() => zoomBy(1)}><Ico n="zoom-in" />Zoom in</I>
     <I data-cm="zout" onSelect={() => zoomBy(-1)}><Ico n="zoom-out" />Zoom out</I>
-    <I data-cm="zfit" onSelect={() => zoomTo(1)}>Reset zoom to 100%</I>
+    <I data-cm="zfit" onSelect={() => zoomTo(1)}><Ico n="reset" />Reset zoom to 100%</I>
     <Sep />
-    <I data-cm="exp" onSelect={expandAll}>Expand all</I>
-    <I data-cm="col" onSelect={collapseFeatures}>Collapse features</I>
+    <I data-cm="exp" onSelect={expandAll}><Ico n="unfold" />Expand all</I>
+    <I data-cm="col" onSelect={collapseFeatures}><Ico n="fold" />Collapse features</I>
   </>;
 }
