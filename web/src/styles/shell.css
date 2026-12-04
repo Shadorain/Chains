@@ -101,7 +101,9 @@
 .rail-ft:has(.rail-demo){flex-wrap:wrap}
 .field.rail-demo{flex:1 0 100%;margin:0;color:var(--railmute)}
 .rail-demo>.sel{width:100%}
-/* Demo sign-in warning (--demo-users): always on, above the app bar. */
+/* Demo sign-in warning (--demo-users): the app bar's first row, edge to edge. */
+.appbar:has(>.demo-bar){flex-wrap:wrap}
+.appbar>.demo-bar{order:-1;flex:1 0 100%;margin:calc(-1*var(--s2)) calc(-1*var(--s5)) 0}
 .demo-bar{display:flex;align-items:center;gap:var(--s2);margin:0;padding:var(--s2) var(--s4);background:var(--yel-soft);border-bottom:1px solid var(--line);color:var(--ink);font-size:var(--t-sm);font-weight:var(--w-medium)}
 .rail-ft>.btn.icon{width:var(--ctl);min-height:var(--ctl);border-color:transparent;font-size:var(--t-lg)}
 .menu.acct{min-width:280px;padding:var(--s2) var(--s4) var(--s4)}

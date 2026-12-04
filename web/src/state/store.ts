@@ -137,7 +137,6 @@ export function toastClear() { clearTimeout(toastT); if (state.toast) set({ toas
 
 // ------------------------------------------------------------------ preferences
 export function setTheme(t: string) { const v = applyTheme(t); LS.set(K.theme, v); set({ theme: v }) }
-/** Your name as typed (both name fields stay in step); saveMe() stores it when the field commits. */
 /** Demo sign-in: act as another sample person from the next request on. */
 export function switchDemo(id: string) {
   const p = state.demo?.people.find(x => x.id === id);
@@ -145,6 +144,7 @@ export function switchDemo(id: string) {
   LS.set(K.demo, id); setDemoId(id); setSignin(p.name);
   set({ demo: { ...state.demo!, id }, signin: p.name, me: p.name });
 }
+/** Your name as typed (both name fields stay in step); saveMe() stores it when the field commits. */
 export function typeMe(me: string) { if (state.signin === null) set({ me }) }
 export function saveMe() { if (state.signin !== null) return; LS.set(K.user, state.me.trim()); toast('Name saved. Your next changes will show it in History.') }
 export function setLines(on: boolean) { LS.set(K.lines, on ? '1' : '0'); setView({ linesOn: on }) }

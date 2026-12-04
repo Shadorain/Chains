@@ -24,10 +24,12 @@ import { Tip } from '../ui/Tip';
 
 // ------------------------------------------------------------------ app bar
 function AppBar() {
-  const { S, C } = usePlan(), histOpen = useStore(s => s.v.histOpen), cur = useStore(s => s.cur);
+  const { S, C } = usePlan(), histOpen = useStore(s => s.v.histOpen), cur = useStore(s => s.cur), demo = useStore(s => s.demo) !== null;
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (fixed)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk work is worked out as of this date. Click to change it';
   const dl = (ext: string, text: string, type?: string) => download('relyk-chains-' + fileSafe(S.title) + ext, text, type);
   return <header className="appbar">
+    {/* In the sticky header so it stays in view; stickTops counts it in --ab. */}
+    {demo ? <p className="demo-bar" id="demo-bar" role="note"><Ico n="alert" />Demo sign-in: anyone can act as anyone. Don't use with real data.</p> : null}
     <IconButton icon="menu" id="rail-tg" label="Show plans" onClick={() => setView({ railOpen: !store.get().v.railOpen })} />
     <input id="ttl" className="ttl" aria-label="Plan name" value={S.title} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { S.title = v }) }}
       onBlur={e => { if (!e.target.value.trim()) soft(S => { S.title = 'Untitled plan' }) }} />
@@ -202,10 +204,9 @@ function FullScreen({ on }: { on: boolean }) {
 
 // ------------------------------------------------------------------ main
 export function Main() {
-  const { S, C } = usePlan(), v = useView(), noteX = useStore(s => s.noteX), demo = useStore(s => s.demo) !== null;
+  const { S, C } = usePlan(), v = useView(), noteX = useStore(s => s.noteX);
   const on = fltOn(v.flt), rv = v.view === 'rel', shown = on ? C.order.filter(t => C.fs!.has(t.id)).length : C.order.length;
   return <main className="main">
-    {demo ? <p className="demo-bar" id="demo-bar" role="note"><Ico n="alert" />Demo sign-in: anyone can act as anyone. Don't use with real data.</p> : null}
     <AppBar />
     <div className="content">
       <Summary S={S} C={C} v={v} />
