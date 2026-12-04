@@ -43,7 +43,7 @@ describe("SprintsTest", () => {
       const r = await as(MO, "GET", "/api/sprints");
       expect(r.can_edit).toBe(false);
       expect(r.sprints.map((s: Json) => s.name)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map(n => `Sprint ${n}`));
-      const t = await as(MO, "GET", `/api/capacity?sprint=${r.sprints[0].id}`);
+      const t = await as(PAT, "GET", `/api/capacity?sprint=${r.sprints[0].id}`);
       expect(t.rows.length).toBe(4);
       expect(t.rows.every((x: Json) => x.planned_sp > 0 && x.completed_sp !== null)).toBe(true);
       expect((await as(PAT, "GET", "/api/sprints")).can_edit).toBe(true);
@@ -133,6 +133,15 @@ describe("SprintsTest", () => {
       // completed SP is left alone
       expect(row(r, PAT).completed_sp).toBe(1);
       await refused(ADA, "POST", `/api/capacity/${other}/copy`, {}, 400, "There is no earlier sprint to copy from");
+    },
+
+    async test_7b_members_see_only_their_own_completed_sp() {
+      await as(PAT, "PATCH", `/api/capacity/${s1}/${id[MO]}`, { completed_sp: 6 });
+      await as(PAT, "PATCH", `/api/capacity/${s1}/${id[PAT]}`, { completed_sp: 5.5 });
+      const mine = await as(MO, "GET", `/api/capacity?sprint=${s1}`);
+      expect([row(mine, MO).completed_sp, row(mine, PAT).completed_sp, row(mine, PAT).planned_sp, mine.totals.completed_sp]).toEqual([6, null, 7.5, 11.5]);
+      const pm = await as(PAT, "GET", `/api/capacity?sprint=${s1}`);
+      expect([row(pm, MO).completed_sp, row(pm, PAT).completed_sp]).toEqual([6, 5.5]);
     },
 
     async test_8_editing_and_deleting_sprints() {

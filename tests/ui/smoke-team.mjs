@@ -226,6 +226,11 @@ try {
   D.commit(capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]'), '12.5'); await sleep(700);
   const total = (await api(PAT, 'GET', 'capacity?sprint=' + (await api(PAT, 'GET', 'sprints')).sprints.at(-1).id)).totals.planned_sp;
   ok(capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]').value === '12.5' && D.$('#cap-total').textContent === String(total), 'the PM sets planned SP in halves and the team total follows: ' + total);
+  const samIn = capRow(D, ids[SAM]).querySelector('input[data-k=planned_sp]'), sam0 = Number(samIn.value || 0);
+  samIn.focus(); for (let i = 0; i < 3; i++) samIn.dispatchEvent(new D.w.KeyboardEvent('keydown', {key: 'ArrowUp', bubbles: true}));
+  await sleep(1200);
+  const samSaved = (await api(PAT, 'GET', 'capacity?sprint=' + (await api(PAT, 'GET', 'sprints')).sprints.at(-1).id)).rows.find(r => r.person_id === ids[SAM]).planned_sp;
+  ok(samSaved === sam0 + 1.5 && !/wasn't saved/.test(D.$('#toast')?.textContent ?? ''), `three ArrowUps in a row all save: ${sam0} → ${samSaved}`);
   await A.refresh();
   for (let i = 0; i < 4 && !$('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `); i++) {$('#cap-next').click(); await sleep(400)}
   ok($('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `) && capRow(A, ids[MO]).children[1].textContent === '12.5', 'the new sprint and its SP show on Mo\'s page without a reload');
