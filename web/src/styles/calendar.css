@@ -26,10 +26,10 @@
 .ooo-g thead .ooo-who{color:var(--mute);font-size:var(--t-xs)}
 .ooo-you{color:var(--mute);font-weight:var(--w-regular)}
 .ooo-g .wk{background:var(--cal-wk)}
-.ooo-g .hol{background:var(--cal-hol)}
+.ooo-g .hol{background:repeating-linear-gradient(135deg,color-mix(in srgb,var(--cal-holink) 22%,transparent) 0 1px,transparent 1px 6px) var(--cal-hol)}
 .ooo-g thead .hol,.ooo-g thead .hol .ooo-dn{color:var(--cal-holink)}
 .ooo-g thead .tdy .ooo-dn{display:inline-block;min-width:2.2em;border-radius:var(--r-full);background:var(--accent);color:var(--onfill)}
-.ooo-g td.tdy{box-shadow:inset 1px 0 var(--accent-line),inset -1px 0 var(--accent-line)}
+.ooo-g td.tdy{box-shadow:inset 1px 0 var(--cal-tdy),inset -1px 0 var(--cal-tdy)}
 .ooo-g tr.can td:not(.ooo-c){cursor:cell}
 .ooo-g tr.can td:not(.ooo-c):hover{background:var(--hover)}
 .ooo-g td.drag,.ooo-g tr.can td.drag:hover{background:var(--accent-soft)}

@@ -117,7 +117,7 @@ tokens follow it: 1-2 grounds, 3-5 component grounds and hover, 6-8 borders,
 | `--pane` | Slate | 3 | 3 |
 | `--raised` (menus, dialogs, panels) | Slate | 1 | 3 |
 | `--raised2` (a band inside them) | Slate | 3 | 4 |
-| `--plan` / `--planb` | Slate | 4 / 8 | 4 / 8 |
+| `--plan` / `--planb` | Slate | 4 / 9 | 4 / 9 |
 | `--hover` | Slate alpha | a4 | a4 |
 | `--line` / `--hair` / `--conc` | Slate | 6 / 7 / 7 | 6 / 7 / 7 |
 | `--rim` (menu, dialog, panel border) | Slate | 7 | 8 |
@@ -166,9 +166,12 @@ rings and glyphs pass 3:1.
 Feature colours (`PAL` in `styles/palette.ts`) are ten light Radix steps:
 Blue 10, Teal 10, Violet 10, Ruby 10, Amber 11, Grass 10, Lime 11, Plum 10,
 Cyan 10, Slate 11 (Amber and Lime take 11 because their 10 is too pale on
-white). Plans store the hex, so the same light value shows in both themes,
-and a colour from an earlier palette (`PAL_OLD`) is shown as the colour in
-its slot today; any other hex shows as stored.
+white). Plans store the hex, and a colour from an earlier palette (`PAL_OLD`)
+is shown as the colour in its slot today; any other hex shows as stored. Rows
+and bars paint a `PAL` colour through its `--pal-N` token (`palCss`), so dark
+mode can retune it: Violet, Plum and Slate take their dark step 10 there,
+since the light ones fall under 3:1 on the dark page; the rest keep the light
+value.
 
 ## Components
 
@@ -525,8 +528,9 @@ page's actions (`.relp-a`) get their own row there, Edit release first.
 A month as a table: names down the left (`.ooo-who`, sticky, `--cal-who`
 wide), one column per day (`--cal-day` at least) that scrolls sideways under
 the names when the window is narrow. Weekends are `--cal-wk`, holidays
-`--cal-hol` with the date in `--cal-holink`, today's date a solid accent pill
-and a ruled column. An OOO block (`.ooo-b`) is the soft accent box spanning its
+`--cal-hol`, hatched so they differ from weekends by more than hue, with the
+date in `--cal-holink`; both take a step more in dark. Today's date is a solid
+accent pill and a column ruled in `--cal-tdy`. An OOO block (`.ooo-b`) is the soft accent box spanning its
 days (`.ro` when you can't change it); a drag in progress tints its days
 `--accent-soft`. A holiday's cells carry `data-tip`, so its name shows on hover
 in every row. The sidebar's Calendar button is a `.rli` (`.rail-cal`) on its
@@ -544,7 +548,8 @@ gives planned, available and the flagged count in `--late`. A PM's Calendar
 button carries a `.cal-badge` with the count, and the OOO tab shows the
 change to capacity in an `.ooo-capnote` bar with a `--late` edge. Velocity
 (`.vel`) sits under the table, at most `--vel-w` wide: a plain SVG bar chart,
-three bars a sprint in `--vel-planned`, `--vel-avail` and `--vel-done`, grid
+three bars a sprint in `--vel-planned`, `--vel-avail` and `--vel-done` (step 9,
+Grass 10 in light, so each bar is 3:1 on the page), grid
 lines in `--line` and labels in `--mute`, a key below, and a Chart/Table
 switch (`.seg`, `aria-pressed`); on a phone the chart keeps `--vel-min` and
 scrolls sideways. The per-person table marks completed below planned in
