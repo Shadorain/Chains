@@ -131,7 +131,7 @@ try {
     $('#save').click(); for (let k = 0; k < 40 && (!$('#savep') || /Loading/.test($('#savep').textContent)); k++) await sleep(50);
     ok($('#savep') && $('#savep').getAttribute('role') === 'dialog' && $('#savep').getAttribute('aria-label') && /Last change/.test($('#savep').textContent) && !/Loading/.test($('#savep').textContent) && $('#savep [data-act=open-hist]'), 'clicking the dot shows when it was saved and the last change');
     $('#savep [data-act=open-hist]').click(); await sleep(60);
-    ok($('#hp').classList.contains('open'), 'and opens History');
+    ok($('#hp').classList.contains('open') && !$('#savep'), 'and opens History, closing the popover');
     $('#hp [data-hp=close]').click(); await sleep(30);
     ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent), 'the app bar shows the status date');
     $('#asof-btn').click(); await sleep(60);

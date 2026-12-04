@@ -32,7 +32,7 @@ function userOf(h: Headers): string | null {
   try {
     u = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
   } catch {
-    // not UTF-8: keep the Latin-1 reading, as the Python server did
+    // not UTF-8: keep the Latin-1 reading, as the original server did
   }
   return head(CFG.users.get(lower(u)) || u, 80);
 }
@@ -74,7 +74,7 @@ function unsupported(method: string): Response {
   });
 }
 
-/** The first UTF-8 error in b, worded as Python's UnicodeDecodeError, or null. */
+/** The first UTF-8 error in b, worded as the original server's UnicodeDecodeError, or null. */
 export function utf8Error(b: Uint8Array): string | null {
   const cont = (i: number, lo = 0x80, hi = 0xbf) => i < b.length && b[i]! >= lo && b[i]! <= hi;
   for (let i = 0; i < b.length;) {
@@ -182,7 +182,7 @@ export function makeHandler(files: StaticFiles) {
         res = tx(con => route(method, parts.slice(1), q, b, con, user));
       }
     } catch (e) {
-      // A stored blob that doesn't parse is json.loads's ValueError in the Python server.
+      // A stored blob that doesn't parse is json.loads's ValueError in the original server.
       if (e instanceof ValueErr || e instanceof SyntaxError) res = [{ error: e.message }, 400];
       else { // keep the server up; details go to the log, not the client
         log(`error: ${e instanceof Error ? `${e.constructor.name}(${JSON.stringify(e.message)})` : String(e)}`);

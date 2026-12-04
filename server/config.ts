@@ -1,4 +1,4 @@
-// Settings shared by every module (the Python server's CFG and constants) and the command line, which keeps argparse's
+// Settings shared by every module (the original server's CFG and constants) and the command line, which keeps argparse's
 // flags, PLANNER_* defaults, abbreviations and error wording.
 import { join } from "node:path";
 import { pyInt, repr } from "./py";

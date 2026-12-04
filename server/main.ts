@@ -25,7 +25,7 @@ import { inlineScriptCsp } from "./security";
 import { diskFiles, embeddedFiles } from "./static";
 
 const embedded = globalThis.__RELYK_EMBED;
-// The Python server's ROOT: the folder of the program, so the default data folder sits beside it.
+// The original server's ROOT: the folder of the program, so the default data folder sits beside it.
 const ROOT = embedded ? dirname(process.execPath) : resolve(import.meta.dir, "..");
 
 /** sys.exit(msg): the message on stderr, status 1. */
@@ -145,7 +145,7 @@ async function main(): Promise<void> {
     backupLoop();
   }
   if (a.integrations) void pollLoop();
-  // System CAs as well as Bun's bundled ones, as Python's OpenSSL used the system store. SSL_CERT_FILE, when set,
+  // System CAs as well as Bun's bundled ones, as the original server's OpenSSL used the system store. SSL_CERT_FILE, when set,
   // is honoured by Bun itself, as it was by OpenSSL.
   process.env.NODE_USE_SYSTEM_CA ??= "1";
   const handle = makeHandler(files);
@@ -154,7 +154,7 @@ async function main(): Promise<void> {
     port: a.port,
     // A stalled client must not hold a connection forever.
     idleTimeout: 30,
-    // The handler refuses bodies over MAX_BODY itself (by Content-Length, before reading), with Python's 400.
+    // The handler refuses bodies over MAX_BODY itself (by Content-Length, before reading), with the original server's 400.
     maxRequestBodySize: Number.MAX_SAFE_INTEGER,
     development: false,
     fetch: handle,
