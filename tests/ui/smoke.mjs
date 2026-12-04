@@ -918,6 +918,8 @@ try {
   // grid and gantt (smoke.mjs 433-442, 458-464, 628-631)
   $('[data-view=grid]').click(); await sleep(50);
   ok($$('#gridv tbody tr').length > 20, 'grid view renders rows');
+  {const n = $$('#gridv thead th').length, short = $$('#gridv tbody tr').filter(r => [...r.cells].length < n - 2 || [...r.cells].reduce((s, c) => s + c.colSpan, 0) !== n);
+    ok(!short.length && $('#gridv tr.addr') && $('#gridv tr.lane'), 'every Grid row, add and lane rows too, has a cell per column so the column lines run through it');}
   {const tab = (o = {}) => {const e = new w.KeyboardEvent('keydown', {key: 'Tab', bubbles: true, cancelable: true, ...o}); $('#gridv').dispatchEvent(e); return e.defaultPrevented};
     $$('#gridv td[data-k]').at(-1).click(); await sleep(20); const outEnd = !tab(); await sleep(20); const backEnd = tab({shiftKey: true}); await sleep(20);
     $$('#gridv td[data-k]')[0].click(); await sleep(20); const outStart = !tab({shiftKey: true}); await sleep(20); const on = tab(); await sleep(20);

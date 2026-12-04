@@ -237,11 +237,13 @@ function gridHead(gsort: boolean, nw: number, W: number) {
 type BodyArgs = { S: Plan; C: Computed; rows: GRow[]; gsort: boolean; gsel: Sel | null; ed: Ed | null; msel: string[]; done: (s: Sel) => (mv: [number, number] | null) => void };
 function gridBody({ S, C, rows, gsort, gsel, ed, msel, done }: BodyArgs) {
   let n = 0;
-  const span = GCOLS.length - 1;
+  // Rows without values still get a cell per column, so the column lines (#176) run through them; a lane's Add link
+  // takes Ticket and Type, wide enough for it.
+  const blank = (from: number) => GCOLS.slice(from).map(c => <td key={c.k}></td>);
   return rows.map(r => {
-    if ('add' in r) { const lab = { task: 'Add task', feat: 'Add feature', obj: 'Add objective' }[r.add as 'task']; return <tr key={`a${r.add}:${r.parent || ''}`} className="addr"><td className="rn"></td><td className="nmc" data-add={r.add} data-p={r.parent || ''} style={{ paddingLeft: 12 + r.lvl * 20 + 'px' }}><Ico n="plus" />{' ' + lab}</td><td colSpan={span}></td></tr> }
-    if (r.type === 'msh' || r.type === 'exth') { const ms = r.type === 'msh'; return <tr key={r.id} className="lane"><td className="rn"></td><td className="nmc" data-tog={r.id}><span className="gcar"><Ico n={(ms ? S.msCollapsed : S.extCollapsed) ? 'chev-right' : 'chev-down'} /></span>{ms ? 'Milestones' : 'External dependencies'}</td><td colSpan={span}><button className="lnk bare accent" data-gadd={ms ? 'ms' : 'ext'}><Ico n="plus" />{`Add ${ms ? 'milestone' : 'external dependency'}`}</button></td></tr> }
-    if (r.type === 'nph') return <tr key={r.id} className="lane np"><td className="rn"></td><td className="nmc"><span className="gcar"></span>Not prioritized</td><td colSpan={span}></td></tr>;
+    if ('add' in r) { const lab = { task: 'Add task', feat: 'Add feature', obj: 'Add objective' }[r.add as 'task']; return <tr key={`a${r.add}:${r.parent || ''}`} className="addr"><td className="rn"></td><td className="nmc" data-add={r.add} data-p={r.parent || ''} style={{ paddingLeft: 12 + r.lvl * 20 + 'px' }}><Ico n="plus" />{' ' + lab}</td>{blank(1)}</tr> }
+    if (r.type === 'msh' || r.type === 'exth') { const ms = r.type === 'msh'; return <tr key={r.id} className="lane"><td className="rn"></td><td className="nmc" data-tog={r.id}><span className="gcar"><Ico n={(ms ? S.msCollapsed : S.extCollapsed) ? 'chev-right' : 'chev-down'} /></span>{ms ? 'Milestones' : 'External dependencies'}</td><td colSpan={2}><button className="lnk bare accent" data-gadd={ms ? 'ms' : 'ext'}><Ico n="plus" />{`Add ${ms ? 'milestone' : 'external dependency'}`}</button></td>{blank(3)}</tr> }
+    if (r.type === 'nph') return <tr key={r.id} className="lane np"><td className="rn"></td><td className="nmc"><span className="gcar"></span>Not prioritized</td>{blank(1)}</tr>;
     n++; const it = r as Item, lvl = gsort ? 0 : lvlOf(C, it);
     return <tr key={it.id} className={it.type + (msel.includes(it.id) ? ' msel' : '')}><td data-tip="Open in editor" className="rn" data-open={it.id}>{n}</td>{GCOLS.map((c, ci) => {
       const can = canEdit(it, c.k), isSel = gsel?.id === it.id && gsel.k === c.k, editing = !!ed && ed.id === it.id && ed.k === c.k;
