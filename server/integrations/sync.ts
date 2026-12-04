@@ -3,7 +3,7 @@
 import type { Database } from "bun:sqlite";
 import { CFG } from "../config";
 import { db, tx } from "../db";
-import { dumps, isDict, loads, now, strip, type Dict } from "../py";
+import { dumps, isDict, loads, now, strip, type Dict } from "../compat";
 import { IntError } from "./http";
 import { INT_KINDS, intCfg, intRow } from "./registry";
 

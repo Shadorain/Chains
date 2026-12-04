@@ -59,7 +59,7 @@ export function RelSay({ C, x }: { C: Computed; x: RelStat }) {
   return <>{x.od ? <p className="dsay"><b className="ltc">{`Overdue by ${days(x.od)}`}</b>.</p> : null}{x.rk ? <p className="dsay"><b className="ltc">At risk:</b>{` ${why}.`}</p> : null}</>;
 }
 
-/** An input that commits on the native change event (blur or Enter), as the classic fields with a change handler did.
+/** An input that commits on the native change event (blur or Enter).
  * It keeps what's typed until then and shows the plan's value again when it changes or a change is refused. */
 export function CommitInput({ value, onCommit, ...rest }: { value: string; onCommit: (v: string, el: HTMLInputElement) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue'> & Record<`data-${string}`, string>) {
   const ref = useRef<HTMLInputElement>(null), cur = useRef(value), cb = useRef(onCommit);

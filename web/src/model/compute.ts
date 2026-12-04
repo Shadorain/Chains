@@ -130,7 +130,7 @@ function calc(S: Plan, C: Computed) {
  Object.assign(C, { T, df: F, endOf, lateUp: lu });
 }
 
-/** The selection after a recalc: ids that no longer exist are dropped, as the classic recalc() did. */
+/** The selection after a recalc: ids that no longer exist are dropped. */
 interface Recalced { C: Computed; sel: string | null; selRel: string | null; relPage: string | null; relHide: string | null }
 /** compute, relStats, calc, then the filter and "Hide the rest" sets. Returns C and the view state it corrected. */
 export function recalc(S: Plan, v: ViewCtx): Recalced {

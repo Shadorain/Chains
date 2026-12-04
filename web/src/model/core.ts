@@ -20,7 +20,7 @@ export const tag = (l: Link) => l.type + lagTxt(l) + (l.st === 'blocked' ? ' blo
 export const clampLag = (v: unknown) => { const n = Math.round(+(v as number)); return Number.isFinite(n) ? Math.max(-9, Math.min(9, n)) : 0 };
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const okd = (v: unknown) => ISO.test(String(v ?? '')) ? String(v) : '';
-/** A YYYY-MM-DD date as a day number (days since 1970-01-01, UTC); null when it isn't one. Feb 31 rolls over, as the classic dn did. */
+/** A YYYY-MM-DD date as a day number (days since 1970-01-01, UTC); null when it isn't one. Feb 31 rolls over (golden-tested). */
 export const dn = (v: unknown): number | null => { if (!ISO.test(String(v ?? ''))) return null; const [y, m, d] = String(v).split('-').map(Number) as [number, number, number]; return ymdNum(y, m, d) };
 export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];

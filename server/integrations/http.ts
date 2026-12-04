@@ -1,10 +1,10 @@
-// The one place the server calls out: a provider request with the original server's guards (integrations on, https unless
+// The one place the server calls out: a provider request with its guards (integrations on, https unless
 // allowed, TLS checked against the system or an admin's CA bundle, same-host redirects only, a deadline for the
 // whole sync, a size cap) and its error wording, which never quotes the token.
 import { X509Certificate } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { CFG, VERSION } from "../config";
-import { dumps, now, str as pyText, urlparse, type Dict, type PyVal } from "../py";
+import { dumps, now, str as pyText, urlparse, type Dict, type JsonVal } from "../compat";
 
 /** A provider call failed; the message is safe to show (it never holds the token). */
 export class IntError extends Error {}
@@ -40,7 +40,7 @@ function errText(raw: string): string {
 
 const DEADLINE = (host: string) => `${host} took longer than the server allows for one sync`;
 
-// The OS's own wording for connection failures, as the original server's URLError carried it (strerror only: never the request).
+// The OS's own wording for connection failures, as admins have seen it (strerror only: never the request).
 const STRERROR: Record<string, string> = {
   ECONNREFUSED: "Connection refused",
   ECONNRESET: "Connection reset by peer",
@@ -121,7 +121,7 @@ const REDIRECTS = [301, 302, 303, 307, 308];
 /** One provider call. Returns the decoded JSON reply (null when empty) or throws IntError.
  *
  * cfg._deadline (set by intPull) bounds the whole pull, not just each socket operation. */
-export async function http(cfg: IntCfg, method: string, url: string, headers: Record<string, string> = {}, body?: unknown): Promise<PyVal> {
+export async function http(cfg: IntCfg, method: string, url: string, headers: Record<string, string> = {}, body?: unknown): Promise<JsonVal> {
   if (!CFG.integrations) throw new IntError("Integrations are off on this server");
   const host = urlparse(url).netloc;
   if (!url.startsWith("https:") && !cfg.allow_http) throw new IntError(`Only https:// addresses are allowed for ${host}`);
@@ -140,7 +140,7 @@ export async function http(cfg: IntCfg, method: string, url: string, headers: Re
     }
     if (cfg.insecure) tls.rejectUnauthorized = false;
   }
-  // urllib's defaults: identity encoding and a closed connection, so nothing is decompressed or pooled across settings.
+  // Defaults: identity encoding and a closed connection, so nothing is decompressed or pooled across settings.
   const h: Record<string, string> = { Accept: "application/json", "User-Agent": "Relyk-Chains/" + VERSION, ...headers,
     "Accept-Encoding": "identity", Connection: "close" };
   let data: string | undefined;
@@ -167,7 +167,7 @@ export async function http(cfg: IntCfg, method: string, url: string, headers: Re
       if (a.scheme !== b.scheme || a.netloc !== b.netloc) {
         throw new IntError(`The server redirected to another address (${b.netloc}); set the base URL to that address`);
       }
-      // urllib follows GET and HEAD on every redirect code, and POST on 301-303 as a GET; anything else is an error.
+      // Follow GET and HEAD on every redirect code, and POST on 301-303 as a GET; anything else is an error.
       if (!((["GET", "HEAD"].includes(m)) || ([301, 302, 303].includes(r.status) && m === "POST"))) {
         throw new HttpStatus(r.status, await errBody(r));
       }

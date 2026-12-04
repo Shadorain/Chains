@@ -76,8 +76,8 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
           <Tabs.Root className="aps-bd" value={cur} onValueChange={pick} orientation="vertical" activationMode="automatic">
             <Tabs.List className="aps-nav" aria-label="Settings sections" ref={list} onKeyDown={key} loop>
               {/* Radix focuses a tab from script on mousedown, which Chrome rings (focus-visible) because the dialog opened by
-                 focusing Your name from script. Skipping that call lets the mousedown focus the tab natively, unringed, as the
-                 classic tabs did; Radix still selects it. */}
+                 focusing Your name from script. Skipping that call lets the mousedown focus the tab natively, unringed;
+                 Radix still selects it. */}
               {secs.map(s => <Tabs.Trigger key={s.k} value={s.k} id={'ap-tab-' + s.k} data-aps={s.k} aria-controls={'ap-' + s.k} onMouseDown={e => { const t = e.currentTarget; t.focus = () => {}; queueMicrotask(() => { delete (t as Partial<HTMLElement>).focus }) }}><Ico n={s.icon} />{s.label}</Tabs.Trigger>)}
             </Tabs.List>
             {/* Every panel stays mounted (hidden when not chosen) so typed values and card edits survive switching. */}

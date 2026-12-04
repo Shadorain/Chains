@@ -11,7 +11,7 @@ import { logTeamChange } from "./changes";
 import { CFG } from "./config";
 import { teamHolidays } from "./holidays";
 import { display, personById } from "./people";
-import { now, type Dict } from "./py";
+import { now, type Dict } from "./compat";
 import { err, type Reply } from "./routes";
 
 /** Server-wide settings shared by every team, one row per key. */

@@ -85,14 +85,14 @@ TypeScript on Bun, using only Bun's built-ins (decision 46). It was ported
 from the original server it replaced, and keeps its API, files and flags byte
 for byte: the contract suite in `tests/api/` pins them (`PLANNER_SERVER_CMD`
 runs it against a built binary). Where a reply must match what the original
-server produced (JSON formatting, key order, error texts), `py.ts` supplies
+server produced (JSON formatting, key order, error texts), `compat.ts` supplies
 those semantics.
 
 | Module | What's there |
 |---|---|
 | `main.ts` | the command line, start-up checks (admin token, umask 077), starting `Bun.serve`, backups and the poll |
 | `config.ts` | `CFG`, constants (`VIEW_KEYS`, `MAX_BODY`), argparse-compatible flags and `PLANNER_*` defaults |
-| `py.ts` | the original server's semantics the API depends on: `json.dumps` formatting, key order, `str()`, `strip()`, `urlparse`, `int()` |
+| `compat.ts` | semantics the API and storage contract fix: JSON formatting and key order, value printing, whitespace stripping, URL and integer parsing |
 | `db.ts` | one `bun:sqlite` connection, schema and upgrades, `tx()`, the `secrets.json` file and its migration |
 | `backups.ts` | daily copy (`VACUUM INTO`) and pruning |
 | `plans.ts`, `diff.ts` | validation, saving, version coalescing, view-only saves; the change log |

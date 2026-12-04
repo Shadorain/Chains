@@ -1,5 +1,5 @@
 // The field-level change log: what one save changed, as rows people read in History.
-import { dumps, get, hkey, isDict, len, head, str, strip, truthy, type Dict, type PyVal } from "./py";
+import { dumps, get, hkey, isDict, len, head, str, strip, truthy, type Dict, type JsonVal } from "./compat";
 
 type Change = [item_id: unknown, item_type: string, item_name: unknown, field: string, old: unknown, new: unknown];
 
@@ -21,7 +21,7 @@ export const STATUS: Record<string, string> = {
 export const KIND: Record<string, string> = { obj: "objective", feat: "feature", task: "task", ms: "milestone", ext: "external" };
 
 /** dict.get on a plain lookup table: the key must be hashable, and only own string keys match. */
-export function lookup<T>(table: Record<string, T>, k: unknown, def: unknown): PyVal {
+export function lookup<T>(table: Record<string, T>, k: unknown, def: unknown): JsonVal {
   hkey(k);
   return typeof k === "string" && Object.hasOwn(table, k) ? table[k] : def;
 }
@@ -38,7 +38,7 @@ export function clip(v: unknown, n = 600): string {
 }
 
 /** {id: item} for the dict entries of a list that have an "id", like {i["id"]: i for i in …}. */
-function byId(list: PyVal, needId: boolean): Map<unknown, Dict> {
+function byId(list: JsonVal, needId: boolean): Map<unknown, Dict> {
   const m = new Map<unknown, Dict>();
   for (const i of list) if (isDict(i) && (!needId || Object.hasOwn(i, "id"))) m.set(hkey(needId ? i.id : get(i, "id")), i);
   return m;

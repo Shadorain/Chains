@@ -17,7 +17,7 @@ import { Fcs, fcol, featDone, featLate, featRisk, KindGlyph, rowLbl, tlDates } f
 
 /** Set when the next draw should put today in the middle (a view opened, the scale changed). Whoever draws clears it. */
 export const tl = { reset: true };
-/** The drawn geometry the date drag reads (classic Core.tlGeo); null while the timeline is collapsed. */
+/** The drawn geometry the date drag reads; null while the timeline is collapsed. */
 const drawn: { geo: { lo: number; ppd: number; RH2: number; ids: string[] } | null } = { geo: null };
 
 interface TlBody { h: number; max: boolean }

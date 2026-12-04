@@ -1,10 +1,10 @@
 // The two popover patterns (web/ARCHITECTURE.md, Radix): Menu for role=menu lists (More, View, Add), Pop for popovers
 // holding fields (account, Filter, Legend). Both render the classic markup's ids and classes on Radix parts:
-// - the trigger is your own <button> with its id and classes; it toggles on click (as the classic menuSet() did, and
-//   as tests/ui/smoke.mjs drives it), and Enter, Space or ArrowDown open a Menu on its first item;
+// - the trigger is your own <button> with its id and classes; it toggles on click (as
+//   tests/ui/smoke.mjs drives it), and Enter, Space or ArrowDown open a Menu on its first item;
 // - the content is portalled into <body>, carries the classic id, class (.menu) and aria-label, sits 6px under its
 //   button and stays 8px inside the window, opening upward when there's more room above (the account menu);
-// - it's mounted only while open, so a closed menu's id is absent (the classic page kept it hidden).
+// - it's mounted only while open, so a closed menu's id is absent.
 import * as CM from '@radix-ui/react-context-menu';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import * as PO from '@radix-ui/react-popover';
@@ -19,9 +19,9 @@ function useOpen(p: Common) {
   const open = p.open ?? own;
   return [open, (o: boolean) => { if (p.open === undefined) setOwn(o); p.onOpenChange?.(o) }] as const;
 }
-// sticky always: the classic placeMenu() slid a menu fully into the window even off its button's edge.
+// sticky always: a menu slides fully into the window even off its button's edge.
 const place = { side: 'bottom', align: 'start', sideOffset: 6, collisionPadding: 8, sticky: 'always' } as const;
-/** .menu is position:fixed for the classic page's own placement. Inside Radix's positioned wrapper it must stay in flow,
+/** .menu is position:fixed for its own placement. Inside Radix's positioned wrapper it must stay in flow,
  * or the wrapper measures 0×0: no collision handling, and the menu shrinks to its min-width. */
 export const inFlow = (avail: string) => ({ position: 'relative', maxHeight: `max(160px, var(--radix-${avail}-content-available-height))` } as const);
 /** True inside a DialogShell. React context crosses portals, so a pop-up portalled into <body> still knows it was
@@ -32,7 +32,7 @@ export const usePopClass = (cls: string) => useContext(InDialog) ? cls + ' indlg
 export function Menu(p: Common) {
   const [open, setOpen] = useOpen(p), tref = useRef<HTMLButtonElement>(null), cls = usePopClass(p.className ?? 'menu');
   return <DM.Root open={open} onOpenChange={setOpen} modal={false}>
-    {/* Radix opens on pointerdown; the classic menus (and the smoke test) toggle on click, so pointerdown is taken over. */}
+    {/* Radix opens on pointerdown; menus (and the smoke test) toggle on click, so pointerdown is taken over. */}
     <DM.Trigger asChild ref={tref} aria-controls={p.id} onPointerDown={e => e.preventDefault()} onClick={() => setOpen(!open)}>{p.trigger}</DM.Trigger>
     <DM.Portal>
       <DM.Content id={p.id} className={cls} aria-label={p.label} aria-labelledby={undefined} {...place} loop
@@ -43,7 +43,7 @@ export function Menu(p: Common) {
     </DM.Portal>
   </DM.Root>;
 }
-/** A menu item: a <button role=menuitem> as the classic markup had. onSelect runs after the menu closes. */
+/** A menu item: a <button role=menuitem>. onSelect runs after the menu closes. */
 export function Item({ onSelect, disabled, tip, children, ...rest }: { onSelect?: () => void; disabled?: boolean; tip?: string; children: ReactNode } & Partial<Record<`data-${string}` | 'id' | 'className' | 'aria-label', string>>) {
   return <Tip tip={tip} side="right"><DM.Item asChild disabled={disabled} onSelect={onSelect}><button {...rest} aria-disabled={disabled ? 'true' : undefined}>{children}</button></DM.Item></Tip>;
 }
@@ -60,7 +60,7 @@ export function Pop(p: Common & { role?: string; labelledBy?: string; data?: Par
     <PO.Portal>
       <PO.Content {...p.data} id={p.id} className={cls} aria-label={p.label} aria-labelledby={p.labelledBy} role={p.role ?? 'dialog'} tabIndex={-1} {...place}
         style={inFlow('popover')}
-        // The classic popovers focus themselves, not their first field.
+        // Popovers focus themselves, not their first field.
         onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}>
         {p.children}
       </PO.Content>

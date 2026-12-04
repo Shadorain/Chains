@@ -4,7 +4,7 @@ import type { Database } from "bun:sqlite";
 import { dayNum, isWorkday, isoDay, today, weekday } from "../shared/dates";
 import { teamHolidays } from "./holidays";
 import { CFG } from "./config";
-import { now } from "./py";
+import { now } from "./compat";
 
 /** The header the page sets to the chosen person's sign-in id. It takes the trusted sign-in header's place. */
 export const DEMO_HEADER = "X-Demo-User";

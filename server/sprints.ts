@@ -10,7 +10,7 @@ import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
 import { BY_NAME, display, personById, stale } from "./people";
-import { head, now, strip, type Dict } from "./py";
+import { head, now, strip, type Dict } from "./compat";
 import { teamHolidays } from "./holidays";
 import { dateArg, err, type Reply } from "./routes";
 

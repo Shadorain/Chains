@@ -1,5 +1,5 @@
 // Pieces every provider shares: the admin's allow-list, normalized issue records, git paths and keys.
-import { D, get, isDict, or, str, strip, stripChars, truthy, W, WS, type Dict, type PyVal } from "../py";
+import { D, get, isDict, or, str, strip, stripChars, truthy, W, WS, type Dict, type JsonVal } from "../compat";
 import { IntError, type IntCfg } from "./http";
 
 export const INT_MAX = 2000;   // issues per pull, so one huge scope can't fill the database
@@ -7,8 +7,8 @@ export const INT_PAGES = 40;   // pages per provider loop, whatever the replies 
 
 /** Every page of a git provider's list (100 a page, page=1…), up to INT_PAGES pages: stops at a short page or once
  * INT_MAX kept entries are in. fetch(page) makes the call; bad is the error when a reply isn't a list. */
-export async function pages(fetch: (page: number) => Promise<PyVal>, bad: string, keep: (x: PyVal) => boolean = () => true): Promise<PyVal[]> {
-  const out: PyVal[] = [];
+export async function pages(fetch: (page: number) => Promise<JsonVal>, bad: string, keep: (x: JsonVal) => boolean = () => true): Promise<JsonVal[]> {
+  const out: JsonVal[] = [];
   for (let page = 1; page <= INT_PAGES; page++) {
     const got = or(await fetch(page), []);
     if (!Array.isArray(got)) throw new IntError(bad);
@@ -43,7 +43,7 @@ export interface Rec {
 }
 
 /** A normalized issue: the one shape every provider returns and the page turns into import rows. */
-export function rec(kw: Partial<Record<keyof Rec, PyVal>>): Rec {
+export function rec(kw: Partial<Record<keyof Rec, JsonVal>>): Rec {
   return { key: "", url: "", title: "", type: "", status: "", status_category: "todo", assignee: "", due: "", start: "",
     done: "", parent_key: "", blocks: [], labels: [], release: "", ...kw };
 }
@@ -65,7 +65,7 @@ export async function step(out: StepResult[], label: string, field: string, fn: 
   }
 }
 
-// The original server's `$` after re.match also matches before one trailing newline; the lookahead keeps that.
+// Stored patterns expect `$` to also matches before one trailing newline; the lookahead keeps that.
 const SEG_RE = new RegExp(`^[${W}.\\-]{1,100}(?=\\n?$)`, "u");
 
 /** A safe group/project path: word segments only, never "." or "..", and nothing URL-special. */
@@ -127,7 +127,7 @@ export function gitCat(state: unknown, labels: string[]): string {
 }
 
 /** for x in v: lists, the characters of a string, the keys of a dict; anything else isn't iterable. */
-export function iter(v: unknown): PyVal[] {
+export function iter(v: unknown): JsonVal[] {
   if (Array.isArray(v)) return v;
   if (typeof v === "string") return Array.from(v);
   if (v !== null && typeof v === "object") return Object.keys(v);
@@ -155,10 +155,10 @@ export interface Provider {
 }
 
 /** (x or {}).get(k, def): a falsy value reads as an empty dict, anything else must be one. */
-export const og = (v: unknown, k: string, def: unknown = null): PyVal => get(truthy(v) ? v : {}, k, def);
+export const og = (v: unknown, k: string, def: unknown = null): JsonVal => get(truthy(v) ? v : {}, k, def);
 
 /** d[k]: KeyError (a TypeError here) when d isn't a dict or lacks k. */
-export function at(d: unknown, k: string): PyVal {
+export function at(d: unknown, k: string): JsonVal {
   if (!isDict(d) || !Object.hasOwn(d, k)) throw new TypeError(`KeyError: ${k}`);
   return d[k];
 }

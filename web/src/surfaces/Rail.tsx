@@ -24,7 +24,7 @@ function CalendarEntry() {
   return signed ? <CalendarButton on={on} /> : null;
 }
 
-/** A sidebar list row (plans, releases): one anatomy, one CSS rule (.rli). Core.railRow in the classic page. */
+/** A sidebar list row (plans, releases): one anatomy, one CSS rule (.rli). */
 function RailRow({ on, dot, name, trail, extra, tip, ...rest }: { on?: boolean; dot?: string; name: string; trail?: string; extra?: ReactNode; tip?: string } & Record<string, unknown>) {
   return <Tip tip={tip} side="right"><div className={'rli' + (on ? ' on' : '')} {...rest}><span className={dot || ''}></span><span className="rln">{name}</span><span className="rlt">{trail}</span>{extra}</div></Tip>;
 }

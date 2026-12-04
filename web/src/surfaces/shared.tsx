@@ -23,7 +23,7 @@ export function ThemeSeg({ labelledBy, theme, onPick }: { labelledBy: string; th
 /** Your name: typed into either field (account menu, Settings) both show it; saved when the field commits (change). */
 export function NameInput({ id, placeholder }: { id: string; placeholder: string }) {
   const me = useStore(s => s.me), si = useStore(s => s.signin) !== null;
-  // React's onChange is the input event; the classic page saved on the native change event (on blur after an edit).
+  // React's onChange is the input event; fields save on the native change event (on blur after an edit).
   const ref: Ref<HTMLInputElement> = el => { if (el) el.onchange = saveMe };
   // Behind a sign-in proxy the server's name shows, read only.
   return <Tip tip={si ? 'From your sign-in. The server records your changes under this name.' : undefined}><input id={id} ref={ref} placeholder={placeholder} autoComplete="name" value={me} readOnly={si} onChange={e => typeMe(e.target.value)} /></Tip>;

@@ -2,7 +2,7 @@
 // canSee(), so the rule lives in one place and the page's controls follow the same answers (the server sends them
 // along with each record).
 import { CFG } from "./config";
-import { lower } from "./py";
+import { lower } from "./compat";
 
 export type Role = "admin" | "pm" | "member";
 export const ROLES: readonly Role[] = ["admin", "pm", "member"];

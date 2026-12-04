@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { CFG } from "./config";
 import { initDb, tx } from "./db";
 import { createPlan, savePlan, viewMerge, viewStrip } from "./plans";
-import { dumps, eq, loads, type Dict } from "./py";
+import { dumps, eq, loads, type Dict } from "./compat";
 
 const dir = mkdtempSync(join(tmpdir(), "relyk-plans-"));
 beforeAll(() => {

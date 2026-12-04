@@ -24,7 +24,7 @@ interface MapCtx {
   board: HTMLElement;
   grid: () => HTMLElement;
   geo: () => Geo;
-  /** Remounts #grid from the store, dropping every preview's DOM changes (the classic render()). */
+  /** Remounts #grid from the store, dropping every preview's DOM changes. */
   redraw: () => void;
   /** Runs fn after the next render's layout. */
   post: (fn: () => void) => void;
