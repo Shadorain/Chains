@@ -50,7 +50,7 @@
       "email": "admin@chains.test",
       "emailVerified": true,
       "firstName": "Alice",
-      "lastName": "Admin",
+      "lastName": "Okafor",
       "enabled": true,
       "groups": ["/chains-users"],
       "credentials": [{ "type": "password", "value": "admin-pass", "temporary": false }]
@@ -60,7 +60,7 @@
       "email": "pm@chains.test",
       "emailVerified": true,
       "firstName": "Pat",
-      "lastName": "Manager",
+      "lastName": "Nguyen",
       "enabled": true,
       "groups": ["/chains-users"],
       "credentials": [{ "type": "password", "value": "pm-pass", "temporary": false }]
@@ -70,7 +70,7 @@
       "email": "ana@chains.test",
       "emailVerified": true,
       "firstName": "Ana",
-      "lastName": "Member",
+      "lastName": "López",
       "enabled": true,
       "groups": ["/chains-users"],
       "credentials": [{ "type": "password", "value": "ana-pass", "temporary": false }]
@@ -80,7 +80,7 @@
       "email": "ben@chains.test",
       "emailVerified": true,
       "firstName": "Ben",
-      "lastName": "Member",
+      "lastName": "Carter",
       "enabled": true,
       "groups": ["/chains-users"],
       "credentials": [{ "type": "password", "value": "ben-pass", "temporary": false }]
@@ -90,7 +90,7 @@
       "email": "outsider@chains.test",
       "emailVerified": true,
       "firstName": "Olly",
-      "lastName": "Outsider",
+      "lastName": "Smith",
       "enabled": true,
       "credentials": [{ "type": "password", "value": "outsider-pass", "temporary": false }]
     }

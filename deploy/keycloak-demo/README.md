@@ -56,13 +56,13 @@ The sign-in page is then on `PROXY_PORT` instead of 4180.
 
 Open http://localhost:4180. It sends you to Keycloak; sign in as one of these:
 
-| User | Password | In Chains |
-|---|---|---|
-| `admin` | `admin-pass` | admin (from `--admins admin@chains.test`) |
-| `pm` | `pm-pass` | member until the admin makes them PM |
-| `ana` | `ana-pass` | member |
-| `ben` | `ben-pass` | member |
-| `outsider` | `outsider-pass` | not in the `chains-users` group: gets "403 Forbidden" |
+| User | Name | Password | In Chains |
+|---|---|---|---|
+| `admin` | Alice Okafor | `admin-pass` | admin (from `--admins admin@chains.test`) |
+| `pm` | Pat Nguyen | `pm-pass` | member until the admin makes them PM |
+| `ana` | Ana López | `ana-pass` | member |
+| `ben` | Ben Carter | `ben-pass` | member |
+| `outsider` | Olly Smith | `outsider-pass` | not in the `chains-users` group: gets "403 Forbidden" |
 
 To switch user, click your name at the foot of the sidebar, then **Sign out**.
 That ends the Keycloak session too, so you're back on Keycloak's sign-in page.
@@ -78,8 +78,14 @@ Things to try:
 5. As `outsider`: Keycloak accepts the password, then the proxy refuses with
    "403 Forbidden".
 
-The sign-in email shows at the foot of the sidebar; everyone can change their
-own display name.
+Each person shows by their Keycloak name (Ana López) at the foot of the
+sidebar, in History and in *People & teams*. Change a name in Keycloak's admin
+console and Chains picks it up at that person's next sign-in, unless someone
+set a name for them in *People & teams*, which always wins.
+
+oauth2-proxy's settings are in `oauth2-proxy.yaml`: a settings file is the only
+way to pass Keycloak's name on to Chains (see HOSTING.md, *Show people by
+their name from Keycloak*).
 
 Keycloak's admin console is at http://localhost:8180 (`admin` / `admin`), if you
 want to see how the `chains` client is set up. It matches HOSTING.md step 1.

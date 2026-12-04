@@ -9,7 +9,7 @@ import { dayNum, oooDays, today, workdays } from "../shared/dates";
 import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
-import { display, personById, stale } from "./people";
+import { BY_NAME, display, personById, stale } from "./people";
 import { head, now, strip, type Dict } from "./py";
 import { teamHolidays } from "./holidays";
 import type { Reply } from "./routes";
@@ -107,7 +107,7 @@ function overlap(con: Database, team: number, start: string, end: string, skip: 
 /** The people a sprint's table lists: the team's members now, and anyone else who has SP in it (they moved team). */
 function sprintPeople(con: Database, s: SprintRow): Person[] {
   return con.query(`SELECT * FROM people WHERE team_id=? OR id IN (SELECT person_id FROM capacity WHERE sprint_id=?)
-    ORDER BY CASE WHEN name='' THEN login ELSE name END COLLATE NOCASE`).all(s.team_id, s.id) as Person[];
+    ORDER BY ${BY_NAME}`).all(s.team_id, s.id) as Person[];
 }
 
 /** One person's available SP and flag in a sprint (#106), the one rule every page shows:
