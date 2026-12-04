@@ -114,12 +114,12 @@ tokens follow it: 1-2 grounds, 3-5 component grounds and hover, 6-8 borders,
 |---|---|---|---|
 | `--bg` | Slate | 1 | 2 |
 | `--chrome` | Slate | 2 | 3 |
-| `--pane` | Slate | 3 | 3 |
+| `--pane` | Slate | 3 | 4 |
 | `--raised` (menus, dialogs, panels) | Slate | 1 | 3 |
 | `--raised2` (a band inside them) | Slate | 3 | 4 |
-| `--plan` / `--planb` | Slate | 4 / 9 | 4 / 9 |
+| `--plan` / `--planb` | Slate | 4 / 9 | 5 / 9 |
 | `--hover` | Slate alpha | a4 | a4 |
-| `--line` / `--hair` / `--conc` | Slate | 6 / 7 / 7 | 6 / 7 / 7 |
+| `--line` / `--hair` / `--conc` | Slate | 6 / 7 / 7 | 7 / 8 / 7 |
 | `--rim` (menu, dialog, panel border) | Slate | 7 | 8 |
 | `--edge` (field borders, 3:1) | Slate | 9 | 9 |
 | `--mute` / `--ink` | Slate | 11 / 12 | 11 / 12 |
@@ -146,12 +146,20 @@ step 9 passes in both themes. `--onyel` is light Slate 12 in both themes,
 since safety yellow doesn't change.
 
 Dark mode is tuned to read as calmly as light: the page sits on Slate 2 rather
-than near-black, chrome and bands share step 3, marks use `--mark` (Slate 11),
+than near-black, the chrome on step 3 and panes (bands, cards, table heads) on
+step 4 so surfaces read as layers, rules a step stronger than in light, marks
+use `--mark` (Slate 12, as in light),
 the state colours (`--red`, `--late`, `--ok`, `--doing`) are their step 11
 mixed a fifth of the way to Slate 11 (still 4.5:1, without the pastel neon),
-the sample note is a plain band (`--note`), and the rail turns neutral Slate 1
-with a hairline edge instead of navy. Solid fills stay on step 9 for the main
-action only.
+`--late-soft` is Orange 4 pulled more than halfway to the page (a calm tint, not
+a brown flood), an at-risk chip is solid on that tint instead of dashed
+(`--rk-style`, `--rk-bg`), a picked segment or pressed toggle is a neutral
+`--pick` ground with accent text, the demo banner's text is yellow
+(`--demo-ink`), the sample note is a plain band (`--note`), and the rail turns
+neutral Slate 1 with a hairline edge instead of navy. Solid fills stay on step 9
+for the main action only. In the Calendar, OOO blocks take `--ooo` (Indigo 5)
+with an Indigo 9 border and floating holidays `--ooo-fl` (Grass 5), so they sit
+on the grid; weekends are Slate 5, and the balance's numbers are `--fl-num` ink.
 
 Menus, the legend, dialogs and side panels redefine `--bg`, `--pane` and
 `--chrome` to `--raised` and `--raised2`, so in dark mode they sit a step

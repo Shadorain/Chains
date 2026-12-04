@@ -9,7 +9,7 @@
 .btn.quiet{border-color:transparent;background:none;padding:0 var(--s3)}
 .btn.quiet:hover{background:var(--hover)}
 .btn.quiet:disabled{background:none}
-.btn[aria-pressed=true]{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
+.btn[aria-pressed=true]{background:var(--pick);color:var(--accent);border-color:var(--pick-line)}
 .btn.danger{color:var(--red)}
 .btn.danger:hover{background:var(--red-soft);border-color:var(--red)}
 .btn[data-armed]{background:var(--red);border-color:var(--red);color:var(--onfill)}
@@ -35,7 +35,7 @@
 .seg{display:inline-flex;align-items:center;gap:var(--s1);padding:var(--s1);background:var(--bg);border:1px solid var(--hair);border-radius:var(--r-3)}
 .seg>button{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-width:max-content;min-height:calc(var(--ctl-sm) - 2px);padding:0 var(--s3);border:0;border-radius:var(--r-2);background:none;color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-medium);white-space:nowrap;cursor:pointer}
 .seg>button:hover{color:var(--ink);background:var(--hover)}
-.seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--accent-soft);color:var(--accent);box-shadow:inset 0 0 0 1px var(--accent-line)}
+.seg>button:is([aria-pressed=true],[aria-selected=true]){background:var(--pick);color:var(--accent);box-shadow:inset 0 0 0 1px var(--pick-line)}
 .seg>button:disabled{opacity:.4;cursor:default;background:none}
 
 /* Menu: a popover list under its button, opened, closed and placed by Radix (Menu and Pop in ui/menus.tsx). One family with the
@@ -133,7 +133,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .chip.dir.fdn{background:var(--mark);color:var(--bg)}
 .chip.dir.rpre{border-style:dashed}
 .chip.late{color:var(--late);border:1.5px solid var(--late);font-weight:var(--w-bold)}
-.chip.late.rk{border-style:dashed}
+.chip.late.rk{border-style:var(--rk-style);background:var(--rk-bg)}
 .chip.late.bad{color:var(--red);border-color:var(--red)}
 .chip.st{justify-self:start;padding:var(--s1) var(--s3);font-size:var(--t-sm)}
 .chip.st.active{background:var(--conc)}
