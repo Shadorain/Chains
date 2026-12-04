@@ -43,7 +43,7 @@ describe("CapacityFlagsTest", () => {
       for (const [who, n] of [[MO, 10], [SAM, 5], [PAT, 2]] as const) await as(PAT, "PATCH", `/api/capacity/${sp}/${id[who]}`, { planned_sp: n });
       const t = await table();
       expect(t.sprint.workdays).toBe(9);
-      expect(t.totals).toEqual({ planned_sp: 17, available_sp: 17, completed_sp: 0, flagged: 0 });
+      expect(t.totals).toEqual({ planned_sp: 17, available_sp: 17, completed_sp: 0, flagged: 0, completed_n: 0 });
       expect(await row(ADA)).toEqual([0, null, ""]);
     },
 

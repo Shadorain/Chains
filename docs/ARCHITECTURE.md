@@ -267,8 +267,9 @@ those semantics.
 - **Velocity** (#107, decision 69; `web/src/model/velocity.ts`,
   `surfaces/Velocity.tsx`): the team's numbers are the sprint list's
   `totals`; `velocity()` picks the last 8 ended sprints for the chart, the
-  average completed SP of the last 3, completed ÷ available over them, and
-  the first sprint not ended to plan against. The chart is inline SVG
+  average completed SP of the last 3 with any completed SP entered
+  (`totals.completed_n`), completed ÷ available over them, and the next
+  sprint not started (else the one in progress) to plan against. The chart is inline SVG
   (`niceStep()` for the scale) with a Chart/Table switch. Per person comes
   from `GET /api/velocity` (`can(me, "team", …)`), loaded with the sprints
   only when `can_edit`. Completed SP is `capacity.completed_sp`, so it

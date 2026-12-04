@@ -214,11 +214,17 @@ try {
   // velocity (#107): a chart of the last ended sprints with a table fallback, the average and the next sprint
   ok(A.$$('#vel-chart g[data-sprint]').length === 8 && A.$$('#vel-chart g[data-sprint] rect').length === 24, 'the velocity chart shows planned, available and completed SP for the last 8 sprints');
   const ended = (await api(MO, 'GET', 'sprints')).sprints.filter(s => s.end < today).slice(-3), avg = Math.round(ended.reduce((n, s) => n + s.totals.completed_sp, 0) / ended.length * 10) / 10;
-  ok(A.$('#vel-avg').textContent.startsWith(`Average velocity: ${avg} SP a sprint over the last 3 sprints`) && /^Based on the last 3 sprints, the team completes about [\d.]+ SP\. Sprint \d+ has [\d.]+ SP available after OOO/.test(A.$('#vel-next').textContent), 'the average of the last 3 and a suggestion for the next sprint show: ' + A.$('#vel-next').textContent);
+  ok(A.$('#vel-avg').textContent.startsWith(`Average velocity: ${avg} SP a sprint over the last 3 sprints`) && /^Based on the last 3 sprints, the team completes about [\d.]+ SP\. Sprint 10, the next sprint, has [\d.]+ SP available after OOO/.test(A.$('#vel-next').textContent), 'the average of the last 3 and a suggestion for the next sprint show: ' + A.$('#vel-next').textContent);
   A.$('#vel-table-btn').click(); await sleep(200);
   ok(!A.$('#vel-chart') && A.$$('#vel-table tbody tr').length === 8 && A.$('#vel-table-btn').getAttribute('aria-pressed') === 'true', 'Table shows the same numbers as a table');
   A.$('#vel-chart-btn').click(); await sleep(200);
   ok(!A.$('#vel-people') && D.$$('#vel-people tbody tr').length === 4, 'per-person velocity is for the PM only');
+  // a sprint that ended without completed SP entered shows as not entered yet and stays out of the average
+  const lastEnded = (await api(PAT, 'GET', 'sprints')).sprints.filter(s => s.end < today).at(-1);
+  for (const r of (await api(PAT, 'GET', 'capacity?sprint=' + lastEnded.id)).rows) await api(PAT, 'PATCH', `capacity/${lastEnded.id}/${r.person_id}`, {completed_sp: null});
+  await A.refresh();
+  const prev3 = (await api(MO, 'GET', 'sprints')).sprints.filter(s => s.end < today && s.totals.completed_n > 0).slice(-3), avg2 = Math.round(prev3.reduce((n, s) => n + s.totals.completed_sp, 0) / 3 * 10) / 10;
+  ok(A.$(`#vel-chart g[data-sprint="${lastEnded.name}"]`)?.dataset.entered === 'no' && A.$('#vel-avg').textContent.startsWith(`Average velocity: ${avg2} SP`), `an ended sprint without completed SP shows as not entered and is left out of the average (${avg2})`);
   D.$('#cap-prev').click(); await sleep(600);
   D.commit(capRow(D, ids[SAM]).querySelector('input[data-k=completed_sp]'), '4.5'); await sleep(700);
   const prevT = await api(PAT, 'GET', 'capacity?sprint=' + D.$('#cap-sprint').getAttribute('value'));

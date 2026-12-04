@@ -10,8 +10,9 @@ import { people } from './team';
 
 /** workdays: Mon–Fri from start to end, minus the team's holidays. ext_id and board_id: a tracker's ids, for later. */
 export interface Sprint { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; rev: number; workdays: number }
-/** A sprint's totals; flagged: people whose planned SP is above what's available and not kept (#106). */
-export interface Totals { planned_sp: number; available_sp: number; completed_sp: number; flagged: number }
+/** A sprint's totals; flagged: people whose planned SP is above what's available and not kept (#106); completed_n: how
+ * many people have completed SP entered (#107). */
+export interface Totals { planned_sp: number; available_sp: number; completed_sp: number; flagged: number; completed_n: number }
 export interface Sprints { team_id: number | null; can_edit: boolean; sprints: (Sprint & { totals: Totals })[] }
 /** One person's SP in a sprint; rev 0 until anything is set. ooo_days: their OOO working days in the sprint. From the
  * server's one rule (#106): available_sp (full SP less OOO days, never below 0; base_sp is the full SP when a flag was

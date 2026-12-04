@@ -121,3 +121,4 @@
 .vel-hd{max-width:var(--vel-w)}
 .vel-next{margin-top:calc(-1*var(--s2))}
 .vel-over{color:var(--late)}
+.vel-na{font-weight:var(--w-bold)}

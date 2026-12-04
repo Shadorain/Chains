@@ -138,7 +138,8 @@ export function sprintTable(con: Database, s: SprintRow): Dict {
   });
   const sum = (k: "planned_sp" | "completed_sp" | "available_sp") => rows.reduce((n, r) => n + (r[k] ?? 0), 0);
   return { sprint: sprintJson(con, s), ended, rows,
-    totals: { planned_sp: sum("planned_sp"), available_sp: sum("available_sp"), completed_sp: sum("completed_sp"), flagged: rows.filter(r => r.flag === "open").length } };
+    totals: { planned_sp: sum("planned_sp"), available_sp: sum("available_sp"), completed_sp: sum("completed_sp"), flagged: rows.filter(r => r.flag === "open").length,
+      completed_n: rows.filter(r => r.completed_sp !== null).length } };
 }
 
 /** Each of the sprints' totals, for the sprint list: what the picker, the Calendar button's badge and velocity show. */
