@@ -140,9 +140,6 @@ export function isTimeZone(tz: string): boolean {
   }
 }
 
-/** This runtime's own time zone. */
-export const localTimeZone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone;
-
 /** Today's date in time zone `tz` (this runtime's own when omitted), at instant `at`. */
 export function today(tz?: string, at: Date = new Date()): string {
   const p = new Intl.DateTimeFormat("en-US", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(at);

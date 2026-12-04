@@ -4,6 +4,7 @@
 !bun.lock
 !tsconfig.json
 !server/
+!shared/
 !scripts/
 !web/
 web/node_modules/
