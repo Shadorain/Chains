@@ -4,6 +4,7 @@ import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, wr
 import { join } from "node:path";
 import { CFG } from "./config";
 import { CHANGES_SCHEMA } from "./changes";
+import { OOO_SCHEMA } from "./ooo";
 import { PEOPLE_SCHEMA } from "./people";
 import { dumps, truthy, type Dict } from "./py";
 
@@ -139,6 +140,7 @@ export function initDb(): boolean {
     c.run(INT_SCHEMA);
     c.run(PEOPLE_SCHEMA);
     c.run(CHANGES_SCHEMA);
+    c.run(OOO_SCHEMA);
     // When a version row was first made, so autosave merging can't slide forever.
     addColumn(c, "versions", "created", "REAL");
     // A plan's optional team (#102): a column, not a plan field, so restoring an old version keeps the plan's team.

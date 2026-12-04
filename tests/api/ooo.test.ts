@@ -1,0 +1,141 @@
+// OooTest: the shared OOO calendar (#103) with demo sign-in's sample people: who sees and changes whose OOO, the
+// change log and revisions (#135), and the sample OOO.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
+
+const ADA = "ada@demo.example", PAT = "pat@demo.example", MO = "mo@demo.example", SAM = "sam@demo.example", NIA = "new@demo.example";
+
+describe("OooTest", () => {
+  let tmp: string;
+  let srv: Server;
+  let port: number;
+  const id: Record<string, number> = {};
+  let dp = 0, web = 0, mine = 0;
+
+  beforeAll(async () => {
+    tmp = tempDir();
+    srv = await startServer(tmp, ["--demo-users"]);
+    port = srv.port;
+  });
+
+  afterAll(async () => {
+    await stopServer(srv);
+    removeDir(tmp);
+  });
+
+  const call = (who: string, method: string, path: string, body?: Json) => request(port, method, path, body, { "X-Demo-User": who });
+  async function as(who: string, method: string, path: string, body?: Json): Promise<Json> {
+    const [code, r] = await call(who, method, path, body);
+    expect([code < 300, r]).toEqual([true, r]);
+    return r;
+  }
+  const seq = async () => (await as(ADA, "GET", "/api/team/changes")).seq as number;
+  const RANGE = "from=2030-01-01&to=2030-12-31";
+
+  inOrder({
+    async test_1_sample_ooo_and_who_is_out_today() {
+      for (const p of await as(ADA, "GET", "/api/people")) id[p.login] = p.id;
+      dp = (await as(ADA, "GET", "/api/me")).team.id;
+      const h = await as(MO, "GET", "/api/health");
+      const r = await as(MO, "GET", `/api/ooo?from=${h.today}&to=${h.today}`);
+      expect([r.team_id, r.today, r.out_today]).toEqual([dp, h.today, 1]);
+      expect(r.ooo.map((o: Json) => [o.person_id, o.start, o.note])).toEqual([[id[SAM], h.today, "Training"]]);
+      // a row per member of the team; a member may edit only their own
+      expect(r.people.map((p: Json) => [p.name, p.can_edit])).toEqual([["Ada Admin", false], ["Mo Member", true], ["Pat Manager", false], ["Sam Member", false]]);
+      expect((await as(PAT, "GET", "/api/ooo")).people.every((p: Json) => p.can_edit)).toBe(true);
+    },
+
+    async test_2_members_add_and_change_their_own() {
+      const s = await seq();
+      const o = await as(MO, "POST", "/api/ooo", { start: "2030-03-04", end: "2030-03-08", note: "  Vacation " });
+      expect(o).toMatchObject({ person_id: id[MO], start: "2030-03-04", end: "2030-03-08", note: "Vacation", rev: 1 });
+      mine = o.id;
+      const e = await as(MO, "PATCH", `/api/ooo/${mine}`, { end: "2030-03-06", rev: 1 });
+      expect([e.start, e.end, e.note, e.rev]).toEqual(["2030-03-04", "2030-03-06", "Vacation", 2]);
+      expect(await seq()).toBe(s + 2);
+      const r = await as(SAM, "GET", `/api/ooo?${RANGE}`);
+      expect(r.ooo.map((o: Json) => o.id)).toEqual([mine]);
+    },
+
+    async test_3_members_cannot_change_someone_elses() {
+      const s = await seq();
+      const [c1, r1] = await call(SAM, "POST", "/api/ooo", { person_id: id[MO], start: "2030-04-01", end: "2030-04-01" });
+      expect([c1, r1.error]).toEqual([403, "Only an admin, the team's PM or the person themselves can change their OOO"]);
+      expect((await call(SAM, "PATCH", `/api/ooo/${mine}`, { note: "x" }))[0]).toBe(403);
+      expect((await call(SAM, "DELETE", `/api/ooo/${mine}`, {}))[0]).toBe(403);
+      expect(await seq()).toBe(s);
+    },
+
+    async test_4_the_pm_and_an_admin_change_anyones_in_the_team() {
+      const o = await as(PAT, "POST", "/api/ooo", { person_id: id[SAM], start: "2030-05-01", end: "2030-05-01", note: "Sick" });
+      await as(PAT, "PATCH", `/api/ooo/${o.id}`, { note: "Out sick" });
+      await as(ADA, "DELETE", `/api/ooo/${o.id}`, {});
+      const h = await as(PAT, "GET", `/api/team/history?team=${dp}&limit=3`);
+      expect(h.map((c: Json) => c.summary)).toEqual([
+        "Ada Admin removed Sam Member's OOO May 1, 2030 (Out sick)",
+        "Pat Manager changed Sam Member's OOO from May 1, 2030 (Sick) to May 1, 2030 (Out sick)",
+        "Pat Manager marked Sam Member out May 1, 2030 (Sick)",
+      ]);
+      const own = await as(PAT, "GET", `/api/team/history?team=${dp}&limit=10`);
+      expect(own.some((c: Json) => c.summary === "Mo Member marked themselves out Mar 4 to 8, 2030 (Vacation)")).toBe(true);
+    },
+
+    async test_5_people_only_see_their_own_team() {
+      web = (await as(ADA, "POST", "/api/teams", { name: "Web" })).id;
+      await as(ADA, "PATCH", `/api/people/${id[SAM]}`, { team_id: web, role: "pm" });
+      // Sam, now the PM of Web, can't see or change Data platform's OOO
+      const r = await as(SAM, "GET", `/api/ooo?${RANGE}`);
+      expect([r.team_id, r.people.map((p: Json) => p.name), r.ooo]).toEqual([web, ["Sam Member"], []]);
+      expect((await call(SAM, "GET", `/api/ooo?team=${dp}`))[0]).toBe(403);
+      expect((await call(SAM, "PATCH", `/api/ooo/${mine}`, { note: "x" }))[0]).toBe(404);
+      expect((await call(SAM, "POST", "/api/ooo", { person_id: id[MO], start: "2030-04-01", end: "2030-04-01" }))[0]).toBe(403);
+      // nor is told about their changes
+      const s = await seq();
+      await as(MO, "PATCH", `/api/ooo/${mine}`, { note: "Holiday" });
+      expect((await as(SAM, "GET", `/api/team/changes?since=${s}`)).changes).toEqual([]);
+      expect((await as(PAT, "GET", `/api/team/changes?since=${s}`)).changes.map((c: Json) => c.kind)).toEqual(["ooo"]);
+      // an admin may look at any team
+      expect((await as(ADA, "GET", `/api/ooo?team=${web}`)).team_id).toBe(web);
+      // someone with no team sees only themselves
+      expect((await as(NIA, "GET", "/api/ooo")).people.map((p: Json) => p.name)).toEqual(["Nia Newcomer"]);
+      const nia = await as(NIA, "POST", "/api/ooo", { start: "2030-06-03", end: "2030-06-03" });
+      // with no team, Nia still hears of an admin's change to her own OOO
+      const s2 = await seq();
+      await as(ADA, "PATCH", `/api/ooo/${nia.id}`, { note: "Sick" });
+      expect((await as(NIA, "GET", `/api/team/changes?since=${s2}`)).changes.map((c: Json) => c.kind)).toEqual(["ooo"]);
+      // "out today" counts the asker's own team, whichever team an admin is looking at: Sam (out today) is in Web now
+      const day = (await as(ADA, "GET", "/api/health")).today;
+      expect((await as(ADA, "GET", `/api/ooo?team=${web}&from=${day}&to=${day}`)).out_today).toBe(0);
+      expect((await as(SAM, "GET", `/api/ooo?from=${day}&to=${day}`)).out_today).toBe(1);
+    },
+
+    async test_6_a_stale_rev_gets_409_with_the_current_record() {
+      const cur = (await as(MO, "GET", `/api/ooo?${RANGE}`)).ooo.find((o: Json) => o.id === mine);
+      const [code, r] = await call(PAT, "PATCH", `/api/ooo/${mine}`, { note: "Old", rev: cur.rev - 1 });
+      expect([code, r.error, r.updated_by, r.current.note, r.current.rev]).toEqual([409, "conflict", "Mo Member", "Holiday", cur.rev]);
+      expect((await call(PAT, "DELETE", `/api/ooo/${mine}`, { rev: cur.rev - 1 }))[0]).toBe(409);
+    },
+
+    async test_7_bad_input() {
+      const bad = async (b: Json, msg: string) => expect(await call(MO, "POST", "/api/ooo", b)).toEqual([400, { error: msg }]);
+      await bad({ start: "2030-02-30", end: "2030-03-01" }, "start must be a date, YYYY-MM-DD");
+      await bad({ start: "2030-03-02", end: "2030-03-01" }, "end can't be before start");
+      await bad({ start: "2030-01-01", end: "2031-01-02" }, "OOO can cover at most 366 days");
+      await bad({ start: "2030-03-05", end: "2030-03-10" }, "That overlaps OOO already marked from 2030-03-04 to 2030-03-06");
+      await bad({ start: "2030-07-01", end: "2030-07-01", note: 5 }, "note must be text");
+      expect((await call(MO, "POST", "/api/ooo", { person_id: 9999, start: "2030-07-01", end: "2030-07-01" }))[0]).toBe(404);
+      expect((await call(MO, "GET", "/api/ooo?from=2030-02-01&to=2030-01-01"))[0]).toBe(400);
+    },
+  }, test);
+
+  test("without a sign-in there is no OOO", async () => {
+    const t = tempDir();
+    const s = await startServer(t);
+    try {
+      expect(await request(s.port, "GET", "/api/ooo")).toEqual([404, { error: "OOO needs a sign-in proxy (--trust-user-header)" }]);
+    } finally {
+      await stopServer(s);
+      removeDir(t);
+    }
+  });
+});

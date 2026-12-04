@@ -26,6 +26,7 @@ shared/**/*.test.ts    Unit tests for the shared modules (bun test)
 web/test/              Golden tests (the TS model against the classic model frozen in web/test/classic/), style tests
 tests/api/             The API contract suite: black-box HTTP tests against the server as a subprocess, with fake trackers (bun test; dev-only)
 tests/ui/smoke.mjs     jsdom smoke test of the page against a real server (dev-only, npm)
+tests/ui/smoke-team.mjs  The same with demo sign-in, as several people: People & teams, the Calendar
 tests/visual/shoot.ts  Screenshot comparison between two servers (dev-only)
 deploy/                systemd unit, launchd plist, Windows logon task
 docs/                  This file, DECISIONS.md, BACKLOG.md, DESIGN.md, design-gallery.html
@@ -171,9 +172,9 @@ those semantics.
     added since. Extend it by appending a step with a new key; never edit,
     rename or reorder a shipped one. `DEMO_PEOPLE` (id, name, intended role
     and team) and `DEMO_TEAM` are the sample people; the `people` step writes
-    them as people and team rows with their roles (#102). #103 and #105
-    append steps for sample OOO and sprints with planned and completed SP,
-    keyed to those people's ids.
+    them as people and team rows with their roles (#102); `ooo` adds sample
+    OOO around the day it ran (Sam out that day, Mo the next week, Pat the
+    week after) (#103). #105 appends sprints with planned and completed SP.
 - **People and teams** (#102, decisions 62 and 63; `server/people.ts`,
   `server/access.ts`): with a sign-in, `handleAny()` runs `signIn()` in its
   own short transaction before routing: it finds the person by sign-in id or
@@ -208,6 +209,20 @@ those semantics.
   plans' `POLL_MS` while the tab is visible and reloads the lists when it
   moves (and bumps `teamSeq`, which reloads *Recent changes*); edits send each
   record's `rev`, and a 409 becomes a toast naming who saved first.
+- **OOO** (#103, decision 65; `server/ooo.ts`, `web/src/state/ooo.ts`,
+  `surfaces/Calendar.tsx`, `surfaces/Ooo.tsx`): `ooo(id, person_id, start,
+  "end", note, created_by, created, updated, rev)`, both ends included,
+  `YYYY-MM-DD` in the server's time zone. `GET /api/ooo?from=&to=[&team=]`
+  returns `{team_id, today, from, to, out_today, people, ooo}`: the rows of
+  the asker's team (an admin may name any; someone with no team gets only
+  themselves), each person with `can_edit` (`can(me, "self", …)`), and the
+  entries overlapping the range. `POST /api/ooo {person_id, start, end,
+  note}`, `PATCH`/`DELETE /api/ooo/{id}` with `rev`; an entry may not overlap
+  another of the same person's. Each is a `KINDS.ooo` change in the team's
+  log. On the page, the rail's *Calendar* button (above your name, behind a
+  sign-in) sets view state `calendar`, and `App` shows `Calendar` instead of
+  `Main`; opening a plan or a release clears it. `state/ooo.ts` loads the
+  month picked whenever `people` loads, so it is live the same way.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`

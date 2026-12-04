@@ -517,6 +517,9 @@ non-integer `base_rev` gets 400.
 | PATCH / DELETE | `/api/teams/{id}` | Rename `{name, rev}` (its PM or an admin) / delete `{rev}` (admins); its people and plans are left with no team; 409 as for people |
 | GET | `/api/team/changes?since=` | Behind a sign-in: the change counter `{seq, changes}`; with `since`, the changes you may see after it (`{seq, at, kind, record_id, team_id}`) |
 | GET | `/api/team/history?team=&limit=&before=` | A team's changes, newest first, for its PM or an admin (every team's without `team`): `{seq, at, by, kind, record_id, team_id, before, after, summary}`; 403 for anyone else |
+| GET | `/api/ooo?from=&to=&team=` | Behind a sign-in: your team's calendar (an admin may name any `team`) from `from` to `to` (at most 366 days; default today): `{team_id, today, from, to, out_today, people, ooo}`, `people` with `can_edit`, `ooo` entries `{id, person_id, start, end, note, rev}`; 403 for another team |
+| POST | `/api/ooo` | Add OOO `{person_id, start, end, note}` (`person_id` defaults to you); yourself, your team's PM or an admin; 400 when it overlaps that person's OOO |
+| PATCH / DELETE | `/api/ooo/{id}` | Change `{start, end, note, rev}` (any of them) / delete `{rev}`; 403 as for adding; 409 as for people |
 | GET | `/api/integrations` | `{enabled, admin, admin_ok, admin_locked, admin_from, items}`: `admin_from` is `flag`, `file` or `env`, where the admin token was set; `admin_locked` is true while this computer is locked out after too many wrong tokens (a settings PUT then gets 429); each tracker's settings (with `deployment`, `deployments`) and `has_token`, never the token |
 | PUT | `/api/integrations/{kind}` | Save settings (`enabled`, `deployment` `cloud`/`server`, `base_url`, `email`, `token`, `can_write`, `can_create`, `interval`, …); needs `X-Admin-Token`. Cloud refuses `insecure`, `allow_http` and `ca_file` |
 | POST | `/api/integrations/{kind}/test` | Try the saved settings; 409 while the integration is off |

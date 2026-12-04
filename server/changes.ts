@@ -39,7 +39,22 @@ const KINDS: Record<string, Kind> = {
   } },
   team: { directory: true, describe: (who, b, a) => (!b ? `${who} added team ${String(a!.name)}` : !a ? `${who} deleted team ${String(b.name)}`
     : `${who} renamed team ${String(b.name)} to ${String(a.name)}`) },
+  // "Pat marked Mo out Dec 1 to Dec 5, 2026 (Vacation)"; your own OOO reads "their".
+  ooo: { directory: false, describe: (who, b, a, _team, self) => {
+    const r = (a ?? b)!, whose = (x: Dict) => (self ? "their" : `${String(x.name)}'s`);
+    if (!b) return `${who} marked ${self ? "themselves" : String(r.name)} out ${span(r)}`;
+    if (!a) return `${who} removed ${whose(b)} OOO ${span(b)}`;
+    return `${who} changed ${whose(a)} OOO from ${span(b)} to ${span(a)}`;
+  } },
 };
+
+const DAY = new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", year: "numeric", timeZone: "UTC" });
+/** An OOO record's days and note as History words them: "Dec 1 to Dec 5, 2026 (Vacation)". */
+function span(r: Dict): string {
+  const s = String(r.start), e = String(r.end), d = (x: string) => new Date(x + "T00:00:00Z");
+  const days = s === e ? DAY.format(d(s)) : DAY.formatRange(d(s), d(e)).replace(/\s*[–-]\s*/, " to ");
+  return days + (typeof r.note === "string" && r.note ? ` (${r.note})` : "");
+}
 
 interface ChangeRow { seq: number; team_id: number | null; at: number; person_id: number | null; kind: string; record_id: string; before: string | null; after: string | null }
 
@@ -61,7 +76,10 @@ const latest = (con: Database) => (con.query("SELECT COALESCE(MAX(seq), 0) n FRO
 
 function visible(me: Person, r: ChangeRow): boolean {
   if (KINDS[r.kind]?.directory) return true;
-  return canSee(me, { team_id: r.team_id, person_id: r.person_id }) || (r.before !== null && canSee(me, { team_id: (loads(r.before) as Dict).team_id as number | null }));
+  const before = r.before === null ? null : loads(r.before) as Dict, after = r.after === null ? null : loads(r.after) as Dict;
+  // A record that belongs to someone (their OOO) is theirs to see changed, whoever changed it.
+  if ((after ?? before)?.person_id === me.id) return true;
+  return canSee(me, { team_id: r.team_id, person_id: r.person_id }) || (before !== null && canSee(me, { team_id: before.team_id as number | null }));
 }
 
 /** /api/team/changes and /api/team/history. null for any other path. names: person id to display name. */
@@ -99,7 +117,8 @@ export function routeChanges(method: string, p: string[], q: Map<string, string>
       const before = r.before === null ? null : loads(r.before) as Dict, after = r.after === null ? null : loads(r.after) as Dict;
       const who = r.person_id === null ? "The server" : names(r.person_id);
       return { seq: r.seq, at: r.at, by: r.person_id === null ? null : who, kind: r.kind, record_id: r.record_id, team_id: r.team_id, before, after,
-        summary: KINDS[r.kind]?.describe(who, before, after, teamName, r.person_id !== null && String(r.person_id) === r.record_id) ?? `${who} changed a ${r.kind}` };
+        // self: the change was to the changer's own record (a person's own row, or their own OOO).
+        summary: KINDS[r.kind]?.describe(who, before, after, teamName, r.person_id !== null && (r.kind === "person" ? String(r.person_id) === r.record_id : (after ?? before)?.person_id === r.person_id)) ?? `${who} changed a ${r.kind}` };
     }), 200];
   }
   return null;

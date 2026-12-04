@@ -1,0 +1,168 @@
+// UI smoke test of the team features behind a sign-in, in jsdom against a real server started with --demo-users, so
+// the page acts as the sample people (DECISIONS 61). smoke.mjs covers the page without a sign-in. Two pages signed in
+// as different people check that one's changes reach the other without a reload.
+//   cd tests/ui && npm ci --ignore-scripts && node smoke-team.mjs
+// Server: as smoke.mjs (bun run server/main.ts after building web/dist, or PLANNER_SERVER_CMD).
+import {JSDOM} from 'jsdom';
+import {spawn, spawnSync} from 'node:child_process';
+import {existsSync, mkdtempSync, rmSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join, dirname, resolve} from 'node:path';
+import {fileURLToPath} from 'node:url';
+import net from 'node:net';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const freePort = () => new Promise(r => {const s = net.createServer().listen(0, () => {const p = s.address().port; s.close(() => r(p))})});
+const port = await freePort();
+const data = mkdtempSync(join(existsSync('/dev/shm') ? '/dev/shm' : tmpdir(), 'planner-ui-team-'));
+const bun = process.env.BUN || 'bun', env = {...process.env, PLANNER_QUIET: '1', BUN_OFFLOAD: '0'};
+let cmd = (process.env.PLANNER_SERVER_CMD || '').split(/\s+/).filter(Boolean);
+if (!cmd.length) {
+  if (spawnSync(bun, [join(ROOT, 'web', 'scripts', 'build.ts')], {env, stdio: 'inherit'}).status !== 0) throw new Error('web build failed');
+  cmd = [bun, 'run', join(ROOT, 'server', 'main.ts')];
+} else if (cmd[0].includes('/')) cmd[0] = resolve(cmd[0]);
+const srv = spawn(cmd[0], [...cmd.slice(1), '--port', String(port), '--data', data, '--demo-users'], {cwd: ROOT, env, stdio: 'ignore'});
+const origin = `http://127.0.0.1:${port}/`;
+const MO = 'mo@demo.example', PAT = 'pat@demo.example', SAM = 'sam@demo.example';
+const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+let fails = 0;
+const errors = [];
+const ok = (cond, msg) => {console.log((cond ? 'ok   ' : 'FAIL ') + msg); if (!cond) fails++};
+const api = async (who, method, p, body) => (await fetch(origin + 'api/' + p, {method, headers: {'Content-Type': 'application/json', 'X-Demo-User': who}, body: body && JSON.stringify(body)})).json();
+
+/** A page signed in as `who` (the demo switcher's last choice in this browser). */
+async function page(who, html) {
+  let loaded;
+  const dom = new JSDOM(html, {url: origin, runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, beforeParse(w) {
+    w.ResizeObserver = class {observe() {} unobserve() {} disconnect() {}};
+    w.Element.prototype.scrollIntoView = () => {}; w.scrollTo = () => {}; w.scrollBy = () => {};
+    w.Element.prototype.hasPointerCapture = () => false; w.Element.prototype.releasePointerCapture = () => {};
+    w.PointerEvent = class extends w.MouseEvent {constructor(t, o = {}) {super(t, o); this.pointerType = o.pointerType ?? 'mouse'; this.pointerId = o.pointerId ?? 1}};
+    w.fetch = (u, o) => fetch(new URL(u, origin), o);
+    w.localStorage.setItem('planner.demo', who);
+    w.localStorage.setItem('planner.theme', 'light');
+    w.addEventListener('error', e => errors.push(e.message));
+    w.onunhandledrejection = e => errors.push(String(e.reason && e.reason.stack || e.reason));
+    const ce = w.console.error; w.console.error = (...a) => {errors.push(a.map(String).join(' ')); ce(...a)};
+    loaded = new Promise(r => w.addEventListener('load', r));
+  }});
+  await loaded; await sleep(1200);
+  const w = dom.window, d = w.document, $ = s => d.querySelector(s), $$ = s => [...d.querySelectorAll(s)];
+  const ptr = (el, type, o = {}) => el.dispatchEvent(new w.PointerEvent(type, {bubbles: true, cancelable: true, button: 0, ...o}));
+  const setVal = (el, v) => Object.getOwnPropertyDescriptor(w.HTMLInputElement.prototype, 'value').set.call(el, v);
+  const typeTo = (el, v) => {el.focus(); setVal(el, v); el.dispatchEvent(new w.Event('input', {bubbles: true}))};
+  const commit = (el, v) => {el.focus(); setVal(el, v); el.dispatchEvent(new w.Event('change', {bubbles: true}))};
+  const pick = async (el, v) => {el.click(); await sleep(40); const o = $$('.sel-m [role=option]').find(o => o.dataset.v === v); o.click(); await sleep(600)};
+  // The page checks for others' changes on a timer and at once when it becomes visible again.
+  const refresh = async () => {d.dispatchEvent(new w.Event('visibilitychange')); await sleep(700)};
+  const row = id => $(`#ooo-grid tr[data-person="${id}"]`);
+  const block = (id, text) => [...(row(id)?.querySelectorAll('.ooo-b') ?? [])].find(b => b.textContent === text);
+  return {w, d, $, $$, ptr, typeTo, commit, pick, refresh, row, block, close: () => w.close()};
+}
+
+try {
+  for (let i = 0; i < 100; i++) {try {if ((await fetch(origin + 'api/health')).ok) break} catch {} await sleep(100)}
+  const html = await (await fetch(origin)).text();
+  const ids = Object.fromEntries((await api(MO, 'GET', 'people')).map(p => [p.login, p.id]));
+  const today = (await api(MO, 'GET', 'health')).today;
+  const A = await page(MO, html);
+  const {$, $$} = A;
+
+  // switching people and the People & teams page (#102)
+  ok($('#me-n').textContent === 'Mo Member' && $('#demo-bar'), 'the page signs in as the person picked last, with the demo warning');
+  await A.pick($('#demo-as'), SAM);
+  ok($('#me-n').textContent === 'Sam Member', 'switching person in Signed in as changes who you are');
+  await A.pick($('#demo-as'), MO);
+  $('#app-set').click(); await sleep(400);
+  $('#ap-tab-people').dispatchEvent(new A.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await sleep(300);
+  ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 5, 'People & teams lists everyone and says who you are');
+  ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
+  $('#ap-x').click(); await sleep(200);
+
+  // the Calendar button (#103)
+  const kids = [...$('.rail-ft').children], cal = $('#cal-btn');
+  ok(cal && kids.indexOf(cal) + 1 === kids.findIndex(k => k.contains($('#acct-btn'))), 'the Calendar button sits directly above your name');
+  ok(cal.getAttribute('aria-label') === 'Calendar, 1 out today', 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
+  cal.focus(); await sleep(60);
+  ok($('.tip')?.textContent === '1 out today', 'its tooltip says "1 out today"');
+  cal.blur(); cal.click(); await sleep(300);
+  ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
+  ok($('#cal-tab-ooo').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the OOO tab shows this month');
+  ok($$('#ooo-grid tbody tr').map(r => r.querySelector('th').textContent).join() === 'Ada Admin,Mo Member (you),Pat Manager,Sam Member', 'one row per person in my team');
+  ok($$('#ooo-grid thead th.wk').length >= 8 && $('#ooo-grid thead th.tdy')?.dataset.date === today, 'weekends are shaded and today is marked');
+  ok(A.block(ids[SAM], 'Training'), 'the sample OOO shows: Sam is out today');
+  ok($$('#ooo-grid tr.can').map(r => +r.dataset.person).join() === String(ids[MO]), 'a member can change only their own row');
+  for (let i = 0; i < 12 && !$('#cal-month').textContent.startsWith('December'); i++) {$('#cal-next').click(); await sleep(250)}
+  ok($$('#ooo-grid thead th.hol').some(th => /, Christmas Day$/.test(th.getAttribute('aria-label'))), 'holidays are marked: Christmas Day in December');
+  $('#cal-today').click(); await sleep(250);
+  ok($('#cal-month').textContent.endsWith(today.slice(0, 4)) && $('#ooo-grid thead th.tdy'), 'Today goes back to this month');
+  $('#cal-next').click(); await sleep(250); $('#cal-next').click(); await sleep(300);
+  const days = $$('#ooo-grid thead th[data-date]').map(th => th.dataset.date);
+  const mon = days.find(x => new Date(x + 'T00:00:00Z').getUTCDay() === 1 && x.slice(8) <= '07'), wed = days[days.indexOf(mon) + 2];
+
+  // adding with the form
+  $('#ooo-add').click(); await sleep(200);
+  ok($('#ooo-dlg') && !$('#ooo-who'), 'Add OOO opens a form; a member adds only their own');
+  A.commit($('#ooo-start'), mon); A.commit($('#ooo-end'), wed); A.typeTo($('#ooo-note'), 'Vacation'); await sleep(50);
+  ok($('#ooo-days').textContent.startsWith('3 working days'), 'the form counts working days: ' + $('#ooo-days').textContent);
+  $('#ooo-save').click(); await sleep(600);
+  const vac = A.block(ids[MO], 'Vacation');
+  ok(!$('#ooo-dlg') && vac && vac.closest('td').colSpan === 3, 'saving adds a block over the days');
+
+  // adding by dragging
+  const fri = days[days.indexOf(mon) + 4], thu = days[days.indexOf(mon) + 3], cell = x => A.row(ids[MO]).querySelector(`td[data-date="${x}"]`);
+  // React applies the drag's start in a microtask, as a browser's next pointer event would come after it.
+  A.ptr(cell(thu), 'pointerdown'); await sleep(20); A.ptr(cell(thu), 'pointerout', {relatedTarget: cell(fri)}); A.ptr(cell(fri), 'pointerover', {relatedTarget: cell(thu)}); await sleep(50);
+  ok(cell(fri).classList.contains('drag') && cell(thu).classList.contains('drag'), 'dragging across my row marks the days');
+  A.ptr(cell(fri), 'pointerup'); await sleep(200);
+  ok($('#ooo-start')?.value === thu && $('#ooo-end')?.value === fri, 'letting go opens the form with those days');
+  A.typeTo($('#ooo-note'), 'Training'); $('#ooo-save').click(); await sleep(600);
+  ok(A.block(ids[MO], 'Training'), 'and saving adds them');
+
+  // editing and deleting
+  A.block(ids[MO], 'Training').click(); await sleep(200);
+  ok($('#ooo-h').textContent === 'Change Mo Member\'s OOO' && $('#ooo-del'), 'a click on my block opens it to change or delete');
+  A.typeTo($('#ooo-note'), 'Course'); $('#ooo-save').click(); await sleep(600);
+  ok(A.block(ids[MO], 'Course') && !A.block(ids[MO], 'Training'), 'changing the note saves');
+  A.block(ids[MO], 'Course').click(); await sleep(200); $('#ooo-del').click(); await sleep(600);
+  ok(!$('#ooo-dlg') && !A.block(ids[MO], 'Course'), 'Delete removes it');
+
+  // a second person: the PM, live updates both ways (#135)
+  const B = await page(PAT, html);
+  B.$('#cal-btn').click(); await sleep(200); B.$('#cal-next').click(); await sleep(250); B.$('#cal-next').click(); await sleep(400);
+  ok(B.block(ids[MO], 'Vacation') && B.$$('#ooo-grid tr.can').length === 4, 'the PM sees Mo\'s OOO and can change anyone\'s in the team');
+  B.block(ids[MO], 'Vacation').click(); await sleep(200);
+  B.typeTo(B.$('#ooo-note'), 'Out sick'); B.$('#ooo-save').click(); await sleep(600);
+  await A.refresh();
+  ok(A.block(ids[MO], 'Out sick'), 'the PM\'s change shows on Mo\'s page without a reload');
+  $('#ooo-add').click(); await sleep(200);
+  A.commit($('#ooo-start'), days[days.indexOf(mon) + 7]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 7]); A.typeTo($('#ooo-note'), 'Dentist'); $('#ooo-save').click(); await sleep(600);
+  await B.refresh();
+  ok(B.block(ids[MO], 'Dentist'), 'Mo\'s new OOO shows on the PM\'s page without a reload');
+  await api(PAT, 'PATCH', 'people/' + ids[MO], {name: 'Mo M'});
+  await A.refresh();
+  ok(A.row(ids[MO]).querySelector('th').textContent === 'Mo M (you)', 'a name the PM changed shows on Mo\'s calendar without a reload');
+  B.close();
+
+  // an admin's team pick doesn't stay with the next person signed in
+  await api('ada@demo.example', 'POST', 'teams', {name: 'Web'});
+  await A.pick($('#demo-as'), 'ada@demo.example'); await sleep(400);
+  await A.pick($('#cal-team'), String((await api('ada@demo.example', 'GET', 'teams')).find(t => t.name === 'Web').id));
+  ok($$('#ooo-grid tbody tr').length === 0, 'an admin can look at another team\'s calendar');
+  await A.pick($('#demo-as'), MO); await sleep(400);
+  ok($$('#ooo-grid tbody tr').length === 4 && !/Couldn't load/.test($('#toast').textContent), 'switching person goes back to their own team');
+
+  // picking a plan switches back
+  $('#plans [data-plan]').click(); await sleep(500);
+  ok(!$('#calendar') && $('#views') && !$('#cal-btn').hasAttribute('aria-current'), 'picking a plan in the sidebar switches back to it');
+
+  ok(errors.length === 0, 'no script errors' + (errors.length ? ': ' + errors.join(' | ') : ''));
+  A.close();
+} catch (e) {
+  console.log('FAIL crashed: ' + (e.stack || e)); fails++;
+} finally {
+  srv.kill(); rmSync(data, {recursive: true, force: true});
+}
+console.log(fails ? `\n${fails} failed` : '\nall passed');
+process.exit(fails ? 1 : 0);
