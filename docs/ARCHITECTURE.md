@@ -174,7 +174,9 @@ those semantics.
     and team) and `DEMO_TEAM` are the sample people; the `people` step writes
     them as people and team rows with their roles (#102); `ooo` adds sample
     OOO around the day it ran (Sam out that day, Mo the next week, Pat the
-    week after) (#103). #105 appends sprints with planned and completed SP.
+    week after) (#103); `sprints` adds ten two-week sprints, the current
+    one ninth, with planned SP for everyone and completed SP for those that
+    have ended (#105).
 - **People and teams** (#102, decisions 62 and 63; `server/people.ts`,
   `server/access.ts`): with a sign-in, `handleAny()` runs `signIn()` in its
   own short transaction before routing: it finds the person by sign-in id or
@@ -237,6 +239,19 @@ those semantics.
   month changes, and `overridesOf()` feeds the same `holidays()` and
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
+- **Sprints and capacity** (#105, decision 67; `server/sprints.ts`,
+  `web/src/state/sprints.ts`, `surfaces/Capacity.tsx`): `sprints(id,
+  team_id, name, start, end, ext_id, board_id, created, updated, rev)` and
+  `capacity(sprint_id, person_id, planned_sp, completed_sp, ext_id,
+  updated_by, updated, rev)`, keyed on the pair. A team's sprints never
+  share a day. `sprintTable(con, sprint)` builds the Capacity tab's table:
+  the team's members (and anyone else with SP in the sprint), each with
+  `oooDays()` of their OOO over the sprint and `teamHolidays()`, and the
+  totals; the sprint's `workdays` come from `workdays()` the same way.
+  Changes need `can(me, "team", …)` and log `KINDS.sprint` and
+  `KINDS.capacity` (record id `sprint:person`). On the page,
+  `state/sprints.ts` loads the list and the picked sprint's table whenever
+  `people` loads, so it is live like OOO; `calTab` picks the Calendar tab.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`

@@ -7,6 +7,7 @@ import { CHANGES_SCHEMA } from "./changes";
 import { HOLIDAYS_SCHEMA } from "./holidays";
 import { OOO_SCHEMA } from "./ooo";
 import { PEOPLE_SCHEMA } from "./people";
+import { SPRINTS_SCHEMA } from "./sprints";
 import { dumps, truthy, type Dict } from "./py";
 
 const SCHEMA = `
@@ -143,6 +144,7 @@ export function initDb(): boolean {
     c.run(CHANGES_SCHEMA);
     c.run(OOO_SCHEMA);
     c.run(HOLIDAYS_SCHEMA);
+    c.run(SPRINTS_SCHEMA);
     // When a version row was first made, so autosave merging can't slide forever.
     addColumn(c, "versions", "created", "REAL");
     // A plan's optional team (#102): a column, not a plan field, so restoring an old version keeps the plan's team.

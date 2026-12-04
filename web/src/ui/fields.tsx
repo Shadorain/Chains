@@ -89,7 +89,7 @@ export function NumberField({ value, onInput, onCommit, min, max, step = 1, onFo
     <button type="button" className={'numf-b' + (d < 0 ? ' dn' : '')} tabIndex={-1} aria-hidden="true" disabled={off || rest.disabled}
       onPointerDown={e => { e.preventDefault(); onFocus?.() }} onClick={() => bump(d)}><Ico n={icon} /></button>;
   return <span className={'numf' + (className ? ' ' + className : '')}>
-    <input {...rest} ref={ref} type="text" role="spinbutton" inputMode="numeric" defaultValue={value} aria-valuenow={value !== '' && Number.isFinite(n) ? n : undefined}
+    <input {...rest} ref={ref} type="text" role="spinbutton" inputMode={Number.isInteger(step) ? 'numeric' : 'decimal'} defaultValue={value} aria-valuenow={value !== '' && Number.isFinite(n) ? n : undefined}
       aria-valuemin={min} aria-valuemax={max} onFocus={onFocus} onKeyDown={key} onChange={e => onInput?.(e.currentTarget.value)}
       onBlur={e => { const el = e.currentTarget, s = settle(el.value); if (s !== el.value) { el.value = s; onInput?.(s) } restore() }} />
     {stepper(-1, 'minus', atMin)}{stepper(1, 'plus', atMax)}
