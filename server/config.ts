@@ -25,6 +25,8 @@ export const CFG = {
   user_header: "",
   /** --users: lower-cased sign-in name -> display name. */
   users: new Map<string, string>(),
+  /** --demo-users: user_header is the page's X-Demo-User, and only the sample people's ids are accepted. */
+  demo: false,
 };
 
 export interface Args {
@@ -42,6 +44,7 @@ export interface Args {
   integrations_sync_gap: number;
   trust_user_header: string;
   users: string;
+  demo_users: boolean;
 }
 
 interface Opt { flag: string; key: keyof Args | "help"; kind: "str" | "int" | "bool" | "help"; def: string | boolean; help?: string }
@@ -81,6 +84,9 @@ function options(root: string): Opt[] {
     { flag: "--users", key: "users", kind: "str", def: env("PLANNER_USERS", ""),
       help: "With --trust-user-header: a JSON file of sign-in names to display names, "
         + "{\"alex@agency.mil\": \"Alex Kim\"}; anyone not in it is shown by their sign-in name" },
+    { flag: "--demo-users", key: "demo_users", kind: "bool", def: process.env.PLANNER_DEMO_USERS === "1",
+      help: "For review and tests only: act as if a sign-in proxy were in front, and let the page switch between "
+        + "sample people. Anyone can act as anyone, so never use it with real data or with --trust-user-header" },
   ];
 }
 

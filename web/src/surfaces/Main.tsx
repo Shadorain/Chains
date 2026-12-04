@@ -202,9 +202,10 @@ function FullScreen({ on }: { on: boolean }) {
 
 // ------------------------------------------------------------------ main
 export function Main() {
-  const { S, C } = usePlan(), v = useView(), noteX = useStore(s => s.noteX);
+  const { S, C } = usePlan(), v = useView(), noteX = useStore(s => s.noteX), demo = useStore(s => s.demo) !== null;
   const on = fltOn(v.flt), rv = v.view === 'rel', shown = on ? C.order.filter(t => C.fs!.has(t.id)).length : C.order.length;
   return <main className="main">
+    {demo ? <p className="demo-bar" id="demo-bar" role="note"><Ico n="alert" />Demo sign-in: anyone can act as anyone. Don't use with real data.</p> : null}
     <AppBar />
     <div className="content">
       <Summary S={S} C={C} v={v} />

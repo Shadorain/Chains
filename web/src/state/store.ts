@@ -8,7 +8,7 @@
 import { blank, norm, sample } from '../model/core';
 import { FST, recalc } from '../model/compute';
 import type { Computed, Flt, Plan, ViewCtx } from '../model/types';
-import { ApiError, db, setSignin, user, type PlanDoc, type PlanMeta } from './api';
+import { ApiError, db, setDemoId, setSignin, user, type DemoPerson, type PlanDoc, type PlanMeta } from './api';
 import { applyTheme, K, LS, type Theme } from './prefs';
 
 type Timer = ReturnType<typeof setTimeout> | undefined;
@@ -45,6 +45,8 @@ export interface AppState {
   server: { up: boolean; ver: string };
   /** The sign-in proxy's name for this browser (store.js db.signin/who), or null without one. */
   signin: string | null;
+  /** Demo sign-in (--demo-users): the sample people and the chosen one's id; null without it. */
+  demo: { people: DemoPerson[]; id: string } | null;
   /** Bumped when someone else's version loaded and changed the plan's Live sync link. */
   pulled: number;
   save: SaveLine;
@@ -80,7 +82,7 @@ export const store = {
 };
 {
   const S = blank(), v = initView();
-  state = { ...computeAll(S, v), cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, signin: null, pulled: 0, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
+  state = { ...computeAll(S, v), cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, signin: null, demo: null, pulled: 0, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
 }
 
 /** Recompute C from S and the view, then publish. The classic page's render(), minus the drawing React now does. */
@@ -136,6 +138,13 @@ export function toastClear() { clearTimeout(toastT); if (state.toast) set({ toas
 // ------------------------------------------------------------------ preferences
 export function setTheme(t: string) { const v = applyTheme(t); LS.set(K.theme, v); set({ theme: v }) }
 /** Your name as typed (both name fields stay in step); saveMe() stores it when the field commits. */
+/** Demo sign-in: act as another sample person from the next request on. */
+export function switchDemo(id: string) {
+  const p = state.demo?.people.find(x => x.id === id);
+  if (!p) return;
+  LS.set(K.demo, id); setDemoId(id); setSignin(p.name);
+  set({ demo: { ...state.demo!, id }, signin: p.name, me: p.name });
+}
 export function typeMe(me: string) { if (state.signin === null) set({ me }) }
 export function saveMe() { if (state.signin !== null) return; LS.set(K.user, state.me.trim()); toast('Name saved. Your next changes will show it in History.') }
 export function setLines(on: boolean) { LS.set(K.lines, on ? '1' : '0'); setView({ linesOn: on }) }
@@ -332,8 +341,14 @@ export async function toggleArchived() {
 /** Start-up: the server's health, the plan list (seeding a sample into an empty one), then the last plan opened. */
 export async function boot() {
   try {
-    const h = await db.health(), who = h.ok && h.signin === true ? String(h.user || '') : null;
-    setSignin(who); set({ server: { up: !!h.ok, ver: h.version || '' }, signin: who, ...(who !== null ? { me: who } : {}) });
+    const h = await db.health();
+    let who = h.ok && h.signin === true ? String(h.user || '') : null, demo: AppState['demo'] = null;
+    if (h.demo?.people.length) {
+      // The health call carried no demo id yet: pick the one this browser chose last, else the first person.
+      const ps = h.demo.people, p = ps.find(x => x.id === LS.get(K.demo)) ?? ps[0]!;
+      setDemoId(p.id); who = p.name; demo = { people: ps, id: p.id };
+    }
+    setSignin(who); set({ server: { up: !!h.ok, ver: h.version || '' }, signin: who, demo, ...(who !== null ? { me: who } : {}) });
   } catch { set({ server: { up: false, ver: '' } }) }
   if (state.signin === null && !LS.get(K.user) && !LS.get(K.namehint) && state.server.up) setTimeout(() => { LS.set(K.namehint, '1'); toast('Add your name at the foot of the sidebar so history shows who changed what.') }, 600);
   // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.

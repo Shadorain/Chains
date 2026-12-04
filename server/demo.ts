@@ -1,0 +1,50 @@
+// Demo sign-in (--demo-users): sample people the page can switch between, and the sample data they share. Only used
+// when the setting is on; without it nothing here runs and the X-Demo-User header is ignored.
+import type { Database } from "bun:sqlite";
+import { now } from "./py";
+
+/** The header the page sets to the chosen person's sign-in id. It takes the trusted sign-in header's place. */
+export const DEMO_HEADER = "X-Demo-User";
+
+export type DemoRole = "admin" | "pm" | "member";
+
+/** One sample person: the sign-in id the page sends, the display name the server records, and the role and team
+ * they are meant to have once people and teams exist (#102). team is null for someone not on a team yet. */
+export interface DemoPerson { id: string; name: string; role: DemoRole; team: string | null }
+
+export const DEMO_TEAM = "Data platform";
+
+export const DEMO_PEOPLE: readonly DemoPerson[] = [
+  { id: "ada@demo.example", name: "Ada Admin", role: "admin", team: DEMO_TEAM },
+  { id: "pat@demo.example", name: "Pat Manager", role: "pm", team: DEMO_TEAM },
+  { id: "mo@demo.example", name: "Mo Member", role: "member", team: DEMO_TEAM },
+  { id: "sam@demo.example", name: "Sam Member", role: "member", team: DEMO_TEAM },
+  { id: "new@demo.example", name: "Nia Newcomer", role: "member", team: null },
+];
+
+/** One step of sample data. Each runs once per database, in this order, and is remembered by its key. */
+interface SeedStep { key: string; run: (con: Database) => void }
+
+// Later tickets append steps here, never edit or reorder ones that shipped: a database seeded by an older build gets
+// only the new steps on its next start. #102 adds a step writing DEMO_PEOPLE and DEMO_TEAM as rows; #103 and #105
+// add sample OOO and sprints for those people.
+const STEPS: SeedStep[] = [
+  // People and teams have no tables yet (#102); this marks the sample team as set up.
+  { key: "team", run: () => {} },
+];
+
+/** Run the seed steps this database hasn't had yet, in one transaction. Returns the keys it ran. */
+export function seedDemo(con: Database): string[] {
+  return con.transaction(() => {
+    con.run("CREATE TABLE IF NOT EXISTS demo_seed(step TEXT PRIMARY KEY, ts REAL NOT NULL)");
+    const done = new Set((con.query("SELECT step FROM demo_seed").all() as { step: string }[]).map(r => r.step));
+    const ran: string[] = [];
+    for (const s of STEPS) {
+      if (done.has(s.key)) continue;
+      s.run(con);
+      con.run("INSERT INTO demo_seed(step, ts) VALUES (?, ?)", [s.key, now()]);
+      ran.push(s.key);
+    }
+    return ran;
+  })();
+}

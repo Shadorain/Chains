@@ -1,6 +1,7 @@
 // The plan endpoints under /api. Each runs inside one transaction; the caller sends the reply after commit.
 import type { Database } from "bun:sqlite";
 import { CFG, VERSION } from "./config";
+import { DEMO_PEOPLE, DEMO_TEAM } from "./demo";
 import { checkPlan, createPlan, logChange, planById, planRow, rev, savePlan, text, viewMerge, viewStrip, type PlanRow } from "./plans";
 import { dumps, eq, get, head, loads, now, pyInt, str, strftime, strip, truthy, type Dict } from "./py";
 
@@ -15,7 +16,11 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
   const is = (...want: string[]) => p.length === want.length && want.every((w, i) => p[i] === w);
   if (is("health")) {
     // The page shows this name, read only, instead of the one typed in Your name.
-    return [CFG.user_header ? { ok: true, version: VERSION, signin: true, user: who } : { ok: true, version: VERSION }, 200];
+    if (!CFG.user_header) return [{ ok: true, version: VERSION }, 200];
+    if (!CFG.demo) return [{ ok: true, version: VERSION, signin: true, user: who }, 200];
+    // Demo sign-in: the page builds its switcher from this list.
+    const seeded = con.query("SELECT step, ts FROM demo_seed ORDER BY rowid").all();
+    return [{ ok: true, version: VERSION, signin: true, user: who, demo: { team: DEMO_TEAM, people: DEMO_PEOPLE, seeded } }, 200];
   }
   // Only health is answered without a name (the handler refuses the rest with 401).
   const user = who ?? "";

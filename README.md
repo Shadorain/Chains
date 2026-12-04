@@ -68,6 +68,7 @@ variable too. `--help` lists them.
 | `--integrations-sync-gap` | `PLANNER_INTEGRATIONS_SYNC_GAP` | `30` | Seconds between two *Sync now* presses for the same issues |
 | `--trust-user-header` | `PLANNER_USER_HEADER` | *(none)* | Take each person's name from this header, set by a sign-in proxy (such as `Remote-User`), instead of *Your name*. See *Sign-in through a proxy* |
 | `--users` | `PLANNER_USERS` | *(none)* | With `--trust-user-header`: a JSON file that gives sign-in names a display name |
+| `--demo-users` | `PLANNER_DEMO_USERS=1` | off | For review and tests only: switch between sample people without a sign-in proxy. See *Demo sign-in* |
 
 ## Run it in Docker
 
@@ -322,6 +323,26 @@ stay in history). To share it:
    example `--allowed-hosts planner.corp`), or it will refuse requests that
    arrive under that name.
 
+### Demo sign-in
+
+To try sign-in and team features without a sign-in proxy (on a review server,
+in tests or on your own machine), start the server with `--demo-users` (or
+`PLANNER_DEMO_USERS=1`). The server then acts as if a proxy were in front of
+it, with five sample people: an admin, a project manager, two members of the
+sample team "Data platform", and one person not on a team yet.
+
+- *Signed in as* at the foot of the sidebar switches between them. Your changes
+  are recorded under the person you picked.
+- A banner says *Demo sign-in: anyone can act as anyone. Don't use with real
+  data.* That is the point: **never use it with real data**.
+- The server refuses to start with both `--demo-users` and
+  `--trust-user-header`.
+- Tests and scripts pick a person by sending their sign-in id (such as
+  `ada@demo.example`) in the `X-Demo-User` header; `/api/health` lists them.
+
+Without the setting none of this exists, and the `X-Demo-User` header is
+ignored.
+
 ### Sign-in through a proxy
 
 So that History records who really made each change, let the proxy that signs
@@ -449,7 +470,7 @@ non-integer `base_rev` gets 400.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | Server check: `{ok, version}`, plus `signin: true` and `user` (the signed-in name, or `null`) with `--trust-user-header` |
+| GET | `/api/health` | Server check: `{ok, version}`, plus `signin: true` and `user` (the signed-in name, or `null`) with `--trust-user-header` or `--demo-users`; with `--demo-users` also `demo: {team, people, seeded}` |
 | GET | `/api/plans?archived=1` | List plans (archived ones with the flag) |
 | POST | `/api/plans` | Create `{name, data}` or copy `{copy_from}` |
 | GET | `/api/plans/{id}` | Plan with data and `rev` |

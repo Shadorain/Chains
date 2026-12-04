@@ -10,12 +10,15 @@ export class ApiError extends Error {
 /** Behind a sign-in proxy (--trust-user-header) the server's name for this browser; null otherwise. */
 let signinWho: string | null = null;
 export const setSignin = (who: string | null) => { signinWho = who };
+/** With demo sign-in (--demo-users) the chosen sample person's id, sent as X-Demo-User; null otherwise. */
+let demoId: string | null = null;
+export const setDemoId = (id: string | null) => { demoId = id };
 export const user = () => signinWho ?? ((LS.get(K.user) || '').trim() || 'me');
 
 export async function api<T = Record<string, unknown>>(method: string, url: string, body?: unknown, hdr?: Record<string, string>): Promise<T> {
   let r: Response;
   try {
-    r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'X-User': encodeURIComponent(user()), ...hdr }, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
+    r = await fetch(url, { method, headers: { 'Content-Type': 'application/json', 'X-User': encodeURIComponent(user()), ...(demoId !== null ? { 'X-Demo-User': demoId } : {}), ...hdr }, body: body === undefined ? undefined : JSON.stringify(body), cache: 'no-store' });
   } catch (e) { throw new ApiError((e as Error).message || 'cannot reach the server', 0, {}) }
   let j: Record<string, unknown> = {};
   try { j = await r.json() as Record<string, unknown> } catch { /* empty or non-JSON body */ }
@@ -25,11 +28,13 @@ export async function api<T = Record<string, unknown>>(method: string, url: stri
 
 /** A plan in the list (GET /api/plans). */
 export interface PlanMeta { id: string; name: string; created?: number; updated: number; updated_by?: string; rev: number; archived?: boolean }
+/** A sample person of demo sign-in (GET /api/health with --demo-users). */
+export interface DemoPerson { id: string; name: string; role: string; team: string | null }
 export interface PlanDoc extends PlanMeta { data: unknown }
 export interface Saved { rev: number; updated?: number; unchanged?: boolean }
 
 export const db = {
-  async health() { return api<{ ok: boolean; version?: string; signin?: boolean; user?: string }>('GET', '/api/health') },
+  async health() { return api<{ ok: boolean; version?: string; signin?: boolean; user?: string | null; demo?: { team: string; people: DemoPerson[] } }>('GET', '/api/health') },
   list: (arch?: boolean) => api<PlanMeta[]>('GET', '/api/plans' + (arch ? '?archived=1' : '')),
   get: (id: string) => api<PlanDoc>('GET', '/api/plans/' + encodeURIComponent(id)),
   create: (name: string | null, data: Plan | null, copyFrom?: string) => api<PlanDoc>('POST', '/api/plans', { name, data, copy_from: copyFrom }),
