@@ -1,7 +1,9 @@
 // Plan settings in the drawer. Ported from editor.js (calForm, mapSet).
 import { fd, dn, okd, okUrl, tkKey, todayIso, TWMAX, TWMIN } from '../model/core';
 import type { Plan } from '../model/types';
-import { mutate } from '../state/store';
+import { mutate, setPlanTeam } from '../state/store';
+import { people } from '../state/team';
+import { useStore } from '../state/hooks';
 import { Ico } from '../ui/Icon';
 import { LiveSync } from './Sync';
 import { PanelHeader } from '../ui/controls';
@@ -9,6 +11,22 @@ import { DateField } from '../ui/DateField';
 import { NumberField, Select } from '../ui/fields';
 import { CommitInput, J } from './edparts';
 import { closeEditor } from './Editor';
+
+/** The plan's optional team (#102), behind a sign-in only. Saved at once on the server, not in the plan JSON. */
+function PlanTeam() {
+  const data = people.use(), cur = useStore(s => s.cur), team = useStore(s => s.plans.find(p => p.id === s.cur?.id)?.team ?? null);
+  if (!data || !cur) return null;
+  // The server's rule (decision 63): an admin anywhere; a PM between their own team and none; members can't.
+  const { me } = data, mine = (id: number | null) => id === null || id === me.team_id;
+  const may = me.role === 'admin' || (me.role === 'pm' && me.team_id !== null && mine(team));
+  const name = data.teams.find(t => t.id === team)?.name ?? 'No team';
+  const choices = data.teams.filter(t => me.role === 'admin' || mine(t.id));
+  return <>
+    {may ? <label className="field">Team<Select id="c-team" value={String(team ?? '')} onChange={v => void setPlanTeam(v ? +v : null)} options={[{ v: '', l: 'No team' }, ...choices.map(t => ({ v: String(t.id), l: t.name }))]} /></label>
+      : <><div className="field">Team</div><p className="muted" id="c-team-ro">{name}</p></>}
+    <p className="hint">{`The team this plan belongs to. Its people see it first in the sidebar, under My team's plans. Everyone can still open it.${may ? '' : ' Only an admin or the PM of the team can change it.'}`}</p>
+  </>;
+}
 
 // ------------------------------------------------------------------ Plan settings
 export function PlanSettings({ S, openSettings }: { S: Plan; openSettings: () => void }) {
@@ -25,6 +43,7 @@ export function PlanSettings({ S, openSettings }: { S: Plan; openSettings: () =>
     <p className="hint">With ticket keys, features and tasks show their ticket key in place of the outline number. Ones without a key keep their number. Objectives, milestones and external items always keep theirs.</p>
     <label className="field">Ticket link address<CommitInput id="c-tku" data-pf="ticketUrl" type="url" value={tu} aria-invalid={tu && !a ? true : undefined} placeholder="e.g. https://jira.example/browse/" autoComplete="off" onCommit={v => set(S => { S.ticketUrl = v.trim() })} /></label>
     <p className="hint">{J(a ? `Ticket keys open in a new tab. For example, ${ex} opens ${a + encodeURIComponent(ex)}` : tu ? [<span className="ferr">Only http:// and https:// addresses work.</span>, ' Ticket keys stay plain text until this is fixed'] : 'With an address, each ticket key becomes a link to the address plus the key. Leave it blank to keep keys as plain text', '. An item\'s custom ticket link always takes priority.')}</p>
+    <PlanTeam />
     <h3>Map layout</h3>
     <label className="field" style={{ marginTop: 0 }}>Task box width<Select id="c-tw" data-pf="taskW" value={tw ? 'fixed' : 'fill'} onChange={v => set(S => { S.taskW = v === 'fixed' ? S.taskW || 140 : null })} options={[{ v: 'fill', l: 'Fill the step' }, { v: 'fixed', l: 'Fixed' }]} /></label>
     {tw ? <label className="field">Width in pixels<NumberField id="c-twpx" data-pf="taskWpx" min={TWMIN} max={TWMAX} step={10} value={String(tw)} onCommit={v => { const x = Math.round(+v); if (v !== '' && Number.isFinite(x)) set(S => { S.taskW = Math.min(TWMAX, Math.max(TWMIN, x)) }) }} /></label> : null}

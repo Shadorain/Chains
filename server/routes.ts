@@ -3,6 +3,8 @@ import type { Database } from "bun:sqlite";
 import { today } from "../shared/dates";
 import { CFG, VERSION } from "./config";
 import { DEMO_PEOPLE, DEMO_TEAM } from "./demo";
+import type { Person } from "./access";
+import { planTeamArg, routePeople } from "./people";
 import { checkPlan, createPlan, logChange, planById, planRow, rev, savePlan, text, viewMerge, viewStrip, type PlanRow } from "./plans";
 import { dumps, eq, get, head, loads, now, pyInt, str, strftime, strip, truthy, type Dict } from "./py";
 
@@ -13,7 +15,7 @@ const err = (code: number, msg: string, extra: Dict = {}): Reply => [{ error: ms
 const listArgs = (q: Map<string, string>, k: string, def: number, max: number) => Math.max(1, Math.min(pyInt(q.get(k) ?? def), max));
 
 /** Return [body, status] for /api/<p…>. */
-export function route(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, who: string | null): Reply {
+export function route(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, who: string | null, me: Person | null = null): Reply {
   const is = (...want: string[]) => p.length === want.length && want.every((w, i) => p[i] === w);
   if (is("health")) {
     const base = { ok: true, version: VERSION, timezone: CFG.timezone, today: today(CFG.timezone) };
@@ -26,9 +28,11 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
   }
   // Only health is answered without a name (the handler refuses the rest with 401).
   const user = who ?? "";
+  const people = routePeople(method, p, b, con, me);
+  if (people) return people;
   if (is("plans") && method === "GET") {
     const arch = q.get("archived") === "1";
-    const rows = con.query("SELECT id,name,created,updated,updated_by,rev,archived FROM plans WHERE archived=? ORDER BY updated DESC").all(arch ? 1 : 0) as PlanRow[];
+    const rows = con.query("SELECT id,name,created,updated,updated_by,rev,archived,team_id FROM plans WHERE archived=? ORDER BY updated DESC").all(arch ? 1 : 0) as PlanRow[];
     return [rows.map(r => planRow(r)), 200];
   }
   if (is("plans") && method === "POST") {
@@ -78,10 +82,20 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
         return [{ rev: nrev, updated: ts, changes: n }, 200];
       }
       if (method === "PATCH") {
+        // Check everything before the first write: a refused field must not leave the others half applied.
+        const t = Object.hasOwn(b, "team") ? planTeamArg(con, b.team, me, r.team_id) : null;
+        if (Array.isArray(t)) return t;
         if (Object.hasOwn(b, "archived")) {
           if (typeof b.archived !== "boolean") return err(400, "archived must be true or false");
           con.query("UPDATE plans SET archived=? WHERE id=?").run(b.archived ? 1 : 0, pid);
           logChange(con, [pid, r.rev, now(), user, "plan", "plan", r.name, b.archived ? "Archived" : "Restored from archive", "", ""]);
+        }
+        if (t) {
+          if (t.team !== r.team_id) {
+            const old = r.team_id === null ? "" : (con.query("SELECT name FROM teams WHERE id=?").get(r.team_id) as { name: string } | null)?.name ?? "";
+            con.query("UPDATE plans SET team_id=? WHERE id=?").run(t.team, pid);
+            logChange(con, [pid, r.rev, now(), user, "plan", "plan", r.name, "Team", old, t.name]);
+          }
         }
         if (truthy(get(b, "name"))) {
           const data = loads(r.data) as Dict;

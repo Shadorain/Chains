@@ -50,6 +50,11 @@
 .pdot{width:6px;height:6px;border-radius:var(--r-full);background:var(--railmute);opacity:.6}
 .rli.on .pdot{background:var(--railacc);opacity:1}
 .pe{margin:var(--s2) var(--s3);color:var(--railmute);font-size:var(--t-sm)}
+/* Group headings inside the plan list (behind a sign-in: My team's plans first, #102), and the no-team note. */
+.rgh{margin:var(--s2) var(--s3) 0;color:var(--railmute);font-size:var(--t-xs);font-weight:var(--w-medium)}
+.rgh:first-child{margin-top:0}
+.rail-noteam{display:flex;gap:var(--s2);align-items:flex-start;margin-top:auto}
+.rail-noteam .ico{flex:none;margin-top:2px}
 .rail-rel-d{width:8px;height:8px;border-radius:var(--r-full);border:1.5px solid var(--railmute)}
 .rail-rel-d.active{background:linear-gradient(90deg,var(--railmute) 50%,transparent 50%)}
 .rail-rel-d.released{background:var(--railmute)}
@@ -177,6 +182,21 @@
 .ckf .vkb{margin-left:var(--s2)}
 /* A Settings section's own heading (a section added for the old one-page Settings) is for screen readers only: its tab names it. */
 .aps-pn>h3:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+/* Settings > People & teams (#102): one list of teams and one of people, a row each with its controls. */
+.pt-h{margin:var(--s5) 0 var(--s2);font-size:var(--t-sm);font-weight:var(--w-bold)}
+.pt-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--r-2)}
+.pt-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--s3);min-height:var(--ctl);padding:var(--s2) var(--s3)}
+.pt-row+.pt-row{border-top:1px solid var(--line)}
+.pt-person{grid-template-columns:minmax(0,1fr) 160px 120px}
+.pt-who{display:flex;flex-direction:column;gap:var(--s1);min-width:0}
+.pt-name{font-size:var(--t-md);font-weight:var(--w-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-row input.pt-name{--fh:var(--ctl-sm);font-weight:var(--w-medium)}
+.pt-meta{color:var(--mute);font-size:var(--t-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pt-row .sel.pt-sel{--fh:var(--ctl-sm)}
+.pt-ro{color:var(--mute);font-size:var(--t-sm)}
+.pt-add{display:flex;gap:var(--s2);margin-top:var(--s3)}
+.pt-add input{flex:1}
+.pt-add .btn{flex:none}
 .field>.srch{margin-top:var(--s2)}
 
 /* Toolbar: one row directly above the view (decision 16), sticky under the app bar; it scrolls sideways rather than wrap.

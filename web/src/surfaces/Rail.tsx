@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from 'react';
 import { blank } from '../model/core';
 import { openRel } from '../state/actions';
+import type { PlanMeta } from '../state/api';
 import { useStore } from '../state/hooks';
 import { K, LS } from '../state/prefs';
 import { ago, newPlan, openPlan, restorePlan, setTheme, setView, switchDemo, toggleArchived } from '../state/store';
@@ -13,6 +14,8 @@ import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
 import { Conn, MeHint, NameInput, ThemeSeg } from './shared';
 import { Tip } from '../ui/Tip';
+import { people } from '../state/team';
+import { NO_TEAM } from './People';
 
 /** A sidebar list row (plans, releases): one anatomy, one CSS rule (.rli). Core.railRow in the classic page. */
 function RailRow({ on, dot, name, trail, extra, tip, ...rest }: { on?: boolean; dot?: string; name: string; trail?: string; extra?: ReactNode; tip?: string } & Record<string, unknown>) {
@@ -29,19 +32,30 @@ function RailSec({ id, ls, summary, children }: { id: string; ls: string; summar
   </details>;
 }
 
+/** Behind a sign-in, someone on no team is told who can add them (#102). Admins manage teams themselves. */
+function NoTeam() {
+  const me = people.use()?.me;
+  return me && me.team_id === null && me.role !== 'admin' ? <p className="pe rail-noteam" id="no-team"><Ico n="info" />{NO_TEAM}</p> : null;
+}
+
 function Plans() {
   const plans = useStore(s => s.plans), arch = useStore(s => s.archList), showArch = useStore(s => s.showArch), cur = useStore(s => s.cur);
+  const myTeam = people.use()?.me.team_id ?? null;
   const [q, setQ] = useState('');
   const qv = q.trim().toLowerCase(), all = showArch ? arch : plans, list = all.filter(p => !qv || String(p.name).toLowerCase().includes(qv));
+  // Behind a sign-in, the plans of your own team come first, under their own heading (#102).
+  const mine = myTeam === null || showArch ? [] : list.filter(p => p.team === myTeam), rest = mine.length ? list.filter(p => p.team !== myTeam) : list;
   const pick = (id: string) => { if (!cur || id !== cur.id) void openPlan(id); else setView({ railOpen: false }) };
   const archL = showArch ? 'Back to plans' : 'Show archived plans';
+  const row = (p: PlanMeta) => <RailRow key={p.id} on={!!cur && p.id === cur.id} data-plan={p.id} role="button" tabIndex={0} tip={p.name} dot="pdot" name={p.name || 'Untitled plan'} trail={ago(p.updated)}
+    onClick={() => pick(p.id)} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openPlan(p.id) } }}
+    extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); void restorePlan(p.id) }}>Restore</button> : null} />;
   return <>
     <label className="rqw"><Ico n="search" /><input id="plan-q" className="rq" type="search" placeholder="Search plans" aria-label="Search plans" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} /></label>
     <div className="rsh"><RailSec id="rail-plans" ls={K.plansRail} summary={<><span id="plans-h">{showArch ? 'Archived plans' : 'Plans'}</span><span id="plans-n">{all.length}</span></>}>
       <nav id="plans" className="plans" aria-label="Plan list">
-        {list.length ? list.map(p => <RailRow key={p.id} on={!!cur && p.id === cur.id} data-plan={p.id} role="button" tabIndex={0} tip={p.name} dot="pdot" name={p.name || 'Untitled plan'} trail={ago(p.updated)}
-          onClick={() => pick(p.id)} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openPlan(p.id) } }}
-          extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); void restorePlan(p.id) }}>Restore</button> : null} />)
+        {mine.length ? <><p className="rgh" id="plans-mine">My team's plans</p>{mine.map(row)}{rest.length ? <p className="rgh">Other plans</p> : null}</> : null}
+        {list.length ? rest.map(row)
           : <p className="pe">{showArch ? 'No archived plans.' : qv ? 'No plans match.' : 'No plans yet.'}</p>}
       </nav>
     </RailSec><IconButton icon="archive" className="sm rarch" id="show-arch" aria-pressed={showArch} label={archL} onClick={toggleArchived} /></div>
@@ -93,6 +107,7 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
     <Plans />
     <Releases />
     {/* Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. */}
+    <NoTeam />
     <div className="rail-ft">
       <DemoSwitch />
       <Account openSettings={openSettings} />

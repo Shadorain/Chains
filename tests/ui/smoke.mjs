@@ -1201,6 +1201,7 @@ try {
   {const pn = k => $('#ap-' + k), tab = k => $('#ap-tab-' + k);
     ok($$('#apd .aps-nav [role=tab]').map(b => b.textContent).join('|') === $$('#apd section[data-apsec]').map(s => s.dataset.aplabel).join('|') && tab('plans').getAttribute('aria-controls') === 'ap-plans' && pn('plans').getAttribute('role') === 'tabpanel', 'the Settings section list matches its sections');
     ok(tab('gen').getAttribute('aria-selected') === 'true' && !pn('gen').hidden && pn('map').hidden && pn('plans').hidden, 'Settings shows one section at a time, General first');
+    ok(!tab('people') && !$('#no-team') && !$('#plans-mine') && !$('#c-team'), 'without a sign-in there is no People & teams section, team note or plan team');
     // Radix tabs select on mousedown.
     tab('map').dispatchEvent(new w.MouseEvent('mousedown', {bubbles: true, button: 0})); await sleep(20);
     ok(!pn('map').hidden && pn('gen').hidden && pn('map').contains($('#ap-tags')) && pn('map').contains($('#ap-lay')) && tab('map').tabIndex === 0 && tab('gen').tabIndex === -1, 'Settings > Map holds link tags and Reset sizes');

@@ -170,10 +170,27 @@ those semantics.
     ts)`, so a restart adds nothing and an older database gets only the steps
     added since. Extend it by appending a step with a new key; never edit,
     rename or reorder a shipped one. `DEMO_PEOPLE` (id, name, intended role
-    and team) and `DEMO_TEAM` are the sample people: #102 appends a step that
-    writes them as people and team rows (and can then look up names there
-    instead of `CFG.users`); #103 and #105 append steps for sample OOO and
-    sprints with planned and completed SP, keyed to those people's ids.
+    and team) and `DEMO_TEAM` are the sample people; the `people` step writes
+    them as people and team rows with their roles (#102). #103 and #105
+    append steps for sample OOO and sprints with planned and completed SP,
+    keyed to those people's ids.
+- **People and teams** (#102, decisions 62 and 63; `server/people.ts`,
+  `server/access.ts`): with a sign-in, `handleAny()` runs `signIn()` in its
+  own short transaction before routing: it finds the person by sign-in id or
+  adds them (no team, Member; Admin when `--admins` lists them, which also
+  promotes an existing row), and the request's user becomes `display(p)`.
+  `route()` gets the person as `me` and hands `/api/me`, `/api/people` and
+  `/api/teams` to `routePeople()`. Every permission check is
+  `can(me, need, scope)`: `need` is `self` (the person, their team's PM, an
+  admin), `team` (the team's PM, an admin) or `admin`, and `scope` the
+  record's `team_id` and `person_id`. Replies carry each record's answers in
+  `can`, and the page enables only those controls. A plan's team is
+  `plans.team_id` (added by `initDb()`), set through `PATCH /api/plans/{id}`
+  and sent as `team` only behind a sign-in. On the page, `state/team.ts`
+  loads the three lists whenever `signin` changes (boot, a demo switch);
+  `surfaces/People.tsx` is *Settings > People & teams*, the rail puts *My
+  team's plans* first and shows the no-team note, and *Plan settings* has
+  *Team*.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`

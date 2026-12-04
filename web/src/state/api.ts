@@ -26,8 +26,8 @@ export async function api<T = Record<string, unknown>>(method: string, url: stri
   return j as T;
 }
 
-/** A plan in the list (GET /api/plans). */
-export interface PlanMeta { id: string; name: string; created?: number; updated: number; updated_by?: string; rev: number; archived?: boolean }
+/** A plan in the list (GET /api/plans). team: its team's id, only behind a sign-in (#102). */
+export interface PlanMeta { id: string; name: string; created?: number; updated: number; updated_by?: string; rev: number; archived?: boolean; team?: number | null }
 /** A sample person of demo sign-in (GET /api/health with --demo-users). */
 export interface DemoPerson { id: string; name: string; role: string; team: string | null }
 export interface PlanDoc extends PlanMeta { data: unknown }
@@ -39,7 +39,7 @@ export const db = {
   get: (id: string) => api<PlanDoc>('GET', '/api/plans/' + encodeURIComponent(id)),
   create: (name: string | null, data: Plan | null, copyFrom?: string) => api<PlanDoc>('POST', '/api/plans', { name, data, copy_from: copyFrom }),
   save: (id: string, data: Plan, rev: number, force: boolean) => api<Saved>('PUT', '/api/plans/' + encodeURIComponent(id), { data, base_rev: rev, force }),
-  patch: (id: string, b: { archived?: boolean }) => api<PlanMeta>('PATCH', '/api/plans/' + encodeURIComponent(id), b),
+  patch: (id: string, b: { archived?: boolean; team?: number | null }) => api<PlanMeta>('PATCH', '/api/plans/' + encodeURIComponent(id), b),
   exportAll: () => api('GET', '/api/export'),
 };
 
