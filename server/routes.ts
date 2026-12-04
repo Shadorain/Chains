@@ -1,6 +1,6 @@
 // The plan endpoints under /api. Each runs inside one transaction; the caller sends the reply after commit.
 import type { Database } from "bun:sqlite";
-import { today } from "../shared/dates";
+import { dayNum, today } from "../shared/dates";
 import { CFG, VERSION } from "./config";
 import { DEMO_PEOPLE, DEMO_TEAM } from "./demo";
 import type { Person } from "./access";
@@ -15,7 +15,12 @@ import { dumps, eq, get, head, loads, now, pyInt, str, strftime, strip, truthy, 
 
 export type Reply = [body: unknown, status: number];
 
-const err = (code: number, msg: string, extra: Dict = {}): Reply => [{ error: msg, ...extra }, code];
+export const err = (code: number, msg: string, extra: Dict = {}): Reply => [{ error: msg, ...extra }, code];
+
+/** v when it's a YYYY-MM-DD date, else null. */
+export const dateOrNull = (v: unknown): string | null => (typeof v === "string" && dayNum(v) !== null ? v : null);
+
+export const dateArg = (v: unknown, what: string): string | Reply => dateOrNull(v) ?? err(400, `${what} must be a date, YYYY-MM-DD`);
 
 const listArgs = (q: Map<string, string>, k: string, def: number, max: number) => Math.max(1, Math.min(pyInt(q.get(k) ?? def), max));
 

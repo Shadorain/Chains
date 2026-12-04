@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, readdirSync, renameSync, rmSync } from "node:fs"
 import { join } from "node:path";
 import { CFG } from "./config";
 import { db, privateFile } from "./db";
-import { strftime } from "./py";
+import { today as localToday } from "../shared/dates";
 
 const BACKUP_RE = /^planner-\p{Nd}{4}-\p{Nd}{2}-\p{Nd}{2}\.db\n?$/u;
 
@@ -13,7 +13,7 @@ function backupNow(today?: string): string | null {
   if (keep <= 0) return null;
   const folder = join(CFG.data, "backups");
   mkdirSync(folder, { recursive: true });
-  const path = join(folder, `planner-${today ?? strftime("%Y-%m-%d")}.db`);
+  const path = join(folder, `planner-${today ?? localToday()}.db`);
   if (!existsSync(path)) {
     const tmp = path + ".part";
     // VACUUM INTO needs a new file; a .part left by a crash is overwritten, as sqlite3's backup() did.

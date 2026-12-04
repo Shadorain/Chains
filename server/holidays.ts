@@ -7,7 +7,7 @@ import { can, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { stale } from "./people";
 import { head, now, strip, type Dict } from "./py";
-import type { Reply } from "./routes";
+import { err, type Reply } from "./routes";
 
 export const HOLIDAYS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS holiday_overrides(
@@ -18,7 +18,6 @@ CREATE TABLE IF NOT EXISTS holiday_overrides(
 
 interface OverrideRow { id: number; date: string; name: string; kind: "off" | "add"; created_by: number | null; created: number; rev: number }
 
-const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 const overrideJson = (r: OverrideRow): Dict => ({ id: r.id, date: r.date, name: r.name, kind: r.kind, rev: r.rev });
 
 /** The admins' changes touching `from` to `to`, in the shape shared/dates.ts takes. */
