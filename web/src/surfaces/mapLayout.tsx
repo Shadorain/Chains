@@ -63,7 +63,7 @@ export function keyW(taskLabel: Plan['taskLabel'], C: Computed) {
   return Math.min(156, Math.ceil(w));
 }
 
-export interface Layout { body: ReactNode; style: CSSProperties; cls: string; geo: Geo; tlTx: number }
+interface Layout { body: ReactNode; style: CSSProperties; cls: string; geo: Geo; tlTx: number }
 
 /** Sizes, columns, rows and the focus/chain sets every later stage reads. */
 function mapBase(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number) {

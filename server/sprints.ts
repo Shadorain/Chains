@@ -32,7 +32,7 @@ CREATE TABLE IF NOT EXISTS capacity_ack(
   ack_ooo_days INTEGER NOT NULL, PRIMARY KEY(sprint_id, person_id));
 `;
 
-export interface SprintRow { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; created: number; updated: number; rev: number }
+interface SprintRow { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; created: number; updated: number; rev: number }
 interface CapRow { sprint_id: number; person_id: number; planned_sp: number | null; base_sp: number | null; completed_sp: number | null; ext_id: string | null; updated_by: number | null; updated: number; rev: number }
 
 const err = (code: number, msg: string): Reply => [{ error: msg }, code];
@@ -42,7 +42,7 @@ const MAX_DAYS = 120;
 /** The most SP one person may be given in one sprint. */
 const MAX_SP = 999;
 
-export const sprintById = (con: Database, id: number) => con.query("SELECT * FROM sprints WHERE id=?").get(id) as SprintRow | null;
+const sprintById = (con: Database, id: number) => con.query("SELECT * FROM sprints WHERE id=?").get(id) as SprintRow | null;
 const capRow = (con: Database, s: number, p: number) => con.query("SELECT * FROM capacity WHERE sprint_id=? AND person_id=?").get(s, p) as CapRow | null;
 
 /** The sprint's working days: Mon–Fri minus the team's holidays. */
@@ -55,7 +55,7 @@ const capRec = (s: SprintRow, p: Person, c: CapRow | null): Dict =>
   ({ sprint_id: s.id, sprint: s.name, person_id: p.id, name: display(p), team_id: s.team_id, planned_sp: c?.planned_sp ?? null, base_sp: c?.base_sp ?? null, completed_sp: c?.completed_sp ?? null, ext_id: c?.ext_id ?? null, rev: c?.rev ?? 0 });
 
 /** A team's sprints in date order. */
-export const teamSprints = (con: Database, team: number) => con.query("SELECT * FROM sprints WHERE team_id=? ORDER BY start, id").all(team) as SprintRow[];
+const teamSprints = (con: Database, team: number) => con.query("SELECT * FROM sprints WHERE team_id=? ORDER BY start, id").all(team) as SprintRow[];
 
 /** SP from the body: null when absent and allowed, else a number from 0 to MAX_SP in halves. */
 function spArg(v: unknown, what: string, nullable: boolean): number | null | Reply {
@@ -117,7 +117,7 @@ function sprintPeople(con: Database, s: SprintRow): Person[] {
  * - flag "open" when planned > available, "ack" while a PM's *Keep anyway* still holds (it recorded this many OOO
  *   days; any change to them re-raises it), "" otherwise;
  * - a sprint that has ended is never flagged: it shows the numbers only. */
-export function capacityFlag(planned: number | null, full: number | null, ooo: number, ack: number | null, ended: boolean): { available_sp: number | null; flag: "" | "open" | "ack" } {
+function capacityFlag(planned: number | null, full: number | null, ooo: number, ack: number | null, ended: boolean): { available_sp: number | null; flag: "" | "open" | "ack" } {
   if (planned === null) return { available_sp: null, flag: "" };
   const available = Math.max(0, (full ?? planned) - ooo);
   return { available_sp: available, flag: ended || available >= planned ? "" : ack === ooo ? "ack" : "open" };
@@ -125,7 +125,7 @@ export function capacityFlag(planned: number | null, full: number | null, ooo: n
 
 /** One sprint's capacity table: a row per person with their SP, their OOO working days in it and the flag from
  * capacityFlag(), and the totals. */
-export function sprintTable(con: Database, s: SprintRow): Dict {
+function sprintTable(con: Database, s: SprintRow): Dict {
   const ps = sprintPeople(con, s), hol = teamHolidays(con, s.start, s.end), ended = s.end < today(CFG.timezone);
   const caps = new Map((con.query("SELECT * FROM capacity WHERE sprint_id=?").all(s.id) as CapRow[]).map(c => [c.person_id, c]));
   const acks = new Map((con.query("SELECT person_id, ack_ooo_days FROM capacity_ack WHERE sprint_id=?").all(s.id) as { person_id: number; ack_ooo_days: number }[]).map(a => [a.person_id, a.ack_ooo_days]));
@@ -309,7 +309,7 @@ function keepAnyway(con: Database, me: Person, s: SprintRow, p: Person, on: bool
 }
 
 /** How many ended sprints velocity looks back over (#107). */
-export const VELOCITY_SPRINTS = 8;
+const VELOCITY_SPRINTS = 8;
 
 /** Per-person velocity (#107): each person's planned and completed SP over the team's last VELOCITY_SPRINTS ended
  * sprints, oldest first. Only the team's PM and admins see it. */

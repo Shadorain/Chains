@@ -10,7 +10,7 @@ import { CommitInput } from './edparts';
 
 /** Run a change; its error, if any, goes to a toast. */
 const run = (p: Promise<void>) => { p.catch((e: Error) => toast(e.message)) };
-export const teamSize = (t: Team) => `${t.name} · ${t.size} ${t.size === 1 ? 'person' : 'people'}`;
+const teamSize = (t: Team) => `${t.name} · ${t.size} ${t.size === 1 ? 'person' : 'people'}`;
 
 function TeamRow({ t }: { t: Team }) {
   const canRename = t.can.includes('rename');

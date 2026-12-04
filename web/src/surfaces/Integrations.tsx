@@ -67,7 +67,7 @@ export function useIntegrations(open: boolean, showTab: () => void) {
     },
   };
 }
-export type IntApi = ReturnType<typeof useIntegrations>;
+type IntApi = ReturnType<typeof useIntegrations>;
 
 export function Chip({ p, on }: { p: IntItem; on: boolean }) {
   if (!p.enabled) return <span className="chip">{on ? 'Not saved yet' : 'Off'}</span>;

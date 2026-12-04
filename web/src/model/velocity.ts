@@ -2,12 +2,13 @@
 // (planned, available after OOO per #106, completed, and how many people have completed SP entered). Pure, so the
 // numbers are tested without a page.
 
-export interface SprintTotals { name: string; start: string; end: string; totals: { planned_sp: number; available_sp: number; completed_sp: number; completed_n: number } }
+interface SprintTotals { name: string; start: string; end: string; totals: { planned_sp: number; available_sp: number; completed_sp: number; completed_n: number } }
 
 /** Sprints the chart shows at most; the average looks at the last AVG_OF. */
-export const CHART_SPRINTS = 8, AVG_OF = 3;
+const CHART_SPRINTS = 8;
+export const AVG_OF = 3;
 
-export interface Velocity<S extends SprintTotals> {
+interface Velocity<S extends SprintTotals> {
   /** The ended sprints the chart shows, oldest first (up to CHART_SPRINTS), entered or not. */
   shown: S[];
   /** Average completed SP of the last AVG_OF ended sprints with completed SP entered; null with none. */

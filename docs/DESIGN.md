@@ -390,8 +390,7 @@ your own look (`.ttl`, `.rq`, `.qf-q`).
 
 `.field` is the label above its control; a `p.hint` follows, with
 `span.ferr` for a problem. `.ckf` is a checkbox field (box, label, hint under
-it). `.two` puts two fields side by side; `.w2` pairs its children when the
-panel is wide.
+it). `.two` puts two fields side by side.
 
 ```html
 <label class="field">Owner<input placeholder="Unassigned"></label><p class="hint">Who does the work.</p>

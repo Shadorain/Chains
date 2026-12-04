@@ -109,7 +109,7 @@ export function guessMap(head: string[]): FieldMap {
 export const isJira = (head: string[]) => { const lh = head.map(h => h.toLowerCase()); return lh.includes('issue type') && (lh.includes('issue key') || lh.includes('issue id')) };
 
 export interface ImportSrc { head: string[]; rows: Rows; m: FieldMap; objName: string }
-export interface Built {
+interface Built {
   items: ImpItem[]; rels: Release[]; nl: number; miss: number; sub: number; multiRel: number; skip: string[]; hasSt: boolean;
   counts: Record<'obj' | 'feat' | 'task' | 'ms' | 'ext', number>;
 }
@@ -194,7 +194,7 @@ export function buildImport({ m, rows, head, objName }: ImportSrc): Built {
 export interface Matched { idm: Record<string, string>; upd: [Item, ImpItem][]; add: ImpItem[] }
 // Pairs imported items with items already in plan P, so importing the same file again updates instead of duplicating:
 // by Relyk Chains id (from the Jira download), then ticket key, then same type, parent and name when neither has a key.
-export function impMatch(P: Plan, b: Built): Matched {
+function impMatch(P: Plan, b: Built): Matched {
   const idm: Record<string, string> = {}, upd: [Item, ImpItem][] = [], used = new Set<string>(), k = (i: Item) => String(i.key || '').trim().toLowerCase(), nm = (i: Item) => i.name.trim().toLowerCase(); let add: ImpItem[] = [];
   for (const it of b.items) {
     const p = it.parent ? idm[it.parent] || it.parent : null, ok = (e: Item) => e.type === it.type && !used.has(e.id);

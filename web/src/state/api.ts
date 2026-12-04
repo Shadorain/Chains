@@ -31,7 +31,7 @@ export interface PlanMeta { id: string; name: string; created?: number; updated:
 /** A sample person of demo sign-in (GET /api/health with --demo-users). */
 export interface DemoPerson { id: string; name: string; role: string; team: string | null }
 export interface PlanDoc extends PlanMeta { data: unknown }
-export interface Saved { rev: number; updated?: number; unchanged?: boolean }
+interface Saved { rev: number; updated?: number; unchanged?: boolean }
 
 export const db = {
   async health() { return api<{ ok: boolean; version?: string; signin?: boolean; user?: string | null; sign_out?: string; demo?: { team: string; people: DemoPerson[] } }>('GET', '/api/health') },

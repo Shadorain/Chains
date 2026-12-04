@@ -94,10 +94,9 @@
 .panel.open+.drh{display:block}
 .panel.aux+.drh{z-index:var(--z-panel-aux)}
 /* Resize edge (.sep, sepHandle() in core.js): a 12px grab strip, placed by its own class, whose middle 4px lights up on
-   hover, keyboard focus or while it's dragged. .sep-v drags sideways, .sep-h up and down. */
+   hover, keyboard focus or while it's dragged. .sep-v drags sideways. */
 .sep::after{content:'';position:absolute}
 .sep-v::after{top:0;bottom:0;left:4px;width:4px}
-.sep-h::after{left:0;right:0;top:2px;height:4px}
 .sep:focus{outline:none}
 .sep:is(:hover,:focus-visible)::after,.grid:has(.lbw:hover) .lbw::after,html.drdrag .drh::after,html.lbdrag .lbw::after,html.stdrag .stw::after,html.tzdrag .tlrz::after,html.gndrag .gnw::after{background:var(--accent)}
 html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
@@ -157,8 +156,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
    buttons the field's height (the tall --ctl on touch screens). A DateField (.datef) is a text input with clear and
    calendar buttons inside its right edge; its calendar is a .menu (.dcal) of day cells, today ringed, the date filled.
    .field is the label wrapping a control (the words above it); a .hint paragraph follows it, .ferr inside a hint names
-   a problem. .two puts two fields side by side; .w2 pairs its two children when the panel is wide, and two .two rows
-   inside make one row of four. */
+   a problem. .two puts two fields side by side. */
 :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range],.ttl,.rq,.qf-q),.sel,textarea){--fh:var(--ctl);display:block;width:100%;min-height:var(--fh);padding:0 var(--s3);border:1px solid var(--edge);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font-size:var(--t-md);font-weight:var(--w-regular);line-height:1.3;transition:border-color var(--dur)}
 :where(.panel,.gt) :where(input:not([type=checkbox],[type=radio],[type=color],[type=file],[type=range]),.sel,.numf){--fh:var(--ctl-sm)}
 :where(textarea){min-height:84px;padding:var(--s2) var(--s3);line-height:1.45;resize:vertical}
@@ -234,7 +232,6 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .srch>.ico{position:absolute;left:var(--s3);top:50%;transform:translateY(-50%);font-size:var(--ico-sm);color:var(--mute);pointer-events:none}
 .srch>input{padding-left:calc(var(--s3) + var(--ico-sm) + var(--s2))}
 .two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--s3)}
-@container (min-width:680px){.w2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));column-gap:var(--s3)}.w2>.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* Callout: .info is a state summary box (.blocked red, .ready yellow); .info.warn a red-ruled warning. */
 .info{margin-top:var(--s4);padding:var(--s3) var(--s4);background:var(--pane);border-radius:var(--r-2)}

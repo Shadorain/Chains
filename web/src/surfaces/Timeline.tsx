@@ -19,7 +19,7 @@ export const tl = { reset: true };
 /** The drawn geometry the date drag reads (classic Core.tlGeo); null while the timeline is collapsed. */
 const drawn: { geo: { lo: number; ppd: number; RH2: number; ids: string[] } | null } = { geo: null };
 
-export interface TlBody { h: number; max: boolean }
+interface TlBody { h: number; max: boolean }
 const isHead = (r: Row) => r.type === 'msh' || r.type === 'exth' || r.type === 'nph';
 
 /** What the timeline will draw: rows, date range and sizes, without drawing it. body: the map's chosen box height. */

@@ -48,7 +48,7 @@ const sp = (v: unknown): number | null => (typeof v === "number" && Number.isFin
 
 /** Restore `td` (an export's team_data) into this server, matching instead of duplicating. Records that can't be
  * placed (a bad date, OOO or a sprint overlapping a different one already here) are skipped and counted. */
-export function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
+function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   const ts = now(), n = Object.fromEntries(LABELS.map(([k]) => [k, { added: 0, updated: 0 }])) as Count;
   let skipped = 0;
   const bump = (k: keyof Count, added: boolean) => { n[k][added ? "added" : "updated"]++ };
