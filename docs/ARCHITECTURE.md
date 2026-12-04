@@ -260,7 +260,8 @@ those semantics.
   matches today's OOO days; never on an ended sprint. `sprintTable()` puts
   it on every row and totals; `/api/sprints` adds each sprint's totals (the
   PM's Calendar-button badge sums `flagged`). Accept and Edit send
-  `resolve`, which keeps `base_sp`; any other planned SP resets it. OOO
+  `resolve`, which keeps `base_sp`; it stays while later plans are at or
+  below it, and a plan above it resets it. OOO
   changes call `availableIn()` before and after and return `capacity`, which
   `oooCapNote` shows on the OOO tab.
 - **Velocity** (#107, decision 69; `web/src/model/velocity.ts`,
