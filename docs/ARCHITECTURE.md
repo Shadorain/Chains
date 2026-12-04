@@ -138,6 +138,8 @@ those semantics.
     (`ITEM_FIELDS`), links (added, changed, removed), releases (`REL_FIELDS`),
     and plan-level fields under item id `plan`: title, `ticketUrl`,
     `itemIds`, `cal.asof`, `stepW`, `taskW`, `taskLabel`.
+    A milestone's or external's row place (#175) is a "Position" row ("Top
+    section", "Last", "First", "After <name>", "Between objectives, …").
     A changed priority order (`prio`, #73) is one row per save: a "Priority"
     row on the task when one task's move explains it (old and new rank, or
     "Not prioritized"), else a "Priority order" row on `plan` with the old and
@@ -416,6 +418,7 @@ rules for reading and changing state; this section is what each part does.
                                              // outline order (S.items); norm() keeps only existing task ids, once each; [] by default
   items: [{
     id, type: 'obj'|'feat'|'task'|'ms'|'ext', parent,   // ms/ext: null or an obj/feat id ("Show under", display only)
+    after,                       // ms/ext only, optional (#175): on its own row, after this row id ('' = first); no parent: between objectives
     name, key, owner, status, notes, collapsed,
     deps: [{ id, type: 'FS'|'SS'|'FF'|'SF', lag, st: 'auto'|'blocked', note,
              nudge }],           // nudge: hand offsets of the map line {x,a,b,y,s,e}, px at 100% zoom
@@ -497,8 +500,17 @@ selectors) and rewrites every reference to it.
 - **Rows**: Map, Grid and Gantt take rows from `rowsVisible()` (collapse
   state, status filter, and on the map a release's *Hide the rest*). The
   *Milestones* / *External dependencies* sections hold only items with no
-  `parent` and vanish when empty; a placed one is listed after its
-  objective's or feature's rows (`lvlOf()`). Placement is display only:
+  `parent` and no `after` (`inTop()`) and vanish when empty. Each group (the
+  objectives, an objective's features, a feature's tasks; `groupOf()`) lists
+  its rows in `groupRows()`/`rowOrder()` order (#175): its own rows in
+  `S.items` order, each followed by the milestone or external whose `after` is
+  its id (chained, '' first), then those placed there without `after` (the end,
+  as before #175), then any whose `after` names a row no longer there.
+  Placing one (`placeMark()` in `model/items.ts`: drag, editor *Show under* and
+  *Position*, *Move up/down*) sets only `parent` and `after`, never `S.items`
+  order, so codes stay; in the top section it reorders `S.items` as before.
+  A row moved or deleted hands its follower to the row above it (`unanchor()`
+  in `placeItem()`/`delApply()`). Placement is display only:
   outline walks filter `kids[...]` by type, `norm()` resets a bad `parent`,
   a collapsed row shows markers of items placed under it (`placedIn()`), and
   `del()` moves them back to their section.
@@ -625,10 +637,15 @@ selectors) and rewrites every reference to it.
   phase; with Space held (`spacePan`) it starts over bars too.
 - **Row reorder** (`rowMvStart`/`rowMvAt`/`rowMvEnd`): dragging a `.labels`
   row 6px vertically; `rowSlots` lists legal drops (same type before/after,
-  or into a parent with none of that type; markers only among siblings).
-  Drops call `rowPut` (`mapDrag.ts`) → `placeItem` (or `prioPut` with Priority rows);
-  `placeItem` is also used by *Move up/down* and the task *Feature* field.
-  Bar drags (above) reuse the same spots and drop.
+  or into a parent with none of that type). Milestones and externals use
+  `markSlots` (#175): a spot in the group on each side of every row edge, so
+  one height can offer several (`alt`, e.g. last in 1.1, between 1.1 and 1.2);
+  `rowSlotAt` picks the one nearest a level (the pointer's x in the labels;
+  for a marker drag, the item's own), then the item's own group, then the
+  deeper. The drop line starts at that level's indent.
+  Drops call `rowPut` (`mapDrag.ts`) → `placeItem`, `placeMark` (or `prioPut`
+  with Priority rows); `placeItem` is also used by *Move up/down* and the task
+  *Feature* field. Bar and marker drags (above) reuse the same spots and drop.
 - Objective and feature rows end in a "+" (`.lra`, `data-addto`) that adds a
   child via `addItem()`; hover/focus only with a mouse, always shown on touch.
 

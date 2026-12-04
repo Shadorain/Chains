@@ -1,6 +1,7 @@
 // Item actions from actions.js that the editor, the map and other views trigger: moveTo, moveGate, moveRelGate,
 // placeItem, del, move, prioMove, go and reveal. Each edit goes through mutate().
-import { allowTxt, delApply, delPlan, gateTxt, moveSib, placeItem as place, prioAt, prioPut } from '../model/items';
+import { allowTxt, delApply, delPlan, gateTxt, markAt, markRows, moveSib, placeItem as place, placeMark, prioAt, prioPut } from '../model/items';
+import { inTop } from '../model/compute';
 import type { Computed, Plan } from '../model/types';
 import { editView, mutate, setView, store, toast } from './store';
 
@@ -38,8 +39,11 @@ export function del(id: string) {
   setView({ sel: null });
   if (back.length) toast(`${names} ${back.length === 1 ? 'was' : 'were'} shown under it and ${back.length === 1 ? 'is' : 'are'} back in ${ms && xs ? 'their sections' : ms ? 'the Milestones section' : 'the External dependencies section'} at the top.`);
 }
+/** Move up or down: past the sibling of its kind, or a milestone or external one row within its group (#175). */
 export function move(id: string, dir: number) {
-  const { S, C } = st(), o = moveSib(S, C, id, dir); if (!o) return;
+  const { S, C } = st();
+  if (C.isP(id)) { const { g, k } = markAt(C, id); if (k + dir >= 0 && k + dir <= markRows(C, id, g).length) mutate((S, C) => placeMark(S, C, id, g, k + dir)); return }
+  const o = moveSib(S, C, id, dir); if (!o) return;
   mutate((S, C) => place(S, C, id, C.map[id]!.parent, o.id, dir > 0));
 }
 export function prioMove(id: string, dir: number) {
@@ -56,7 +60,7 @@ export function setHsReveal(f: typeof hsReveal) { hsReveal = f }
 /** Opens item id in the editor, expanding what hides it, and brings it into view. from: the link it was reached through. */
 export function go(id: string, from?: string) {
   const { C } = st(), v = store.get().v, n = C.map[id]; if (!n) return;
-  const top = !n.parent || v.view === 'map' && v.prioRows;
+  const top = inTop(n) || v.view === 'map' && v.prioRows;
   if (from) edLk.add(id + '>' + from);
   // Collapsed rows and sections are view fields of the plan (VIEW_KEYS): saved, never in Undo.
   editView((S, C) => { if (n.type === 'ms' && top) S.msCollapsed = false; if (n.type === 'ext' && top) S.extCollapsed = false; for (let q = C.map[n.parent!]; q; q = C.map[q.parent!]) q.collapsed = false });
