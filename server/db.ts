@@ -6,6 +6,7 @@ import { CFG } from "./config";
 import { CHANGES_SCHEMA } from "./changes";
 import { HOLIDAYS_SCHEMA } from "./holidays";
 import { OOO_SCHEMA } from "./ooo";
+import { TIMEOFF_SCHEMA } from "./timeoff";
 import { PEOPLE_SCHEMA } from "./people";
 import { SETTINGS_SCHEMA } from "./bank";
 import { SPRINTS_SCHEMA } from "./sprints";
@@ -145,6 +146,7 @@ export function initDb(): boolean {
     c.run(CHANGES_SCHEMA);
     c.run(OOO_SCHEMA);
     c.run(HOLIDAYS_SCHEMA);
+    c.run(TIMEOFF_SCHEMA);
     c.run(SPRINTS_SCHEMA);
     c.run(SETTINGS_SCHEMA);
     // When a version row was first made, so autosave merging can't slide forever.

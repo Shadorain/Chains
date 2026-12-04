@@ -66,6 +66,29 @@ const KINDS: Record<string, Kind> = {
     const r = (a ?? b)!, when = span({ start: r.day, end: r.day }), whom = self ? "themselves" : String(r.name);
     return a ? `${who} marked ${whom} as working ${String(r.holiday)} (${when})` : `${who} booked ${String(r.holiday)} (${when}) for ${whom} again`;
   } },
+  // PTO (#210): "Pat adjusted Mo's PTO by -4 h (payroll fix)"; "Pat set Mo's PTO balance to 40 h as of Mar 15, 2026";
+  // "Pat changed Mo's PTO: 8 h per pay day from Dec 5, 2026"
+  pto: { directory: false, describe: (who, _b, a, _team, self) => {
+    const r = a!, whose = self ? "their" : `${String(r.name)}'s`, h = (v: unknown) => `${Math.round(Number(v) * 100) / 100} h`;
+    const on = (d: unknown) => span({ start: d, end: d });
+    if (r.kind === "adjust") return `${who} adjusted ${whose} PTO by ${Number(r.hours) > 0 ? "+" : ""}${h(r.hours)}${r.note ? ` (${String(r.note)})` : ""}`;
+    if (r.kind === "set") return `${who} set ${whose} PTO balance to ${h(r.hours)} as of ${on(r.day)}`;
+    const parts = [
+      r.rate === undefined ? "" : r.rate === null ? `the team's rate from ${on(r.from)}` : `${h(r.rate)} per pay day from ${on(r.from)}`,
+      r.joined === undefined ? "" : r.joined === null ? "no start date" : `start date ${on(r.joined)}`,
+      r.start_balance === undefined ? "" : `starting balance ${h(r.start_balance)} on ${on(r.day)}`,
+    ].filter(Boolean);
+    return `${who} changed ${whose} PTO: ${parts.join(", ")}`;
+  } },
+  // "Pat changed the team's PTO settings: 7 h per pay day from Dec 5, 2026, carryover limit 80 h, starting balances on Jan 1, 2026"
+  pto_settings: { directory: false, describe: (who, b, a) => {
+    const parts = [
+      b?.rate !== a?.rate ? `${String(a?.rate)} h per pay day from ${span({ start: a?.from, end: a?.from })}` : "",
+      b?.carry !== a?.carry ? `carryover limit ${String(a?.carry)} h` : "",
+      b?.start !== a?.start ? `starting balances on ${span({ start: a?.start, end: a?.start })}` : "",
+    ].filter(Boolean);
+    return `${who} changed the team's PTO settings${parts.length ? ": " + parts.join(", ") : ""}`;
+  } },
   // "Ada set everyone's floating holidays to 2 a year"; "Pat gave Mo 3 floating holidays a year"
   floating: { directory: true, describe: (who, _b, a) => {
     const n = (x: Dict | null) => Number(x?.allowance ?? 0);
