@@ -8,7 +8,7 @@
 import * as CM from '@radix-ui/react-context-menu';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import * as PO from '@radix-ui/react-popover';
-import { useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { createContext, useContext, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { Ico } from './Icon';
 import { Tip } from './Tip';
 
@@ -24,14 +24,18 @@ const place = { side: 'bottom', align: 'start', sideOffset: 6, collisionPadding:
 /** .menu is position:fixed for the classic page's own placement. Inside Radix's positioned wrapper it must stay in flow,
  * or the wrapper measures 0×0: no collision handling, and the menu shrinks to its min-width. */
 export const inFlow = (avail: string) => ({ position: 'relative', maxHeight: `max(160px, var(--radix-${avail}-content-available-height))` } as const);
+/** True inside a DialogShell. React context crosses portals, so a pop-up portalled into <body> still knows it was
+ * opened from a dialog and takes .indlg, drawn on --z-menu-dlg over the dialog rather than under its backdrop. */
+export const InDialog = createContext(false);
+export const usePopClass = (cls: string) => useContext(InDialog) ? cls + ' indlg' : cls;
 
 export function Menu(p: Common) {
-  const [open, setOpen] = useOpen(p), tref = useRef<HTMLButtonElement>(null);
+  const [open, setOpen] = useOpen(p), tref = useRef<HTMLButtonElement>(null), cls = usePopClass(p.className ?? 'menu');
   return <DM.Root open={open} onOpenChange={setOpen} modal={false}>
     {/* Radix opens on pointerdown; the classic menus (and the smoke test) toggle on click, so pointerdown is taken over. */}
     <DM.Trigger asChild ref={tref} aria-controls={p.id} onPointerDown={e => e.preventDefault()} onClick={() => setOpen(!open)}>{p.trigger}</DM.Trigger>
     <DM.Portal>
-      <DM.Content id={p.id} className={p.className ?? 'menu'} aria-label={p.label} aria-labelledby={undefined} {...place} loop
+      <DM.Content id={p.id} className={cls} aria-label={p.label} aria-labelledby={undefined} {...place} loop
         style={inFlow('dropdown-menu')}
         onPointerDownOutside={e => { if (tref.current?.contains(e.target as Node)) e.preventDefault() }}>
         {p.children}
@@ -50,11 +54,11 @@ export const Sep = () => <DM.Separator asChild><hr /></DM.Separator>;
 
 /** A popover; labelledBy names its heading instead of label, data its data-* attributes (the Legend's data-view). */
 export function Pop(p: Common & { role?: string; labelledBy?: string; data?: Partial<Record<`data-${string}`, string>> }) {
-  const [open, setOpen] = useOpen(p);
+  const [open, setOpen] = useOpen(p), cls = usePopClass(p.className ?? 'menu');
   return <PO.Root open={open} onOpenChange={setOpen}>
     <PO.Trigger asChild aria-controls={p.id}>{p.trigger}</PO.Trigger>
     <PO.Portal>
-      <PO.Content {...p.data} id={p.id} className={p.className ?? 'menu'} aria-label={p.label} aria-labelledby={p.labelledBy} role={p.role ?? 'dialog'} tabIndex={-1} {...place}
+      <PO.Content {...p.data} id={p.id} className={cls} aria-label={p.label} aria-labelledby={p.labelledBy} role={p.role ?? 'dialog'} tabIndex={-1} {...place}
         style={inFlow('popover')}
         // The classic popovers focus themselves, not their first field.
         onOpenAutoFocus={e => { e.preventDefault(); (e.currentTarget as HTMLElement).focus() }}>

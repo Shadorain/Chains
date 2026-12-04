@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type FocusEventHandler, t
 import { dn, iso, todayIso } from '../model/core';
 import { weekday as wd, ymdNum } from '../../../shared/dates';
 import { Ico } from './Icon';
-import { inFlow } from './menus';
+import { inFlow, usePopClass } from './menus';
 
 type Data = Partial<Record<`data-${string}`, string>>;
 const DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
@@ -58,7 +58,7 @@ export function DateField({ value, onChange, onCommit, onFocus, min, max, cleara
   'aria-describedby'?: string; onKeyDown?: KeyboardEventHandler<HTMLInputElement>; onBlur?: FocusEventHandler<HTMLInputElement>;
 } & Data) {
   const inp = useRef<HTMLInputElement>(null), cb = useRef({ value, onChange, onCommit, min, max });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), cls = usePopClass('menu dcal');
   useLayoutEffect(() => { cb.current = { value, onChange, onCommit, min, max } });
   // Show the value when it changed elsewhere (Undo, Use today), but not over a typed text that already means it.
   useEffect(() => { const el = inp.current!; if (readDate(el.value, false) !== value) el.value = value }, [value]);
@@ -82,7 +82,7 @@ export function DateField({ value, onChange, onCommit, onFocus, min, max, cleara
       <PO.Trigger asChild><button type="button" className="datef-b" aria-label={'Choose date' + (value ? ', ' + longDate(dn(value)!) : '')} disabled={disabled}><Ico n="calendar" /></button></PO.Trigger>
     </span></PO.Anchor>
     <PO.Portal>
-      <PO.Content className="menu dcal" role="dialog" aria-label="Choose date" side="bottom" align="end" sideOffset={4} collisionPadding={8} style={inFlow('popover')}
+      <PO.Content className={cls} role="dialog" aria-label="Choose date" side="bottom" align="end" sideOffset={4} collisionPadding={8} style={inFlow('popover')}
         onOpenAutoFocus={e => e.preventDefault()} onCloseAutoFocus={e => { e.preventDefault(); inp.current?.focus() }}>
         <Calendar value={value} min={min} max={max} onPick={v => { put(v); setOpen(false) }} />
       </PO.Content>

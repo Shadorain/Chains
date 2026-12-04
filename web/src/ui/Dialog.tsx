@@ -6,6 +6,7 @@
 // - 'none': only its buttons (the save conflict, which must be answered).
 import * as Dialog from '@radix-ui/react-dialog';
 import type { KeyboardEvent, ReactNode } from 'react';
+import { InDialog } from './menus';
 
 type Outside = { preventDefault: () => void; target: EventTarget | null };
 
@@ -23,7 +24,7 @@ export function DialogShell({ open, onClose, ovId, top, className, id, label, la
         <Dialog.Content className={'dlg' + (className ? ' ' + className : '')} id={id} aria-modal="true" aria-label={label} aria-labelledby={labelledBy} aria-describedby={describedBy}
           onEscapeKeyDown={dismiss === 'none' ? e => e.preventDefault() : undefined} onPointerDownOutside={outside} onInteractOutside={outside}
           onKeyDown={onKeyDown} onOpenAutoFocus={onOpenAutoFocus} onCloseAutoFocus={onCloseAutoFocus}>
-          {children}
+          <InDialog value>{children}</InDialog>
         </Dialog.Content>
       </Dialog.Overlay>
     </Dialog.Portal>
