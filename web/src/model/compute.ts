@@ -1,7 +1,8 @@
 // compute(), relStats(), calc(), recalc(), the status filter, rowsVisible(), selChain() and focusSet().
 // Ported from the classic core.js (kept in web/test/classic/). The classic page read globals (S, C, map, kids, sel, …); here each function takes the
 // plan, the computed results and the view state it needs. test/golden.test.ts checks them against core.js.
-import { dn, todayIso, fd, days } from './core';
+import { dn, fd, days } from './core';
+import { today } from '../../../shared/dates';
 import type { Computed, DateFlags, Flt, HeadRow, Item, Link, Plan, RelStat, Row, ViewCtx } from './types';
 
 type Base = Omit<Computed, 'rel' | 'fs' | 'hr' | 'T' | 'df' | 'endOf' | 'lateUp'>;
@@ -86,7 +87,7 @@ export const rkTxt = (C: Computed, f: DateFlags) => (f.rkBy || []).map(o => `${C
 
 /** Dates: late starts, overdue, at risk and held up by overdue work, as of the plan's status date (or today). Fills C. */
 function calc(S: Plan, C: Computed) {
- const T = dn(S.cal.asof) ?? dn(todayIso())!, F: Record<string, DateFlags> = {}, map = C.map;
+ const T = dn(S.cal.asof) ?? dn(today())!, F: Record<string, DateFlags> = {}, map = C.map;
  const endOf = (id: string): number | null => { const n = map[id]; if (!n || n.type === 'feat' || n.type === 'obj') return null; if (n.type === 'task') return n.status === 'done' ? dn(n.doneOn) : dn(n.due); if (n.type === 'ext') return n.status === 'delivered' ? dn(n.doneOn) : dn(n.due); return dn(n.due) };
  const risk = (n: Item, sb: number | null, due: number | null) => { const out: NonNullable<DateFlags['rkBy']> = []; for (const l of C.links(n)) { if (C.sat(l)) continue; const pd = endOf(l.id); if (pd === null) continue; const start = l.type[1] === 'S' && sb !== null, lim = start ? sb : due; if (lim !== null && pd > lim) out.push({ id: l.id, pd, d: pd - lim, kind: start ? 'start' : 'due' }) } return out };
  for (const t of C.order) {

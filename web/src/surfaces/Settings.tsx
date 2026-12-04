@@ -3,7 +3,8 @@
 // section[data-apsec] per tab). The last section shown opens again (planner.apsec). Plan settings are per plan, in More.
 import * as Tabs from '@radix-ui/react-tabs';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
-import { sample, todayIso } from '../model/core';
+import { sample } from '../model/core';
+import { today } from '../../../shared/dates';
 import { db, download } from '../state/api';
 import { useStore } from '../state/hooks';
 import { K, LS } from '../state/prefs';
@@ -41,7 +42,7 @@ function MapPrefs() {
 }
 function PlansPrefs({ close }: { close: () => void }) {
   const server = useStore(s => s.server);
-  const backup = async () => { try { download('relyk-chains-backup-' + todayIso() + '.json', JSON.stringify(await db.exportAll())) } catch (e) { toast((e as Error).message) } };
+  const backup = async () => { try { download('relyk-chains-backup-' + today() + '.json', JSON.stringify(await db.exportAll())) } catch (e) { toast((e as Error).message) } };
   return <>
     <div className="aprow"><span>Where plans are saved</span><div><Conn id="ap-conn" /><p className="hint" id="ap-store">{server.up ? `On the server at ${location.host}${server.ver ? ' (version ' + server.ver + ')' : ''}, in planner.db. Every version and the change log are saved there too.` : 'The server cannot be reached, so nothing can be saved.'}</p></div></div>
     <div className="apacts"><button className="btn" id="ap-backup" onClick={backup}><Ico n="download" />Back up every plan</button><button className="btn" id="ap-sample" onClick={async () => { close(); await newPlan(sample(), 'Sample plan') }}><Ico n="plus" />New sample plan</button><p className="hint">To restore a backup, use <b>Import</b>. Behind a sign-in, an admin's backup also holds the people, teams and Calendar data. The sample plan shows every feature.</p></div>

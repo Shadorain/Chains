@@ -2,7 +2,8 @@
 // past either end), Enter, F2, a double click or a second click edits it. Each cell editor keeps its own local value
 // while it's open (web/ARCHITECTURE.md, Reading state), and commits once on Enter, Tab, change (selects) or blur.
 import { Fragment, useLayoutEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type MouseEvent, type PointerEvent as RPointerEvent } from 'react';
-import { clampLag, dn, fd, KIND, lagTxt, link, mk, nid, okd, todayIso, XS, XSL } from '../model/core';
+import { clampLag, dn, fd, KIND, lagTxt, link, mk, nid, okd, XS, XSL } from '../model/core';
+import { today } from '../../../shared/dates';
 import { downOf, held, idk, lateHeld, lvlOf, prioPut, rowsVisible, tasksUnder } from '../model/compute';
 import type { Computed, Item, ItemType, Link, LinkType, Plan, Row } from '../model/types';
 import { usePlan, useView } from '../state/hooks';
@@ -132,7 +133,7 @@ function gridRows(S: Plan, C: Computed, sort: boolean): GRow[] {
 const isItem = (r: GRow): r is Item => !('add' in r) && r.type !== 'msh' && r.type !== 'exth' && r.type !== 'nph';
 
 function applyStatus(it: Item, v: string) {
-  const t = todayIso(); it.status = v; if (v === 'done') it.blocker = '';
+  const t = today(); it.status = v; if (v === 'done') it.blocker = '';
   if (it.type === 'ext') { if (v === 'delivered') { if (!it.doneOn) it.doneOn = t } else it.doneOn = '' }
   if (it.type === 'task') { if (v === 'doing') { if (!it.startedOn) it.startedOn = t; it.doneOn = '' } else if (v === 'done') { if (!it.startedOn) it.startedOn = t; if (!it.doneOn) it.doneOn = t } else if (v === 'todo') { it.startedOn = ''; it.doneOn = '' } else it.doneOn = '' }
 }
