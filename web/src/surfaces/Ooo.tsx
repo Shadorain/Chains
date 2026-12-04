@@ -8,7 +8,8 @@ import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerE
 import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
 import { DAY_TYPES, fmtTime, fullDay, hoursOf, minTime, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType } from '../../../shared/timeoff';
 import { holidayYears, overridesOf } from '../state/holidays';
-import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, showView, type CalData, type CalPerson, type FloatBalance, type OooEntry } from '../state/ooo';
+import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, showView, type Bank, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
+import { FedCell, Pips } from './HolidayBank';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
 import { IconButton, Segmented } from '../ui/controls';
@@ -76,7 +77,7 @@ export function Ooo() {
     <div className="ooo-wrap"><DragHint />{pick.view === 'month'
       ? <OooMonth data={data} month={pick.month} meId={me.id} adder={adder} drag={drag} setDrag={setDrag} open={setForm} />
       : <Grid data={data} month={pick.month} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />}</div>
-    <TypeLegend />
+    <TypeLegend extra={pick.view === 'team' ? <span><span className="hb-pips" aria-hidden="true"><i className="hb-p fed"></i><i className="hb-p other"></i><i className="hb-p left"></i></span>Holiday bank: federal booked, Holiday on other days, left</span> : null} />
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
   </section>;
@@ -94,19 +95,19 @@ function CapNote({ data, meId }: { data: CalData; meId: number }) {
   </div>;
 }
 
-/** "1 floating holiday" / "2 floating holidays". */
-export const floatDays = (n: number) => `${n} floating ${n === 1 ? 'holiday' : 'holidays'}`;
+/** "1 Holiday day" / "2 Holiday days". */
+export const holDays = (n: number) => `${n} Holiday ${n === 1 ? 'day' : 'days'}`;
 const byDay = (d: string) => short(d).replace(/^(\w+) 0?/, '$1 ');
 
-/** From 1 November (#149): "1 floating holiday left, use by Dec 31", and for a PM or admin, who on the team still has
+/** From 1 November (#149, #208): "1 Holiday day left, use by Dec 31", and for a PM or admin, who on the team still has
  * days. Nothing carries into next year. */
 function Remind({ data, meId }: { data: CalData; meId: number }) {
-  const r = data.floating?.reminder;
+  const r = data.bank.reminder;
   if (!r) return null;
   const own = r.people.find(p => p.person_id === meId), others = r.people.filter(p => p.person_id !== meId), by = byDay(r.by);
   return <div className="ooo-capnote fl-remind" role="status" id="fl-remind">
     <Ico n="sun" /><p>
-      {own ? <>{`${floatDays(own.left)} left, use by ${by}. They don't carry over to ${r.year + 1}.`}</> : null}
+      {own ? <>{`${holDays(own.left)} left, use by ${by}. They don't carry over to ${r.year + 1}.`}</> : null}
       {own && others.length ? ' ' : null}
       {others.length ? `Still to use by ${by}: ${others.map(p => `${p.name} (${p.left})`).join(', ')}.` : null}
     </p>
@@ -118,7 +119,9 @@ function Grid({ data, month, drag, setDrag, open, meId }: { data: CalData; month
   const lo = dayNum(month + '-01')!, days: number[] = [];
   for (let n = lo; isoDay(n).startsWith(month); n++) days.push(n);
   // The same rule as the server's (shared/dates.ts), with the admins' changes for the years loaded.
-  const hol = new Map(holidays(+month.slice(0, 4), overridesOf(holidayYears.use())).map(h => [h.date, h.name]));
+  const ov = overridesOf(holidayYears.use()), hol = new Map(holidays(+month.slice(0, 4), ov).map(h => [h.date, h.name]));
+  // Federal holidays (#208) are booked as Holiday on each row and can be marked worked; closure days can't.
+  const fedOff = new Set(ov.off ?? []), fed = new Set(observed(+month.slice(0, 4)).map(h => h.date).filter(d => !fedOff.has(d)));
   const cls = (n: number) => [weekday(n) > 4 && 'wk', hol.has(isoDay(n)) && 'hol', isoDay(n) === data.today && 'tdy'].filter(Boolean).join(' ') || undefined;
   return <div className="ooo-scroll">
     <table className="ooo-g" id="ooo-grid" aria-label={`Out of office, ${monthLabel(month)}`}>
@@ -130,13 +133,13 @@ function Grid({ data, month, drag, setDrag, open, meId }: { data: CalData; month
           return name ? <Tip key={n} tip={name}>{th}</Tip> : th;
         })}
       </tr></thead>
-      <tbody>{data.people.map(p => <Row key={p.id} p={p} you={p.id === meId} fl={data.floating?.people.find(b => b.person_id === p.id)} year={data.floating?.year ?? 0} days={days} cls={cls} hol={hol} ooo={data.ooo.filter(o => o.person_id === p.id)} drag={drag?.person === p.id ? drag : null} setDrag={setDrag} open={open} />)}</tbody>
+      <tbody>{data.people.map(p => <Row key={p.id} p={p} you={p.id === meId} bank={data.bank.people.find(b => b.person_id === p.id)} days={days} cls={cls} hol={hol} fed={fed} worked={new Set(data.worked.filter(w => w.person_id === p.id).map(w => w.day))} ooo={data.ooo.filter(o => o.person_id === p.id)} drag={drag?.person === p.id ? drag : null} setDrag={setDrag} open={open} />)}</tbody>
     </table>
   </div>;
 }
 
-function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
-  p: CalPerson; you: boolean; fl: FloatBalance | undefined; year: number; days: number[]; cls: (n: number) => string | undefined; hol: ReadonlyMap<string, string>; ooo: OooEntry[]; drag: { a: string; b: string } | null;
+function Row({ p, you, bank, days, cls, hol, fed, worked, ooo, drag, setDrag, open }: {
+  p: CalPerson; you: boolean; bank: Bank | undefined; days: number[]; cls: (n: number) => string | undefined; hol: ReadonlyMap<string, string>; fed: ReadonlySet<string>; worked: ReadonlySet<string>; ooo: OooEntry[]; drag: { a: string; b: string } | null;
   setDrag: (d: { person: number; a: string; b: string } | null) => void; open: (f: Form) => void;
 }) {
   const [da, db] = drag ? (drag.a < drag.b ? [drag.a, drag.b] : [drag.b, drag.a]) : ['', ''];
@@ -168,13 +171,14 @@ function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
       under = last;
       continue;
     }
+    if (fed.has(d)) { cells.push(<FedCell key={n} p={p} day={d} name={hol.get(d)!} worked={worked.has(d)} bank={bank} cls={cls(n)} />); continue }
     const c = [cls(n), drag && d >= da && d <= db && 'drag'].filter(Boolean).join(' ') || undefined;
     // A holiday names itself on hover in every row (the shared data-tip layer: a month has a hundred or more cells).
     cells.push(<td key={n} className={c} data-date={d} data-tip={hol.get(d)} onPointerDown={down(d)} onPointerEnter={() => { if (drag) setDrag({ person: p.id, a: drag.a, b: d }) }}></td>);
   }
   return <tr data-person={p.id} className={p.can_edit ? 'can' : undefined}>
     <th scope="row" className="ooo-who"><span className="ooo-nm"><span className="who-dot" style={{ background: whoColor(p.id) }}></span>{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</span>
-      {fl && (fl.allowance || fl.used) ? <span className="ooo-fl" data-fl={fl.left}><Ico n="sun" /><span className="ooo-lg">Floating: </span><span className="ooo-fln">{`${fl.left} of ${fl.allowance}`}</span> left<span className="ooo-lg">{` (${year})`}</span></span> : null}</th>
+      {bank ? <Pips b={bank} /> : null}</th>
     {cells}
   </tr>;
 }
@@ -193,7 +197,10 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
   const [note, setNote] = useState(form.entry?.note ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const who = ps.find(p => p.id === person)?.name ?? '', ov = overridesOf(holidayYears.use());
   const ok = !!start && !!end && end >= start && dayNum(end)! - dayNum(start)! < 366;
-  const hol = new Map(ok ? [...new Set([start.slice(0, 4), end.slice(0, 4)])].flatMap(y => holidays(+y, ov)).filter(h => h.date >= start && h.date <= end).map(h => [h.date, h.name]) : []);
+  // The person's own holidays (#208): a federal holiday they worked is a working day for them.
+  const mineWorked = new Set([...data.worked.filter(w => w.person_id === person).map(w => w.day),
+    ...(data.bank.people.find(b => b.person_id === person)?.federal.filter(h => h.worked).map(h => h.date) ?? [])]);
+  const hol = new Map(ok ? [...new Set([start.slice(0, 4), end.slice(0, 4)])].flatMap(y => holidays(+y, ov)).filter(h => h.date >= start && h.date <= end && !mineWorked.has(h.date)).map(h => [h.date, h.name]) : []);
   const fed = new Set(ok ? [...new Set([start.slice(0, 4), end.slice(0, 4)])].flatMap(y => observed(+y)).map(h => h.date) : []);
   const work = ok ? workingDays(start, end, new Set(hol.keys())) : [];
   const days: DaySpec[] = work.map(day => specs[day] ?? (all === 'ooo' ? { day, type: 'ooo', from: OOO_FROM, to: OOO_TO } : { day, type: all }));
@@ -233,13 +240,13 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
           <ul>{daysFrom(start, end).map(day => {
             const spec = days.find(d => d.day === day), name = hol.get(day), label = dayName(day);
             if (spec) return <li key={day} data-day={day}><span className="ooo-dl">{label}</span><div className="ooo-dr">{row(spec, label)}</div></li>;
-            const why = name ? `${name} · ${fed.has(day) ? 'federal holiday' : 'day off for everyone'}, not counted` : 'Weekend · not counted';
+            const why = name ? `${name} · ${fed.has(day) ? 'federal, booked as Holiday automatically' : 'day off for everyone, not counted'}` : 'Weekend · not counted';
             return <li key={day} data-day={day} className={name ? 'hol' : 'wk'}><span className="ooo-dl">{label}</span><span className="ooo-why">{why}</span></li>;
           })}</ul>
         </div> : null}
       <p className="hint ooo-uses" id="ooo-uses" aria-live="polite">{!ok ? 'Pick the first and the last day.'
         : uses ? <>This uses {days.length ? usesChips(days) : null}</> : 'No working days: weekends and holidays don\'t count.'}</p>
-      <FloatLeft data={data} person={person} days={days} />
+      <BankNote data={data} person={person} days={days} entry={form.entry} />
       <label className="field">Note (optional)<input id="ooo-note" maxLength={80} placeholder="Vacation, Training…" value={note} onChange={e => setNote(e.target.value)} /></label>
       {err ? <p className="ferr" id="ooo-err" role="alert">{err}</p> : null}
       <div className="btns">
@@ -275,12 +282,16 @@ function Away({ d, label, set, usePto }: { d: DaySpec; label: string; set: (d: D
   </div>;
 }
 
-/** In the form, when it books Holiday days and floating holidays are set up: what the person has left that year. */
-function FloatLeft({ data, person, days }: { data: CalData; person: number; days: readonly DaySpec[] }) {
-  const b = data.floating?.people.find(x => x.person_id === person), y = data.floating?.year;
-  const n = days.filter(d => d.type === 'holiday' && d.day.startsWith(`${y}-`)).length;
+/** In the form, when it books Holiday days (#208): what that does to the person's bank in the year the month shows,
+ * or that it's empty. The server refuses a booking past what's left. */
+function BankNote({ data, person, days, entry }: { data: CalData; person: number; days: readonly DaySpec[]; entry: OooEntry | null }) {
+  const b = data.bank.people.find(x => x.person_id === person), y = data.bank.year;
+  const inYear = (ds: readonly DaySpec[]) => ds.filter(d => d.type === 'holiday' && d.day.startsWith(`${y}-`)).length;
+  // A change gives its own Holiday days back first.
+  const n = inYear(days), had = entry ? inYear(entry.days) : 0, left = b ? b.left + had : 0;
   if (!b || !n) return null;
-  return <p className={'hint ooo-fl-left' + (n > b.left ? ' bad' : '')} id="ooo-fl-left">{n > b.left
-    ? `${b.name} has ${b.left} of ${floatDays(b.allowance)} left in ${y}, so this can't use ${n}. Pick PTO instead.`
-    : `${b.name} has ${b.left} of ${floatDays(b.allowance)} left in ${y}. This uses ${n}.`}</p>;
+  const first = b.name.split(' ')[0];
+  if (!left) return <p className="ooo-bank bad" id="ooo-bank" role="alert">{`${b.name} has no Holiday days left in ${y} (${b.federal.length} federal + ${b.floating} floating used). Pick PTO instead, or a PM can free one by marking a federal day as worked.`}</p>;
+  if (n > left) return <p className="ooo-bank bad" id="ooo-bank" role="alert">{`This needs ${holDays(n)} but ${first} has ${left} left in ${y}. Pick PTO for the rest.`}</p>;
+  return <p className="ooo-bank" id="ooo-bank">{`Uses ${n} of ${first}'s Holiday days: `}<b>{`${left} left → ${left - n} left`}</b>{` in ${y}.`}</p>;
 }

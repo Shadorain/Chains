@@ -74,7 +74,8 @@ export function TypeLegend({ extra }: { extra?: ReactNode }) {
     <span><i className="tt-sw pto" aria-hidden="true"></i>PTO (whole day)</span>
     <span><i className="tt-sw holiday" aria-hidden="true"></i>Holiday (whole day)</span>
     <span><i className="tt-sw ooo" aria-hidden="true"></i>OOO (part of a day; hover for the time)</span>
-    <span><i className="tt-sw fed" aria-hidden="true"></i>Holiday for everyone (federal or a closure)</span>
+    <span><i className="tt-sw fed" aria-hidden="true"></i>Federal holiday, booked as Holiday (or a closure day, off for everyone)</span>
+    <span><i className="tt-sw worked" aria-hidden="true"></i>Federal holiday worked (back in the bank)</span>
     {extra}
   </p>;
 }

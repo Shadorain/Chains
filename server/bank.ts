@@ -1,15 +1,18 @@
-// Floating holidays (#149): a number of days off each person gets per calendar year, use it or lose it. An admin sets
-// everyone's allowance (stored in team_settings; 0, the default, keeps the feature hidden) and a team's PM or an admin
-// may give one person a different number (people.floating_allowance; null means the default). Each Holiday-type day of
-// a time off entry (#207) uses one, counted in the year it falls in; while the feature is on, the server refuses an
-// entry that would use more than is left. The balance starts again on
-// 1 January: nothing carries over. Shared team data (#135): changes are logged and live.
+// The Holiday bank (#208, decision 77): each person's Holiday days in a calendar year are the federal holidays that year
+// (less any an admin turned off, #104) plus a number of floating holidays. The federal dates count as booked for
+// everyone, future ones included, unless the person marked one worked (holiday_worked, in holidays.ts), which makes it
+// a working day for them and puts it back in the bank. Each Holiday-type day of a time off entry (#207) on another day
+// uses one; the server refuses a booking past what's left. Admin closure days are off for everyone and outside the
+// bank. The floating count (#149's allowance): an admin sets everyone's (team_settings, 1 when never set) and a team's
+// PM or an admin may give one person their own (people.floating_allowance; null means everyone's). The bank starts
+// again on 1 January: nothing carries over. Shared team data (#135): changes are logged and live.
 import type { Database } from "bun:sqlite";
 import { today } from "../shared/dates";
 import type { DaySpec } from "../shared/timeoff";
 import { can, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
+import { federal } from "./holidays";
 import { daysOf, type OooRow } from "./ooo";
 import { display, personById } from "./people";
 import { now, type Dict } from "./compat";
@@ -23,16 +26,16 @@ CREATE TABLE IF NOT EXISTS team_settings(key TEXT PRIMARY KEY, value TEXT NOT NU
 /** The most floating holidays anyone can be given in a year. */
 const MAX = 50;
 const DEFAULT_KEY = "floating_default";
+/** Everyone's floating holidays per year until an admin sets a number. */
+const DEFAULT_FLOATING = 1;
 
-const nDays = (n: number) => `${n} floating ${n === 1 ? "holiday" : "holidays"}`;
-
-/** The allowance everyone gets per year, unless their own is set; 0 when no admin has set one. */
+/** Everyone's floating holidays per year, unless their own is set. */
 export function defaultAllowance(con: Database): number {
   const r = con.query("SELECT value FROM team_settings WHERE key=?").get(DEFAULT_KEY) as { value: string } | null;
-  return r ? Number(r.value) || 0 : 0;
+  return r ? Number(r.value) || 0 : DEFAULT_FLOATING;
 }
 
-/** Set everyone's allowance (an admin's change, or a restore). Returns whether it changed. */
+/** Set everyone's floating holidays (an admin's change, or a restore). Returns whether it changed. */
 export function setDefaultAllowance(con: Database, me: Person, n: number, ts: number): boolean {
   const was = defaultAllowance(con);
   if (was === n) return false;
@@ -41,37 +44,43 @@ export function setDefaultAllowance(con: Database, me: Person, n: number, ts: nu
   return true;
 }
 
-/** Is the feature on anywhere: a default above 0, or anyone given their own allowance? */
-export const floatingOn = (con: Database) => defaultAllowance(con) > 0 || !!con.query("SELECT 1 FROM people WHERE floating_allowance > 0 LIMIT 1").get();
-
 const allowanceOf = (con: Database, p: Person) => p.floating_allowance ?? defaultAllowance(con);
 
-/** Floating days `person` has used in `year`: their Holiday days in it, leaving out the entry `skip` (one being
- * changed). */
-function usedIn(con: Database, person: number, year: number, skip = 0): number {
+/** `person`'s Holiday days on other days in `year`, leaving out the entry `skip` (one being changed). */
+function otherIn(con: Database, person: number, year: number, skip = 0): number {
   const a = `${year}-01-01`, z = `${year}-12-31`;
   const list = con.query(`SELECT * FROM ooo WHERE person_id=? AND start<=? AND "end">=? AND id!=?`).all(person, z, a, skip) as OooRow[];
   return list.reduce((n, o) => n + daysOf(con, o).filter(d => d.type === "holiday" && d.day >= a && d.day <= z).length, 0);
 }
 
-interface Balance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean }
+/** A federal holiday in someone's bank: booked, or worked (who marked it and when). */
+interface FedDay { date: string; name: string; worked: { by: string; at: number } | null }
+/** A person's bank in a year: `size` = federal + floating; `used` = federal booked + Holiday on other days. */
+export interface Bank { person_id: number; name: string; year: number; federal: FedDay[]; floating: number; own: boolean; size: number; federal_used: number; other_used: number; used: number; left: number }
 
-/** A person's floating holidays in `year`: allowance, used and left (never below 0); own: their own allowance is set. */
-export function balance(con: Database, p: Person, year: number): Balance {
-  const allowance = allowanceOf(con, p), used = usedIn(con, p.id, year);
-  return { person_id: p.id, name: display(p), allowance, used, left: Math.max(0, allowance - used), own: p.floating_allowance !== null };
+/** `p`'s Holiday bank in `year`; `skip`: an entry whose days don't count (one being changed). */
+export function bank(con: Database, p: Person, year: number, skip = 0): Bank {
+  const worked = new Map((con.query("SELECT w.day, w.ts, b.name, b.proxy_name, b.login FROM holiday_worked w LEFT JOIN people b ON b.id=w.by WHERE w.person_id=? AND w.day LIKE ?")
+    .all(p.id, `${year}-%`) as { day: string; ts: number; name: string | null; proxy_name: string | null; login: string | null }[])
+    .map(r => [r.day, { by: r.login ? display(r as unknown as Person) : "", at: r.ts }]));
+  const fed = federal(con, year).map(h => ({ ...h, worked: worked.get(h.date) ?? null }));
+  const floating = allowanceOf(con, p), size = fed.length + floating, federal_used = fed.filter(h => !h.worked).length, other_used = otherIn(con, p.id, year, skip);
+  const used = federal_used + other_used;
+  return { person_id: p.id, name: display(p), year, federal: fed, floating, own: p.floating_allowance !== null, size, federal_used, other_used, used, left: Math.max(0, size - used) };
 }
 
-/** 400 when the Holiday days among `days` would use more floating holidays than `p` has left in a year they touch, while
- * the feature is on. `skip`: the entry being changed, whose days are given back first. */
-export function overAllowance(con: Database, p: Person, days: readonly DaySpec[], skip: number): Reply | null {
-  if (!floatingOn(con)) return null;
-  const allowance = allowanceOf(con, p), years = new Map<number, number>();
+/** "11 federal + 1 floating". */
+const parts = (b: Bank) => `${b.federal.length} federal + ${b.floating} floating`;
+
+/** 400 when the Holiday days among `days` would use more than `p` has left in a year they touch. `skip`: the entry
+ * being changed, whose days are given back first. */
+export function overBank(con: Database, p: Person, days: readonly DaySpec[], skip: number): Reply | null {
+  const years = new Map<number, number>();
   for (const d of days) if (d.type === "holiday") years.set(+d.day.slice(0, 4), (years.get(+d.day.slice(0, 4)) ?? 0) + 1);
   for (const [y, need] of years) {
-    if (allowance === 0) return err(400, `${display(p)} has no floating holidays in ${y}`);
-    const left = Math.max(0, allowance - usedIn(con, p.id, y, skip));
-    if (need > left) return err(400, `That would use ${nDays(need)} in ${y}, but ${display(p)} has ${left} of ${allowance} left`);
+    const b = bank(con, p, y, skip);
+    if (!b.left) return err(400, `${b.name} has no Holiday days left in ${y} (${parts(b)} used). Pick PTO instead, or a PM can free one by marking a federal day as worked.`);
+    if (need > b.left) return err(400, `That would use ${need} Holiday days in ${y}, but ${b.name} has ${b.left} left (${parts(b)}). Pick PTO for the rest.`);
   }
   return null;
 }
@@ -103,7 +112,7 @@ export function routeFloating(method: string, p: string[], b: Dict, con: Databas
       logTeamChange(con, me, "floating", person.id, person.team_id, { name: display(person), person_id: person.id, team_id: person.team_id, allowance: person.floating_allowance },
         { name: display(person), person_id: person.id, team_id: person.team_id, allowance: n }, ts);
     }
-    return [balance(con, personById(con, person.id)!, +today(CFG.timezone).slice(0, 4)), 200];
+    return [bank(con, personById(con, person.id)!, +today(CFG.timezone).slice(0, 4)), 200];
   }
   return err(404, "Unknown endpoint");
 }

@@ -66,6 +66,7 @@ them.
 | Feature colours | `--pal-1` … `--pal-10` | `PAL` as CSS, for the legend and the custom-colour wheel |
 | Person colours | `--who-1` … `--who-9` | A person's dot in the Calendar, by person id (`whoColor`); feature palette hues without Slate, the same in both themes |
 | Time off types | `--tt-pto`, `--tt-hol`, `--tt-ooo`, `--on-tt`; `--tt-*-soft` and `--tt-*-ink` | PTO (blue) and Holiday (pink) day blocks with white labels, part-day OOO a dashed violet pill; the soft ground and ink for chips; the same in every calendar view |
+| Holiday bank | `--hb-fed`, `--hb-left` | The bank's pips (#208): a federal date booked (amber) and a day left; Holiday on another day uses `--tt-hol` |
 | Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar: Indigo grounds under Slate borders and text, taken from the dark steps because `.rail` is `color-scheme:dark` in both themes |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px, `--s7` 32px | padding, margin, gap |

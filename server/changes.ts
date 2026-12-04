@@ -61,6 +61,11 @@ const KINDS: Record<string, Kind> = {
     if (span(a) === span(b) && types(a) !== types(b)) return `${who} changed ${whose(a)} time off ${span(a)} to${types(a).slice(1)}`;
     return `${who} changed ${whose(a)} ${fl(a)} from ${span(b)} to ${span(a)}`;
   } },
+  // "Pat marked Sam as working Thanksgiving Day (Nov 26, 2026)"; "Sam took Thanksgiving Day off after all (…)" (#208)
+  holiday_worked: { directory: false, describe: (who, b, a, _team, self) => {
+    const r = (a ?? b)!, when = span({ start: r.day, end: r.day }), whom = self ? "themselves" : String(r.name);
+    return a ? `${who} marked ${whom} as working ${String(r.holiday)} (${when})` : `${who} booked ${String(r.holiday)} (${when}) for ${whom} again`;
+  } },
   // "Ada set everyone's floating holidays to 2 a year"; "Pat gave Mo 3 floating holidays a year"
   floating: { directory: true, describe: (who, _b, a) => {
     const n = (x: Dict | null) => Number(x?.allowance ?? 0);

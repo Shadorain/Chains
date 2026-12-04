@@ -261,17 +261,19 @@ those semantics.
   month changes, and `overridesOf()` feeds the same `holidays()` and
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
-- **Floating holidays** (#149, decision 73; `server/floating.ts`): Holiday
-  days (#207; before, entries of `kind` `floating`), everyone's yearly
-  allowance in `team_settings` (key `floating_default`) and a person's own in
-  `people.floating_allowance` (null: everyone's). Used days are the Holiday
-  days (`daysOf()`) in a calendar year, so the balance starts again on
-  1 January. `overAllowance()` runs on every POST, and on a PATCH that adds
-  Holiday days, while an allowance is set anywhere. `/api/ooo` returns `floating` (balances
-  and the November reminder) built by `floatingView()`; the grid, the form,
-  the right-click menu (`OooMenu` in `surfaces/ContextMenus.tsx`) and the
-  Holidays dialog's allowance section read it. Changes log a
-  `KINDS.floating` change.
+- **Holiday bank** (#149, #208, decisions 73 and 77; `server/bank.ts`,
+  `surfaces/HolidayBank.tsx`): `bank(con, person, year)` is the federal
+  holidays that year (`federal()` in `holidays.ts`: observed, less admin
+  `off` overrides) plus the floating count (`team_settings` key
+  `floating_default`, 1 until set, or `people.floating_allowance`); used =
+  federal dates not in `holiday_worked(person_id, day, by, ts)` + Holiday
+  days (`daysOf()`) that year. `overBank()` refuses POSTs and PATCHes that
+  add Holiday days past it. `personHolidays()` (team holidays less the
+  person's worked days) gives each person's working days to `daysOf()`,
+  `fields()` and capacity (`worked_days`). `POST`/`DELETE /api/ooo/worked`
+  logs a `KINDS.holiday_worked` change. `/api/ooo` returns `bank` (built by
+  `bankView()`) and `worked`; the grid's pips and federal cells, the form
+  and the Holidays dialog read them.
 - **Modules** (#181, decision 74; `server/modules.ts`, `surfaces/Modules.tsx`):
   `MODULES` lists each team tool with the `/api` paths and change kinds it
   owns. `route()` answers an off module's paths with 404 before any handler,

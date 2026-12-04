@@ -1,0 +1,52 @@
+// The Holiday bank on the Team grid (#208): each person's pips (federal dates booked, Holiday on other days, left) and
+// the federal holidays on their row, booked as Holiday automatically. A click (or Enter) on one opens a small pop-up
+// that says what it uses and offers *Worked this day*, which makes it a working day for that person and puts it back in
+// their bank, or, once worked, *Took this day off after all*. The person, their PM or an admin may; the server checks.
+import * as PO from '@radix-ui/react-popover';
+import { useState } from 'react';
+import { type Bank, type CalPerson, markWorked } from '../state/ooo';
+import { inFlow, usePopClass } from '../ui/menus';
+import { dayRange } from './Ooo';
+
+/** The bank as pips: federal dates booked, then Holiday on other days, then what's left; and "N left". */
+export function Pips({ b }: { b: Bank }) {
+  const fed = Math.min(b.federal_used, b.size), other = Math.min(b.other_used, b.size - fed);
+  // Each pip is a slot of the bank: "fed 3" is the third federal date booked.
+  const run = (k: string, n: number) => Array.from({ length: n }, (_, j) => `${k} ${j}`);
+  const pips = [...run('fed', fed), ...run('other', other), ...run('left', Math.max(0, b.size - fed - other))];
+  const lbl = `Holiday bank ${b.year}: ${b.used} of ${b.size} used (${b.federal_used} federal, ${b.other_used} on other days), ${b.left} left`;
+  return <span className="hb" data-left={b.left} role="img" aria-label={lbl} data-tip={lbl}>
+    <span className="hb-pips" aria-hidden="true">{pips.map(k => <i key={k} className={'hb-p ' + k.split(' ')[0]}></i>)}</span>
+    <span className={'hb-n' + (b.left ? '' : ' none')}>{`${b.left} left`}</span>
+  </span>;
+}
+
+/** A federal holiday's cell on a person's row: "HOL" while booked, "Worked" once worked, and the pop-up. */
+export function FedCell({ p, day, name, worked, bank, cls }: { p: CalPerson; day: string; name: string; worked: boolean; bank: Bank | undefined; cls: string | undefined }) {
+  const [open, setOpen] = useState(false), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const popCls = usePopClass('menu hb-pop'), first = p.name.split(' ')[0];
+  const fd = bank?.federal.find(h => h.date === day);
+  const run = async (on: boolean) => {
+    setBusy(true); setErr('');
+    try { await markWorked(p.id, day, on); setOpen(false) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  };
+  const c = (worked ? (cls ?? '').replace(/\bhol\b/, '').trim() : cls) || undefined;
+  const lbl = `${name}, ${p.name}: ${worked ? 'worked, a working day' : 'booked as Holiday'}`;
+  return <td className={'fed ' + (c ?? '')} data-date={day} data-tip={name} data-fed={worked ? 'worked' : 'booked'}>
+    <PO.Root open={open} onOpenChange={o => { setOpen(o); setErr('') }}>
+      <PO.Trigger asChild><button className={'hb-c' + (worked ? ' worked' : '')} aria-label={lbl + '. Details'}>{worked ? 'Worked' : 'HOL'}</button></PO.Trigger>
+      <PO.Portal><PO.Content className={popCls} role="dialog" aria-label={`${name} · ${p.name}`} side="bottom" align="center" sideOffset={4} collisionPadding={8} style={inFlow('popover')}>
+        <p className="hb-h">{`${name} · ${p.name}`}</p>
+        {worked
+          ? <p className="hb-t">{`${first} worked this day${fd?.worked?.by ? ` (marked by ${fd.worked.by})` : ''}, so it's a working day and back in ${first}'s Holiday bank.`}</p>
+          : <p className="hb-t">{`Booked as Holiday automatically (federal).${bank ? ` Uses 1 of ${first}'s ${bank.size} Holiday days.` : ''}`}</p>}
+        {err ? <p className="ferr" role="alert">{err}</p> : null}
+        <div className="btns">
+          {p.can_edit ? <button className="btn pri sm" id="hb-act" disabled={busy} onClick={() => void run(!worked)}>{worked ? 'Took this day off after all' : 'Worked this day'}</button> : null}
+          <PO.Close asChild><button className="btn sm">Close</button></PO.Close>
+        </div>
+        {!worked && p.can_edit ? <p className="hint hb-t">{`Worked it? The day goes back into ${first}'s bank to book as Holiday on any other day (${dayRange(day, day)} becomes a working day).`}</p> : null}
+      </PO.Content></PO.Portal>
+    </PO.Root>
+  </td>;
+}

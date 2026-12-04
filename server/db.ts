@@ -7,7 +7,7 @@ import { CHANGES_SCHEMA } from "./changes";
 import { HOLIDAYS_SCHEMA } from "./holidays";
 import { OOO_SCHEMA } from "./ooo";
 import { PEOPLE_SCHEMA } from "./people";
-import { SETTINGS_SCHEMA } from "./floating";
+import { SETTINGS_SCHEMA } from "./bank";
 import { SPRINTS_SCHEMA } from "./sprints";
 import { dumps, truthy, type Dict } from "./compat";
 

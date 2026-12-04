@@ -11,7 +11,7 @@ import { logTeamChange } from "./changes";
 import { CFG } from "./config";
 import { BY_NAME, display, personById, stale } from "./people";
 import { head, now, strip, type Dict } from "./compat";
-import { teamHolidays } from "./holidays";
+import { personHolidays, teamHolidays, workedDays } from "./holidays";
 import { daysOf, type OooRow } from "./ooo";
 import { daysOff } from "../shared/timeoff";
 import { dateArg, err, type Reply } from "./routes";
@@ -108,7 +108,8 @@ function sprintPeople(con: Database, s: SprintRow): Person[] {
 }
 
 /** One person's available SP and flag in a sprint (#106), the one rule every page shows:
- * - available = their full SP − their days off in the sprint (PTO and Holiday working days, #207), never below 0 (null with nothing planned). Full SP is
+ * - available = their full SP − their days off in the sprint (PTO and Holiday working days, #207) + the federal
+ *   holidays in it they worked (#208, a working day for them), never below 0 (null with nothing planned). Full SP is
  *   the planned SP as the PM entered it; Accept and Edit on a flag lower planned SP but keep the full SP (base_sp),
  *   so the flag clears and comes back only if the OOO grows;
  * - flag "open" when planned > available, "ack" while a PM's *Keep anyway* still holds (it recorded this many OOO
@@ -123,7 +124,7 @@ function capacityFlag(planned: number | null, full: number | null, ooo: number, 
 /** One sprint's capacity table: a row per person with their SP, their OOO working days in it and the flag from
  * capacityFlag(), and the totals. */
 function sprintTable(con: Database, s: SprintRow): Dict {
-  const ps = sprintPeople(con, s), hol = teamHolidays(con, s.start, s.end), ended = s.end < today(CFG.timezone);
+  const ps = sprintPeople(con, s), ended = s.end < today(CFG.timezone);
   const caps = new Map((con.query("SELECT * FROM capacity WHERE sprint_id=?").all(s.id) as CapRow[]).map(c => [c.person_id, c]));
   const acks = new Map((con.query("SELECT person_id, ack_ooo_days FROM capacity_ack WHERE sprint_id=?").all(s.id) as { person_id: number; ack_ooo_days: number }[]).map(a => [a.person_id, a.ack_ooo_days]));
   // Only whole days off count (#207): PTO and Holiday days; part-day OOO doesn't change capacity.
@@ -131,9 +132,11 @@ function sprintTable(con: Database, s: SprintRow): Dict {
     .flatMap(o => daysOff(daysOf(con, o)).map(d => ({ person_id: o.person_id, start: d.day, end: d.day })));
   const rows = ps.map(p => {
     const c = caps.get(p.id) ?? null;
-    const ooo = oooDays(blocks.filter(o => o.person_id === p.id).map(o => ({ from: o.start, to: o.end })), s.start, s.end, hol);
+    // A federal holiday the person worked (#208) is a working day for them: one more SP than the team's sprint.
+    const off = oooDays(blocks.filter(o => o.person_id === p.id).map(o => ({ from: o.start, to: o.end })), s.start, s.end, personHolidays(con, p.id, s.start, s.end));
+    const worked = workedDays(con, p.id, s.start, s.end).size, net = off - worked;
     return { person_id: p.id, name: display(p), in_team: p.team_id === s.team_id, planned_sp: c?.planned_sp ?? null, base_sp: c?.base_sp ?? null, completed_sp: c?.completed_sp ?? null,
-      ext_id: c?.ext_id ?? null, rev: c?.rev ?? 0, ooo_days: ooo, ...capacityFlag(c?.planned_sp ?? null, c?.base_sp ?? null, ooo, acks.get(p.id) ?? null, ended) };
+      ext_id: c?.ext_id ?? null, rev: c?.rev ?? 0, ooo_days: off, worked_days: worked, ...capacityFlag(c?.planned_sp ?? null, c?.base_sp ?? null, net, acks.get(p.id) ?? null, ended) };
   });
   const sum = (k: "planned_sp" | "completed_sp" | "available_sp") => rows.reduce((n, r) => n + (r[k] ?? 0), 0);
   return { sprint: sprintJson(con, s), ended, rows,
@@ -298,7 +301,7 @@ function keepAnyway(con: Database, me: Person, s: SprintRow, p: Person, on: bool
   const r = row(), was = con.query("SELECT ack_ooo_days FROM capacity_ack WHERE sprint_id=? AND person_id=?").get(s.id, p.id) as { ack_ooo_days: number } | null;
   if (on && r.flag === "") return err(400, "There is nothing to keep: the planned SP fits");
   const rec = (days: number | null): Dict | null => (days === null ? null : { sprint_id: s.id, sprint: s.name, person_id: p.id, name: display(p), team_id: s.team_id, planned_sp: r.planned_sp, ack_ooo_days: days });
-  const next = on ? r.ooo_days as number : null;
+  const next = on ? (r.ooo_days as number) - (r.worked_days as number) : null;
   if ((was?.ack_ooo_days ?? null) !== next) {
     if (on) con.query("INSERT INTO capacity_ack(sprint_id, person_id, ack_ooo_days) VALUES (?, ?, ?) ON CONFLICT(sprint_id, person_id) DO UPDATE SET ack_ooo_days=excluded.ack_ooo_days").run(s.id, p.id, next);
     else con.query("DELETE FROM capacity_ack WHERE sprint_id=? AND person_id=?").run(s.id, p.id);
