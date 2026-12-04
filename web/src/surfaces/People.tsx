@@ -39,10 +39,13 @@ function TeamRow({ t, groups }: { t: Team; groups: boolean }) {
   </li>;
 }
 
-function NewTeam() {
+function NewTeam({ onDraft, warn }: { onDraft: (name: string) => void; warn: boolean }) {
   const [name, setName] = useState('');
   const add = () => { const n = name.trim(); if (n) run(addTeam(n).then(() => setName(''))) };
-  return <div className="pt-add"><input id="pt-new" className="pt-name" placeholder="New team name" aria-label="New team name" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add() }} /><button className="btn" id="pt-new-add" disabled={!name.trim()} onClick={add}>Add team</button></div>;
+  useEffect(() => { onDraft(name.trim()) }, [name, onDraft]);
+  useEffect(() => () => onDraft(''), [onDraft]);
+  return <><div className="pt-add"><input id="pt-new" className="pt-name" placeholder="New team name" aria-label="New team name" value={name} onChange={e => setName(e.target.value)} onKeyDown={e => { if (e.key === 'Enter') add() }} /><button className="btn" id="pt-new-add" disabled={!name.trim()} onClick={add}>Add team</button></div>
+    {warn && name.trim() ? <p className="ferr" id="pt-new-say" role="alert">Not added. Add the team, or close again to drop it.</p> : null}</>;
 }
 
 function PersonRow({ p, data }: { p: Person; data: P }) {
@@ -131,7 +134,8 @@ function Recent({ data }: { data: P }) {
 const YOU: Record<Role, string> = { admin: 'an admin', pm: 'the PM', member: 'a member' };
 export const NO_TEAM = 'You are not on a team yet. Ask your PM to add you to a team.';
 
-export function PeopleTeams() {
+/** onDraft and warn: a typed but not yet added team name holds Settings once on closing (#211). */
+export function PeopleTeams({ onDraft, warn }: { onDraft: (name: string) => void; warn: boolean }) {
   const data = people.use();
   if (!data) return <p className="muted">Loading people and teams…</p>;
   const { me, team } = data, admin = me.role === 'admin', groups = data.settings.groups;
@@ -141,7 +145,7 @@ export function PeopleTeams() {
     <h4 className="pt-h">Teams</h4>
     {admin && groups ? <p className="hint">Map a team to a Keycloak group, and optionally a PM group, then pick <b>From Keycloak group</b>: each sign-in puts people on the team from their groups. People in no mapped group have no team.</p> : null}
     {data.teams.length ? <ul className="pt-list" id="pt-teams">{data.teams.map(t => <TeamRow key={t.id} t={t} groups={groups} />)}</ul> : <p className="hint">No teams yet.</p>}
-    {data.canCreateTeam ? <NewTeam /> : null}
+    {data.canCreateTeam ? <NewTeam onDraft={onDraft} warn={warn} /> : null}
     <h4 className="pt-h">People</h4>
     <p className="hint">Everyone who has signed in. Admins manage every team; PMs manage their own team; members can change their own name.</p>
     <PeopleList data={data} />

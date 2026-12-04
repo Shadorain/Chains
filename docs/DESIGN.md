@@ -366,10 +366,24 @@ Arrow keys resize it (Shift for bigger steps), double-click resets it.
 the box (`.wide`, `.flush` for no padding). Heading `h2`, text `p`, buttons in
 a `.btns` row. Build it with `<DialogShell open onClose ovId labelledBy>`
 from `ui/Dialog.tsx` (Radix Dialog; `web/ARCHITECTURE.md`), with `useBack()`
-for focus return; Tab stays inside the open dialog. `dismiss` says what closes
-it: `esc` (default; Esc and its buttons), `backdrop` (also a click on the
-backdrop: Import), `any` (any click outside: Quick find) or `none` (only its
-buttons: the save conflict, which needs an answer).
+for focus return; Tab stays inside the open dialog. Every dialog sets
+`dismiss`, what closes it besides Esc and its own buttons:
+- `backdrop`: a click or tap on the backdrop. Settings (all sections, People &
+  teams among them; like Done, it holds once for unsaved integration edits or
+  a New team name not yet added), Send changes.
+- `form` with `dirty`: the same while nothing was changed. Once `dirty`, a
+  backdrop click is refused: Save and Cancel get the focus ring and a short
+  shake, and `.dlg-nudge` says "You have unsaved changes: Save or Cancel".
+  Add/Change OOO, Add/Change sprint, Save a named version, Holidays (while Add
+  day off has a date or a name), Import (while a file is read or the paste box
+  has text).
+- `any`: any click outside. Quick find and Keyboard shortcuts.
+- `none`: only its buttons, not even Esc. The save conflict, which needs an
+  answer.
+
+Only the backdrop itself counts: a click in a menu or date picker opened from a
+dialog, or in a dialog stacked over it, never closes the dialog under it; while
+such a pop-up is open, a backdrop click closes only the pop-up.
 
 ### Button rows `.btns` and `.acts`
 `.btns`: buttons (and a short `.muted` note) in a wrapping row. `.acts`: the

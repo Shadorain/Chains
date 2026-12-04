@@ -175,6 +175,7 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
   const [kind, setKind] = useState<OooKind>(form.entry?.kind ?? 'ooo');
   const [person, setPerson] = useState(form.person), [start, setStart] = useState(form.start), [end, setEnd] = useState(form.end);
   const [note, setNote] = useState(form.entry?.note ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const dirty = kind !== (form.entry?.kind ?? 'ooo') || person !== form.person || start !== form.start || end !== form.end || note !== (form.entry?.note ?? '');
   const who = ps.find(p => p.id === person)?.name ?? '', ov = overridesOf(holidayYears.use());
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true); setErr('');
@@ -185,7 +186,7 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
     void run(() => (form.entry ? editOoo(form.entry, { start, end, note, kind }) : addOoo(person, { start, end, note, kind })));
   };
   const title = form.entry ? `Change ${who}'s OOO` : 'Add OOO';
-  return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h">
+  return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h" dismiss="form" dirty={dirty}>
     <h2 id="ooo-h">{title}</h2>
     <form onSubmit={e => { e.preventDefault(); save() }}>
       {!form.entry && ps.length > 1 ? <label className="field">Who<Select id="ooo-who" value={String(person)} onChange={v => setPerson(+v)} options={ps.map(p => ({ v: String(p.id), l: p.name }))} /></label> : null}
