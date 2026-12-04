@@ -1,13 +1,14 @@
 // The Calendar's Capacity tab (#105): the team's sprints, picked one at a time, and per sprint a row per person with
 // the story points (SP) planned for them, their OOO working days in it (from the OOO tab, read only), the SP available
-// (#106) and completed (#107), and the team's totals. PMs and admins add, change and delete sprints, set SP (in halves)
+// (#106) and completed (#107), and the team's totals. A person whose planned SP no longer fits after OOO is flagged
+// (#106): the PM accepts the available number, edits the plan, or keeps it anyway. PMs and admins add, change and delete sprints, set SP (in halves)
 // and copy the planned SP from the sprint before; members see the same table read only. The server decides who may
 // change what (`can_edit`) and checks it.
 import { useState } from 'react';
 import { dayNum, holidayDates, isoDay, weekday, workdays } from '../../../shared/dates';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { calendar } from '../state/ooo';
-import { addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, setSp, sprints, type CapRow, type CapTable, type Sprint } from '../state/sprints';
+import { addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, keepAnyway, setSp, sprints, type CapRow, type CapTable, type Sprint } from '../state/sprints';
 import { toast } from '../state/store';
 import { IconButton } from '../ui/controls';
 import { DateField } from '../ui/DateField';
@@ -20,6 +21,8 @@ import { dayRange } from './Ooo';
 const workText = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
 /** "Sprint 14 · Jan 5 to Jan 16 · 9 working days". */
 export const sprintLabel = (s: Sprint) => `${s.name} · ${dayRange(s.start, s.end)} · ${workText(s.workdays)}`;
+/** "2 people flagged". */
+export const flaggedText = (n: number) => `${n} ${n === 1 ? 'person' : 'people'} flagged`;
 /** SP as shown: halves kept, nothing set as a dash. */
 export const sp = (v: number | null) => (v === null ? '–' : String(v));
 
@@ -33,7 +36,7 @@ export function Capacity() {
     <div className="cal-bar" role="toolbar" aria-label="Sprint">
       <IconButton icon="chev-left" className="quiet" id="cap-prev" label="Previous sprint" disabled={i <= 0} onClick={() => go(-1)} />
       {list.sprints.length ? <Select id="cap-sprint" className="cap-pick" aria-label="Sprint" value={String(s?.id ?? '')} onChange={v => capPick.set(+v)}
-        options={list.sprints.map(x => ({ v: String(x.id), l: `${x.name} · ${dayRange(x.start, x.end)}` }))} /> : <span className="cap-none">No sprints yet</span>}
+        options={list.sprints.map(x => ({ v: String(x.id), l: `${x.name} · ${dayRange(x.start, x.end)}${x.totals.flagged ? ` · ${flaggedText(x.totals.flagged)}` : ''}` }))} /> : <span className="cap-none">No sprints yet</span>}
       <IconButton icon="chev-right" className="quiet" id="cap-next" label="Next sprint" disabled={i < 0 || i >= list.sprints.length - 1} onClick={() => go(1)} />
       <span className="grow"></span>
       {list.can_edit && s ? <button className="btn" id="cap-edit" onClick={() => setForm({ sprint: s })}><Ico n="pencil" />Edit sprint</button> : null}
@@ -51,7 +54,10 @@ function Table({ t, first }: { t: CapTable; first: boolean }) {
   const s = t.sprint, edit = t.can_edit;
   return <>
     <div className="cap-hd">
-      <h3 className="cap-ttl" id="cap-ttl">{sprintLabel(s)}</h3>
+      <div className="cap-ttl">
+        <h3 id="cap-ttl">{sprintLabel(s)}</h3>
+        <p className="cap-sum" id="cap-sum">Planned {t.totals.planned_sp} SP · Available {t.totals.available_sp} SP{t.totals.flagged ? <> · <span className="cap-flagged">{flaggedText(t.totals.flagged)}</span></> : null}{t.ended ? ' · Ended' : ''}</p>
+      </div>
       {edit ? <button className="btn sm" id="cap-copy" disabled={first} onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy planned SP from the previous sprint</button> : null}
     </div>
     <div className="cap-scroll">
@@ -62,7 +68,7 @@ function Table({ t, first }: { t: CapTable; first: boolean }) {
         <tbody>{t.rows.map(r => <Row key={r.person_id} s={s} r={r} edit={edit} />)}</tbody>
         <tfoot><tr>
           <th scope="row" className="cap-who">Team total</th>
-          <td id="cap-total">{t.totals.planned_sp}</td><td></td><td></td><td id="cap-done-total">{t.totals.completed_sp}</td>
+          <td id="cap-total">{t.totals.planned_sp}</td><td></td><td id="cap-av-total">{t.totals.available_sp}</td><td id="cap-done-total">{t.totals.completed_sp}</td>
         </tr></tfoot>
       </table>
     </div>
@@ -70,20 +76,33 @@ function Table({ t, first }: { t: CapTable; first: boolean }) {
 }
 
 function Row({ s, r, edit }: { s: Sprint; r: CapRow; edit: boolean }) {
+  const fail = (e: Error) => toast(e.message);
   const field = (k: 'planned_sp' | 'completed_sp', label: string) => {
     if (!edit) return sp(r[k]);
     const commit = (v: string) => {
       const n = v.trim() === '' ? null : Number(v);
       if (n !== null && (!Number.isFinite(n) || n < 0 || !Number.isInteger(n * 2))) { toast('Story points are whole or half numbers, 0 or more.'); return }
-      if (n !== r[k]) setSp(s, r, k, n).catch((e: Error) => toast(e.message));
+      // Lowering a flagged plan is Edit: the full SP stays what available is counted from.
+      if (n !== r[k]) setSp(s, r, k, n, k === 'planned_sp' && r.flag !== '' && n !== null && n < r.planned_sp!).catch(fail);
     };
     return <NumberField className="cap-n" value={r[k] === null ? '' : String(r[k])} min={0} max={999} step={0.5} aria-label={`${label}, ${r.name}`} data-k={k} onCommit={commit} />;
   };
-  return <tr data-person={r.person_id}>
+  const days = `${r.ooo_days} ${r.ooo_days === 1 ? 'day' : 'days'} OOO`;
+  const av = r.flag === '' ? sp(r.available_sp)
+    : <div className="cap-flag">
+      <span className="cap-flag-t">{r.planned_sp} SP planned, {r.available_sp} available <span className="cap-flag-d">({days})</span></span>
+      {edit ? <span className="cap-acts">
+        <button className="btn sm" data-act="accept" aria-label={`Accept ${r.available_sp} SP for ${r.name}`} onClick={() => setSp(s, r, 'planned_sp', r.available_sp, true).catch(fail)}>Accept</button>
+        <button className="btn sm quiet" data-act="edit" aria-label={`Edit ${r.name}'s planned SP`} onClick={e => (e.currentTarget.closest('tr')?.querySelector('input[data-k=planned_sp]') as HTMLInputElement | null)?.select()}>Edit</button>
+        {r.flag === 'open' ? <button className="btn sm quiet" data-act="keep" aria-label={`Keep ${r.planned_sp} SP for ${r.name} anyway`} onClick={() => keepAnyway(s, r, true).catch(fail)}>Keep anyway</button>
+          : <button className="btn sm quiet" data-act="unkeep" aria-label={`Flag ${r.name} again`} onClick={() => keepAnyway(s, r, false).catch(fail)}>Kept · undo</button>}
+      </span> : r.flag === 'ack' ? <span className="cap-flag-d">Kept by the PM</span> : null}
+    </div>;
+  return <tr data-person={r.person_id} data-flag={r.flag || undefined} className={r.flag ? 'cap-' + r.flag : undefined}>
     <th scope="row" className="cap-who">{r.name}{r.in_team ? null : <span className="ooo-you"> (moved team)</span>}</th>
     <td>{field('planned_sp', 'Planned SP')}</td>
     <td className="cap-ooo">{r.ooo_days || '–'}</td>
-    <td className="cap-av">–</td>
+    <td className="cap-av">{av}</td>
     <td>{field('completed_sp', 'Completed SP')}</td>
   </tr>;
 }

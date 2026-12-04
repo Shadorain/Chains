@@ -3,7 +3,8 @@
 // Capacity (#105).
 import type { KeyboardEvent } from 'react';
 import { calendar } from '../state/ooo';
-import { calTab } from '../state/sprints';
+import { calTab, sprints } from '../state/sprints';
+import { people } from '../state/team';
 import { setView } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
@@ -36,11 +37,14 @@ export function Calendar() {
   </main>;
 }
 
-/** The sidebar's Calendar button, directly above your name; its tooltip says how many of your team are out today. */
+/** The sidebar's Calendar button, directly above your name; its tooltip says how many of your team are out today.
+ * A PM also gets a badge with the number of people flagged in their team's sprints (#106). */
 export function CalendarButton({ on }: { on: boolean }) {
-  const n = calendar.use()?.out_today ?? 0, tip = `${n} out today`;
+  const n = calendar.use()?.out_today ?? 0, list = sprints.use(), me = people.use()?.me;
+  const flags = me?.role === 'pm' && list?.team_id === me.team_id ? list.sprints.reduce((k, s) => k + s.totals.flagged, 0) : 0;
+  const tip = `${n} out today` + (flags ? `, ${flags} capacity ${flags === 1 ? 'flag' : 'flags'}` : '');
   return <Tip tip={tip} side="right"><button className={'rli rail-cal' + (on ? ' on' : '')} id="cal-btn" aria-current={on ? 'page' : undefined} aria-label={`Calendar, ${tip}`}
     onClick={() => setView({ calendar: true, railOpen: false, sel: null, selRel: null, qe: null, msel: [], histOpen: false, calOpen: false })}>
-    <Ico n="calendar" /><span className="rln">Calendar</span><span className="rlt">{n ? `${n} out` : ''}</span>
+    <Ico n="calendar" /><span className="rln">Calendar</span><span className="rlt">{n ? `${n} out` : ''}{flags ? <span className="cal-badge" id="cal-flags">{flags}</span> : null}</span>
   </button></Tip>;
 }

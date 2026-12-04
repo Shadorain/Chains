@@ -4,16 +4,21 @@
 import { todayIso } from '../model/core';
 import { api, ApiError } from './api';
 import { cell } from './cell';
-import { calPick } from './ooo';
+import { calendar, calPick } from './ooo';
 import { toast } from './store';
 import { people } from './team';
 
 /** workdays: Mon–Fri from start to end, minus the team's holidays. ext_id and board_id: a tracker's ids, for later. */
 export interface Sprint { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; rev: number; workdays: number }
-export interface Sprints { team_id: number | null; can_edit: boolean; sprints: Sprint[] }
-/** One person's SP in a sprint; rev 0 until anything is set. ooo_days: their OOO working days in the sprint. */
-export interface CapRow { person_id: number; name: string; in_team: boolean; planned_sp: number | null; completed_sp: number | null; ext_id: string | null; rev: number; ooo_days: number }
-export interface CapTable { sprint: Sprint; can_edit: boolean; rows: CapRow[]; totals: { planned_sp: number; completed_sp: number } }
+/** A sprint's totals; flagged: people whose planned SP is above what's available and not kept (#106). */
+export interface Totals { planned_sp: number; available_sp: number; completed_sp: number; flagged: number }
+export interface Sprints { team_id: number | null; can_edit: boolean; sprints: (Sprint & { totals: Totals })[] }
+/** One person's SP in a sprint; rev 0 until anything is set. ooo_days: their OOO working days in the sprint. From the
+ * server's one rule (#106): available_sp (full SP less OOO days, never below 0; base_sp is the full SP when a flag was
+ * accepted or edited) and flag: 'open' when planned is above available, 'ack' when the PM kept it anyway. */
+export interface CapRow { person_id: number; name: string; in_team: boolean; planned_sp: number | null; base_sp: number | null; completed_sp: number | null; ext_id: string | null; rev: number; ooo_days: number; available_sp: number | null; flag: '' | 'open' | 'ack' }
+/** ended: the sprint is over, so it shows the numbers but no flags. */
+export interface CapTable { sprint: Sprint; ended: boolean; can_edit: boolean; rows: CapRow[]; totals: Totals }
 
 /** Which Calendar tab shows. View state, never saved. */
 export const calTab = cell<'ooo' | 'cap'>('ooo');
@@ -42,6 +47,8 @@ export async function loadSprints(): Promise<void> {
 const reload = () => { loadSprints().catch((e: Error) => toast('Couldn\'t load the sprints: ' + e.message)) };
 people.subscribe(reload);
 calPick.subscribe(reload);
+// An OOO change moves OOO days and flags (#106).
+calendar.subscribe(reload);
 capPick.subscribe(reload);
 
 /** Make a change, then load again. A 409 means someone saved first: say who, and show theirs. Other errors reach the
@@ -64,16 +71,17 @@ export async function deleteSprint(s: Sprint) {
   await change('DELETE', '/api/sprints/' + s.id, { rev: s.rev }, s.name);
   if (capPick.get() === s.id) capPick.set(null);
 }
-/** Set one person's planned or completed SP (null clears it). */
 // One SP edit per row at a time: each waits for the one before and sends the rev that one's reply returned, so quick
 // edits (three ArrowUps) don't conflict with each other.
 const rowRev = new Map<string, number>(), rowQueue = new Map<string, Promise<void>>();
-export function setSp(s: Sprint, r: CapRow, k: 'planned_sp' | 'completed_sp', v: number | null): Promise<void> {
+/** Set one person's planned or completed SP (null clears it). resolve: Accept or Edit on a flag, which keeps the full
+ * SP that available is counted from. */
+export function setSp(s: Sprint, r: CapRow, k: 'planned_sp' | 'completed_sp', v: number | null, resolve = false): Promise<void> {
   const key = `${s.id}:${r.person_id}`;
   const run = async () => {
     const rev = Math.max(rowRev.get(key) ?? 0, r.rev);
     try {
-      const row = await api<CapRow>('PATCH', `/api/capacity/${key.replace(':', '/')}`, { [k]: v, rev });
+      const row = await api<CapRow>('PATCH', `/api/capacity/${key.replace(':', '/')}`, { [k]: v, rev, ...(resolve ? { resolve } : {}) });
       rowRev.set(key, row.rev);
     } catch (e) {
       if (!(e instanceof ApiError) || e.status !== 409) throw e;
@@ -85,4 +93,6 @@ export function setSp(s: Sprint, r: CapRow, k: 'planned_sp' | 'completed_sp', v:
   rowQueue.set(key, p.catch(() => {}));
   return p.then(() => loadSprints());
 }
+/** Keep anyway (on), or take it back. */
+export const keepAnyway = (s: Sprint, r: CapRow, on: boolean) => change(on ? 'POST' : 'DELETE', `/api/capacity/${s.id}/${r.person_id}/ack`, {}, `${r.name}'s SP`);
 export const copyForward = (s: Sprint) => change('POST', `/api/capacity/${s.id}/copy`, {}, 'the SP');

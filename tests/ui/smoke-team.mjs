@@ -188,6 +188,29 @@ try {
   ok(moOoo > 0 && capRow(A, ids[MO]).querySelector('.cap-ooo').textContent === String(moOoo), 'Mo\'s OOO days next week show in this sprint: ' + moOoo);
   const D = await page(PAT, html);
   D.$('#cal-btn').click(); await sleep(300); D.$('#cal-tab-cap').click(); await sleep(500);
+  // OOO flags on capacity (#106): Mo's sample OOO next week is in this sprint, so the PM sees Mo flagged
+  const cur = await api(PAT, 'GET', 'capacity?sprint=' + D.$('#cap-sprint').getAttribute('value'));
+  const moAv = () => capRow(D, ids[MO]).querySelector('.cap-av').textContent;
+  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ SP planned, [\d.]+ available \(\d+ days? OOO\)/.test(moAv()), 'the PM sees Mo flagged with planned and available SP: ' + moAv());
+  ok(D.$('#cap-sum').textContent === `Planned ${cur.totals.planned_sp} SP · Available ${cur.totals.available_sp} SP · ${cur.totals.flagged} ${cur.totals.flagged === 1 ? 'person' : 'people'} flagged`, 'the sprint line totals planned, available and flagged: ' + D.$('#cap-sum').textContent);
+  ok(D.$('#cal-flags') && !$('#cal-flags') && !capRow(A, ids[MO]).querySelector('button'), 'the PM\'s Calendar button has a badge; a member gets none and no actions');
+  // the OOO tab's note: Mo adds a free working day in this sprint
+  const spr = cur.sprint, busy = (await api(MO, 'GET', `ooo?from=${spr.start}&to=${spr.end}`)).ooo.filter(o => o.person_id === ids[MO]);
+  const hols = new Set((await api(MO, 'GET', 'holidays?year=' + spr.start.slice(0, 4))).holidays.map(h => h.date));
+  const free = [...Array(14).keys()].map(k => new Date(Date.parse(spr.start + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10))
+    .find(x => x <= spr.end && x >= today && new Date(x + 'T00:00:00Z').getUTCDay() % 6 && !hols.has(x) && !busy.some(o => o.start <= x && o.end >= x));
+  $('#cal-tab-ooo').click(); await sleep(300);
+  $('#ooo-add').click(); await sleep(200); A.commit($('#ooo-start'), free); A.commit($('#ooo-end'), free); $('#ooo-save').click(); await sleep(800);
+  const note = $('#ooo-capnote')?.textContent ?? '';
+  ok(note.startsWith(`This reduces your ${spr.name} capacity from `) && note.endsWith(' SP.'), 'adding OOO in a planned sprint says what it does to capacity: ' + note);
+  $('#cal-tab-cap').click(); await sleep(300);
+  await D.refresh();
+  capRow(D, ids[MO]).querySelector('[data-act=keep]').click(); await sleep(700);
+  ok(capRow(D, ids[MO]).classList.contains('cap-ack'), 'Keep anyway leaves the number and quiets the flag');
+  capRow(D, ids[MO]).querySelector('[data-act=unkeep]').click(); await sleep(700);
+  const av = (await api(PAT, 'GET', 'capacity?sprint=' + spr.id)).rows.find(r => r.person_id === ids[MO]).available_sp;
+  capRow(D, ids[MO]).querySelector('[data-act=accept]').click(); await sleep(700);
+  ok(!capRow(D, ids[MO]).dataset.flag && capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]').value === String(av), 'Accept sets planned SP to the available number and clears the flag: ' + av);
   const nSprints = (await api(PAT, 'GET', 'sprints')).sprints.length;
   D.$('#cap-add').click(); await sleep(200);
   ok(D.$('#sp-dlg') && D.$('#sp-name').value === `Sprint ${nSprints + 1}` && /^\d+ working days/.test(D.$('#sp-days').textContent), 'Add sprint follows the last one and counts its working days');

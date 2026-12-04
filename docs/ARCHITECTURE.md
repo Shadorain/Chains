@@ -252,6 +252,17 @@ those semantics.
   `KINDS.capacity` (record id `sprint:person`). On the page,
   `state/sprints.ts` loads the list and the picked sprint's table whenever
   `people` loads, so it is live like OOO; `calTab` picks the Calendar tab.
+- **Capacity flags** (#106, decision 68): `capacityFlag()` in
+  `server/sprints.ts` is the one rule: available = full SP (`base_sp`, else
+  `planned_sp`) − OOO working days, never below 0; `open` when planned is
+  above it, `ack` while `capacity_ack(sprint_id, person_id, ack_ooo_days)`
+  matches today's OOO days; never on an ended sprint. `sprintTable()` puts
+  it on every row and totals; `/api/sprints` adds each sprint's totals (the
+  PM's Calendar-button badge sums `flagged`). Accept and Edit send
+  `resolve`, which keeps `base_sp`; it stays while later plans are at or
+  below it, and a plan above it resets it. OOO
+  changes call `availableIn()` before and after and return `capacity`, which
+  `oooCapNote` shows on the OOO tab.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`

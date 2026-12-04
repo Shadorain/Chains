@@ -80,3 +80,21 @@
 .cap-ooo,.cap-av{color:var(--mute)}
 #cap-ro{margin-top:var(--s3)}
 @media(max-width:600px){.cap-t{--cal-who:var(--cal-who-sm)}}
+
+/* Capacity flags (#106): a person short of their plan after OOO is a row in the late colour with planned → available
+   and the actions; one the PM kept anyway is quiet (no tint). The sprint line's count of flagged people is late too. */
+.cap-sum{margin:var(--s1) 0 0;color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-regular)}
+.cap-ttl h3{margin:0;font-size:inherit}
+.cap-flagged{color:var(--late);font-weight:var(--w-medium)}
+.cap-t tr.cap-open>*{background:var(--late-soft)}
+.cap-t tr.cap-open .cap-who{box-shadow:inset 3px 0 var(--late)}
+.cap-t td.cap-av:has(.cap-flag){width:auto;min-width:var(--cap-flag);white-space:normal}
+.cap-flag{display:flex;flex-direction:column;align-items:flex-end;gap:var(--s1)}
+.cap-open .cap-flag-t{color:var(--late);font-weight:var(--w-medium)}
+.cap-ack .cap-flag-t{color:var(--mute)}
+.cap-flag-d{color:var(--mute);font-weight:var(--w-regular)}
+.cap-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--s1)}
+.rail-cal .rlt:has(.cal-badge){display:flex;align-items:center;gap:var(--s1)}
+.cal-badge{display:inline-block;min-width:1.6em;line-height:1.6;padding:0 var(--s1);border-radius:var(--r-full);background:var(--late);color:var(--onfill);font-size:var(--t-xs);font-weight:var(--w-bold);text-align:center}
+.ooo-capnote{display:flex;align-items:center;gap:var(--s2);margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--line);border-left:3px solid var(--late);border-radius:var(--r-2);background:var(--raised)}
+.ooo-capnote p{flex:1;margin:0}

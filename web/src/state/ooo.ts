@@ -48,8 +48,17 @@ export const showCal = (p: { month?: string; team?: number | null }) => calPick.
 
 /** Make a change, then load again. A 409 means someone saved first: say who, and show theirs. Other errors reach
  * the caller, which shows them by the form. */
-async function change(method: string, url: string, body: unknown) {
-  try { await api(method, url, body) } catch (e) {
+/** What an OOO change did to the person's capacity (#106): a sprint's available SP, from and to. */
+export interface CapMove { sprint_id: number; sprint: string; planned_sp: number; from: number; to: number }
+/** The OOO tab's note after a change that moved someone's capacity: whose, and the sprints. */
+export const oooCapNote = cell<{ person: number; moves: CapMove[] } | null>(null);
+
+async function change(method: string, url: string, body: unknown, person: number) {
+  oooCapNote.set(null);
+  try {
+    const r = await api<{ capacity?: CapMove[] }>(method, url, body);
+    if (r.capacity?.length) oooCapNote.set({ person, moves: r.capacity });
+  } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 409) throw e;
     const by = typeof e.body.updated_by === 'string' ? e.body.updated_by : 'Someone';
     toast(`${by} changed this OOO just now, so your change wasn't saved. Showing theirs.`);
@@ -57,6 +66,6 @@ async function change(method: string, url: string, body: unknown) {
   await loadOoo();
 }
 export interface OooFields { start: string; end: string; note: string }
-export const addOoo = (person_id: number, f: OooFields) => change('POST', '/api/ooo', { person_id, ...f });
-export const editOoo = (o: OooEntry, f: OooFields) => change('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev });
-export const deleteOoo = (o: OooEntry) => change('DELETE', '/api/ooo/' + o.id, { rev: o.rev });
+export const addOoo = (person_id: number, f: OooFields) => change('POST', '/api/ooo', { person_id, ...f }, person_id);
+export const editOoo = (o: OooEntry, f: OooFields) => change('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
+export const deleteOoo = (o: OooEntry) => change('DELETE', '/api/ooo/' + o.id, { rev: o.rev }, o.person_id);

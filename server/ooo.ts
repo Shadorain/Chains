@@ -9,6 +9,7 @@ import { logTeamChange } from "./changes";
 import { CFG } from "./config";
 import { teamHolidays } from "./holidays";
 import { display, personById, stale } from "./people";
+import { availableIn } from "./sprints";
 import { head, now, strip, type Dict } from "./py";
 import type { Reply } from "./routes";
 
@@ -62,6 +63,15 @@ function overlap(con: Database, person: number, start: string, end: string, skip
   return r ? err(400, `That overlaps OOO already marked from ${r.start} to ${r.end}`) : null;
 }
 
+/** The sprints whose available SP an OOO change moved (#106), for the OOO tab's note: `before` taken with
+ * availableIn() over the days the change touches, before it was made. */
+function capacityMoved(con: Database, p: Person, from: string, to: string, before: ReturnType<typeof availableIn>): Dict[] {
+  return [...availableIn(con, p, from, to)].flatMap(([id, a]) => {
+    const was = before.get(id);
+    return was && was.available_sp !== a.available_sp ? [{ sprint_id: id, sprint: a.sprint, planned_sp: a.planned_sp, from: was.available_sp, to: a.available_sp }] : [];
+  });
+}
+
 /** The people whose rows the calendar shows: a team's members, or just `me` for someone with no team. */
 function rows(con: Database, me: Person, team: number | null): Person[] {
   if (team === null) return [me];
@@ -105,12 +115,12 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     if (Array.isArray(f)) return f;
     const clash = overlap(con, person.id, f.start, f.end, 0);
     if (clash) return clash;
-    const ts = now();
+    const ts = now(), before = availableIn(con, person, f.start, f.end);
     const id = Number(con.query('INSERT INTO ooo(person_id, start, "end", note, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)')
       .run(person.id, f.start, f.end, f.note, me.id, ts, ts).lastInsertRowid);
     const r = oooById(con, id)!;
     logTeamChange(con, me, "ooo", id, person.team_id, null, oooRec(r, person), ts);
-    return [oooJson(r), 201];
+    return [{ ...oooJson(r), capacity: capacityMoved(con, person, f.start, f.end, before) }, 201];
   }
   if (p.length !== 2) return err(404, "Unknown endpoint");
   const id = Number(p[1]);
@@ -124,17 +134,19 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
   if (conflict) return conflict;
   const ts = now();
   if (method === "DELETE") {
+    const before = availableIn(con, person, r.start, r.end);
     con.query("DELETE FROM ooo WHERE id=?").run(r.id);
     logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(r, person), null, ts);
-    return [{ deleted: r.id }, 200];
+    return [{ deleted: r.id, capacity: capacityMoved(con, person, r.start, r.end, before) }, 200];
   }
   const f = fields(b, r);
   if (Array.isArray(f)) return f;
+  const lo = f.start < r.start ? f.start : r.start, hi = f.end > r.end ? f.end : r.end, before = availableIn(con, person, lo, hi);
   if (f.start !== r.start || f.end !== r.end || f.note !== r.note) {
     const clash = overlap(con, person.id, f.start, f.end, r.id);
     if (clash) return clash;
     con.query('UPDATE ooo SET start=?, "end"=?, note=?, updated=?, rev=rev+1 WHERE id=?').run(f.start, f.end, f.note, ts, r.id);
     logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(r, person), oooRec(oooById(con, r.id)!, person), ts);
   }
-  return [oooJson(oooById(con, r.id)!), 200];
+  return [{ ...oooJson(oooById(con, r.id)!), capacity: capacityMoved(con, person, lo, hi, before) }, 200];
 }

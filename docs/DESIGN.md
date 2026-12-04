@@ -536,7 +536,13 @@ struck through (`.hol-row.off`). The Capacity tab (`.cap`) picks one sprint
 with a Select between previous and next buttons; its table (`.cap-t`) keeps
 the names sticky like the OOO grid, numbers right-aligned in `--cap-num`
 columns, SP as `NumberField`s (step 0.5) for PMs and plain numbers for
-everyone else, and the team total in the foot.
+everyone else, and the team total in the foot. A flagged row (`.cap-open`)
+is tinted `--late-soft` with a `--late` rule and says "10 SP planned, 7
+available (3 days OOO)" with Accept, Edit and Keep anyway; a kept one
+(`.cap-ack`) is untinted with muted text. The sprint line under the title
+gives planned, available and the flagged count in `--late`. A PM's Calendar
+button carries a `.cal-badge` with the count, and the OOO tab shows the
+change to capacity in an `.ooo-capnote` bar with a `--late` edge.
 
 ### Icons `.ico`
 One inline SVG sprite at the top of `<body>` in `index.html` (`<symbol id="i-NAME">`,

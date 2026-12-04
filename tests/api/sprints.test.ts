@@ -106,7 +106,7 @@ describe("SprintsTest", () => {
       const t = await as(MO, "GET", `/api/capacity?sprint=${s1}`);
       expect(t.sprint).toMatchObject({ id: s1, workdays: 9 });
       expect(t.rows.map((x: Json) => [x.name, x.planned_sp, x.ooo_days])).toEqual([["Ada Admin", 0, 0], ["Mo Member", 10, 2], ["Pat Manager", 7.5, 0], ["Sam Member", null, 0]]);
-      expect(t.totals).toEqual({ planned_sp: 17.5, completed_sp: 0 });
+      expect(t.totals).toEqual({ planned_sp: 17.5, available_sp: 15.5, completed_sp: 0, flagged: 1 });
       for (const v of [-1, 2.25, "3", 1000]) {
         await refused(PAT, "PATCH", `/api/capacity/${s1}/${id[MO]}`, { planned_sp: v }, 400, "planned_sp must be a number of story points from 0 to 999, in halves");
       }
