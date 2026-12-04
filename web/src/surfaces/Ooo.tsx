@@ -148,7 +148,7 @@ function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
   }
   return <tr data-person={p.id} className={p.can_edit ? 'can' : undefined}>
     <th scope="row" className="ooo-who"><span className="ooo-nm">{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</span>
-      {fl && (fl.allowance || fl.used) ? <span className="ooo-fl" data-fl={fl.left}><Ico n="sun" /><span className="ooo-lg">Floating: </span>{`${fl.left} of ${fl.allowance} left`}<span className="ooo-lg">{` (${year})`}</span></span> : null}</th>
+      {fl && (fl.allowance || fl.used) ? <span className="ooo-fl" data-fl={fl.left}><Ico n="sun" /><span className="ooo-lg">Floating: </span><span className="ooo-fln">{`${fl.left} of ${fl.allowance}`}</span> left<span className="ooo-lg">{` (${year})`}</span></span> : null}</th>
     {cells}
   </tr>;
 }

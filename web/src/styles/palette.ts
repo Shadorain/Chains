@@ -12,3 +12,8 @@ export function palNow(c: string) {
   for (const p of PAL_OLD) { const i = p.indexOf(c); if (i >= 0) return PAL[i]! }
   return c;
 }
+/** A shown colour as CSS: a PAL colour becomes its --pal-N token, so dark mode can retune it (#158); any other is kept. */
+export function palCss(c: string) {
+  const i = PAL.indexOf(c);
+  return i < 0 ? c : `var(--pal-${i + 1})`;
+}
