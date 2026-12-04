@@ -75,7 +75,7 @@
 .cap-t tfoot th,.cap-t tfoot td{border-bottom:0;font-weight:var(--w-bold)}
 .cap-t .cap-who{position:sticky;left:0;z-index:1;width:var(--cal-who);background:var(--bg);text-align:left;font-weight:var(--w-medium);border-right:1px solid var(--hair)}
 .cap-t :is(th,td):not(.cap-who){width:var(--cap-num)}
-.cap-n{width:100%}
+.cap-n{width:100%;min-width:calc(var(--cap-num) - 2*var(--s3))}
 .cap-n>input{text-align:right}
 .cap-ooo,.cap-av{color:var(--mute)}
 #cap-ro{margin-top:var(--s3)}
