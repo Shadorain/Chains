@@ -237,7 +237,7 @@ function RelMenu({ id }: { id: string }) {
     <I data-cm="r-edit" onSelect={() => later(() => { setView({ selRel: id, sel: null }); later(() => document.getElementById('f-name')?.focus()) })}><Ico n="pencil" />Edit</I>
     <I data-cm="r-map" onSelect={() => { relShow(id); setView({ view: 'map', selRel: id, sel: null }) }}><Ico n="map" />Show on the map</I>
     <Sep />
-    <Confirm label="Delete" sure={`Delete ${x.r.name || 'the release'}? Its tasks stay where they are`} onFire={() => delRel(id)} />
+    <Confirm label="Delete" sure={`Delete ${x.r.name || 'the release'}. Its tasks stay where they are`} onFire={() => delRel(id)} />
   </>;
 }
 

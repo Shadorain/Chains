@@ -124,7 +124,7 @@ docker run -d ... -p 8080:8080 -e PLANNER_ALLOWED_HOSTS=planner.corp ...   # sam
   included. Items without a key keep their number.
 - *Settings* > *Ticket link address* (for example
   `https://jira.example/browse/`) makes every ticket key a link to that
-  address plus the key, opening in a new tab. An item's *Link override* takes
+  address plus the key, opening in a new tab. An item's *Custom ticket link* takes
   a full URL instead. Only `http://` and `https://` links are made; leave the
   address blank and keys stay plain text.
 - *Settings* > *Task box width* fixes the width of the map's
