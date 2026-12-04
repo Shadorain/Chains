@@ -109,7 +109,17 @@ describe("CapacityFlagsTest", () => {
       await as(MO, "PATCH", `/api/ooo/${moOoo}`, { end: "2031-03-11" });
       expect(await row(MO)).toEqual([3, 7, "open"]);
       await as(MO, "PATCH", `/api/ooo/${moOoo}`, { end: "2031-03-10" });
-      // a plain new planned number is the new full SP
+      // after Accept, lowering or raising the plan within the full SP still counts the OOO once
+      await as(PAT, "PATCH", `/api/capacity/${sp}/${id[MO]}`, { planned_sp: 6 });
+      expect(await row(MO)).toEqual([2, 8, ""]);
+      await as(PAT, "PATCH", `/api/capacity/${sp}/${id[MO]}`, { planned_sp: 8 });
+      expect(await row(MO)).toEqual([2, 8, ""]);
+      await as(PAT, "PATCH", `/api/capacity/${sp}/${id[MO]}`, { planned_sp: 9 });
+      expect(await row(MO)).toEqual([2, 8, "open"]);
+      // a plan above the full SP is the new full SP
+      await as(PAT, "PATCH", `/api/capacity/${sp}/${id[MO]}`, { planned_sp: 12 });
+      expect(await row(MO)).toEqual([2, 10, "open"]);
+      // with no accepted flag behind it, a plain planned number is the full SP again
       await as(PAT, "PATCH", `/api/capacity/${sp}/${id[MO]}`, { planned_sp: 10 });
       expect(await row(MO)).toEqual([2, 8, "open"]);
       // copying forward takes the full SP

@@ -263,10 +263,13 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
     if (Array.isArray(v)) return v;
     f[k] = v;
   }
-  // Accept or Edit on a flag (resolve) lowers the plan but keeps the full SP that available is counted from; any other
-  // planned SP is a new full SP.
+  // Accept or Edit on a flag (resolve) lowers the plan but keeps the full SP that available is counted from. Later
+  // changes keep it too while planned stays at or below it; only a plan above the full SP becomes the new full SP.
   if (Object.hasOwn(b, "resolve") && typeof b.resolve !== "boolean") return err(400, "resolve must be true or false");
-  if (Object.hasOwn(f, "planned_sp")) f.base_sp = b.resolve === true && f.planned_sp !== null ? was?.base_sp ?? was?.planned_sp ?? null : null;
+  if (Object.hasOwn(f, "planned_sp")) {
+    const keep = f.planned_sp !== null && (b.resolve === true || (was?.base_sp != null && f.planned_sp! <= was.base_sp));
+    f.base_sp = keep ? was?.base_sp ?? was?.planned_sp ?? null : null;
+  }
   if (Object.hasOwn(b, "ext_id")) {
     const v = extArg(b.ext_id, "ext_id");
     if (Array.isArray(v)) return v;
