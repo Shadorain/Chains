@@ -154,6 +154,26 @@ those semantics.
   so a value holding ", " is refused like two copies are. `/api/health` adds
   `signin` and `user`, which `boot()` reads so *Your name* shows that name
   read only.
+- **Demo sign-in** (`--demo-users`, decision 61; `server/demo.ts`): `main.ts`
+  refuses it with `--trust-user-header`, then sets `CFG.demo`,
+  `CFG.user_header = "X-Demo-User"` and fills `CFG.users` from `DEMO_PEOPLE`,
+  so `userOf()` and everything after it treat the page's chosen sample person
+  exactly like a proxy's header; the only difference is that an id not in
+  `DEMO_PEOPLE` gets null (401). `/api/health` adds `demo` (team, people, seed
+  steps run); the page's `boot()` picks the person this browser chose last
+  (`planner.demo`) or the first, sends their id on every request
+  (`setDemoId`), and shows *Signed in as* in the rail footer and a banner atop
+  `Main`. `switchDemo()` changes the person from the next request on.
+  - **Seeding, for later tickets:** `seedDemo()` runs at start-up (demo only)
+    over `STEPS`, an ordered list of `{key, run(con)}`. Each step runs once
+    per database in one transaction and is remembered in `demo_seed(step,
+    ts)`, so a restart adds nothing and an older database gets only the steps
+    added since. Extend it by appending a step with a new key; never edit,
+    rename or reorder a shipped one. `DEMO_PEOPLE` (id, name, intended role
+    and team) and `DEMO_TEAM` are the sample people: #102 appends a step that
+    writes them as people and team rows (and can then look up names there
+    instead of `CFG.users`); #103 and #105 append steps for sample OOO and
+    sprints with planned and completed SP, keyed to those people's ids.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`

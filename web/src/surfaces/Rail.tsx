@@ -6,7 +6,8 @@ import { blank } from '../model/core';
 import { openRel } from '../state/actions';
 import { useStore } from '../state/hooks';
 import { K, LS } from '../state/prefs';
-import { ago, newPlan, openPlan, restorePlan, setTheme, setView, toggleArchived } from '../state/store';
+import { ago, newPlan, openPlan, restorePlan, setTheme, setView, switchDemo, toggleArchived } from '../state/store';
+import { Select } from '../ui/fields';
 import { IconButton } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
@@ -73,6 +74,15 @@ function Account({ openSettings }: { openSettings: () => void }) {
   </Pop>;
 }
 
+const ROLE: Record<string, string> = { admin: 'admin', pm: 'PM', member: 'member' };
+/** Demo sign-in (--demo-users): who you are acting as, switchable between the sample people. */
+function DemoSwitch() {
+  const demo = useStore(s => s.demo);
+  if (!demo) return null;
+  const opts = demo.people.map(p => ({ v: p.id, l: `${p.name} (${ROLE[p.role] ?? p.role}${p.team ? '' : ', no team'})` }));
+  return <label className="field rail-demo">Signed in as<Select id="demo-as" value={demo.id} options={opts} onChange={switchDemo} /></label>;
+}
+
 export function Rail({ openSettings, openImport }: { openSettings: () => void; openImport: () => void }) {
   return <aside className="rail" id="rail" aria-label="Plans, releases and settings">
     <div className="brand"><svg className="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" style={{ fill: 'var(--logo)' }} /><g style={{ fill: 'var(--on-solid)' }}><rect x="10" y="10" width="7" height="7" rx="1" /><rect x="10" y="31" width="7" height="7" rx="1" /><rect x="29" y="10" width="6" height="28" rx="1" /></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" style={{ stroke: 'var(--on-solid)' }} strokeWidth="3.5" /><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" style={{ fill: 'var(--on-solid)', stroke: 'var(--logo)' }} strokeWidth="2" /></svg><h1>Relyk Chains</h1></div>
@@ -84,6 +94,7 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
     <Releases />
     {/* Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. */}
     <div className="rail-ft">
+      <DemoSwitch />
       <Account openSettings={openSettings} />
       <IconButton icon="settings" className="sm" id="app-set" label="Settings" tip="Settings for you, this browser and the server" onClick={openSettings} />
     </div>

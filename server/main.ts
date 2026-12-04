@@ -18,7 +18,8 @@ import { dirname, join, resolve } from "node:path";
 import { today } from "../shared/dates";
 import { backupLoop, backupSafely } from "./backups";
 import { CFG, parseArgs, VERSION } from "./config";
-import { initDb, SECRETS, secretsSave } from "./db";
+import { db, initDb, SECRETS, secretsSave } from "./db";
+import { DEMO_HEADER, DEMO_PEOPLE, seedDemo } from "./demo";
 import { makeHandler, utf8Error } from "./http";
 import { pollLoop } from "./integrations/sync";
 import { isDict, loads, lower, repr, strip } from "./py";
@@ -110,7 +111,17 @@ async function main(): Promise<void> {
     exit("--trust-user-header can't be X-User: the page sends that header itself with whatever name is typed. "
       + "Use the header your sign-in proxy sets, such as Remote-User.");
   }
+  if (a.demo_users && hdr) {
+    exit("--demo-users can't be used with --trust-user-header: demo sign-in lets anyone act as anyone, "
+      + "so it must never sit behind a real sign-in proxy. Turn one of them off.");
+  }
+  if (a.demo_users && a.users) exit("--users needs --trust-user-header; --demo-users brings its own sample people.");
   CFG.user_header = hdr;
+  if (a.demo_users) {
+    CFG.demo = true;
+    CFG.user_header = DEMO_HEADER;
+    for (const p of DEMO_PEOPLE) CFG.users.set(lower(p.id), p.name);
+  }
   if (a.users) {
     if (!hdr) exit("--users maps sign-in names to display names, so it needs --trust-user-header too.");
     let names: unknown;
@@ -134,6 +145,7 @@ async function main(): Promise<void> {
     + "Make one with: openssl rand -base64 24";
   if (a.integrations && Array.from(CFG.admin_token).length < 8) exit(short);
   const used = initDb();
+  if (CFG.demo) seedDemo(db());
   if (a.integrations && Array.from(CFG.admin_token).length < 16) {
     // Tokens of 8 to 15 characters were allowed before; an install that already used integrations keeps the
     // one it had (remembered by hash), but a new or changed token must be 16 or more.
@@ -164,7 +176,9 @@ async function main(): Promise<void> {
   const shown = a.host === "127.0.0.1" || a.host === "0.0.0.0" ? "localhost" : a.host;
   process.stdout.write(`Relyk Chains ${VERSION} running at http://${shown}:${a.port}  (data: ${CFG.data})\n`);
   process.stdout.write(`Today is ${today(CFG.timezone)} in ${CFG.timezone} (--timezone).\n`);
-  if (hdr) {
+  if (CFG.demo) {
+    process.stdout.write("Demo sign-in is on: anyone can act as any sample person. Don't use it with real data.\n");
+  } else if (hdr) {
     process.stdout.write(`Names in History come from the sign-in proxy's ${hdr} header${a.users ? ` (display names from ${a.users})` : ""}.\n`);
   }
   process.stdout.write("Press Ctrl+C to stop.\n");

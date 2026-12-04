@@ -18,7 +18,8 @@ function log(line: string): void {
 }
 
 /** Who is asking. With --trust-user-header, the sign-in proxy's header (its --users display name if it has one), or
- * null when the request doesn't carry exactly one; X-User is ignored. Else the page's X-User. */
+ * null when the request doesn't carry exactly one; X-User is ignored. With --demo-users the same, from the page's
+ * X-Demo-User (a sample person's id). Else the page's X-User. */
 function userOf(h: Headers): string | null {
   const name = CFG.user_header;
   if (!name) return head(strip(unquote(h.get("x-user") ?? "")) || "unknown", 80);
@@ -34,7 +35,10 @@ function userOf(h: Headers): string | null {
   } catch {
     // not UTF-8: keep the Latin-1 reading, as the original server did
   }
-  return head(CFG.users.get(lower(u)) || u, 80);
+  const known = CFG.users.get(lower(u));
+  // Demo sign-in knows only its sample people.
+  if (CFG.demo && !known) return null;
+  return head(known || u, 80);
 }
 
 function sendBytes(code: number, data: Uint8Array | string, ctype: string, cache = "no-store", close = false): Response {
