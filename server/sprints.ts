@@ -199,7 +199,12 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
   const s = Number.isInteger(sid) ? sprintById(con, sid) : null;
   if (!s || !canSee(me, { team_id: s.team_id })) return err(404, "Sprint not found");
   const edit = can(me, "team", { team_id: s.team_id });
-  if (p.length === 1 && method === "GET") return [{ ...sprintTable(con, s), can_edit: edit }, 200];
+  if (p.length === 1 && method === "GET") {
+    // Members see everyone's planned SP and OOO days, but only their own completed SP (and the team's total).
+    const t = sprintTable(con, s) as { rows: Dict[] };
+    if (!edit) for (const r of t.rows) if (r.person_id !== me.id) r.completed_sp = null;
+    return [{ ...t, can_edit: edit }, 200];
+  }
   if (p.length !== 3 || (p[2] === "copy" ? method !== "POST" : method !== "PATCH")) return err(404, "Unknown endpoint");
   if (!edit) return err(403, NOT_ALLOWED);
   const ts = now();
