@@ -163,6 +163,13 @@ export function initDb(): boolean {
     addColumn(c, "people", "floating_allowance", "INTEGER");
     // Time off types per day (#207): each working day's type and OOO times, as JSON; null on an entry saved before.
     addColumn(c, "ooo", "days", "TEXT");
+    // Teams from sign-in groups (#212): a team's group, its PM group and whether it follows them; each person's last
+    // sign-in and the groups it sent.
+    addColumn(c, "teams", "grp", "TEXT");
+    addColumn(c, "teams", "pm_grp", "TEXT");
+    addColumn(c, "teams", "source", "TEXT NOT NULL DEFAULT 'chains'");
+    addColumn(c, "people", "last_seen", "REAL");
+    addColumn(c, "people", "groups", "TEXT");
     old = {};
     for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
       old[r.id] = r.token;

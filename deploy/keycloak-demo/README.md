@@ -24,7 +24,7 @@ What runs:
   `oauth2-proxy-v7.15.6.<linux|darwin>-<amd64|arm64>.tar.gz` from
   [its releases](https://github.com/oauth2-proxy/oauth2-proxy/releases)
   elsewhere and pass `--oauth2-proxy path/to/oauth2-proxy`. The Keycloak image
-  (`quay.io/keycloak/keycloak:26.4`) must be pullable or already loaded.
+  (`quay.io/keycloak/keycloak:26.4.7`) must be pullable or already loaded.
 
 ## Start
 
@@ -59,9 +59,9 @@ Open http://localhost:4180. It sends you to Keycloak; sign in as one of these:
 | User | Name | Password | In Chains |
 |---|---|---|---|
 | `admin` | Alice Okafor | `admin-pass` | admin (from `--admins admin@chains.test`) |
-| `pm` | Pat Nguyen | `pm-pass` | member until the admin makes them PM |
-| `ana` | Ana López | `ana-pass` | member |
-| `ben` | Ben Carter | `ben-pass` | member |
+| `pm` | Pat Nguyen | `pm-pass` | in `/teams/data-platform/pms`: PM once a team follows that group |
+| `ana` | Ana López | `ana-pass` | in `/teams/data-platform` |
+| `ben` | Ben Carter | `ben-pass` | in no team group |
 | `outsider` | Olly Smith | `outsider-pass` | not in the `chains-users` group: gets "403 Forbidden" |
 
 To switch user, click your name at the foot of the sidebar, then **Sign out**.
@@ -75,7 +75,10 @@ Things to try:
 3. As `pm`: add `ana` and `ben` to the team, then open the Calendar, click
    *Add OOO* and mark `ana` out for a few days.
 4. As `ana`: the sidebar shows the team, and the Calendar shows the OOO.
-5. As `outsider`: Keycloak accepts the password, then the proxy refuses with
+5. Teams from groups: as `admin`, give the team the group `/teams/data-platform`
+   and PM group `/teams/data-platform/pms`, and pick **From Keycloak group**.
+   At their next sign-in `ana` is on it and `pm` is its PM; `ben` has no team.
+6. As `outsider`: Keycloak accepts the password, then the proxy refuses with
    "403 Forbidden".
 
 Each person shows by their Keycloak name (Ana López) at the foot of the
@@ -95,7 +98,7 @@ want to see how the `chains` client is set up. It matches HOSTING.md step 1.
 ```sh
 deploy/keycloak-demo/stop.sh           # stop; keeps the data for next time
 deploy/keycloak-demo/stop.sh --clean   # also delete the container, the data and the oauth2-proxy download
-docker rmi quay.io/keycloak/keycloak:26.4   # if you want the disk space back
+docker rmi quay.io/keycloak/keycloak:26.4.7   # if you want the disk space back
 ```
 
 Logs, data and PID files are in `$TMPDIR/chains-keycloak-demo` (or
