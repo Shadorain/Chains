@@ -44,7 +44,7 @@ function Versions({ vs, reload }: { vs: Version[]; reload: () => void }) {
     try { const v = await api<{ id: number; data: unknown }>('GET', planUrl('versions/' + id)); download(`relyk-chains-${fileSafe(store.get().plan.S.title)}-version-${v.id}.json`, JSON.stringify(v.data, null, 1)) }
     catch (e) { toast((e as Error).message) }
   };
-  if (!vs.length) return <p className="muted">No versions yet. Save version names one you can come back to.</p>;
+  if (!vs.length) return <p className="muted">No saved versions yet. Use Save version to name a point you can come back to.</p>;
   return <>{vs.map((v, i) => <div key={v.id} className="hv">
     <div><b>{v.note || 'Autosaved edits'}</b>{i === 0 ? <>{' '}<span className="chip ok">Current</span></> : null}</div>
     <div className="muted">{`${v.user || ''} · ${dtFmt(v.ts)} · ${v.nchanges} ${v.nchanges === 1 ? 'change' : 'changes'}`}</div>

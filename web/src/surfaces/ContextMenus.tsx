@@ -207,8 +207,8 @@ function StepMenu({ s }: { s: number }) {
   const { S } = usePlan(), own = !!S.stepW?.[s];
   return <>
     <p className="cm-hd">{`Step ${s}`}</p>
-    <I data-cm="st-reset" disabled={!own} onSelect={() => mutate(S => { if (S.stepW) delete S.stepW[s] })}><Ico n="reset" />Reset its width</I>
-    <I data-cm="st-all" onSelect={() => later(() => openCal())}><Ico n="settings" />Step widths in Plan settings</I>
+    <I data-cm="st-reset" disabled={!own} onSelect={() => mutate(S => { if (S.stepW) delete S.stepW[s] })}><Ico n="reset" />Reset step width</I>
+    <I data-cm="st-all" onSelect={() => later(() => openCal())}><Ico n="settings" />Change step widths in Plan settings</I>
   </>;
 }
 
@@ -233,11 +233,11 @@ function RelMenu({ id }: { id: string }) {
   const { C } = usePlan(), x = C.rel.find(r => r.r.id === id); if (!x) return null;
   return <>
     <p className="cm-hd">{x.r.name || 'Untitled release'}</p>
-    <I data-cm="r-page" onSelect={() => openRel(id)}><Ico n="flag" />Open its page</I>
+    <I data-cm="r-page" onSelect={() => openRel(id)}><Ico n="flag" />Open release page</I>
     <I data-cm="r-edit" onSelect={() => later(() => { setView({ selRel: id, sel: null }); later(() => document.getElementById('f-name')?.focus()) })}><Ico n="pencil" />Edit</I>
     <I data-cm="r-map" onSelect={() => { relShow(id); setView({ view: 'map', selRel: id, sel: null }) }}><Ico n="map" />Show on the map</I>
     <Sep />
-    <Confirm label="Delete" sure={`Delete ${x.r.name || 'the release'}; tasks keep their place`} onFire={() => delRel(id)} />
+    <Confirm label="Delete" sure={`Delete ${x.r.name || 'the release'}. Its tasks stay where they are`} onFire={() => delRel(id)} />
   </>;
 }
 

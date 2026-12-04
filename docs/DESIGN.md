@@ -468,6 +468,28 @@ A short message at the bottom (`toast(text)`).
 
 ## Writing
 
+Write for a project manager: plain, friendly and short.
+
+- One idea per hint, in full sentences. No telegraphic fragments joined by
+  colons or semicolons ("Not here: drop it…" becomes "Can't drop here. Drop
+  it…").
+- Say what happens and where, not who owns it. No cute or possessive phrasing
+  ("Yours, in this browser").
+- Use the words the page uses. Name a control or place exactly as it reads
+  (More > Plan settings), and call one action one thing everywhere (Duplicate,
+  not copy; map, not board; external item, not external).
+- Spell out jargon a PM wouldn't use: "finish to start", not "FS"; "moved by
+  hand", not "adjusted"; "check", not "tick".
+- Ids, classes and `data-*` attributes never change for wording.
+
+| Before | After |
+|---|---|
+| Yours, in this browser. Plan settings are in More. | These settings are saved in this browser only. For settings that apply to the whole plan, use More > Plan settings. |
+| Tick to link, untick to remove. New links start as FS. | Check an item to link it; uncheck it to remove the link. New links start as finish to start. |
+| Click again: tasks keep their place | Click again to delete. Its tasks stay where they are |
+| Line position: adjusted | Line moved by hand |
+| Off: Sync now only | Off (only when you click Sync now) |
+
 - Sentence case for buttons and headings ("Save version", not "Save Version").
 - Empty states say what is missing and how to fill it: "No tasks yet. Assign a
   feature or task to this release from its editor."
