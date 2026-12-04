@@ -51,8 +51,11 @@ export function niceStep(max: number, lines = 4): number {
   return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 5 ? 5 : 10) * p;
 }
 
-/** A sprint's label under its bars, at most `chars` long: "Sprint 14" becomes "#14", a longer name is cut with "…". */
+/** A sprint's label under its bars, at most `chars` long: "Sprint 14" becomes "#14"; a longer name is cut in the middle,
+ * keeping a short last word (usually the number that tells sprints apart): "Platform hardening 6" → "Platfor… 6". */
 export function chartLabel(name: string, chars: number): string {
   const short = name.replace(/^Sprint\s+/i, '#');
-  return short.length <= chars ? short : short.slice(0, Math.max(1, chars - 1)).trimEnd() + '…';
+  if (short.length <= chars) return short;
+  const tail = /\s(\S{1,4})$/.exec(short)?.[1] ?? '', room = chars - 1 - (tail ? tail.length + 1 : 0);
+  return room < 1 ? short.slice(0, Math.max(1, chars - 1)) + '…' : short.slice(0, room).trimEnd() + '…' + (tail ? ' ' + tail : '');
 }

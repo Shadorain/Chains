@@ -52,8 +52,10 @@ describe('velocity', () => {
   test('labels fit their band: "Sprint N" as "#N", long names cut', () => {
     // 8 sprints in the chart's 604 units leave about 75 units, 10 characters, each
     const names = Array.from({ length: 8 }, (_, i) => `Platform hardening ${i + 1}`).map(n => chartLabel(n, 10));
-    expect(names.every(n => n.length <= 10 && n.endsWith('…'))).toBe(true);
-    expect(new Set(names).size).toBe(1);
+    expect(names.every(n => n.length <= 10)).toBe(true);
+    expect(names.slice(0, 2)).toEqual(['Platfor… 1', 'Platfor… 2']);
+    expect(new Set(names).size).toBe(8);
+    expect(chartLabel('Infrastructure', 10)).toBe('Infrastru…');
     expect([chartLabel('Sprint 14', 10), chartLabel('Hardening', 10)]).toEqual(['#14', 'Hardening']);
   });
 });

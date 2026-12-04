@@ -56,7 +56,8 @@ function Chart({ shown }: { shown: Shown }) {
         </g>;
       })}
     </svg>
-    <figcaption className="vel-key">{SERIES.map(([k, l, c]) => <span key={k}><svg className="vel-sw" viewBox="0 0 10 10" aria-hidden="true"><rect className={c} width="10" height="10" rx="2" /></svg>{l}</span>)}</figcaption>
+    <figcaption className="vel-key">{SERIES.map(([k, l, c]) => <span key={k}><svg className="vel-sw" viewBox="0 0 10 10" aria-hidden="true"><rect className={c} width="10" height="10" rx="2" /></svg>{l}</span>)}
+      {shown.some(s => !entered(s)) ? <span><b className="vel-na">?</b> Completed SP not entered yet</span> : null}</figcaption>
   </figure>;
 }
 
