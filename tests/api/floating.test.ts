@@ -28,7 +28,7 @@ describe("FloatingTest", () => {
       // A range starting in the year before (the Month view's first week) names the year it is about.
       expect((await as(MO, "GET", "/api/ooo?from=2029-12-30&to=2030-02-02&year=2030")).floating.year).toBe(2030);
       expect((await as(MO, "GET", "/api/ooo?from=2029-12-30&to=2030-02-02")).floating.year).toBe(2029);
-      expect(await call(MO, "GET", "/api/ooo?year=20x")).toEqual([400, { error: expect.stringContaining("year") }]);
+      for (const bad of ["20x", "2e3", " 2030", "+2030", "02030", "1e3"]) expect(await call(MO, "GET", "/api/ooo?year=" + encodeURIComponent(bad))).toEqual([400, { error: expect.stringContaining("year") }]);
       expect(await refused(PAT, "PUT", "/api/floating/default", { allowance: 3 }, 403)).toContain("admin");
       expect(await refused(ADA, "PUT", "/api/floating/default", { allowance: 2.5 }, 400)).toContain("whole number");
       await refused(ADA, "PUT", "/api/floating/default", { allowance: -1 }, 400);

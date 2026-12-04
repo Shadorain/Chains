@@ -13,9 +13,19 @@ import { calendar, calPick, editOoo, showCal, type OooEntry } from '../state/ooo
 import { toast } from '../state/store';
 import { addMonth, dayRange } from './Ooo';
 
-/** The preview while a block is dragged: its id and new days, the hint, and whether it may not go there. */
-export interface BlockDrag { id: number; start: string; end: string; hint: string; bad: boolean }
+/** The preview while a block is dragged: the entry at its new days (`o`, drawn even in a month it wasn't loaded
+ * for, after the drag turned the month), the hint, and whether it may not go there. */
+export interface BlockDrag { id: number; start: string; end: string; hint: string; bad: boolean; o: OooEntry }
 export const oooDrag = cell<BlockDrag | null>(null);
+
+/** The entries a view draws for `ooo` (one person's or everyone's): the dragged one at its new days, added when the
+ * month shown didn't load it; one that would overlap stays put. */
+export function withDrag(ooo: OooEntry[], pv: BlockDrag | null, person?: number): OooEntry[] {
+  if (!pv || pv.bad) return ooo;
+  const moved = { ...pv.o, start: pv.start, end: pv.end };
+  if (ooo.some(x => x.id === pv.id)) return ooo.map(x => (x.id === pv.id ? moved : x));
+  return person === undefined || person === pv.o.person_id ? [...ooo, moved] : ooo;
+}
 
 type Edge = 'move' | 'start' | 'end';
 /** The day under a point, and -1 / 1 when the point is before the first or after the last visible day. */
@@ -49,11 +59,19 @@ export function pressBlock(e: RPointerEvent, o: OooEntry, whose: string, dayAt: 
   let moved = false, turnT: ReturnType<typeof setTimeout> | undefined, turning = 0;
   const show = (start: string, end: string) => {
     const bad = clash(o, start, end);
-    oooDrag.set({ id: o.id, start, end, bad: !!bad, hint: bad || `${dayRange(start, end)} · ${workText(start, end)}` });
+    oooDrag.set({ id: o.id, start, end, bad: !!bad, hint: bad || `${dayRange(start, end)} · ${workText(start, end)}`, o });
   };
   const stop = () => {
     window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up, true);
+    window.removeEventListener('pointercancel', cancel, true); window.removeEventListener('blur', cancel);
     window.removeEventListener('keydown', key, true); clearTimeout(turnT);
+  };
+  // The click that follows a drag (or a cancelled one, let go over the block) isn't a click on the block.
+  const eatClick = () => {
+    const eat = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault() };
+    window.addEventListener('click', eat, { capture: true, once: true });
+    const drop = () => { window.removeEventListener('pointerup', drop, true); setTimeout(() => window.removeEventListener('click', eat, true)) };
+    return drop;
   };
   const move = (ev: PointerEvent) => {
     if (!moved && Math.hypot(ev.clientX - x0, ev.clientY - y0) < DRAG_PX) return;
@@ -65,31 +83,35 @@ export function pressBlock(e: RPointerEvent, o: OooEntry, whose: string, dayAt: 
     if (past !== turning) { clearTimeout(turnT); turning = past; if (past) turnT = setTimeout(turn, TURN_MS) }
   };
   const turn = () => { showCal({ month: addMonth(calPick.get().month, turning) }); turning = 0 };
+  // Esc, a cancelled pointer or the window losing focus put the block back; no later pointerup saves.
+  const cancel = () => { stop(); oooDrag.set(null) };
   const key = (ev: KeyboardEvent) => {
     if (ev.key !== 'Escape') return;
-    ev.preventDefault(); ev.stopPropagation(); stop(); oooDrag.set(null);
+    ev.preventDefault(); ev.stopPropagation(); cancel();
+    // The button is still down after Esc: its release must not open the block.
+    if (moved) window.addEventListener('pointerup', eatClick(), true);
   };
   const up = () => {
     stop();
     const pv = oooDrag.get();
     if (!moved) return;
-    // The click that follows a drag isn't a click on the block.
-    const eat = (c: MouseEvent) => { c.stopPropagation(); c.preventDefault() };
-    window.addEventListener('click', eat, { capture: true, once: true });
-    setTimeout(() => window.removeEventListener('click', eat, true));
+    eatClick()();
     if (!pv || (pv.start === o.start && pv.end === o.end)) { oooDrag.set(null); return }
     if (pv.bad) { oooDrag.set(null); toast(`${pv.hint}, so it stays where it was.`); return }
     void save(o, pv.start, pv.end, whose);
   };
-  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up, true); window.addEventListener('keydown', key, true);
+  window.addEventListener('pointermove', move); window.addEventListener('pointerup', up, true);
+  window.addEventListener('pointercancel', cancel, true); window.addEventListener('blur', cancel);
+  window.addEventListener('keydown', key, true);
 }
 
-/** Save the new days; on success offer Undo, on a refusal say why (the grid shows the stored days again). */
+/** Save the new days; on success offer Undo. A 409 (someone changed it first) has its own toast and no Undo; another
+ * refusal says why. Either way the grid shows the stored days again. */
 async function save(o: OooEntry, start: string, end: string, whose: string) {
   const verb = end !== o.end && start !== o.start && dayNum(end)! - dayNum(start)! === dayNum(o.end)! - dayNum(o.start)! ? 'Moved' : 'Changed';
   try {
-    await editOoo(o, { start, end });
-    toast(`${verb} ${whose} OOO to ${dayRange(start, end)}`, { label: 'Undo', run: () => void undo(o.id, o.start, o.end) });
+    const saved = await editOoo(o, { start, end });
+    if (saved) toast(`${verb} ${whose} OOO to ${dayRange(start, end)}`, { label: 'Undo', run: () => void undo(saved, o.start, o.end) });
   } catch (e) {
     toast((e as Error).message);
   } finally {
@@ -97,10 +119,10 @@ async function save(o: OooEntry, start: string, end: string, whose: string) {
   }
 }
 
-async function undo(id: number, start: string, end: string) {
-  const now = calendar.get()?.ooo.find(x => x.id === id);
-  if (!now) { toast('That OOO is no longer on this month, so it can\'t be undone here.'); return }
-  try { await editOoo(now, { start, end }) } catch (e) { toast((e as Error).message) }
+/** Put the days back, at the rev the save left; if someone changed it since, the 409 toast says so and nothing is
+ * overwritten. */
+async function undo(saved: OooEntry, start: string, end: string) {
+  try { await editOoo(saved, { start, end }) } catch (e) { toast((e as Error).message) }
 }
 
 /** dayAt for cells carrying data-date: the Team grid's header cells (columns; `rows` false, any height counts) or the

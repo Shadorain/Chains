@@ -15,10 +15,13 @@ import { K, LS } from '../state/prefs';
 import { CheckRow } from '../ui/controls';
 import { inFlow, usePopClass } from '../ui/menus';
 import { addMonth, dayRange, type Form } from './Ooo';
-import { dayAtCells, oooDrag, pressBlock } from './oooDrag';
+import { dayAtCells, oooDrag, pressBlock, withDrag } from './oooDrag';
 
 /** A person's colour, the same wherever the Calendar shows them: a --who-N token by id. */
-export const whoColor = (id: number) => `var(--who-${(id - 1) % 9 + 1})`;
+const whoN = (id: number) => (id - 1) % 9 + 1;
+export const whoColor = (id: number) => `var(--who-${whoN(id)})`;
+/** A bar's colour, label colour and the stripes' mix, as custom properties. */
+const whoVars = (id: number) => ({ '--who': whoColor(id), '--on-who': `var(--on-who-${whoN(id)})`, '--who-x': `var(--who-x-${whoN(id)})` });
 /** Bar lanes shown in a week before the rest count as "+N more". */
 const LANES = 3;
 const SUN_FIRST = [6, 0, 1, 2, 3, 4, 5];
@@ -41,9 +44,9 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
   const byId = new Map(data.people.map(p => [p.id, p]));
   const hide = (ids: number[]) => { setHidden(ids); LS.set(K.oooHide(meId), JSON.stringify(ids)) };
   const setShown = (s: { hol: boolean; fl: boolean }) => { setShow(s); LS.set(K.oooShow(meId), JSON.stringify(s)) };
-  // A bar being dragged is drawn at its new days; one that would overlap stays put (the Team view's rule).
-  const shown = data.ooo.filter(o => byId.has(o.person_id) && !hidden.includes(o.person_id) && (show.fl || o.kind !== 'floating'))
-    .map(o => (pv?.id === o.id && !pv.bad ? { ...o, start: pv.start, end: pv.end } : o));
+  // A bar being dragged is drawn at its new days, even after the drag turned the month; one that would overlap
+  // stays put (the Team view's rule).
+  const shown = withDrag(data.ooo, pv).filter(o => byId.has(o.person_id) && !hidden.includes(o.person_id) && (show.fl || o.kind !== 'floating'));
   const [da, db] = drag && drag.person === adder ? (drag.a < drag.b ? [drag.a, drag.b] : [drag.b, drag.a]) : ['', ''];
   const outOn = (d: string) => shown.filter(o => o.start <= d && o.end >= d);
   const weeks: number[] = [];
@@ -105,7 +108,7 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
     return <Fragment key={d}>
       <div className={cls} data-date={d} style={{ gridColumn: col }} role="button" tabIndex={0} aria-label={lbl}
         onPointerDown={down} onPointerOver={() => { if (drag && drag.person === adder) setDrag({ ...drag, b: d }) }}
-        onKeyDown={e => { if (e.key === 'Enter' && adder !== null && e.target === e.currentTarget) { e.preventDefault(); open({ person: adder, start: d, end: d, entry: null }) } }}>
+        onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && adder !== null && e.target === e.currentTarget) { e.preventDefault(); open({ person: adder, start: d, end: d, entry: null }) } }}>
         <span className="om-dn">{first ? `${MON[+d.slice(5, 7) - 1]} 1` : +d.slice(8)}</span>
         {name ? <span className="om-hn">{name}</span> : null}
       </div>
@@ -128,13 +131,13 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
   }
 
   function bar(seg: Seg, w: number) {
-    const { o } = seg, p = byId.get(o.person_id)!, real = data.ooo.find(x => x.id === o.id)!;
+    const { o } = seg, p = byId.get(o.person_id)!, real = data.ooo.find(x => x.id === o.id) ?? pv!.o;
     const fh = o.kind === 'floating', note = o.note || (fh ? 'Floating' : 'OOO');
     const what = fh ? 'Floating holiday' + (o.note ? ` (${o.note})` : '') : o.note || 'Out of office';
     const lbl = `${p.name}, ${what}, ${dayRange(o.start, o.end)}, ${pl(o.workdays, 'working day')}`;
     const cl = dayNum(o.start)! < w, cr = dayNum(o.end)! > w + 6;
     const cls = 'om-bar' + (fh ? ' fl' : '') + (cl ? ' cl' : '') + (cr ? ' cr' : '') + (pv?.id === o.id ? (pv.bad ? ' dragging bad' : ' dragging') : '');
-    const style = { gridColumn: `${seg.s - w + 1} / ${seg.e - w + 2}`, gridRow: seg.lane + 2, '--who': whoColor(p.id) } as CSSProperties;
+    const style = { gridColumn: `${seg.s - w + 1} / ${seg.e - w + 2}`, gridRow: seg.lane + 2, ...whoVars(p.id) } as CSSProperties;
     const txt = <><span className="om-nm">{firstName(p)}</span><span className="om-note">{' · ' + note}</span></>;
     if (!p.can_edit) return <span key={o.id} className={cls + ' ro'} style={style} data-ooo={o.id} data-kind={o.kind} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>;
     const whose = p.id === meId ? 'your' : `${p.name}'s`;

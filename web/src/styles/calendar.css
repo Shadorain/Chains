@@ -180,7 +180,7 @@
 .om-bar{position:relative;z-index:1;min-width:0;margin:0 var(--s2);padding:0 var(--s3);border:0;border-radius:var(--r-1);background:var(--who);color:var(--on-who);font:inherit;font-size:var(--t-xs);font-weight:var(--w-medium);line-height:var(--om-bar);text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;cursor:pointer}
 .om-bar.cl{margin-left:0;border-top-left-radius:0;border-bottom-left-radius:0}
 .om-bar.cr{margin-right:0;border-top-right-radius:0;border-bottom-right-radius:0}
-.om-bar.fl{background:repeating-linear-gradient(135deg,var(--who) 0 6px,color-mix(in srgb,var(--who) 72%,var(--bg)) 6px 12px)}
+.om-bar.fl{background:repeating-linear-gradient(135deg,var(--who) 0 6px,color-mix(in srgb,var(--who) 75%,var(--who-x)) 6px 12px)}
 .om-bar.ro{cursor:default}
 .om-bar.mv{cursor:grab}
 .om-bar.dragging{cursor:grabbing;box-shadow:var(--e2)}

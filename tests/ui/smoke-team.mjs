@@ -171,7 +171,19 @@ try {
     await drag(A.block(ids[MO], 'Vacation'), at(2), at(3), false);
     A.w.dispatchEvent(new A.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); await settle();
     ok(!$('#ooo-hint') && (await mine()).start === at(2), 'Esc cancels a drag');
-    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup'); await settle();
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup'); A.block(ids[MO], 'Vacation').click(); await settle();
+    ok(!$('#ooo-dlg'), 'letting go after Esc doesn\'t open the block');
+    await drag(A.block(ids[MO], 'Vacation'), at(2), at(3), false);
+    A.w.dispatchEvent(new A.w.PointerEvent('pointercancel', {bubbles: true})); await settle();
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(3))}); await settle();
+    ok(!$('#ooo-hint') && (await mine()).start === at(2), 'a cancelled pointer cancels the drag, and a later release saves nothing');
+    // Pat changes it while Mo is dragging, so Mo's page still has the old rev when Mo lets go.
+    await drag(A.block(ids[MO], 'Vacation'), at(2), at(3), false);
+    await api(PAT, 'PATCH', 'ooo/' + v.id, {end: at(5), rev: (await mine()).rev});
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(3))}); await settle();
+    v = await mine();
+    ok(v.start === at(2) && v.end === at(5) && /changed this OOO just now/.test($('#toast').textContent) && !$('#toast-act'), 'a drag that hits someone else\'s change says so, offers no Undo, and keeps theirs');
+    await api(MO, 'PATCH', 'ooo/' + v.id, {end: at(4), rev: v.rev}); await A.refresh();
     A.ptr(A.block(ids[MO], 'Vacation'), 'pointerdown', {clientX: x(at(2))}); A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(2)) + 2}); A.block(ids[MO], 'Vacation').click(); await settle();
     ok($('#ooo-dlg'), 'a press without a drag still opens the form');
     $('#ooo-cancel').click(); await settle();
@@ -204,6 +216,9 @@ try {
     ok(!$$('#ooo-month [data-ooo]').some(b => b.textContent.startsWith('Mo ·')) && $(`#om-people [data-person="${ids[MO]}"]`).getAttribute('aria-pressed') === 'false', 'hiding a person hides their bars');
     $(`#om-people [data-person="${ids[MO]}"]`).click(); await settle();
     ok(bar('Mo · Workshop'), 'and showing them brings them back');
+    box(at(13)).dispatchEvent(new A.w.KeyboardEvent('keydown', {key: ' ', bubbles: true, cancelable: true})); await settle();
+    ok($('#ooo-start')?.value === at(13) && $('#ooo-end')?.value === at(13), 'Space on a day box opens Add for that day');
+    $('#ooo-cancel').click(); await settle();
     await api(MO, 'DELETE', 'ooo/' + w.id, {rev: w.rev});
     $('#cal-view [data-view=team]').click(); await settle();
     ok($('#ooo-grid'), 'Team is back')}

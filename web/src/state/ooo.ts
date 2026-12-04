@@ -81,10 +81,13 @@ interface CapMove { sprint_id: number; sprint: string; planned_sp: number; from:
 /** The OOO tab's note after a change that moved someone's capacity: whose, and the sprints. */
 export const oooCapNote = cell<{ person: number; moves: CapMove[] } | null>(null);
 
-async function change(method: string, url: string, body: unknown, person: number) {
+/** Resolves to the server's reply (for an add or edit, the entry with its new rev), or null when a 409 meant it
+ * wasn't saved (the toast says so); callers offering Undo must not on null. */
+async function change<T>(method: string, url: string, body: unknown, person: number): Promise<T | null> {
   oooCapNote.set(null);
+  let r: (T & { capacity?: CapMove[] }) | null = null;
   try {
-    const r = await api<{ capacity?: CapMove[] }>(method, url, body);
+    r = await api<T & { capacity?: CapMove[] }>(method, url, body);
     if (r.capacity?.length) oooCapNote.set({ person, moves: r.capacity });
   } catch (e) {
     if (!(e instanceof ApiError) || e.status !== 409) throw e;
@@ -92,11 +95,12 @@ async function change(method: string, url: string, body: unknown, person: number
     toast(`${by} changed this OOO just now, so your change wasn't saved. Showing theirs.`);
   }
   await loadOoo();
+  return r;
 }
 interface OooFields { start: string; end: string; note: string; kind: OooKind }
-export const addOoo = (person_id: number, f: OooFields) => change('POST', '/api/ooo', { person_id, ...f }, person_id);
-export const editOoo = (o: OooEntry, f: Partial<OooFields>) => change('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
-export const deleteOoo = (o: OooEntry) => change('DELETE', '/api/ooo/' + o.id, { rev: o.rev }, o.person_id);
+export const addOoo = (person_id: number, f: OooFields) => change<OooEntry>('POST', '/api/ooo', { person_id, ...f }, person_id);
+export const editOoo = (o: OooEntry, f: Partial<OooFields>) => change<OooEntry>('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
+export const deleteOoo = (o: OooEntry) => change<unknown>('DELETE', '/api/ooo/' + o.id, { rev: o.rev }, o.person_id);
 
 /** Floating holidays (#149): everyone's yearly allowance (admins), or one person's (their PM or an admin; null goes
  * back to everyone's). */
