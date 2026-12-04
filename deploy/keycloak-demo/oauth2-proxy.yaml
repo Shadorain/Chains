@@ -1,0 +1,32 @@
+# oauth2-proxy's settings for the kit, in its "alpha config" file format. A file is needed only to pass Keycloak's
+# `name` claim (the person's first and last name) in a header: there is no command-line flag for that.
+# start.sh fills in the host name and ports; the rest of oauth2-proxy's settings stay on its command line.
+server:
+  bindAddress: 127.0.0.1:4180
+upstreamConfig:
+  upstreams:
+    - id: chains
+      path: /
+      uri: http://127.0.0.1:8091/
+providers:
+  - id: keycloak
+    provider: keycloak-oidc
+    clientID: chains
+    clientSecret: chains-demo-secret-not-for-real-use
+    scope: openid email profile
+    code_challenge_method: S256
+    allowedGroups: [chains-users]
+    # Keep Keycloak's name claim in the session, for the X-Forwarded-Name header below.
+    additionalClaims: [name]
+    # Sign out also ends the Keycloak session; oauth2-proxy fills in {id_token}.
+    backendLogoutURL: http://localhost:8180/realms/chains/protocol/openid-connect/logout?id_token_hint={id_token}
+    oidcConfig:
+      issuerURL: http://localhost:8180/realms/chains
+      emailClaim: email
+      audienceClaims: [aud]
+# The headers Chains reads. oauth2-proxy removes any copy a browser sends, then sets its own.
+injectRequestHeaders:
+  - name: X-Forwarded-Email
+    values: [{ claimSource: { claim: email } }]
+  - name: X-Forwarded-Name
+    values: [{ claimSource: { claim: name } }]

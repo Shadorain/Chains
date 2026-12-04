@@ -23,8 +23,11 @@ interface TeamRow { id: number; name: string; created: number; ext_id: string | 
 
 const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 
-/** The name shown for a person: the one an admin or PM set, else --users', else the sign-in id. */
-export const display = (p: Person) => p.name || CFG.users.get(lower(p.login)) || p.login;
+/** The name shown for a person: the one set in People & teams, else --users', else the proxy's (--name-header), else
+ * the sign-in id. */
+export const display = (p: Person) => p.name || CFG.users.get(lower(p.login)) || p.proxy_name || p.login;
+/** SQL ordering people by name, roughly as shown (--users isn't in the database). */
+export const BY_NAME = "COALESCE(NULLIF(name,''), NULLIF(proxy_name,''), login) COLLATE NOCASE";
 
 export const personById = (con: Database, id: number) => con.query("SELECT * FROM people WHERE id=?").get(id) as Person | null;
 const teamById = (con: Database, id: number) => con.query("SELECT * FROM teams WHERE id=?").get(id) as TeamRow | null;
@@ -33,13 +36,22 @@ const teamById = (con: Database, id: number) => con.query("SELECT * FROM teams W
 const personRec = (p: Person): Dict => ({ id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, rev: p.rev });
 const teamRec = (t: TeamRow): Dict => ({ id: t.id, name: t.name, rev: t.rev });
 
-/** The person behind a sign-in id, added with no team on their first request. --admins are made admins here. */
-export function signIn(con: Database, login: string): Person {
+/** The person behind a sign-in id, added with no team on their first request. --admins are made admins here, and the
+ * name from --name-header is kept when it changed; it shows while nobody has set one in People & teams. */
+export function signIn(con: Database, login: string, proxyName = ""): Person {
   const role: Role = isListedAdmin(login) ? "admin" : "member";
   const ts = now();
-  const added = con.query("INSERT INTO people(login, role, created) VALUES (?, ?, ?) ON CONFLICT(login) DO NOTHING").run(login, role, ts).changes;
+  const added = con.query("INSERT INTO people(login, role, created, proxy_name) VALUES (?, ?, ?, ?) ON CONFLICT(login) DO NOTHING")
+    .run(login, role, ts, proxyName).changes;
   const p = con.query("SELECT * FROM people WHERE login=?").get(login) as Person;
   if (added) logTeamChange(con, p, "person", p.id, null, null, personRec(p), ts);
+  if (proxyName && proxyName !== p.proxy_name) {
+    const before = personRec(p);
+    con.query("UPDATE people SET proxy_name=?, rev=rev+1 WHERE id=?").run(proxyName, p.id);
+    Object.assign(p, { proxy_name: proxyName, rev: p.rev + 1 });
+    // Logged only when the name shown changes, not while a name set in People & teams hides it.
+    if (display(p) !== before.name) logTeamChange(con, null, "person", p.id, p.team_id, before, personRec(p), ts);
+  }
   if (role === "admin" && p.role !== "admin") {
     const before = personRec(p);
     con.query("UPDATE people SET role='admin', rev=rev+1 WHERE id=?").run(p.id);
@@ -121,7 +133,7 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
   const changes = routeChanges(method, p, q, con, me, pid => { const x = personById(con, pid); return x ? display(x) : "someone"; });
   if (changes) return changes;
   if (p[0] === "people" && p.length === 1 && method === "GET") {
-    const rows = con.query("SELECT * FROM people ORDER BY CASE WHEN name='' THEN login ELSE name END COLLATE NOCASE").all() as Person[];
+    const rows = con.query(`SELECT * FROM people ORDER BY ${BY_NAME}`).all() as Person[];
     return [rows.map(x => personJson(me, x)), 200];
   }
   if (p[0] === "teams" && p.length === 1 && method === "GET") {

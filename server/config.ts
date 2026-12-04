@@ -26,6 +26,8 @@ export const CFG = {
   user_header: "",
   /** --sign-out-url: where the page's Sign out goes (the sign-in proxy's sign-out address); "" hides it. */
   sign_out: "",
+  /** --name-header: the sign-in proxy's header with the person's display name; "" leaves names alone. */
+  name_header: "",
   /** --users: lower-cased sign-in name -> display name. */
   users: new Map<string, string>(),
   /** --demo-users: user_header is the page's X-Demo-User, and only the sample people's ids are accepted. */
@@ -51,6 +53,7 @@ export interface Args {
   integrations_sync_gap: number;
   trust_user_header: string;
   sign_out_url: string;
+  name_header: string;
   users: string;
   demo_users: boolean;
   admins: string;
@@ -97,6 +100,9 @@ function options(root: string): Opt[] {
     { flag: "--sign-out-url", key: "sign_out_url", kind: "str", def: env("PLANNER_SIGN_OUT_URL", ""),
       help: "With --trust-user-header: the sign-in proxy's sign-out address, e.g. /oauth2/sign_out. The menu under "
         + "your name then has Sign out, which goes there" },
+    { flag: "--name-header", key: "name_header", kind: "str", def: env("PLANNER_NAME_HEADER", ""),
+      help: "With --trust-user-header: take each person's display name from this header, set by the same proxy "
+        + "(e.g. X-Forwarded-Name), on every sign-in, unless someone set their name in People & teams" },
     { flag: "--users", key: "users", kind: "str", def: env("PLANNER_USERS", ""),
       help: "With --trust-user-header: a JSON file of sign-in names to display names, "
         + "{\"alex@agency.mil\": \"Alex Kim\"}; anyone not in it is shown by their sign-in name" },

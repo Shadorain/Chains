@@ -70,6 +70,7 @@ variable too. `--help` lists them.
 | `--trust-user-header` | `PLANNER_USER_HEADER` | *(none)* | Take each person's name from this header, set by a sign-in proxy (such as `Remote-User`), instead of *Your name*. See *Sign-in through a proxy* |
 | `--users` | `PLANNER_USERS` | *(none)* | With `--trust-user-header`: a JSON file that gives sign-in names a display name |
 | `--sign-out-url` | `PLANNER_SIGN_OUT_URL` | *(none)* | With `--trust-user-header`: the sign-in proxy's sign-out address, such as `/oauth2/sign_out`. The menu under your name then has **Sign out** |
+| `--name-header` | `PLANNER_NAME_HEADER` | *(none)* | With `--trust-user-header`: a header from the same proxy with each person's display name, such as `X-Forwarded-Name`, used unless a name is set in *People & teams* |
 | `--admins` | `PLANNER_ADMINS` | *(none)* | With a sign-in: comma list of sign-in ids that are always admins of people and teams, such as `alice@agency.mil,bob@agency.mil`. See *People and teams* |
 | `--demo-users` | `PLANNER_DEMO_USERS=1` | off | For review and tests only: switch between sample people without a sign-in proxy. See *Demo sign-in* |
 
@@ -377,6 +378,12 @@ Sign-in names are shown as the proxy sends them. To show `alex@agency.mil` as
 "Alex Kim", pass `--users users.json` (or `PLANNER_USERS`) with one entry per
 person; capitals in the sign-in name don't matter, and anyone not listed keeps
 their sign-in name. Restart the server after changing the file.
+
+Or let the proxy send names: with `--name-header X-Forwarded-Name` (or
+`PLANNER_NAME_HEADER`), each person's display name comes from that header when
+they sign in, and follows changes there. A name set in *People & teams* (or in
+`--users`) wins over it. [docs/HOSTING.md](docs/HOSTING.md) shows the
+oauth2-proxy settings for Keycloak.
 
 ### People and teams
 

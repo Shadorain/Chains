@@ -8,7 +8,7 @@ export type Role = "admin" | "pm" | "member";
 export const ROLES: readonly Role[] = ["admin", "pm", "member"];
 
 /** A signed-in person, as stored in people. */
-export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; ext_id: string | null; created: number; rev: number }
+export interface Person { id: number; login: string; name: string; proxy_name: string; team_id: number | null; role: Role; ext_id: string | null; created: number; rev: number }
 
 /** What a change needs:
  * - "self": the person the record belongs to, their team's PM, or an admin;

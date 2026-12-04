@@ -8,7 +8,7 @@ import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
 import { teamHolidays } from "./holidays";
-import { display, personById, stale } from "./people";
+import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
 import { head, now, strip, type Dict } from "./py";
 import type { Reply } from "./routes";
@@ -75,7 +75,7 @@ function capacityMoved(con: Database, p: Person, from: string, to: string, befor
 /** The people whose rows the calendar shows: a team's members, or just `me` for someone with no team. */
 function rows(con: Database, me: Person, team: number | null): Person[] {
   if (team === null) return [me];
-  return con.query("SELECT * FROM people WHERE team_id=? ORDER BY CASE WHEN name='' THEN login ELSE name END COLLATE NOCASE").all(team) as Person[];
+  return con.query(`SELECT * FROM people WHERE team_id=? ORDER BY ${BY_NAME}`).all(team) as Person[];
 }
 
 /** /api/ooo. null for any other path. */

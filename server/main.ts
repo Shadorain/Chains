@@ -130,6 +130,11 @@ async function main(): Promise<void> {
   // A path on this site or an http(s) address: the page puts it in a link, so nothing like javascript: gets through.
   if (out && !/^(\/(?!\/)|https?:\/\/)/i.test(out)) exit(`--sign-out-url needs a path such as /oauth2/sign_out or an http(s) address, not ${repr(out)}.`);
   CFG.sign_out = out;
+  const nameHdr = strip(a.name_header);
+  if (nameHdr && !hdr) exit("--name-header is set by the sign-in proxy, so it needs --trust-user-header too.");
+  if (nameHdr && !/^[A-Za-z0-9!#$%&'*+.^_`|~-]+$/.test(nameHdr)) exit(`--name-header needs a header name, such as X-Forwarded-Name, not ${repr(nameHdr)}.`);
+  if (nameHdr && lower(nameHdr) === lower(hdr)) exit("--name-header must be another header than --trust-user-header.");
+  CFG.name_header = nameHdr;
   if (a.users) {
     if (!hdr) exit("--users maps sign-in names to display names, so it needs --trust-user-header too.");
     let names: unknown;
@@ -187,7 +192,8 @@ async function main(): Promise<void> {
   if (CFG.demo) {
     process.stdout.write("Demo sign-in is on: anyone can act as any sample person. Don't use it with real data.\n");
   } else if (hdr) {
-    process.stdout.write(`Names in History come from the sign-in proxy's ${hdr} header${a.users ? ` (display names from ${a.users})` : ""}.\n`);
+    const from = [a.users && `from ${a.users}`, nameHdr && `from its ${nameHdr} header`].filter(x => x).join(", then ");
+    process.stdout.write(`Names in History come from the sign-in proxy's ${hdr} header${from ? ` (display names ${from})` : ""}.\n`);
   }
   process.stdout.write("Press Ctrl+C to stop.\n");
   if (a.open) openBrowser(`http://${shown}:${a.port}/`);

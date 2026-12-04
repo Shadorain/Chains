@@ -83,6 +83,77 @@ and start Chains with `--trust-user-header X-Forwarded-User` instead of
 and `--admins` takes usernames too. Pick one way before people start using it:
 switching later makes everyone a new person.
 
+### Show people by their name from Keycloak (optional)
+
+Without this, Chains shows each person by their email until someone types a
+name in *People & teams*. With it, Chains takes the name Keycloak has for them
+(first and last name, Keycloak's `name` claim), on their first sign-in and
+again whenever it changes there. A name someone sets in *People & teams* always
+wins; clear it there to go back to Keycloak's.
+
+oauth2-proxy has no command-line flag for passing the name on, so this needs
+its settings file (it calls the format "alpha config"). The file takes over the
+Keycloak, Chains and header parts of the oauth2-proxy command; the rest stays
+on the command line. Save it as `/etc/chains/oauth2-proxy.yaml`:
+
+```yaml
+server:
+  bindAddress: ""
+  secureBindAddress: 0.0.0.0:443
+  tls:
+    cert: { fromFile: /etc/chains/tls.crt }
+    key: { fromFile: /run/credentials/oauth2-proxy.service/tls.key }
+upstreamConfig:
+  upstreams:
+    - id: chains
+      path: /
+      uri: http://127.0.0.1:8080/
+providers:
+  - id: keycloak
+    provider: keycloak-oidc
+    clientID: chains
+    clientSecretFile: /run/credentials/oauth2-proxy.service/client-secret
+    scope: openid email profile
+    code_challenge_method: S256
+    allowedGroups: [chains-users]
+    additionalClaims: [name]
+    backendLogoutURL: https://keycloak.corp/realms/corp/protocol/openid-connect/logout?id_token_hint={id_token}
+    oidcConfig:
+      issuerURL: https://keycloak.corp/realms/corp
+      emailClaim: email
+      audienceClaims: [aud]
+injectRequestHeaders:
+  - name: X-Forwarded-Email
+    values: [{ claimSource: { claim: email } }]
+  - name: X-Forwarded-Name
+    values: [{ claimSource: { claim: name } }]
+```
+
+In plain words: `additionalClaims: [name]` keeps the name from Keycloak's
+sign-in token, and `injectRequestHeaders` hands Chains the email and the name
+as two headers. oauth2-proxy deletes any copy of those headers a browser sends
+before adding its own, so nobody can type in a name for themselves.
+
+Then:
+
+- Put the client secret alone in `/etc/chains/client-secret` (`chmod 600`),
+  and take `OAUTH2_PROXY_CLIENT_SECRET` out of `oauth2-proxy.env`.
+- In the oauth2-proxy unit (step 5), add
+  `LoadCredential=client-secret:/etc/chains/client-secret` and replace the
+  command with:
+
+  ```ini
+  ExecStart=/usr/local/bin/oauth2-proxy --alpha-config=/etc/chains/oauth2-proxy.yaml \
+    --redirect-url=https://chains.corp/oauth2/callback --email-domain=* \
+    --skip-provider-button --cookie-expire=12h
+  ```
+
+- Start Chains with `--name-header X-Forwarded-Name` as well (or
+  `PLANNER_NAME_HEADER=X-Forwarded-Name`).
+
+The try-it kit in `deploy/keycloak-demo` runs exactly this, in
+`oauth2-proxy.yaml`.
+
 ## 2. Install the binaries
 
 ```sh
@@ -303,6 +374,8 @@ live in the browser's cookie.
 - **Keycloak decides who gets in.** Disable someone there (or take them out of
   `chains-users`) and they can't sign in again; an open session lasts until
   `--cookie-expire`.
+- **Names from Keycloak** (`--name-header`) are trusted the same way: only
+  oauth2-proxy can set that header. A header that arrives twice is ignored.
 - **Sign out ends both sessions**, the proxy's and Keycloak's, so the next
   person at a shared computer has to type a password.
 - Chains keeps History of who changed what, and never sees passwords.

@@ -19,6 +19,22 @@ function log(line: string): void {
   process.stderr.write(`${strftime("%H:%M:%S")} ${line}\n`);
 }
 
+/** Header bytes arrive as Latin-1; proxies send UTF-8. Text that isn't UTF-8 keeps the Latin-1 reading, as the
+ * original server did. */
+function utf8(s: string): string {
+  try {
+    return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(s, "latin1"));
+  } catch {
+    return s;
+  }
+}
+
+/** The display name from --name-header, or "" without one. Two copies (a browser's passed on) are ignored. */
+function proxyNameOf(h: Headers): string {
+  const raw = CFG.name_header ? h.get(CFG.name_header) : null;
+  return raw === null || raw.includes(", ") ? "" : head(strip(utf8(raw)), 80);
+}
+
 /** Who is asking. With --trust-user-header, the sign-in id from the proxy's header, or null when the request doesn't
  * carry exactly one; X-User is ignored. With --demo-users the same, from the page's X-Demo-User (a sample person's id).
  * Else the name typed in the page, from X-User. */
@@ -28,15 +44,8 @@ function userOf(h: Headers): string | null {
   // Bun joins repeated headers with ", ", so two copies (the proxy passed on one the client sent instead of replacing
   // it) show as a comma; trust neither. A single value with ", " in it is refused too: sign-in names don't have one.
   const raw = h.get(name);
-  let u = raw === null || raw.includes(", ") ? "" : strip(raw);
+  const u = raw === null || raw.includes(", ") ? "" : utf8(strip(raw));
   if (!u) return null;
-  // Header bytes arrive as Latin-1; proxies send UTF-8.
-  const bytes = Buffer.from(u, "latin1");
-  try {
-    u = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
-  } catch {
-    // not UTF-8: keep the Latin-1 reading, as the original server did
-  }
   // Demo sign-in knows only its sample people.
   if (CFG.demo && !CFG.users.has(lower(u))) return null;
   return u;
@@ -164,7 +173,7 @@ export function makeHandler(files: StaticFiles) {
     // by their display name (decision 62).
     let me: Person | null = null, user = who;
     if (CFG.user_header && who !== null) {
-      const p = tx(con => signIn(con, who));
+      const p = tx(con => signIn(con, who, proxyNameOf(req.headers)));
       me = p;
       user = head(display(p), 80);
     }

@@ -152,6 +152,8 @@ export function initDb(): boolean {
     // Each shared record's revision (#135): a stale update gets 409.
     addColumn(c, "people", "rev", "INTEGER NOT NULL DEFAULT 1");
     addColumn(c, "teams", "rev", "INTEGER NOT NULL DEFAULT 1");
+    // The name the sign-in proxy last sent (#153), kept apart from `name`, which only People & teams sets.
+    addColumn(c, "people", "proxy_name", "TEXT NOT NULL DEFAULT ''");
     // The full SP an accepted or edited flag was counted from (#106).
     addColumn(c, "capacity", "base_sp", "REAL");
     old = {};
