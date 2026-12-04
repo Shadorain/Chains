@@ -152,6 +152,8 @@ export function initDb(): boolean {
     // Each shared record's revision (#135): a stale update gets 409.
     addColumn(c, "people", "rev", "INTEGER NOT NULL DEFAULT 1");
     addColumn(c, "teams", "rev", "INTEGER NOT NULL DEFAULT 1");
+    // The full SP an accepted or edited flag was counted from (#106).
+    addColumn(c, "capacity", "base_sp", "REAL");
     old = {};
     for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
       old[r.id] = r.token;

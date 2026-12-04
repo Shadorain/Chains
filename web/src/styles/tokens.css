@@ -36,6 +36,7 @@
  --red:light-dark(var(--red-11),color-mix(in oklab,var(--red-11) 80%,var(--slate-11)));--red-soft:var(--red-3);--ok-soft:var(--grass-3);
  --ok:light-dark(var(--grass-11),color-mix(in oklab,var(--grass-11) 80%,var(--slate-11)));
  --late:light-dark(var(--brown-11),color-mix(in oklab,var(--orange-11) 80%,var(--slate-11)));
+ --late-soft:var(--orange-3);
  --doing:light-dark(var(--blue-11),color-mix(in oklab,var(--blue-11) 80%,var(--slate-11)));--todo:light-dark(var(--slate-9),var(--slate-10));
  --FS:var(--mark);--SS:light-dark(color-mix(in srgb,var(--teal-11) 80%,var(--teal-12)),var(--teal-11));--FF:var(--violet-11);
  --SF:var(--plum-11);
@@ -47,7 +48,7 @@
  /* The Calendar (#103): weekends a step down, team holidays violet (no status uses it), OOO blocks the soft accent. */
  --cal-wk:var(--slate-3);--cal-hol:var(--violet-3);--cal-holink:var(--violet-11);
  --cal-who:180px;--cal-who-sm:120px;--cal-day:30px;
- --cap-num:136px;--cap-min:720px;
+ --cap-num:136px;--cap-min:720px;--cap-flag:300px;
  --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:light-dark(rgb(0 0 0/.4),rgb(0 0 0/.6));
  /* The rail (sidebar) is dark in both themes (.rail is color-scheme:dark, so these take the dark steps there): Indigo's
     grounds (2-4) under Slate's borders and text. --brand is Indigo 9 (also the logo), --railacc the accent. */

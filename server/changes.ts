@@ -64,6 +64,12 @@ const KINDS: Record<string, Kind> = {
     }
     return `${who} set ${String(r.name)}'s ${parts.join(" and ") || `SP in ${String(r.sprint)}`}`;
   } },
+  // "Pat kept Mo's 10 SP in Sprint 9 with 3 days OOO"
+  capacity_ack: { directory: false, describe: (who, b, a) => {
+    const r = (a ?? b)!, sp = typeof r.planned_sp === "number" ? r.planned_sp : 0;
+    if (!a) return `${who} took back keeping ${String(r.name)}'s ${sp} SP in ${String(r.sprint)}`;
+    return `${who} kept ${String(r.name)}'s ${sp} SP in ${String(r.sprint)} with ${String(a.ack_ooo_days)} days OOO`;
+  } },
   // Holidays apply to everyone, so everyone signed in sees their changes. "Ada turned off Columbus Day (Oct 12, 2026)"
   holiday: { directory: true, describe: (who, b, a) => {
     const r = (a ?? b)!, day = DAY.format(new Date(String(r.date) + "T00:00:00Z")), name = String(r.name);

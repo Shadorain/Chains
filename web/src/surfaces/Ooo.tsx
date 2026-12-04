@@ -5,7 +5,7 @@
 import { useEffect, useState, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidayDates, holidays, isoDay, weekday, workdays } from '../../../shared/dates';
 import { holidayYears, overridesOf } from '../state/holidays';
-import { addOoo, calendar, calPick, deleteOoo, editOoo, showCal, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
+import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
 import { IconButton } from '../ui/controls';
@@ -58,10 +58,23 @@ export function Ooo() {
       <button className="btn pri" id="ooo-add" disabled={!mine.length} onClick={add}><Ico n="plus" />Add OOO</button>
     </div>
     {me.team_id === null && data.team_id === null ? <p className="hint" id="ooo-noteam">You are not on a team yet, so only your own days show. Ask your PM to add you to a team.</p> : null}
+    <CapNote data={data} meId={me.id} />
     <Grid data={data} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} onClose={() => setForm(null)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
   </section>;
+}
+
+/** After an OOO change that moved someone's capacity (#106): "This reduces your Sprint 14 capacity from 10 to 7 SP". */
+function CapNote({ data, meId }: { data: CalData; meId: number }) {
+  const n = oooCapNote.use();
+  if (!n) return null;
+  const whose = n.person === meId ? 'your' : `${data.people.find(p => p.id === n.person)?.name ?? 'their'}'s`;
+  const text = n.moves.map(m => `${m.to < m.from ? 'reduces' : 'raises'} ${whose} ${m.sprint} capacity from ${m.from} to ${m.to} SP`).join(', and ');
+  return <div className="ooo-capnote" role="status" id="ooo-capnote">
+    <Ico n="alert" /><p>This {text}.</p>
+    <IconButton icon="x" className="quiet sm" label="Dismiss" onClick={() => oooCapNote.set(null)} />
+  </div>;
 }
 
 function Grid({ data, drag, setDrag, open, meId }: { data: CalData; drag: { person: number; a: string; b: string } | null; setDrag: (d: { person: number; a: string; b: string } | null) => void; open: (f: Form) => void; meId: number }) {
