@@ -9,7 +9,7 @@ import { http, IntError, type IntCfg } from "./http";
 const CAT: Record<string, string> = { new: "todo", indeterminate: "doing", done: "done" };
 // Plan status to Jira status category, for pushes. Blocked has no category, so it is never pushed.
 const PUSH_CAT: Record<string, string> = { todo: "new", doing: "indeterminate", done: "done" };
-// `(?=\n?$)` is Python's `$` after re.match, which also matches before one trailing newline.
+// `(?=\n?$)` is the original server's `$` after re.match, which also matches before one trailing newline.
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_]*-\p{Nd}+(?=\n?$)/u;
 const PROJECT_RE = /^[A-Z][A-Z0-9_]{0,49}(?=\n?$)/;
 const ORDER_RE = new RegExp(`[${WS}]*\\border[${WS}]+by[${WS}]+[${W}${WS},.\\-"']+$`, "iu");

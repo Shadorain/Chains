@@ -68,7 +68,7 @@ function intCardRedraw(kind){
 }
 function intRender(){
  const b=$('#ap-intb');if(!b)return;
- if(Store.db.mode!=='server'){b.innerHTML='<p class="hint">Integrations need the Relyk Chains server, and this page is open without it. Run <code>server.py --integrations</code> and open the page from it.</p>';return}
+ if(Store.db.mode!=='server'){b.innerHTML='<p class="hint">Integrations need the Relyk Chains server, and this page is open without it. Run <code>relyk-chains --integrations</code> and open the page from it.</p>';return}
  if(!INTG){b.innerHTML='<p class="hint">Loading…</p>';return}
  if(!INTG.enabled){b.innerHTML='<p class="hint">Off on this server, so it calls no other system. To use Jira, GitHub or GitLab, an administrator starts the server with <code>--integrations</code> (or <code>PLANNER_INTEGRATIONS=1</code>) and an admin token.</p>';return}
  const locked=INTG.admin&&!INTG.admin_ok;

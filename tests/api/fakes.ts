@@ -1,0 +1,359 @@
+// Fake trackers on localhost (Bun.serve) for the integration tests, and the shared per-class setup (the old Base). Each
+// fake records every request, so a test can check that nothing went out.
+import { afterAll, beforeAll, beforeEach, expect } from "bun:test";
+import { join } from "node:path";
+import { dumps, http, removeDir, startServer, stopServer, tempDir, TLS_DIR, type Json, type Server } from "./helpers";
+
+export const TOKEN = "s3cret-token-never-echoed";
+export const ADM = "adm-test-token-0123";
+const CAT: Record<string, string> = { "To Do": "new", "In Progress": "indeterminate", "Done": "done" };
+
+export interface Req { method: string; path: string; headers: Headers; body: Json }
+
+/** parse_qs reduced to the last value per name; blank values are dropped, as parse_qs drops them. */
+function query(u: URL): Record<string, string> {
+  const q: Record<string, string> = {};
+  for (const [k, v] of u.searchParams) if (v !== "") q[k] = v;
+  return q;
+}
+
+function reply(code: number, obj: Json): Response {
+  const raw = obj === undefined ? "" : dumps(obj);
+  return new Response(code === 204 ? null : raw, { status: code, headers: { "Content-Type": "application/json", "Content-Length": String(raw.length) } });
+}
+
+async function record(reqs: Req[], r: Request): Promise<[Req, URL]> {
+  const u = new URL(r.url);
+  const text = await r.text();
+  const n = Number(r.headers.get("content-length") || 0);
+  const body = n ? JSON.parse(text) : null;
+  const req = { method: r.method, path: u.pathname + u.search, headers: r.headers, body };
+  reqs.push(req);
+  return [req, u];
+}
+
+interface Issue { summary: string; type: string; status: string; parent?: string; fix?: string; assignee?: string | null;
+  due?: string | null; start?: string; blocks?: string[]; labels?: string[]; resolved?: string }
+
+export function jiraIssues(): Record<string, Issue> {
+  return {
+    "INI-1": { summary: "Customer self-service", type: "Initiative", status: "To Do" },
+    "PLAT-10": { summary: "Account portal", type: "Epic", status: "In Progress", parent: "INI-1", fix: "R1" },
+    "PLAT-11": { summary: "Login page", type: "Story", status: "Done", parent: "PLAT-10", assignee: "Priya Shah",
+      due: "2027-01-15", start: "2027-01-05", blocks: ["PLAT-12"], labels: ["web"], resolved: "2027-01-14T10:00:00.000+0000" },
+    "PLAT-12": { summary: "Profile page", type: "Story", status: "In Progress", parent: "PLAT-10", assignee: "Sam Lee" },
+    "PLAT-13": { summary: "Audit log", type: "Task", status: "To Do" },
+    // Outside the allow-list: the fake ignores JQL, so the server's own filter must drop it.
+    "SECRET-1": { summary: "Not for this plan", type: "Task", status: "To Do" },
+  };
+}
+
+/** A fake Jira: issues in memory, every request logged. */
+export class FakeJira {
+  issues = jiraIssues();
+  reqs: Req[] = [];
+  made = 0;
+  delay = 0;
+  srv: Bun.Server<undefined>;
+  url: string;
+
+  constructor(tls = false) {
+    this.srv = Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      // signed by tests/tls/ca.pem, which the server under test trusts through SSL_CERT_FILE
+      ...(tls ? { tls: { cert: Bun.file(join(TLS_DIR, "fake.pem")), key: Bun.file(join(TLS_DIR, "fake.key")) } } : {}),
+      fetch: async (r) => {
+        if (this.delay) await Bun.sleep(this.delay * 1000);
+        const [req, u] = await record(this.reqs, r);
+        const auth = r.headers.get("authorization") ?? "";
+        if (auth !== "Basic " + btoa("pm@example.mil:" + TOKEN) && auth !== "Bearer " + TOKEN) {
+          return reply(401, { errorMessages: ["You are not authenticated"] });
+        }
+        const [code, obj] = this.route(req.method, u, req.body);
+        return reply(code, obj);
+      },
+    });
+    this.url = `${tls ? "https" : "http"}://127.0.0.1:${this.srv.port}`;
+  }
+
+  close(): void {
+    void this.srv.stop(true);
+  }
+
+  writes(): Req[] {
+    return this.reqs.filter((r) => r.method !== "GET");
+  }
+
+  issue(k: string): Json {
+    const i = this.issues[k]!;
+    const f: Json = {
+      summary: i.summary, issuetype: { name: i.type },
+      status: { name: i.status, statusCategory: { key: CAT[i.status] } },
+      assignee: i.assignee ? { displayName: i.assignee } : null,
+      duedate: i.due ?? null, labels: i.labels ?? [],
+      fixVersions: i.fix ? [{ name: i.fix }] : [],
+      resolutiondate: i.resolved ?? null, customfield_10015: i.start ?? null,
+      issuelinks: (i.blocks ?? []).map((b) => ({ type: { name: "Blocks", outward: "blocks" }, outwardIssue: { key: b } })),
+    };
+    if (i.parent) f.parent = { key: i.parent };
+    return { key: k, fields: f };
+  }
+
+  route(method: string, u: URL, body: Json): [number, Json] {
+    const q = query(u);
+    const all = u.pathname.split("/").slice(3); // after /rest/api
+    const ver = all[0]!, p = all.slice(1);
+    const is = (...want: string[]) => p.length === want.length && want.every((w, n) => p[n] === w);
+    const keys = Object.keys(this.issues).sort();
+    if (is("myself")) return [200, { displayName: "Fake Admin" }];
+    if (is("search") && ver === "2") {
+      const at = Number(q.startAt ?? 0);
+      return [200, { startAt: at, maxResults: 2, total: keys.length, issues: keys.slice(at, at + 2).map((k) => this.issue(k)) }];
+    }
+    if (is("search", "jql") && ver === "3") {
+      const at = Number(q.nextPageToken ?? 0);
+      const nxt = at + 2;
+      return [200, { issues: keys.slice(at, nxt).map((k) => this.issue(k)), isLast: nxt >= keys.length,
+        ...(nxt < keys.length ? { nextPageToken: String(nxt) } : {}) }];
+    }
+    if (is("user", "search")) {
+      const who = q.query || q.username || "";
+      return [200, [{ accountId: "acc-" + who, name: who.toLowerCase().replaceAll(" ", ""), displayName: who }]];
+    }
+    if (p[0] === "issue" && p.length >= 2) {
+      const k = p[1]!;
+      const i = this.issues[k];
+      if (!i) return [404, { errorMessages: ["Issue does not exist"] }];
+      const sub = p.slice(2).join("/");
+      if (sub === "transitions" && p.length === 3 && method === "GET") {
+        return [200, { transitions: Object.keys(CAT).map((s, n) => ({ id: String(n + 11), name: s, to: { statusCategory: { key: CAT[s] } } })) }];
+      }
+      if (sub === "transitions" && p.length === 3 && method === "POST") {
+        i.status = Object.keys(CAT)[Number(body.transition.id) - 11]!;
+        return [204, undefined];
+      }
+      if (sub === "assignee" && p.length === 3 && method === "PUT") {
+        const v = body.accountId || body.name;
+        i.assignee = v && v.startsWith("acc-") ? v.slice(4) : v;
+        return [204, undefined];
+      }
+      if (p.length === 2 && method === "PUT") {
+        i.due = body.fields.duedate;
+        return [204, undefined];
+      }
+    }
+    if (is("issueLink") && method === "POST") {
+      (this.issues[body.inwardIssue.key]!.blocks ??= []).push(body.outwardIssue.key);
+      return [201, undefined];
+    }
+    if (is("issue") && method === "POST") {
+      this.made += 1;
+      const k = `PLAT-${100 + this.made}`;
+      this.issues[k] = { summary: body.fields.summary, type: "Task", status: "To Do", due: body.fields.duedate ?? null };
+      return [201, { key: k }];
+    }
+    return [404, { errorMessages: ["No route " + u.pathname] }];
+  }
+}
+
+export function linkedPlan(scope = "project = PLAT"): Json {
+  return { title: "Synced", releases: [], sync: { int: "jira", scope }, items: [
+    { id: "o1", type: "obj", parent: null, name: "Obj", deps: [] },
+    { id: "f1", type: "feat", parent: "o1", name: "Feat", deps: [] },
+    { id: "t1", type: "task", parent: "f1", name: "Login page", key: "PLAT-11", status: "doing", owner: "Ana", due: "2027-02-01", deps: [] },
+    { id: "t2", type: "task", parent: "f1", name: "Profile page", key: "PLAT-12", status: "todo", deps: [{ id: "t3", type: "FS" }] },
+    { id: "t3", type: "task", parent: "f1", name: "Audit log", key: "PLAT-13", status: "todo", deps: [] },
+    { id: "t4", type: "task", parent: "f1", name: "New work", key: "", status: "todo", due: "2027-03-03", deps: [] },
+  ] };
+}
+
+export const ARGS = ["--integrations", "--integrations-admin-token", ADM, "--integrations-sync-gap", "0"];
+
+/** What a test class shares: the server, its data folder, a fake Jira, and the request helpers. */
+export class Base {
+  fake!: FakeJira;
+  tmp!: string;
+  srv!: Server;
+
+  get port(): number {
+    return this.srv.port;
+  }
+
+  /** Register the class's hooks: one fake and one server for all its tests, fake state reset before each. */
+  constructor(opts: { args?: string[]; env?: () => Record<string, string>; tls?: boolean } = {}) {
+    beforeAll(async () => {
+      this.fake = new FakeJira(opts.tls);
+      this.tmp = tempDir("planner-int-");
+      this.srv = await startServer(this.tmp, opts.args ?? ARGS, opts.env?.());
+    });
+    afterAll(async () => {
+      await stopServer(this.srv);
+      this.fake.close();
+      removeDir(this.tmp);
+    });
+    beforeEach(() => {
+      this.fake.issues = jiraIssues();
+      this.fake.reqs.length = 0;
+    });
+  }
+
+  async call(method: string, path: string, body?: Json, headers: Record<string, string> = {}): Promise<[number, Json, string]> {
+    const r = await http(this.port, method, path, {
+      body: body !== undefined ? dumps(body) : null, timeout: 20_000,
+      headers: { "Content-Type": "application/json", "X-User": "Tester", "X-Admin-Token": ADM, ...headers },
+    });
+    return [r.status, r.body, new TextDecoder().decode(r.raw)];
+  }
+
+  async setupJira(kw: Json = {}): Promise<Json> {
+    // Data Center by default: the fake speaks plain http, which only an on-premises deployment may use.
+    const body = { enabled: true, deployment: "server", base_url: this.fake.url, token: TOKEN, start_field: "customfield_10015",
+      allow: "PLAT, INI", allow_http: true, ...kw };
+    const [code, j] = await this.call("PUT", "/api/integrations/jira", body);
+    expect([code, j]).toEqual([200, j]);
+    return j;
+  }
+
+  async newPlan(data?: Json): Promise<string> {
+    const [code, p] = await this.call("POST", "/api/plans", { name: "Synced", data: data ?? linkedPlan() });
+    expect(code).toBe(201);
+    return p.id;
+  }
+}
+
+interface GhIssue { number: number; title: string; state: string; labels: Json[]; milestone?: Json; sub_issues_summary?: Json;
+  assignee?: Json; closed_at?: string; pull_request?: Json }
+
+/** Fake GitHub (/repos/…, /user) and GitLab (/api/v4/…) on one port; every request logged. */
+export class FakeGit {
+  reqs: Req[] = [];
+  milestones: Json[] = [];
+  subs = new Map<number, number[]>();
+  badUsers = false; // GitLab's user search answers without ids
+  gh = new Map<number, GhIssue>();
+  gl = new Map<number, Json>();
+  glLinks = new Map<number, Json[]>();
+  srv: Bun.Server<undefined>;
+  url: string;
+
+  constructor() {
+    this.reset();
+    this.srv = Bun.serve({
+      hostname: "127.0.0.1", port: 0,
+      fetch: async (r) => {
+        const [req] = await record(this.reqs, r);
+        // A self-managed GitLab may live under a sub-path such as https://host/gitlab.
+        const path = req.path.startsWith("/gitlab/") ? req.path.slice("/gitlab".length) : req.path;
+        const gl = path.startsWith("/api/v4/");
+        const ok = gl ? r.headers.get("private-token") === TOKEN : r.headers.get("authorization") === "Bearer " + TOKEN;
+        const u = new URL(path, "http://fake");
+        const [code, obj] = ok ? (gl ? this.gitlab(req.method, u, req.body) : this.github(req.method, u, req.body)) : [401, { message: "Bad credentials" }];
+        return reply(code, obj);
+      },
+    });
+    this.url = `http://127.0.0.1:${this.srv.port}`;
+  }
+
+  reset(): void {
+    const ms = { number: 3, title: "v1.0" };
+    this.milestones = [ms, { number: 9, title: "v2" }];
+    this.subs = new Map([[1, [2, 3]]]);
+    this.badUsers = false;
+    this.gh = new Map<number, GhIssue>([
+      [1, { number: 1, title: "Checkout epic", state: "open", labels: [], milestone: ms, sub_issues_summary: { total: 2 } }],
+      [2, { number: 2, title: "Cart page", state: "open", labels: [{ name: "in progress" }], assignee: { login: "kim" }, milestone: ms }],
+      [3, { number: 3, title: "Pay button", state: "closed", labels: [], closed_at: "2027-02-02T00:00:00Z", milestone: ms }],
+      [4, { number: 4, title: "A pull request", state: "open", labels: [], pull_request: {} }],
+      [5, { number: 5, title: "Other milestone", state: "open", labels: [], milestone: { number: 9, title: "v2" } }],
+    ]);
+    const web = (n: number) => `https://gl.example/acme/shop/-/issues/${n}`;
+    this.gl = new Map<number, Json>([
+      [7, { iid: 7, title: "Search", state: "opened", labels: ["Doing"], assignees: [{ name: "Lee Park" }], due_date: "2027-03-01",
+        milestone: { title: "M1" }, epic: { iid: 2, group_id: 55, title: "Discovery" }, web_url: web(7), issue_type: "issue" }],
+      [8, { iid: 8, title: "Filters", state: "closed", labels: [], closed_at: "2027-03-05T00:00:00Z", web_url: web(8), issue_type: "issue",
+        epic: { iid: 2, group_id: 55, title: "Discovery" } }],
+    ]);
+    this.glLinks = new Map([[7, [{ iid: 8, link_type: "blocks", web_url: web(8) }]]]);
+  }
+
+  close(): void {
+    void this.srv.stop(true);
+  }
+
+  writes(): Req[] {
+    return this.reqs.filter((r) => r.method !== "GET");
+  }
+
+  github(method: string, u: URL, body: Json): [number, Json] {
+    const q = query(u);
+    let p = u.pathname.replace(/^\/+|\/+$/g, "").split("/");
+    if (p.length === 1 && p[0] === "user") return [200, { login: "octo-admin" }];
+    if (p.slice(0, 3).join("/") !== "repos/acme/shop" || p.length < 3) return [404, { message: "Not Found" }];
+    p = p.slice(3);
+    const url = (n: number) => `https://gh.example/acme/shop/issues/${n}`;
+    // Lists come 100 a page (per_page), like GitHub's.
+    const per = Number(q.per_page ?? 30);
+    const pg = Number(q.page ?? 1);
+    const page = <T>(out: T[]) => out.slice((pg - 1) * per, pg * per);
+    const keys = [...this.gh.keys()].sort((a, b) => a - b);
+    if (p.length === 1 && p[0] === "milestones") return [200, page(this.milestones)];
+    if (p.length === 1 && p[0] === "issues" && method === "GET") {
+      const out = keys.filter((k) => !("milestone" in q) || (this.gh.get(k)!.milestone ?? {}).number === Number(q.milestone))
+        .map((k) => ({ ...this.gh.get(k)!, html_url: url(k) }));
+      return [200, page(out)];
+    }
+    if (p.length === 1 && p[0] === "issues" && method === "POST") {
+      const n = Math.max(...keys) + 1;
+      this.gh.set(n, { number: n, title: body.title, state: "open", labels: [] });
+      return [201, { number: n, html_url: url(n) }];
+    }
+    if (p.length === 3 && p[2] === "sub_issues") return [200, page((this.subs.get(Number(p[1])) ?? []).map((k) => this.gh.get(k)))];
+    if (p.length === 2 && method === "PATCH") {
+      const i = this.gh.get(Number(p[1]))!;
+      if ("state" in body) i.state = body.state;
+      if ("assignees" in body) i.assignee = body.assignees.length ? { login: body.assignees[0] } : null;
+      return [200, i];
+    }
+    return [404, { message: "Not Found" }];
+  }
+
+  gitlab(method: string, u: URL, body: Json): [number, Json] {
+    const q = query(u);
+    const path = u.pathname.slice("/api/v4/".length);
+    if (path === "user") return [200, { name: "GL Admin", username: "gladmin" }];
+    if (path === "groups/55/epics/2") return [200, { iid: 2, title: "Discovery", state: "opened", web_url: "https://gl.example/groups/acme/-/epics/2" }];
+    if (path === "users") {
+      if (this.badUsers) return [200, [{ name: "Ana Ruiz", username: "ana" }]];
+      return [200, (q.search ?? "").toLowerCase().includes("ana") ? [{ id: 31, name: "Ana Ruiz", username: "ana" }] : []];
+    }
+    const pre = "projects/acme%2Fshop/issues";
+    if (!u.pathname.startsWith("/api/v4/" + pre)) return [404, { message: "404 Project Not Found" }];
+    const rest = path !== pre ? path.slice(pre.length).replace(/^\/+|\/+$/g, "").split("/") : [];
+    if (!rest.length && method === "GET") {
+      const out = [...this.gl.values()].filter((i) => !("milestone" in q) || (i.milestone ?? {}).title === q.milestone);
+      return [200, (q.page ?? "1") === "1" ? out : []];
+    }
+    if (!rest.length && method === "POST") {
+      const n = Math.max(...this.gl.keys()) + 1;
+      this.gl.set(n, { iid: n, title: body.title, state: "opened", due_date: body.due_date ?? null,
+        web_url: `https://gl.example/acme/shop/-/issues/${n}`, labels: [] });
+      return [201, this.gl.get(n)];
+    }
+    const n = Number(rest[0]);
+    if (rest.length === 2 && rest[1] === "links" && method === "GET") return [200, this.glLinks.get(n) ?? []];
+    if (rest.length === 2 && rest[1] === "links" && method === "POST") {
+      if (!this.glLinks.has(n)) this.glLinks.set(n, []);
+      this.glLinks.get(n)!.push({ iid: Number(body.target_issue_iid), link_type: body.link_type,
+        web_url: `https://gl.example/${body.target_project_id}/-/issues/${body.target_issue_iid}` });
+      return [201, {}];
+    }
+    if (rest.length === 1 && method === "PUT") {
+      const i = this.gl.get(n);
+      if ("state_event" in body) i.state = body.state_event === "close" ? "closed" : "opened";
+      if ("assignee_ids" in body) i.assignee_ids = body.assignee_ids;
+      if ("due_date" in body) i.due_date = body.due_date;
+      return [200, i];
+    }
+    return [404, { message: "404 Not Found" }];
+  }
+}
