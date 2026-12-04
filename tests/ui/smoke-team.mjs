@@ -145,6 +145,31 @@ try {
   ok(A.row(ids[MO]).querySelector('th').textContent === 'Mo M (you)', 'a name the PM changed shows on Mo\'s calendar without a reload');
   B.close();
 
+  // team-wide holidays (#104): on every row, named on hover; everyone reads the list, an admin changes it for everyone
+  const december = async P => {for (let i = 0; i < 24 && !P.$('#cal-month').textContent.startsWith('December'); i++) {P.$('#cal-next').click(); await sleep(250)}};
+  $('#cal-today').click(); await sleep(250); await december(A);
+  const xmas = $$('#ooo-grid thead th.hol').find(th => /, Christmas Day$/.test(th.getAttribute('aria-label')))?.dataset.date;
+  const xcells = $$(`#ooo-grid tbody td[data-date="${xmas}"]`);
+  ok(xmas && xcells.length && xcells.every(td => td.classList.contains('hol') && td.dataset.tip === 'Christmas Day'), 'a holiday shows on every row, named on hover');
+  $('#hol-btn').click(); await sleep(300);
+  ok($('#hol-dlg') && $$('#hol-fed li').length >= 11 && !$('#hol-fed [role=switch]') && /Only an admin/.test($('#hol-dlg').textContent), 'a member sees the year\'s holidays but can\'t change them');
+  ok(A.d.activeElement?.id === 'hol-close' && !$('.tip'), 'the Holidays dialog opens with focus on Close and no tooltip');
+  $('#hol-close').click(); await sleep(200);
+  const C = await page('ada@demo.example', html);
+  C.$('#cal-btn').click(); await sleep(300); await december(C);
+  C.$('#hol-btn').click(); await sleep(400);
+  const sw = () => C.$(`#hol-fed li[data-date="${xmas}"] [role=switch]`);
+  ok(sw()?.getAttribute('aria-checked') === 'true', 'an admin gets a switch per holiday');
+  sw().click(); await sleep(700);
+  const extra = $$('#ooo-grid thead th[data-date]').find(th => !th.className && +th.dataset.date.slice(8) > 1)?.dataset.date;
+  C.commit(C.$('#hol-date'), extra); C.typeTo(C.$('#hol-name'), 'Office closure'); await sleep(50);
+  C.$('#hol-add-btn').click(); await sleep(700);
+  ok(sw().getAttribute('aria-checked') === 'false' && /Office closure/.test(C.$('#hol-add')?.textContent ?? ''), 'the admin turns Christmas off for the year and adds a day off');
+  await A.refresh();
+  ok(!$(`#ooo-grid thead th[data-date="${xmas}"]`).classList.contains('hol') && $(`#ooo-grid thead th[data-date="${extra}"]`).getAttribute('aria-label').endsWith(', Office closure'), 'the changes show on a member\'s calendar without a reload');
+  sw().click(); await sleep(700); await A.refresh();
+  ok($(`#ooo-grid thead th[data-date="${xmas}"]`).classList.contains('hol'), 'turned back on, Christmas shows again');
+  C.close();
   // an admin's team pick doesn't stay with the next person signed in
   await api('ada@demo.example', 'POST', 'teams', {name: 'Web'});
   await A.pick($('#demo-as'), 'ada@demo.example'); await sleep(400);

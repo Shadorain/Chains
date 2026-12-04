@@ -6,7 +6,8 @@ import { cell } from './cell';
 import { toast } from './store';
 import { people } from './team';
 
-export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; rev: number }
+/** workdays: the server's count of working days in it (weekends and the team's holidays don't count). */
+export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; rev: number; workdays: number }
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
 export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[] }
 

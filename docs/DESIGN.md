@@ -528,8 +528,11 @@ the names when the window is narrow. Weekends are `--cal-wk`, holidays
 `--cal-hol` with the date in `--cal-holink`, today's date a solid accent pill
 and a ruled column. An OOO block (`.ooo-b`) is the soft accent box spanning its
 days (`.ro` when you can't change it); a drag in progress tints its days
-`--accent-soft`. The sidebar's Calendar button is a `.rli` (`.rail-cal`) on its
-own line above the account button.
+`--accent-soft`. A holiday's cells carry `data-tip`, so its name shows on hover
+in every row. The sidebar's Calendar button is a `.rli` (`.rail-cal`) on its
+own line above the account button. The Holidays dialog (`.hol-dlg`) lists the
+year in `.pt-list` rows with a switch each for admins; a holiday turned off is
+struck through (`.hol-row.off`).
 
 ### Icons `.ico`
 One inline SVG sprite at the top of `<body>` in `index.html` (`<symbol id="i-NAME">`,

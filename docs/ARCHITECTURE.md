@@ -223,6 +223,20 @@ those semantics.
   sign-in) sets view state `calendar`, and `App` shows `Calendar` instead of
   `Main`; opening a plan or a release clears it. `state/ooo.ts` loads the
   month picked whenever `people` loads, so it is live the same way.
+- **Holidays** (#104, decision 66; `server/holidays.ts`, `web/src/state/holidays.ts`,
+  `surfaces/Holidays.tsx`): the federal holidays are never stored. Both
+  sides compute them with `shared/dates.ts` (`observed()`, `holidays()`),
+  and only the admins' changes are in `holiday_overrides(id, date, name,
+  kind 'off'|'add', created_by, created, rev)`, one per date and kind.
+  `GET /api/holidays?year=` returns the year with the changes applied;
+  `POST` and `DELETE` are `can(me, "admin", …)` and log a `KINDS.holiday`
+  change (a directory kind: everyone's page reloads). `teamHolidays(con,
+  from, to)` is the server's holiday set for working days (`/api/ooo`'s
+  `workdays`; #105 and #106 take it too). On the page, `state/holidays.ts`
+  loads the shown year and the years either side whenever `people` or the
+  month changes, and `overridesOf()` feeds the same `holidays()` and
+  `holidayDates()` calls the server makes, so the grid and the form's
+  working-day count agree with the server.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`

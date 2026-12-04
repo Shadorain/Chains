@@ -4,6 +4,7 @@ import { today } from "../shared/dates";
 import { CFG, VERSION } from "./config";
 import { DEMO_PEOPLE, DEMO_TEAM } from "./demo";
 import type { Person } from "./access";
+import { routeHolidays } from "./holidays";
 import { routeOoo } from "./ooo";
 import { planTeamArg, routePeople } from "./people";
 import { checkPlan, createPlan, logChange, planById, planRow, rev, savePlan, text, viewMerge, viewStrip, type PlanRow } from "./plans";
@@ -29,7 +30,7 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
   }
   // Only health is answered without a name (the handler refuses the rest with 401).
   const user = who ?? "";
-  const people = routePeople(method, p, q, b, con, me) ?? routeOoo(method, p, q, b, con, me);
+  const people = routePeople(method, p, q, b, con, me) ?? routeOoo(method, p, q, b, con, me) ?? routeHolidays(method, p, q, b, con, me);
   if (people) return people;
   if (is("plans") && method === "GET") {
     const arch = q.get("archived") === "1";
