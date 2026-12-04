@@ -29,7 +29,7 @@ export function Velocity({ list, today }: { list: Sprints; today: string }) {
     </div>
     <p className="vel-sum" id="vel-avg">Average velocity: <b>{v.average} SP</b> a sprint over the last {over}{v.ratio !== null ? `, ${Math.round(v.ratio * 100)}% of the SP available after OOO` : ''}.</p>
     {next ? <p className="vel-sum vel-next" id="vel-next">Based on the last {over}, the team completes about {v.average} SP. {next.name}, {v.current ? 'the sprint in progress' : 'the next sprint'}, has {next.totals.available_sp} SP available after OOO
-      {next.totals.planned_sp > v.average! ? <>, and <b className="vel-over">{next.totals.planned_sp} SP planned</b></> : null}.</p> : null}
+      {next.totals.planned_sp > v.average ? <>, and <b className="vel-over">{next.totals.planned_sp} SP planned</b></> : null}.</p> : null}
     {asTable ? <VelTable shown={v.shown} /> : <Chart shown={v.shown} />}
     <p className="hint vel-note">The last {v.shown.length} ended {v.shown.length === 1 ? 'sprint' : 'sprints'}; the average is over the last {AVG_OF} with completed SP entered.</p>
     {people ? <PerPerson data={people} /> : null}
