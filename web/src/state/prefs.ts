@@ -14,9 +14,10 @@ export const K = {
   syncseen: (id: string) => 'planner.syncseen.' + id,
   /** Session only: the integrations admin token. */
   intAdmin: 'planner.intadmin',
-  /** Per signed-in person (#191): the OOO tab's view, the people the Month view hides (JSON ids) and what it shows
-   * (JSON {hol, fl}). */
+  /** Per signed-in person (#191, #209): the Calendar tab, the people the Week and Month views hide (JSON ids) and what
+   * they show (JSON {hol, pto, holiday, ooo}); the Week view's days ("7" or "5") and hours shown (JSON {from, to}). */
   oooView: (p: number) => 'planner.oooview.' + p, oooHide: (p: number) => 'planner.ooohide.' + p, oooShow: (p: number) => 'planner.oooshow.' + p,
+  weekMode: (p: number) => 'planner.weekmode.' + p, weekHours: (p: number) => 'planner.weekhours.' + p,
 } as const;
 
 export const LS = {

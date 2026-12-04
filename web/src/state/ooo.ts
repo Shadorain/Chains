@@ -28,11 +28,14 @@ export interface Banks {
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
 export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks }
 
-/** The OOO tab's views (#191): Team, a person-by-day grid, and Month, weeks as rows like Google Calendar's. */
-export type CalView = 'team' | 'month';
-/** The month shown (YYYY-MM; '' until the server says what today is), the view, and, for an admin, the team picked;
+/** The Calendar's tabs (#209): Team, a person-by-day grid; Week, hours down the side; Month, weeks as rows like Google
+ * Calendar's (#191); and Capacity (#105). */
+export type CalView = 'team' | 'week' | 'month' | 'cap';
+export const CAL_VIEWS: readonly CalView[] = ['team', 'week', 'month', 'cap'];
+/** The month shown (YYYY-MM; '' until the server says what today is), the Week view's first day shown (YYYY-MM-DD;
+ * '' for the week of the month's first day, or today's in this month), the tab, and, for an admin, the team picked;
  * undefined: their own. */
-export const calPick = cell<{ month: string; view: CalView; team?: number | null }>({ month: '', view: 'team' });
+export const calPick = cell<{ month: string; week: string; view: CalView; team?: number | null }>({ month: '', week: '', view: 'team' });
 export const calendar = cell<CalData | null>(null);
 
 const monthEnd = (m: string) => `${m}-${String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
@@ -43,9 +46,16 @@ export function monthWeeks(m: string): [string, string] {
 }
 
 let asked = 0;
+/** The Sunday on or before day `d`. */
+export const sundayOf = (d: string) => { const n = dayNum(d)!; return isoDay(n - (weekday(n) + 1) % 7) };
+/** The Week view's first day: the one picked, else the Sunday of today's week in this month, else of the 1st. */
+export function weekStart(p: { month: string; week: string }, today: string): string {
+  return p.week || sundayOf(today && today.startsWith(p.month) ? today : p.month + '-01');
+}
+
 /** Load the month picked; a reply to an older request is dropped. */
 export async function loadOoo(): Promise<void> {
-  const n = ++asked, me = people.get(), { month, team } = calPick.get();
+  const n = ++asked, me = people.get(), pick = calPick.get(), { month, team } = pick;
   if (!moduleOn(me, 'calendar')) { calendar.set(null); return }
   if (!month) {
     // Start on the server's this month (its time zone decides today), which loads it.
@@ -54,28 +64,36 @@ export async function loadOoo(): Promise<void> {
     return;
   }
   const t = team === undefined || team === null ? '' : '&team=' + team;
-  // The Month view loads its first and last weeks too; the banks stay the month's year.
-  const [from, to] = calPick.get().view === 'month' ? monthWeeks(month) : [`${month}-01`, monthEnd(month)];
-  const r = await api<CalData>('GET', `/api/ooo?from=${from}&to=${to}&year=${month.slice(0, 4)}${t}`);
+  // The Month view loads its first and last weeks too; the Week view two weeks from the Sunday, as a phone's three
+  // days may run past Saturday. The banks are the year shown.
+  const wk = pick.view === 'week' ? weekStart(pick, calendar.get()?.today ?? '') : '';
+  const [from, to] = pick.view === 'month' ? monthWeeks(month) : wk ? [sundayOf(wk), isoDay(dayNum(sundayOf(wk))! + 13)] : [`${month}-01`, monthEnd(month)];
+  const r = await api<CalData>('GET', `/api/ooo?from=${from}&to=${to}&year=${(wk || month).slice(0, 4)}${t}`);
   if (n === asked) calendar.set(r);
 }
 const reload = () => { loadOoo().catch((e: Error) => toast('Couldn\'t load the calendar: ' + e.message)) };
 // Someone else signed in (a demo switch): an admin's team pick isn't theirs to keep, and the view is theirs.
 let who: number | null = null;
-const viewOf = (id: number | null): CalView => (id !== null && LS.get(K.oooView(id)) === 'month' ? 'month' : 'team');
+// The tab is remembered per person; 'ooo' (the single OOO tab before #209) is Team.
+const viewOf = (id: number | null): CalView => { const v = id === null ? null : LS.get(K.oooView(id)); return CAL_VIEWS.find(x => x === v) ?? 'team' };
 people.subscribe(() => {
   const id = people.get()?.me.id ?? null;
   if (id !== who) {
     who = id;
-    const { month, team, view } = calPick.get(), mine = viewOf(id);
-    if (team !== undefined || view !== mine) { calPick.set({ month, view: mine }); return }
+    const { month, week, team, view } = calPick.get(), mine = viewOf(id);
+    if (team !== undefined || view !== mine) { calPick.set({ month, week, view: mine }); return }
   }
   reload();
 });
 calPick.subscribe(reload);
 
-/** Show another month or (admins) team. */
-export const showCal = (p: { month?: string; team?: number | null }) => calPick.set({ ...calPick.get(), ...p });
+/** Show another month, week or (admins) team. A week keeps the month in step, so Team and Month follow it. */
+export function showCal(p: { month?: string; week?: string; team?: number | null }) {
+  const next = { ...calPick.get(), ...p };
+  if (p.week) next.month = isoDay(dayNum(p.week)! + 3).slice(0, 7);
+  else if (p.month) next.week = '';
+  calPick.set(next);
+}
 /** Switch view; remembered per person in this browser. */
 export function showView(view: CalView) { if (who !== null) LS.set(K.oooView(who), view); calPick.set({ ...calPick.get(), view }) }
 
