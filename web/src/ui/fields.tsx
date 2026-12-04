@@ -75,8 +75,6 @@ export function NumberField({ value, onInput, onCommit, min, max, step = 1, onFo
     const el = ref.current!;
     el.onchange = () => { const s = settle(el.value); if (s !== el.value) { el.value = s; cb.current.onInput?.(s) } cb.current.onCommit?.(s); restore() };
     return () => { el.onchange = null; clearTimeout(back.current) };
-  // settle and restore read only refs.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   const bump = (d: number) => {
     const el = ref.current!, n = Number(el.value), base = el.value.trim() === '' || !Number.isFinite(n) ? (d > 0 ? min ?? 0 : max ?? 0) - d * step : n;
