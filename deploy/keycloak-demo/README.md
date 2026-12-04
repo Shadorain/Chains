@@ -1,0 +1,106 @@
+# Try it: Relyk Chains with Keycloak sign-in, on your laptop
+
+This runs the same setup as [docs/HOSTING.md](../../docs/HOSTING.md) on one
+machine, so you can see sign-in, *People & teams* and the Calendar working
+before setting up the real thing. Everything stays on `localhost` over plain
+http. Demo passwords and secrets only: never use it for real data.
+
+What runs:
+
+| What | Where | How |
+|---|---|---|
+| Keycloak 26.4, dev mode, built-in database, realm `chains` | http://localhost:8180 | Docker container `chains-keycloak-demo` |
+| oauth2-proxy v7.15.6 | http://localhost:4180 (open this one) | plain program |
+| Relyk Chains | 127.0.0.1:8091, reachable only through the proxy | plain program |
+
+## You need
+
+- Docker (Docker Desktop, colima or plain Docker on Linux), with about 1 GB of
+  RAM free for Keycloak.
+- `curl` and `bash`. macOS or Linux, Intel or ARM.
+- Relyk Chains: a binary from a release (`--chains path/to/relyk-chains-…`), or
+  [Bun](https://bun.sh) and this checkout.
+- oauth2-proxy: `start.sh` downloads it from GitHub the first time. Offline? Get
+  `oauth2-proxy-v7.15.6.<linux|darwin>-<amd64|arm64>.tar.gz` from
+  [its releases](https://github.com/oauth2-proxy/oauth2-proxy/releases)
+  elsewhere and pass `--oauth2-proxy path/to/oauth2-proxy`. The Keycloak image
+  (`quay.io/keycloak/keycloak:26.4`) must be pullable or already loaded.
+
+## Start
+
+```sh
+deploy/keycloak-demo/start.sh
+# or: deploy/keycloak-demo/start.sh --chains ./relyk-chains-darwin-arm64 --oauth2-proxy ~/Downloads/oauth2-proxy
+```
+
+The first start takes a minute or two (Keycloak's image is about 500 MB). It
+prints `Ready` when everything answers.
+
+To let others try it from their own machines, give the name they reach this
+one by, such as its Tailscale name or a LAN name:
+
+```sh
+deploy/keycloak-demo/start.sh --host mac.example.ts.net
+```
+
+Then everyone opens `http://<that name>:4180` instead of localhost, ports 4180
+and 8180 must be open to them, and Chains still listens only on this machine.
+Changing the name restarts Keycloak from scratch (the realm is set up again).
+
+If a port is already taken, `start.sh` says so; pick others with
+`PROXY_PORT=4280 KC_PORT=8280 CHAINS_PORT=8095 deploy/keycloak-demo/start.sh`
+(browsers refuse some ports, such as 4190, so stick to ones like these).
+The sign-in page is then on `PROXY_PORT` instead of 4180.
+
+## Sign in and try it
+
+Open http://localhost:4180. It sends you to Keycloak; sign in as one of these:
+
+| User | Password | In Chains |
+|---|---|---|
+| `admin` | `admin-pass` | admin (from `--admins admin@chains.test`) |
+| `pm` | `pm-pass` | member until the admin makes them PM |
+| `ana` | `ana-pass` | member |
+| `ben` | `ben-pass` | member |
+| `outsider` | `outsider-pass` | not in the `chains-users` group: gets "403 Forbidden" |
+
+To switch user, sign out of Keycloak and Chains together:
+http://localhost:4180/oauth2/sign_out?rd=http%3A%2F%2Flocalhost%3A8180%2Frealms%2Fchains%2Fprotocol%2Fopenid-connect%2Flogout
+(or use a private window per user).
+
+Things to try:
+
+1. Sign in once as `pm`, `ana` and `ben`, so Chains knows them.
+2. As `admin`: *Settings > People & teams*, create a team, add `pm@chains.test`
+   to it and make them **PM**.
+3. As `pm`: add `ana` and `ben` to the team, then open the Calendar, click
+   *Add OOO* and mark `ana` out for a few days.
+4. As `ana`: the sidebar shows the team, and the Calendar shows the OOO.
+5. As `outsider`: Keycloak accepts the password, then the proxy refuses with
+   "403 Forbidden".
+
+The sign-in email shows at the foot of the sidebar; everyone can change their
+own display name.
+
+Keycloak's admin console is at http://localhost:8180 (`admin` / `admin`), if you
+want to see how the `chains` client is set up. It matches HOSTING.md step 1.
+
+## Stop and clean up
+
+```sh
+deploy/keycloak-demo/stop.sh           # stop; keeps the data for next time
+deploy/keycloak-demo/stop.sh --clean   # also delete the container, the data and the oauth2-proxy download
+docker rmi quay.io/keycloak/keycloak:26.4   # if you want the disk space back
+```
+
+Logs, data and PID files are in `$TMPDIR/chains-keycloak-demo` (or
+`/tmp/chains-keycloak-demo`).
+
+## Something went wrong?
+
+- **`start.sh` says Keycloak didn't come up:** `docker logs chains-keycloak-demo`.
+  Port 8180, 4180 or 8091 in use? Stop what's using it.
+- **"403 Forbidden" for a user in the group:** see
+  `$TMPDIR/chains-keycloak-demo/logs/oauth2-proxy.log`.
+- **Changed `realm.json`?** It's imported only when the container is created:
+  run `stop.sh --clean`, then `start.sh`.

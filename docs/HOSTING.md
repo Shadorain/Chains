@@ -1,0 +1,333 @@
+# Hosting Relyk Chains for a team, with Keycloak sign-in
+
+This guide sets up one shared Relyk Chains server that people sign in to with
+their Keycloak account. It is written for an air-gapped network: nothing is
+downloaded on the server itself.
+
+Want to see it working first? `deploy/keycloak-demo/` runs the whole thing on a
+laptop in a few minutes; see its README.
+
+## How it fits together
+
+```text
+browser --https--> oauth2-proxy (port 443) --http, this machine only--> relyk-chains (127.0.0.1:8080)
+                         |
+                         +--> Keycloak (sign-in)
+```
+
+- **Keycloak** knows who people are. You already have it.
+- **oauth2-proxy** sends anyone not signed in to Keycloak, and passes signed-in
+  people on to Chains with their email in the `X-Forwarded-Email` header.
+- **relyk-chains** takes the person from that header (`--trust-user-header`). It
+  has no logins of its own.
+
+## What you need
+
+- One Linux machine with systemd. 1 CPU and 1 GB of RAM are plenty for a team.
+- A DNS name for it, such as `chains.corp`, and a certificate for that name from
+  your internal CA (a `.crt` file with the chain, and its `.key`).
+- Two binaries, copied in from a connected machine:
+  - `relyk-chains-linux-x64` (or `-linux-arm64`) from a Relyk Chains release, or
+    built with `bun run build`.
+  - `oauth2-proxy` from
+    [its releases](https://github.com/oauth2-proxy/oauth2-proxy/releases)
+    (`oauth2-proxy-v7.15.6.linux-amd64.tar.gz`, or `linux-arm64`). Check it against
+    the `sha256sum.txt` file next to it.
+- Someone who can add a client in your Keycloak realm.
+
+Below, the realm is `corp`, Keycloak is at `https://keycloak.corp`, and Chains
+will be at `https://chains.corp`. Use your own names.
+
+## 1. Set up the Keycloak client
+
+In the Keycloak admin console, pick your realm, then:
+
+1. **Clients > Create client.** Client type *OpenID Connect*, Client ID
+   `chains`. Next.
+2. Turn **Client authentication** on (this makes it a *confidential* client).
+   Leave only *Standard flow* ticked. Next.
+3. **Valid redirect URIs:** `https://chains.corp/oauth2/callback`.
+   **Web origins:** `https://chains.corp`. Save.
+4. **Credentials** tab: copy the **Client secret**. You'll need it in step 3.
+5. **Client scopes** tab > `chains-dedicated` > **Add mapper > By configuration
+   > Audience.** Name `audience-chains`, *Included Client Audience* `chains`,
+   *Add to ID token* and *Add to access token* on. Save. oauth2-proxy refuses
+   tokens that weren't made for this client, and this puts `chains` in them.
+
+### Only let some people in (recommended)
+
+Without this, everyone in the realm can sign in.
+
+1. **Groups > Create group** `chains-users`, and add the people who should get
+   in (or use a group you already have).
+2. Back in `chains-dedicated` (step 5 above): **Add mapper > By configuration >
+   Group Membership.** Name `groups`, *Token Claim Name* `groups`, **Full group
+   path off**, the three *Add to …* switches on. Save.
+3. oauth2-proxy gets `--allowed-group=chains-users` (already in the command
+   below). Anyone else sees "403 Forbidden" after signing in.
+
+### If your emails aren't verified
+
+oauth2-proxy refuses anyone whose email Keycloak hasn't marked as verified, and
+some people may have no email at all. Then sign people in by their Keycloak
+username instead. In the oauth2-proxy command below, add:
+
+```text
+--oidc-email-claim=preferred_username
+--prefer-email-to-user
+--insecure-oidc-allow-unverified-email
+```
+
+and start Chains with `--trust-user-header X-Forwarded-User` instead of
+`X-Forwarded-Email`. Each person is then known by their username (`jsmith`),
+and `--admins` takes usernames too. Pick one way before people start using it:
+switching later makes everyone a new person.
+
+## 2. Install the binaries
+
+```sh
+sudo install -m 755 relyk-chains-linux-x64 /usr/local/bin/relyk-chains
+sudo install -m 755 oauth2-proxy /usr/local/bin/oauth2-proxy
+```
+
+## 3. Keep the secrets in one root-only file
+
+```sh
+sudo mkdir -p /etc/chains
+sudo install -m 600 /dev/null /etc/chains/oauth2-proxy.env
+sudoedit /etc/chains/oauth2-proxy.env
+```
+
+Put two lines in it:
+
+```sh
+OAUTH2_PROXY_CLIENT_SECRET=the-client-secret-from-keycloak
+OAUTH2_PROXY_COOKIE_SECRET=output-of-the-command-below
+```
+
+Make the cookie secret with `head -c 24 /dev/urandom | base64` (it must be 32
+characters). Anyone with it can forge a sign-in, so don't paste it anywhere else.
+
+Copy the certificate and key there too, readable only by root:
+
+```sh
+sudo install -m 644 chains.corp.crt /etc/chains/tls.crt
+sudo install -m 600 chains.corp.key /etc/chains/tls.key
+```
+
+If your internal CA isn't trusted by the machine yet, add its root certificate
+to the system store (on Debian/Ubuntu: copy it to
+`/usr/local/share/ca-certificates/corp-ca.crt` and run
+`sudo update-ca-certificates`). oauth2-proxy talks to Keycloak over https and
+must trust it.
+
+## 4. The two commands
+
+These are what the systemd units below run. Shown on their own so you can try
+them by hand first.
+
+Chains:
+
+```sh
+relyk-chains \
+  --host 127.0.0.1 --port 8080 \
+  --data /var/lib/relyk-chains \
+  --trust-user-header X-Forwarded-Email \
+  --allowed-hosts chains.corp \
+  --admins alice@corp.example,bob@corp.example
+```
+
+- `--host 127.0.0.1`: only programs on this machine can reach it. Never change
+  this here: anyone who can reach Chains directly can claim to be anyone.
+- `--allowed-hosts`: the name people type. Without it Chains refuses requests
+  for `chains.corp`.
+- `--admins`: the first admins, by the same id the header carries (their email,
+  or username if you use the fallback above). They can create teams and set
+  PMs. Listed people stay admins while they're on the list.
+
+oauth2-proxy (with the secrets from the file above in its environment):
+
+```sh
+oauth2-proxy \
+  --provider=keycloak-oidc \
+  --oidc-issuer-url=https://keycloak.corp/realms/corp \
+  --client-id=chains \
+  --scope="openid email profile" \
+  --code-challenge-method=S256 \
+  --redirect-url=https://chains.corp/oauth2/callback \
+  --https-address=0.0.0.0:443 \
+  --tls-cert-file=/etc/chains/tls.crt \
+  --tls-key-file=/etc/chains/tls.key \
+  --upstream=http://127.0.0.1:8080/ \
+  --email-domain='*' \
+  --allowed-group=chains-users \
+  --skip-provider-button \
+  --cookie-expire=12h
+```
+
+- `--oidc-issuer-url`: your realm's address, exactly as Keycloak reports it at
+  `https://keycloak.corp/realms/corp/.well-known/openid-configuration` (the
+  `issuer` line). A different spelling, even `http` for `https`, fails sign-in.
+- `--scope`: keep it. Without it oauth2-proxy also asks for a `groups` scope
+  that Keycloak doesn't have, and sign-in fails with `invalid_scope`.
+- `--email-domain='*'`: anyone Keycloak lets in; the group does the limiting.
+  Drop `--allowed-group` if you skipped the group.
+- `--cookie-expire=12h`: people sign in again at least every 12 hours. Someone
+  removed from the group keeps access until then.
+
+## 5. Run them with systemd
+
+`/etc/systemd/system/relyk-chains.service`:
+
+```ini
+[Unit]
+Description=Relyk Chains
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/relyk-chains --host 127.0.0.1 --port 8080 --data /var/lib/relyk-chains \
+  --trust-user-header X-Forwarded-Email --allowed-hosts chains.corp \
+  --admins alice@corp.example,bob@corp.example
+DynamicUser=yes
+StateDirectory=relyk-chains
+UMask=0077
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+`/etc/systemd/system/oauth2-proxy.service`:
+
+```ini
+[Unit]
+Description=oauth2-proxy for Relyk Chains
+After=network-online.target relyk-chains.service
+Wants=network-online.target
+
+[Service]
+# The client and cookie secrets, root-only; never on the command line, where everyone sees them.
+EnvironmentFile=/etc/chains/oauth2-proxy.env
+# The key is handed over by systemd, so the service account never needs to read /etc/chains.
+LoadCredential=tls.key:/etc/chains/tls.key
+ExecStart=/usr/local/bin/oauth2-proxy --provider=keycloak-oidc \
+  --oidc-issuer-url=https://keycloak.corp/realms/corp --client-id=chains \
+  --scope="openid email profile" --code-challenge-method=S256 \
+  --redirect-url=https://chains.corp/oauth2/callback \
+  --https-address=0.0.0.0:443 --tls-cert-file=/etc/chains/tls.crt --tls-key-file=%d/tls.key \
+  --upstream=http://127.0.0.1:8080/ --email-domain=* --allowed-group=chains-users \
+  --skip-provider-button --cookie-expire=12h
+DynamicUser=yes
+AmbientCapabilities=CAP_NET_BIND_SERVICE
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target
+```
+
+Then:
+
+```sh
+sudo systemctl daemon-reload
+sudo systemctl enable --now relyk-chains oauth2-proxy
+systemctl status relyk-chains oauth2-proxy
+```
+
+Both start at boot and restart if they stop. Logs:
+`journalctl -u relyk-chains -u oauth2-proxy`. Open the firewall for port 443
+only; nothing else needs to be reachable.
+
+## 6. First sign-in
+
+1. Open `https://chains.corp` as one of the `--admins`. Keycloak asks you to
+   sign in, then Chains opens. Your email shows at the foot of the sidebar.
+2. *Settings > People & teams*: create the team (or teams).
+3. Ask everyone to sign in once: people appear in the list the first time they
+   sign in, with no team yet.
+4. Add each person to a team and make one of them **PM**. From then on PMs add
+   their own people, set names, and keep the team's calendar (OOO and holidays).
+   See *People and teams* in the README for who can do what.
+
+You can then take people off `--admins` if you like; give someone the admin
+role in *People & teams* first, so the server always has one.
+
+## 7. Backups
+
+Everything lives in `/var/lib/relyk-chains` (with `DynamicUser=yes` systemd
+keeps it in `/var/lib/private/relyk-chains`, linked from there).
+
+- Chains copies `planner.db` into `backups/` there every day and keeps 14.
+- Back that folder up with whatever you use for other servers. For a copy you
+  can open anywhere: *Settings > Plans and storage > Back up every plan*. Signed
+  in as an admin, that file also holds people, teams, OOO, holidays and sprints.
+- To restore: stop Chains, put `planner.db` back, start it.
+
+The secrets in `/etc/chains` aren't in those backups; keep a copy of that folder
+somewhere safe as well.
+
+## 8. Upgrades
+
+For either program: copy the new binary over the old one, then restart it.
+
+```sh
+sudo install -m 755 relyk-chains-linux-x64 /usr/local/bin/relyk-chains
+sudo systemctl restart relyk-chains
+```
+
+The restart takes a few seconds; people's pages reconnect on their own. Take a
+*Back up every plan* before upgrading Chains, and read oauth2-proxy's release
+notes before a new major version. Sign-ins survive a restart of either: they
+live in the browser's cookie.
+
+## Security model
+
+- **Chains believes whatever the header says.** That's safe only because
+  nothing but oauth2-proxy can reach it: it listens on 127.0.0.1, so other
+  machines can't connect at all.
+- **oauth2-proxy replaces the header.** If a browser sends its own
+  `X-Forwarded-Email` (or `X-Forwarded-User`), oauth2-proxy drops it and sets the
+  signed-in person's. A request without a valid sign-in cookie never reaches
+  Chains.
+- **Anyone with a shell on the server** can reach 127.0.0.1:8080 and claim to be
+  anyone. Keep shell access to the people who run it.
+- **Keycloak decides who gets in.** Disable someone there (or take them out of
+  `chains-users`) and they can't sign in again; an open session lasts until
+  `--cookie-expire`.
+- Chains keeps History of who changed what, and never sees passwords.
+
+## Optional: the same layout with Docker
+
+If your servers run containers, keep the same shape: Chains on a private Docker
+network with no published port, oauth2-proxy the only thing published.
+
+```sh
+docker network create chains
+docker volume create chains-data
+
+docker run -d --name relyk-chains --restart unless-stopped --network chains \
+  -v chains-data:/data \
+  -e PLANNER_USER_HEADER=X-Forwarded-Email \
+  -e PLANNER_ALLOWED_HOSTS=chains.corp \
+  -e PLANNER_ADMINS=alice@corp.example,bob@corp.example \
+  relyk-chains:1.0.0
+
+docker run -d --name oauth2-proxy --restart unless-stopped --network chains \
+  -p 443:443 --env-file /etc/chains/oauth2-proxy.env \
+  -v /etc/chains:/etc/chains:ro \
+  quay.io/oauth2-proxy/oauth2-proxy:v7.15.6 \
+  --provider=keycloak-oidc --oidc-issuer-url=https://keycloak.corp/realms/corp \
+  --client-id=chains --scope="openid email profile" --code-challenge-method=S256 \
+  --redirect-url=https://chains.corp/oauth2/callback \
+  --https-address=0.0.0.0:443 --tls-cert-file=/etc/chains/tls.crt --tls-key-file=/etc/chains/tls.key \
+  --upstream=http://relyk-chains:8080/ --email-domain='*' --allowed-group=chains-users \
+  --skip-provider-button --cookie-expire=12h
+```
+
+- Never add `-p 8080:8080` to the Chains container: that would let people skip
+  the sign-in. Inside the `chains` network, only oauth2-proxy can reach it.
+- The oauth2-proxy container runs as a non-root user, so the key file must be
+  readable by it (`chmod 644`, or copy it into a folder only Docker can read).
+- Air-gapped: `docker save` both images on a connected machine and
+  `docker load` them on the server (see *Run it in Docker* in the README).
+- Backups: `docker cp relyk-chains:/data/planner.db ./chains-backup.db`, or back
+  up the `chains-data` volume.

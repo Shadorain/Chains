@@ -1,0 +1,98 @@
+{
+  "realm": "chains",
+  "enabled": true,
+  "sslRequired": "none",
+  "registrationAllowed": false,
+  "groups": [{ "name": "chains-users", "path": "/chains-users" }],
+  "clients": [
+    {
+      "clientId": "chains",
+      "name": "Relyk Chains",
+      "enabled": true,
+      "protocol": "openid-connect",
+      "publicClient": false,
+      "clientAuthenticatorType": "client-secret",
+      "secret": "chains-demo-secret-not-for-real-use",
+      "standardFlowEnabled": true,
+      "directAccessGrantsEnabled": false,
+      "redirectUris": ["http://localhost:4180/oauth2/callback"],
+      "webOrigins": ["http://localhost:4180"],
+      "attributes": { "post.logout.redirect.uris": "http://localhost:4180/*" },
+      "protocolMappers": [
+        {
+          "name": "audience-chains",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-audience-mapper",
+          "config": {
+            "included.client.audience": "chains",
+            "id.token.claim": "true",
+            "access.token.claim": "true"
+          }
+        },
+        {
+          "name": "groups",
+          "protocol": "openid-connect",
+          "protocolMapper": "oidc-group-membership-mapper",
+          "config": {
+            "claim.name": "groups",
+            "full.path": "false",
+            "id.token.claim": "true",
+            "access.token.claim": "true",
+            "userinfo.token.claim": "true"
+          }
+        }
+      ]
+    }
+  ],
+  "users": [
+    {
+      "username": "admin",
+      "email": "admin@chains.test",
+      "emailVerified": true,
+      "firstName": "Alice",
+      "lastName": "Admin",
+      "enabled": true,
+      "groups": ["/chains-users"],
+      "credentials": [{ "type": "password", "value": "admin-pass", "temporary": false }]
+    },
+    {
+      "username": "pm",
+      "email": "pm@chains.test",
+      "emailVerified": true,
+      "firstName": "Pat",
+      "lastName": "Manager",
+      "enabled": true,
+      "groups": ["/chains-users"],
+      "credentials": [{ "type": "password", "value": "pm-pass", "temporary": false }]
+    },
+    {
+      "username": "ana",
+      "email": "ana@chains.test",
+      "emailVerified": true,
+      "firstName": "Ana",
+      "lastName": "Member",
+      "enabled": true,
+      "groups": ["/chains-users"],
+      "credentials": [{ "type": "password", "value": "ana-pass", "temporary": false }]
+    },
+    {
+      "username": "ben",
+      "email": "ben@chains.test",
+      "emailVerified": true,
+      "firstName": "Ben",
+      "lastName": "Member",
+      "enabled": true,
+      "groups": ["/chains-users"],
+      "credentials": [{ "type": "password", "value": "ben-pass", "temporary": false }]
+    },
+    {
+      "username": "outsider",
+      "email": "outsider@chains.test",
+      "emailVerified": true,
+      "firstName": "Olly",
+      "lastName": "Outsider",
+      "enabled": true,
+      "credentials": [{ "type": "password", "value": "outsider-pass", "temporary": false }]
+    }
+  ]
+}

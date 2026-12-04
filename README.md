@@ -314,6 +314,11 @@ Integration tokens are not in `planner.db` or its backups but in
 
 ## Moving to a team server later
 
+**With Keycloak?** [docs/HOSTING.md](docs/HOSTING.md) walks through one shared
+server with Keycloak sign-in, step by step, with systemd units, backups and
+upgrades. To try it on a laptop first, see
+[deploy/keycloak-demo](deploy/keycloak-demo/README.md).
+
 The data already records who made each change, and saves check for conflicts:
 if someone else saved first, you choose to load their copy or keep yours (both
 stay in history). To share it:
