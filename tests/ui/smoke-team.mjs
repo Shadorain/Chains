@@ -153,6 +153,7 @@ try {
   ok(xmas && xcells.length && xcells.every(td => td.classList.contains('hol') && td.dataset.tip === 'Christmas Day'), 'a holiday shows on every row, named on hover');
   $('#hol-btn').click(); await sleep(300);
   ok($('#hol-dlg') && $$('#hol-fed li').length >= 11 && !$('#hol-fed [role=switch]') && /Only an admin/.test($('#hol-dlg').textContent), 'a member sees the year\'s holidays but can\'t change them');
+  ok(A.d.activeElement?.id === 'hol-close' && !$('.tip'), 'the Holidays dialog opens with focus on Close and no tooltip');
   $('#hol-close').click(); await sleep(200);
   const C = await page('ada@demo.example', html);
   C.$('#cal-btn').click(); await sleep(300); await december(C);
