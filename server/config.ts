@@ -1,8 +1,8 @@
-// Settings shared by every module (the original server's CFG and constants) and the command line, which keeps argparse's
+// Settings shared by every module (CFG and constants) and the command line, which keeps the long-standing
 // flags, PLANNER_* defaults, abbreviations and error wording.
 import { join } from "node:path";
 import { isTimeZone } from "../shared/dates";
-import { pyInt, repr, strip } from "./py";
+import { toInt, repr, strip } from "./compat";
 
 export const VERSION = "1.0.0";
 export const MAX_BODY = 25 * 1024 * 1024;
@@ -130,7 +130,7 @@ function fail(opts: Opt[], msg: string): never {
 
 function intArg(opts: Opt[], o: Opt, v: string): number {
   try {
-    return pyInt(v);
+    return toInt(v);
   } catch {
     fail(opts, `argument ${o.flag}: invalid int value: ${repr(v)}`);
   }
@@ -146,7 +146,7 @@ export function parseArgs(argv: string[], root: string): Args {
     // fails then, just as int(os.environ[...]) failed while the parser was built.
     if (o.kind === "int") {
       try {
-        out[o.key] = pyInt(o.def);
+        out[o.key] = toInt(o.def);
       } catch {
         process.stderr.write(`ValueError: invalid literal for int() with base 10: ${repr(o.def)}\n`);
         process.exit(1);

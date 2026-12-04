@@ -58,9 +58,9 @@ export default tseslint.config(
       }],
     },
   },
-  // PyVal is `any` at the JSON boundary until it takes `unknown`; String(v) there is the old server's str(v) on purpose.
+  // JsonVal is `any` at the JSON boundary until it takes `unknown`; String(v) there is the old server's str(v) on purpose.
   {
-    files: ['server/py.ts', 'server/diff.ts', 'server/plans.ts', 'server/routes.ts', 'server/integrations/**/*.ts'],
+    files: ['server/compat.ts', 'server/diff.ts', 'server/plans.ts', 'server/routes.ts', 'server/integrations/**/*.ts'],
     rules: { ...unsafeOff, '@typescript-eslint/no-base-to-string': 'off' },
   },
   // The API suite reads replies as untyped JSON, as a client would.

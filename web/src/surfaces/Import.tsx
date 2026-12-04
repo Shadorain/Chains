@@ -111,7 +111,7 @@ function Body() {
 /** Mounted only while open, so every opening starts empty, as openImport() reset it. */
 export function Import() {
   const open = useView().importOpen, back = useBack(() => document.getElementById('impf'));
-  // A click on the backdrop closes Import (the classic #impd listened for it); the conflict dialog over it doesn't.
+  // A click on the backdrop closes Import; the conflict dialog over it doesn't.
   return <DialogShell open={open} onClose={close} ovId="impd" className="wide" labelledBy="impt" dismiss="backdrop"
     onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}><Body /></DialogShell>;
 }

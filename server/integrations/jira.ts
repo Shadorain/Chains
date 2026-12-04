@@ -2,14 +2,14 @@
 //
 // Scope: a JQL query. REST v2 search pages with startAt; v3 uses /search/jql with nextPageToken.
 // Field mapping matches the Jira CSV import (web/src, IFIELDS).
-import { get, isDict, lower, or, quote, str, strip, truthy, urlencode, W, WS, type Dict, type PyVal } from "../py";
+import { get, isDict, lower, or, quote, str, strip, truthy, urlencode, W, WS, type Dict, type JsonVal } from "../compat";
 import { allow, at, day, INT_MAX, INT_PAGES, iter, needAllow, og, rec, step, type Provider, type Rec, type StepResult } from "./common";
 import { http, IntError, type IntCfg } from "./http";
 
 const CAT: Record<string, string> = { new: "todo", indeterminate: "doing", done: "done" };
 // Plan status to Jira status category, for pushes. Blocked has no category, so it is never pushed.
 const PUSH_CAT: Record<string, string> = { todo: "new", doing: "indeterminate", done: "done" };
-// `(?=\n?$)` is the original server's `$` after re.match, which also matches before one trailing newline.
+// `(?=\n?$)` is a `$` that also matches before one trailing newline.
 const KEY_RE = /^[A-Za-z][A-Za-z0-9_]*-\p{Nd}+(?=\n?$)/u;
 const PROJECT_RE = /^[A-Z][A-Z0-9_]{0,49}(?=\n?$)/;
 const ORDER_RE = new RegExp(`[${WS}]*\\border[${WS}]+by[${WS}]+[${W}${WS},.\\-"']+$`, "iu");
@@ -54,13 +54,13 @@ export function jql(cfg: Dict, scope: string): [string, Set<string>] {
   return [strip(q + " " + order), new Set(keys)];
 }
 
-const nameOf = (v: unknown): PyVal => (isDict(v) ? get(v, "name", "") : "");
+const nameOf = (v: unknown): JsonVal => (isDict(v) ? get(v, "name", "") : "");
 
 function norm(cfg: IntCfg, baseUrl: string, i: Dict): Rec {
   const f = or(get(i, "fields"), {});
   const st = or(get(f, "status"), {});
   const epic = truthy(cfg.epic_field) ? get(f, str(cfg.epic_field)) : null;
-  const blocks: PyVal[] = [];
+  const blocks: JsonVal[] = [];
   for (const l of iter(or(get(f, "issuelinks"), []))) {
     if (isDict(l) && (lower(nameOf(get(l, "type"))) === "blocks" || lower(og(get(l, "type"), "outward", "")) === "blocks")
       && isDict(get(l, "outwardIssue")) && truthy(get(l.outwardIssue, "key"))) blocks.push(at(l.outwardIssue, "key"));
@@ -131,7 +131,7 @@ export const Jira: Provider = {
     const [q0, keys] = jql(cfg, scope);
     const fields = ["summary", "issuetype", "status", "assignee", "duedate", "parent", "issuelinks", "labels",
       "fixVersions", "resolutiondate", ...["start_field", "epic_field"].filter(f => truthy(cfg[f])).map(f => str(cfg[f]))];
-    const issues: PyVal[] = [];
+    const issues: JsonVal[] = [];
     const ver = str(or(cfg.api_version, "2"));
     const q: [string, unknown][] = [["jql", q0], ["fields", fields.join(",")], ["maxResults", 100]];
     for (let p = 0; p < INT_PAGES; p++) {
@@ -140,7 +140,7 @@ export const Jira: Provider = {
         ? or(await call(cfg, "GET", "search/jql?" + urlencode(q)), {})
         : or(await call(cfg, "GET", "search?" + urlencode([...q, ["startAt", issues.length]])), {});
       if (!isDict(page)) throw new IntError("Jira answered the search with something other than a result page");
-      const got: PyVal[] = Array.isArray(get(page, "issues")) ? (page.issues as PyVal[]) : [];
+      const got: JsonVal[] = Array.isArray(get(page, "issues")) ? (page.issues as JsonVal[]) : [];
       issues.push(...got);
       if (ver === "3") {
         if (truthy(get(page, "isLast", true)) || !truthy(get(page, "nextPageToken")) || !got.length) break;

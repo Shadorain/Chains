@@ -9,7 +9,7 @@ import { OOO_SCHEMA } from "./ooo";
 import { PEOPLE_SCHEMA } from "./people";
 import { SETTINGS_SCHEMA } from "./floating";
 import { SPRINTS_SCHEMA } from "./sprints";
-import { dumps, truthy, type Dict } from "./py";
+import { dumps, truthy, type Dict } from "./compat";
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS plans(
@@ -49,7 +49,7 @@ const SECRETS_FILE = "secrets.json";
 export let SECRETS: { tokens: Record<string, string>; admin?: string } = { tokens: {} };
 
 // One connection for the process. bun:sqlite calls are synchronous on the one JS thread, so each request's
-// statements run without interleaving, which is what the original server's LOCK gave it.
+// statements run without interleaving, so a request never sees another's half-written state.
 let con: Database | null = null;
 
 export function db(): Database {
@@ -61,7 +61,7 @@ export function db(): Database {
   return con;
 }
 
-/** Run fn in one transaction: committed when it returns, rolled back when it throws (the original server's txn()). BEGIN
+/** Run fn in one transaction: committed when it returns, rolled back when it throws. BEGIN
  * IMMEDIATE takes the database's write lock before the first read, so a rev read inside is still current when the
  * update lands, even with another server process on the same data folder. */
 export function tx<T>(fn: (c: Database) => T): T {

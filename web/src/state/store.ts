@@ -89,7 +89,7 @@ export const store = {
   state = { ...computeAll(S, v), cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, signin: null, signOut: null, demo: null, pulled: 0, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
 }
 
-/** Recompute C from S and the view, then publish. The classic page's render(), minus the drawing React now does. */
+/** Recompute C from S and the view, then publish. */
 function commit(S: Plan = state.plan.S, v: ViewState = state.v) {
   S.view = v.view;
   let nv = v;
@@ -128,7 +128,7 @@ export function soft(fn: (S: Plan) => void) {
 }
 
 /** Plan fields that are view state (VIEW_KEYS in server/config.ts, each item's collapsed): saved, but not in Undo, and the
- * server keeps such a save without a new rev, so browsing never causes conflicts. The classic page set them and called render(). */
+ * server keeps such a save without a new rev, so browsing never causes conflicts. */
 export function editView(fn: (S: Plan, C: Computed) => void) { fn(state.plan.S, state.plan.C); commit() }
 /** View-only state. Never in Undo; saved with the plan only where S keeps it (S.view). */
 export function setView(p: Partial<ViewState>) { commit(state.plan.S, { ...state.v, ...p, ...('sel' in p && !('qe' in p) ? { qe: null } : {}) }) }

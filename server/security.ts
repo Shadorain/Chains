@@ -2,7 +2,7 @@
 import { createHash, timingSafeEqual } from "node:crypto";
 import { isIP } from "node:net";
 import { CFG, WRITE_METHODS } from "./config";
-import { hostname, strftime, strip, urlparse, ValueErr } from "./py";
+import { hostname, strftime, strip, urlparse, BadValue } from "./compat";
 
 /** CSP for the page; hashes index.html's inline scripts (the theme-before-paint one) so they still run. */
 export function inlineScriptCsp(html: string | null): string {
@@ -34,7 +34,7 @@ function isLoopback(name: string): boolean {
   const [l, r = ""] = bare.split("::");
   const groups = bare.includes("::") ? [...(l ? l.split(":") : []), ...(r ? r.split(":") : [])] : bare.split(":");
   if (groups.some(g => g.includes("."))) {
-    // ::ffff:127.0.0.1: the mapped IPv4 address decides, as the original server did on its newer runtimes.
+    // ::ffff:127.0.0.1: the mapped IPv4 address decides, so local clients over IPv6 count as local.
     const pre = groups.slice(0, -1);
     return pre.at(-1)?.toLowerCase() === "ffff" && pre.slice(0, -1).every(g => parseInt(g, 16) === 0)
       && groups.at(-1)!.startsWith("127.");
@@ -74,7 +74,7 @@ export function blocked(method: string, h: Headers): [number, string] | null {
       if (origin !== null && (strip(origin) === "null" || !originOk(strip(origin), host))) return [403, "Cross-site request refused"];
     }
   } catch (e) {
-    if (e instanceof ValueErr) return [403, "Host not allowed"]; // urlparse refuses malformed bracketed hosts
+    if (e instanceof BadValue) return [403, "Host not allowed"]; // urlparse refuses malformed bracketed hosts
     throw e;
   }
   if (WRITE_METHODS.includes(method) && contentTypeOf(h.get("content-type")) !== "application/json") {

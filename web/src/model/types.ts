@@ -62,7 +62,7 @@ export interface RelStat {
   due?: number | null; after?: Item[]; xlate?: string[]; od?: number; rk?: number;
 }
 
-/** Computed results (C). In the classic page map and kids were globals; here they live on C. */
+/** Computed results (C). */
 export interface Computed {
   map: Record<string, Item>; kids: Record<string, Item[]>;
   code: Record<string, string>; lbl: Record<string, string>; order: Item[]; feats: Item[]; mss: Item[]; exts: Item[];
@@ -82,7 +82,7 @@ export interface Computed {
 /** The status filter: statuses hidden, and whether the map closes up empty steps. */
 export interface Flt { hide: string[]; compact: boolean }
 
-/** View state the model functions read (the classic page's sel, selRel, focus, flt, view, relHide, Store.relPage). */
+/** View state the model functions read. */
 export interface ViewCtx {
   sel: string | null; selRel: string | null; focus: string | null; flt: Flt; view: View;
   relHide: string | null; relPage: string | null;
