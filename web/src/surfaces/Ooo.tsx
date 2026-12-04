@@ -7,10 +7,10 @@
 import { useEffect, useState, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidayDates, holidays, isoDay, weekday, workdays } from '../../../shared/dates';
 import { holidayYears, overridesOf } from '../state/holidays';
-import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, type CalData, type CalPerson, type FloatBalance, type OooEntry, type OooKind } from '../state/ooo';
+import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, showView, type CalData, type CalPerson, type FloatBalance, type OooEntry, type OooKind } from '../state/ooo';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
-import { IconButton } from '../ui/controls';
+import { IconButton, Segmented } from '../ui/controls';
 import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
 import { Select } from '../ui/fields';
@@ -18,6 +18,7 @@ import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
 import { DOW, MONTHS, pl } from '../model/core';
 import { dayAtCells, oooDrag, pressBlock } from './oooDrag';
+import { OooMonth, whoColor } from './OooMonth';
 
 const SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const short = (s: string) => SHORT.format(new Date(s + 'T00:00:00Z'));
@@ -36,7 +37,7 @@ export function DragHint() {
 }
 
 /** What the form edits: a new entry for a person, or an existing one. */
-interface Form { person: number; start: string; end: string; entry: OooEntry | null }
+export interface Form { person: number; start: string; end: string; entry: OooEntry | null }
 
 export function Ooo() {
   const data = calendar.use(), pick = calPick.use(), ps = people.use();
@@ -52,13 +53,15 @@ export function Ooo() {
   if (!data || !ps) return <p className="muted">Loading the calendar…</p>;
   const mine = data.people.filter(p => p.can_edit), me = ps.me;
   const teams = me.role === 'admin' ? ps.teams : [];
-  const add = () => { const own = mine.find(p => p.id === me.id) ?? mine[0]!; const d = pick.month === data.today.slice(0, 7) ? data.today : data.from; setForm({ person: own.id, start: d, end: d, entry: null }) };
+  const add = () => { const own = mine.find(p => p.id === me.id) ?? mine[0]!; const d = pick.month === data.today.slice(0, 7) ? data.today : pick.month + '-01'; setForm({ person: own.id, start: d, end: d, entry: null }) };
+  const adder = (mine.find(p => p.id === me.id) ?? mine[0])?.id ?? null;
   return <section className="ooo" aria-label="Out of office">
     <div className="cal-bar" role="toolbar" aria-label="Month">
       <IconButton icon="chev-left" className="quiet" id="cal-prev" label="Previous month" onClick={() => showCal({ month: addMonth(pick.month, -1) })} />
       <h3 className="cal-month" id="cal-month" aria-live="polite">{monthLabel(pick.month)}</h3>
       <IconButton icon="chev-right" className="quiet" id="cal-next" label="Next month" onClick={() => showCal({ month: addMonth(pick.month, 1) })} />
       <button className="btn sm" id="cal-today" disabled={pick.month === data.today.slice(0, 7)} onClick={() => showCal({ month: data.today.slice(0, 7) })}>Today</button>
+      <Segmented id="cal-view" aria-label="View" attr="data-view" value={pick.view} onPick={showView} choices={[{ v: 'team', label: 'Team', tip: 'Everyone in rows, a column a day' }, { v: 'month', label: 'Month', tip: 'Weeks as rows, OOO as bars' }]} />
       {teams.length > 1 ? <Select id="cal-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
       <span className="grow"></span>
@@ -68,7 +71,9 @@ export function Ooo() {
     {me.team_id === null && data.team_id === null ? <p className="hint" id="ooo-noteam">You are not on a team yet, so only your own days show. Ask your PM to add you to a team.</p> : null}
     <CapNote data={data} meId={me.id} />
     <Remind data={data} meId={me.id} />
-    <div className="ooo-wrap"><DragHint /><Grid data={data} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} /></div>
+    <div className="ooo-wrap"><DragHint />{pick.view === 'month'
+      ? <OooMonth data={data} month={pick.month} meId={me.id} adder={adder} drag={drag} setDrag={setDrag} open={setForm} />
+      : <Grid data={data} month={pick.month} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />}</div>
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
   </section>;
@@ -105,14 +110,15 @@ function Remind({ data, meId }: { data: CalData; meId: number }) {
   </div>;
 }
 
-function Grid({ data, drag, setDrag, open, meId }: { data: CalData; drag: { person: number; a: string; b: string } | null; setDrag: (d: { person: number; a: string; b: string } | null) => void; open: (f: Form) => void; meId: number }) {
-  const lo = dayNum(data.from)!, hi = dayNum(data.to)!, days: number[] = [];
-  for (let n = lo; n <= hi; n++) days.push(n);
+function Grid({ data, month, drag, setDrag, open, meId }: { data: CalData; month: string; drag: { person: number; a: string; b: string } | null; setDrag: (d: { person: number; a: string; b: string } | null) => void; open: (f: Form) => void; meId: number }) {
+  // The month's days (the data may be the Month view's wider range for a moment after switching).
+  const lo = dayNum(month + '-01')!, days: number[] = [];
+  for (let n = lo; isoDay(n).startsWith(month); n++) days.push(n);
   // The same rule as the server's (shared/dates.ts), with the admins' changes for the years loaded.
-  const hol = new Map(holidays(+data.from.slice(0, 4), overridesOf(holidayYears.use())).map(h => [h.date, h.name]));
+  const hol = new Map(holidays(+month.slice(0, 4), overridesOf(holidayYears.use())).map(h => [h.date, h.name]));
   const cls = (n: number) => [weekday(n) > 4 && 'wk', hol.has(isoDay(n)) && 'hol', isoDay(n) === data.today && 'tdy'].filter(Boolean).join(' ') || undefined;
   return <div className="ooo-scroll">
-    <table className="ooo-g" id="ooo-grid" aria-label={`Out of office, ${monthLabel(data.from.slice(0, 7))}`}>
+    <table className="ooo-g" id="ooo-grid" aria-label={`Out of office, ${monthLabel(month)}`}>
       <thead><tr>
         <th scope="col" className="ooo-who">Person</th>
         {days.map(n => {
@@ -158,7 +164,7 @@ function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
     cells.push(<td key={n} className={c} data-date={d} data-tip={hol.get(d)} onPointerDown={down(d)} onPointerEnter={() => { if (drag) setDrag({ person: p.id, a: drag.a, b: d }) }}></td>);
   }
   return <tr data-person={p.id} className={p.can_edit ? 'can' : undefined}>
-    <th scope="row" className="ooo-who"><span className="ooo-nm">{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</span>
+    <th scope="row" className="ooo-who"><span className="ooo-nm"><span className="who-dot" style={{ background: whoColor(p.id) }}></span>{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</span>
       {fl && (fl.allowance || fl.used) ? <span className="ooo-fl" data-fl={fl.left}><Ico n="sun" /><span className="ooo-lg">Floating: </span><span className="ooo-fln">{`${fl.left} of ${fl.allowance}`}</span> left<span className="ooo-lg">{` (${year})`}</span></span> : null}</th>
     {cells}
   </tr>;

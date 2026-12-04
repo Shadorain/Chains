@@ -14,6 +14,9 @@ export const K = {
   syncseen: (id: string) => 'planner.syncseen.' + id,
   /** Session only: the integrations admin token. */
   intAdmin: 'planner.intadmin',
+  /** Per signed-in person (#191): the OOO tab's view, the people the Month view hides (JSON ids) and what it shows
+   * (JSON {hol, fl}). */
+  oooView: (p: number) => 'planner.oooview.' + p, oooHide: (p: number) => 'planner.ooohide.' + p, oooShow: (p: number) => 'planner.oooshow.' + p,
 } as const;
 
 export const LS = {

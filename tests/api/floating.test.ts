@@ -25,6 +25,10 @@ describe("FloatingTest", () => {
       for (const p of await as(ADA, "GET", "/api/people")) id[p.login] = p.id;
       // The demo starts everyone on 2 a year.
       expect((await as(MO, "GET", "/api/ooo?from=2030-01-01&to=2030-01-31")).floating.default).toBe(2);
+      // A range starting in the year before (the Month view's first week) names the year it is about.
+      expect((await as(MO, "GET", "/api/ooo?from=2029-12-30&to=2030-02-02&year=2030")).floating.year).toBe(2030);
+      expect((await as(MO, "GET", "/api/ooo?from=2029-12-30&to=2030-02-02")).floating.year).toBe(2029);
+      expect(await call(MO, "GET", "/api/ooo?year=20x")).toEqual([400, { error: expect.stringContaining("year") }]);
       expect(await refused(PAT, "PUT", "/api/floating/default", { allowance: 3 }, 403)).toContain("admin");
       expect(await refused(ADA, "PUT", "/api/floating/default", { allowance: 2.5 }, 400)).toContain("whole number");
       await refused(ADA, "PUT", "/api/floating/default", { allowance: -1 }, 400);

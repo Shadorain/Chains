@@ -237,6 +237,11 @@ those semantics.
   with the view's `dayAt` (`dayAtCells()` over cells carrying `data-date`),
   keeps the preview in the `oooDrag` cell that views draw, and saves through
   `editOoo()`; the toast's Undo calls it again with the entry's new rev.
+  The Month view (#191) is `surfaces/OooMonth.tsx`, fed by the same `calendar`
+  cell: `calPick.view` picks it (per person in `LS`, `K.oooView`), and
+  `loadOoo()` then asks for `monthWeeks()` (Sunday before the 1st to the
+  Saturday after the last) with `&year=`; it uses `pressBlock()` with its own
+  `dayAt` over the day boxes.
 - **Holidays** (#104, decision 66; `server/holidays.ts`, `web/src/state/holidays.ts`,
   `surfaces/Holidays.tsx`): the federal holidays are never stored. Both
   sides compute them with `shared/dates.ts` (`observed()`, `holidays()`),

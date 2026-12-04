@@ -32,7 +32,7 @@ function resolve(t: Element): Tgt | null {
   if (t.closest('input,textarea,select,a[href],[contenteditable]:not([contenteditable=false]),.menu,[role=dialog]')) return null;
   const { v, plan: { C } } = store.get(), d = (s: string) => t.closest<HTMLElement>(s)?.dataset;
   let x;
-  if ((x = d('#ooo-grid button[data-ooo]'))) return { k: 'ooo', id: +x.ooo! };
+  if ((x = d('#ooo-grid button[data-ooo], #ooo-month button[data-ooo]'))) return { k: 'ooo', id: +x.ooo! };
   if ((x = d('#plans [data-plan]'))) return { k: 'plan', id: x.plan! };
   if ((x = d('[data-rp]')) && x.rp) return { k: 'rel', id: x.rp };
   if ((x = d('#grid [data-rmk]'))) return { k: 'rel', id: x.rmk! };

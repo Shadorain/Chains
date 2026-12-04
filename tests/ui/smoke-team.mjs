@@ -25,6 +25,11 @@ async function page(who, html) {
     // jsdom lays nothing out: the Team grid's day columns get boxes 30 px wide from x = 100, so a drag can find its day.
     const gbr = w.Element.prototype.getBoundingClientRect;
     w.Element.prototype.getBoundingClientRect = function () {
+      // The Month view's day boxes: 7 a row, 30 px wide and 50 px high, from (100, 100).
+      if (this.matches('#ooo-month .om-day[data-date]')) {
+        const i = [...this.ownerDocument.querySelectorAll('#ooo-month .om-day')].indexOf(this), left = 100 + (i % 7) * 30, top = 100 + Math.floor(i / 7) * 50;
+        return {left, right: left + 30, x: left, y: top, top, bottom: top + 50, width: 30, height: 50};
+      }
       if (!this.matches('#ooo-grid thead th[data-date]')) return gbr.call(this);
       const i = [...this.parentElement.querySelectorAll('th[data-date]')].indexOf(this), left = 100 + i * 30;
       return {left, right: left + 30, x: left, y: 0, top: 0, bottom: 20, width: 30, height: 20};
@@ -171,6 +176,37 @@ try {
     ok($('#ooo-dlg'), 'a press without a drag still opens the form');
     $('#ooo-cancel').click(); await settle();
     await api(MO, 'DELETE', 'ooo/' + gap.id, {}); await A.refresh()}
+
+  // the Month view (#191)
+  {const at = k => days[days.indexOf(mon) + k], box = d => $(`#ooo-month .om-day[data-date="${d}"]`), bar = t => $$('#ooo-month [data-ooo]').find(b => b.textContent === t);
+    const pt = d => {const i = $$('#ooo-month .om-day').indexOf(box(d)); return {clientX: 100 + (i % 7) * 30 + 15, clientY: 100 + Math.floor(i / 7) * 50 + 25}};
+    $('#cal-view [data-view=month]').click(); await settle();
+    ok($('#ooo-month') && !$('#ooo-grid') && bar('Mo · Vacation'), 'Month shows weeks with a bar for an existing entry');
+    ok(A.w.localStorage.getItem('planner.oooview.' + ids[MO]) === 'month', 'the view is remembered for me');
+    ok($('#ooo-month .om-week .om-day').dataset.date <= days[0] && new Date($('#ooo-month .om-day').dataset.date + 'T00:00:00Z').getUTCDay() === 0, 'weeks start on Sunday, from the week of the 1st');
+    A.ptr(box(at(11)), 'pointerdown'); await settle(); A.ptr(box(at(12)), 'pointerover'); await settle();
+    ok(box(at(11)).classList.contains('drag') && box(at(12)).classList.contains('drag'), 'dragging across days marks them');
+    A.ptr(box(at(12)), 'pointerup'); await settle();
+    ok($('#ooo-start')?.value === at(11) && $('#ooo-end')?.value === at(12), 'letting go opens Add with those days');
+    A.typeTo($('#ooo-note'), 'Workshop'); $('#ooo-save').click(); await settle();
+    ok(bar('Mo · Workshop'), 'and saving adds a bar');
+    const ws = () => api(MO, 'GET', `ooo?from=${days[0]}&to=${days.at(-1)}`).then(r => r.ooo.find(o => o.note === 'Workshop'));
+    const wb = bar('Mo · Workshop');
+    A.ptr(wb, 'pointerdown', pt(at(11))); await settle(); A.ptr(wb, 'pointermove', {...pt(at(11)), clientX: pt(at(11)).clientX + 3}); A.ptr(wb, 'pointermove', pt(at(10))); await settle();
+    ok(/ · \d+ working days?$/.test($('#ooo-hint')?.textContent), 'dragging a bar shows the hint: ' + $('#ooo-hint')?.textContent);
+    A.ptr(wb, 'pointerup', pt(at(10))); await settle();
+    let w = await ws();
+    ok(w.start === at(10) && w.end === at(11), 'and letting go moves it a day, as in Team');
+    A.ptr(bar('Mo · Workshop'), 'pointerdown', {clientX: 1, clientY: 1}); A.ptr(bar('Mo · Workshop'), 'pointerup'); bar('Mo · Workshop').click(); await settle();
+    ok($('#ooo-h')?.textContent === 'Change Mo Member\'s OOO', 'a click on a bar opens it');
+    $('#ooo-cancel').click(); await settle();
+    $(`#om-people [data-person="${ids[MO]}"]`).click(); await settle();
+    ok(!$$('#ooo-month [data-ooo]').some(b => b.textContent.startsWith('Mo ·')) && $(`#om-people [data-person="${ids[MO]}"]`).getAttribute('aria-pressed') === 'false', 'hiding a person hides their bars');
+    $(`#om-people [data-person="${ids[MO]}"]`).click(); await settle();
+    ok(bar('Mo · Workshop'), 'and showing them brings them back');
+    await api(MO, 'DELETE', 'ooo/' + w.id, {rev: w.rev});
+    $('#cal-view [data-view=team]').click(); await settle();
+    ok($('#ooo-grid'), 'Team is back')}
 
   // marking a floating holiday (#149), with the form and with a right-click
   const year = days[0].slice(0, 4), fday = days[days.indexOf(mon) + 9];

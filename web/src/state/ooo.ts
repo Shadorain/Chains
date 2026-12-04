@@ -1,7 +1,9 @@
 // The Calendar's OOO (#103), shared team data behind a sign-in only. Loaded for the month shown whenever the people
 // lists load (on sign-in, on a demo switch, and when the team change counter moves, #135), so it is live the same
 // way; null without a sign-in. What each person may change comes from the server (`can_edit`), which enforces it.
+import { dayNum, isoDay, weekday } from '../../../shared/dates';
 import { api, ApiError } from './api';
+import { K, LS } from './prefs';
 import { cell } from './cell';
 import { toast } from './store';
 import { moduleOn, people } from './team';
@@ -21,12 +23,19 @@ export interface Floating {
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
 export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; floating: Floating | null }
 
-/** The month shown (YYYY-MM; '' until the server says what today is) and, for an admin, the team picked; undefined:
- * their own. */
-export const calPick = cell<{ month: string; team?: number | null }>({ month: '' });
+/** The OOO tab's views (#191): Team, a person-by-day grid, and Month, weeks as rows like Google Calendar's. */
+export type CalView = 'team' | 'month';
+/** The month shown (YYYY-MM; '' until the server says what today is), the view, and, for an admin, the team picked;
+ * undefined: their own. */
+export const calPick = cell<{ month: string; view: CalView; team?: number | null }>({ month: '', view: 'team' });
 export const calendar = cell<CalData | null>(null);
 
 const monthEnd = (m: string) => `${m}-${String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
+/** The days the Month view shows for `m`: from the Sunday on or before the 1st to the Saturday on or after the last. */
+export function monthWeeks(m: string): [string, string] {
+  const a = dayNum(m + '-01')!, b = dayNum(monthEnd(m))!;
+  return [isoDay(a - (weekday(a) + 1) % 7), isoDay(b + (12 - weekday(b)) % 7)];
+}
 
 let asked = 0;
 /** Load the month picked; a reply to an older request is dropped. */
@@ -40,21 +49,30 @@ export async function loadOoo(): Promise<void> {
     return;
   }
   const t = team === undefined || team === null ? '' : '&team=' + team;
-  const r = await api<CalData>('GET', `/api/ooo?from=${month}-01&to=${monthEnd(month)}${t}`);
+  // The Month view loads its first and last weeks too; the floating balances stay the month's year.
+  const [from, to] = calPick.get().view === 'month' ? monthWeeks(month) : [`${month}-01`, monthEnd(month)];
+  const r = await api<CalData>('GET', `/api/ooo?from=${from}&to=${to}&year=${month.slice(0, 4)}${t}`);
   if (n === asked) calendar.set(r);
 }
 const reload = () => { loadOoo().catch((e: Error) => toast('Couldn\'t load the calendar: ' + e.message)) };
-// Someone else signed in (a demo switch): an admin's team pick isn't theirs to keep.
+// Someone else signed in (a demo switch): an admin's team pick isn't theirs to keep, and the view is theirs.
 let who: number | null = null;
+const viewOf = (id: number | null): CalView => (id !== null && LS.get(K.oooView(id)) === 'month' ? 'month' : 'team');
 people.subscribe(() => {
   const id = people.get()?.me.id ?? null;
-  if (id !== who) { who = id; if (calPick.get().team !== undefined) { calPick.set({ month: calPick.get().month }); return } }
+  if (id !== who) {
+    who = id;
+    const { month, team, view } = calPick.get(), mine = viewOf(id);
+    if (team !== undefined || view !== mine) { calPick.set({ month, view: mine }); return }
+  }
   reload();
 });
 calPick.subscribe(reload);
 
 /** Show another month or (admins) team. */
 export const showCal = (p: { month?: string; team?: number | null }) => calPick.set({ ...calPick.get(), ...p });
+/** Switch view; remembered per person in this browser. */
+export function showView(view: CalView) { if (who !== null) LS.set(K.oooView(who), view); calPick.set({ ...calPick.get(), view }) }
 
 /** Make a change, then load again. A 409 means someone saved first: say who, and show theirs. Other errors reach
  * the caller, which shows them by the form. */
