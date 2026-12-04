@@ -23,24 +23,29 @@ web/
       items.ts          item actions as plan edits: move, gates, delete, place (actions.js)
       import.ts         CSV/xlsx/Jira parsing, column mapping, re-import matching (import.js)
       sync.ts           Live sync's pull apply and gone list (sync.js syncApply)
+      velocity.ts       the velocity section's numbers from sprint totals: last-3 average, the chart's scale
     state/
       store.ts          the store: S, C, view state, plans, saving, conflicts, Undo, toasts (toast, toastClear)
-      hooks.ts          useStore, usePlan, useComputed, useView
+      hooks.ts          useStore, usePlan, useView
       actions.ts        plan actions shared by surfaces (add, expand, zoom…)
       items.ts          go, reveal and the item actions through mutate()
       releases.ts       relShow, relLeft, relLeftShort
       sizes.ts          panel, column, step and timeline sizes; hscroll.ts sideways scrolling; cell.ts small shared cells
       api.ts            the HTTP API (unchanged paths and shapes), download()
       prefs.ts          every planner.* localStorage key, theme
+      team.ts           shared team data behind a sign-in: who you are, people, teams, the change counter
+      ooo.ts, sprints.ts, holidays.ts  the Calendar's OOO, sprints and capacity, and team holidays (also team data)
     ui/                 Dialog (the modal shell), menus (Radix patterns), controls (icon button, panel header, segmented
-                        control, check row, date flag), Icon (the sprite), back (focus return)
+                        control, check row, date flag), fields (Select, Checkbox, NumberField), DateField (the date
+                        picker), Tip (tooltips), Icon (the sprite), back (focus return)
     surfaces/           one file per surface: Rail, Main (app bar, summary, toolbar, tabs), Map (+ mapLayout, mapDrag),
                         Timeline, Grid, Gantt, Releases, Editor (+ ItemEditor, ReleaseEditor, PlanSettings, edparts),
-                        PanelEdge, History, Import, Find, Keys, Sync, Settings, Integrations; rowbits holds row pieces
-                        the views share
+                        PanelEdge, History, Import, Find, Keys, Sync, Settings, Integrations, People, QuickEdit, Bulk
+                        (multi-select bar), ContextMenus, Calendar (+ Ooo, Capacity, Velocity, Holidays); rowbits and
+                        shared hold pieces the views share, legend.html the map legend
   test/                 golden.test.ts (model, links, items, exports) and import.test.ts (import, sync) against the
                         classic page's model files, frozen in test/classic/ and run in node:vm; styles.test.ts
-                        (radix.css is generated, the palette)
+                        (radix.css is generated, the palette); velocity.test.ts (model/velocity)
 ```
 
 ## Where a surface goes
@@ -59,6 +64,7 @@ classic page had:
 | History | `aside#hp` | `v.histOpen` |
 | Import dialog | new `Dialog` in App.tsx, overlay `#impd` | `v.importOpen` |
 | Quick find, shortcuts | new `Dialog`s | `v.findOpen` (and a new flag for `?`) |
+| Calendar (OOO, Capacity) | in place of `<Main />` (App.tsx) | `v.calendar` and signed in |
 
 Replace the empty container with your component (`<div id="gridv" …>` → `<Grid />` rendering that same element), so
 the ids, classes, roles and `hidden` stay exactly as the classic markup had them. Model code (anything that doesn't
@@ -69,7 +75,8 @@ touch the DOM) goes in `src/model/` with a golden test, never in a component.
 - `usePlan()` gives `{S, C}`; a new object after every edit or recompute. `C.map` and `C.kids` replace the classic
   globals `map` and `kids`.
 - `useView()` gives the view state (`sel`, `selRel`, `view`, `flt`, `focus`, `prioRows`, `critOn`, `linesOn`,
-  `tagsOn`, `relHide`, `relPage`, `calOpen`, `histOpen`, `mapZ`, `full`, `railOpen`, `findOpen`, `importOpen`).
+  `tagsOn`, `relHide`, `relPage`, `calOpen`, `histOpen`, `mapZ`, `full`, `railOpen`, `findOpen`, `importOpen`, `qe`,
+  `msel`, `calendar`).
 - `useStore(s => s.x)` for anything else (`plans`, `cur`, `save`, `server`, `me`, `theme`…). Return something already in
   the state or a primitive; a selector that builds a new object re-renders forever.
 - Never copy store state into `useState`. Local `useState` is for what the classic page kept in the DOM only (an open
