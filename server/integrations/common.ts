@@ -65,7 +65,7 @@ export async function step(out: StepResult[], label: string, field: string, fn: 
   }
 }
 
-// Python's `$` after re.match also matches before one trailing newline; the lookahead keeps that.
+// The original server's `$` after re.match also matches before one trailing newline; the lookahead keeps that.
 const SEG_RE = new RegExp(`^[${W}.\\-]{1,100}(?=\\n?$)`, "u");
 
 /** A safe group/project path: word segments only, never "." or "..", and nothing URL-special. */

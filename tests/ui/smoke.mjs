@@ -131,7 +131,7 @@ try {
     $('#save').click(); for (let k = 0; k < 40 && (!$('#savep') || /Loading/.test($('#savep').textContent)); k++) await sleep(50);
     ok($('#savep') && $('#savep').getAttribute('role') === 'dialog' && $('#savep').getAttribute('aria-label') && /Last change/.test($('#savep').textContent) && !/Loading/.test($('#savep').textContent) && $('#savep [data-act=open-hist]'), 'clicking the dot shows when it was saved and the last change');
     $('#savep [data-act=open-hist]').click(); await sleep(60);
-    ok($('#hp').classList.contains('open'), 'and opens History');
+    ok($('#hp').classList.contains('open') && !$('#savep'), 'and opens History, closing the popover');
     $('#hp [data-hp=close]').click(); await sleep(30);
     ok(/^As of \w+ \d+$/.test($('#asof-btn').textContent), 'the app bar shows the status date');
     $('#asof-btn').click(); await sleep(60);
@@ -944,8 +944,14 @@ try {
     {const st = cell('1.1.3', 'status'); st.dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(40);
       ok(st.querySelector('.sel') && opts().join() === 'todo,doing,done,blocked', 'a Grid status cell opens its list of statuses at once');
       $$('.sel-m [role=option]').find(o => o.dataset.v === 'blocked').click(); await sleep(40);
-      ok(cell('1.1.3', 'status').textContent.includes('Blocked') && !$('#gridv td.editing') && !$('.sel-m'), 'clicking a status in the list saves it and closes the cell editor')}
-    for (let i = 0; i < 3; i++) $('#undo').click(); await sleep(50);
+      ok(cell('1.1.3', 'status').textContent.includes('Blocked') && !$('#gridv td.editing') && !$('.sel-m') && d.activeElement?.closest('#gridv'), 'clicking a status in the list saves it, closes the cell editor and keeps focus in the Grid');
+      const s2 = cell('1.1.3', 'status'); s2.dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(40);
+      key('ArrowUp'); await sleep(10); key('Enter'); await sleep(60);
+      ok(!$('.sel-m') && cell('1.1.3', 'status').textContent.includes('Done') && $('#gridv td.sel')?.dataset.k === 'status' && $('#gridv td.sel') !== cell('1.1.3', 'status'), 'Enter in a Grid status list picks and moves down a row');
+      cell('1.1.3', 'status').dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(40);
+      key('Tab'); await sleep(60);
+      ok(!$('.sel-m') && !$('#gridv td.editing') && $('#gridv td.sel')?.dataset.k !== 'status' && d.activeElement?.closest('#gridv'), 'Tab in a Grid status list moves to the next cell')}
+    for (let i = 0; i < 4; i++) $('#undo').click(); await sleep(50);
     ok(cell('1.1.2', 'key') && cell('1.1.3', 'deps').textContent === '1.1.2 FF', 'undo takes the grid edits back one at a time')}
   {const codes = sel => $$(sel).map(r => r.querySelector('.cd, .gcd')?.textContent);
     const g = codes('#gridv tbody tr');
@@ -1353,11 +1359,14 @@ try {
       ok($(`#dep-${lid} .tp`).textContent === 'SS' && $(`#dep-${lid}`).classList.contains('SS'), 'changing a link\'s type updates its row');
       {const lg = $('#lg-' + lid); lg.focus(); change(lg, '12'); await sleep(20);
         ok($(`#dep-${lid} .tp`).textContent === 'SS+9', 'lag commits on change, clamped to 9');
-        const lb = lg.closest('.numf'); ok(lb.querySelector('[aria-label=Increase]').disabled, 'at its maximum the lag\'s + button is off');
-        lb.querySelector('[aria-label=Decrease]').click(); await sleep(20);
+        const lb = lg.closest('.numf'); ok(lb.querySelector('.numf-b:not(.dn)').disabled, 'at its maximum the lag\'s + button is off');
+        lb.querySelector('.numf-b.dn').click(); await sleep(20);
         ok($(`#dep-${lid} .tp`).textContent === 'SS+8' && $('#lg-' + lid).value === '8', 'the lag\'s − button steps it down');
         $('#lg-' + lid).focus(); key('ArrowUp'); await sleep(20);
-        ok($(`#dep-${lid} .tp`).textContent === 'SS+9', 'ArrowUp in the lag field steps it up')}
+        ok($(`#dep-${lid} .tp`).textContent === 'SS+9', 'ArrowUp in the lag field steps it up');
+        const li = $('#lg-' + lid); ok(li.getAttribute('role') === 'spinbutton' && li.getAttribute('aria-valuenow') === '9' && li.closest('label').querySelector('input,button') === li, 'the lag is a named spinbutton, the first control in its label');
+        commit(li, 'abc'); li.blur(); await sleep(30);
+        ok($('#lg-' + lid).value === '9', 'a refused number shows the stored one again once the field is left')}
       await pick($('#ls-' + lid), 'blocked');
       ok($(`#dep-${lid}`).classList.contains('bk') && $(`#dep-${lid} .dst`).textContent === 'Blocked', 'a link marked blocked shows it')}
     {const n = $('#f-notes'), pclick2 = (el, x = 5, y = 5, x2 = x) => {fire(el, 'pointerdown', x, y); fire(el, 'pointerup', x2, y); el.dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, clientX: x2, clientY: y}))};

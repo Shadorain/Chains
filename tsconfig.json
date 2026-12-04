@@ -15,5 +15,5 @@
     "allowImportingTsExtensions": true,
     "verbatimModuleSyntax": true
   },
-  "include": ["server", "scripts/*.ts"]
+  "include": ["server", "scripts/*.ts", "tests/api"]
 }

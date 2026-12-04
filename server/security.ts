@@ -34,7 +34,7 @@ function isLoopback(name: string): boolean {
   const [l, r = ""] = bare.split("::");
   const groups = bare.includes("::") ? [...(l ? l.split(":") : []), ...(r ? r.split(":") : [])] : bare.split(":");
   if (groups.some(g => g.includes("."))) {
-    // ::ffff:127.0.0.1: the mapped IPv4 address decides, as in Python 3.13 and later.
+    // ::ffff:127.0.0.1: the mapped IPv4 address decides, as the original server did on its newer runtimes.
     const pre = groups.slice(0, -1);
     return pre.at(-1)?.toLowerCase() === "ffff" && pre.slice(0, -1).every(g => parseInt(g, 16) === 0)
       && groups.at(-1)!.startsWith("127.");

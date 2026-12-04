@@ -1,4 +1,4 @@
-// The one place the server calls out: a provider request with the Python server's guards (integrations on, https unless
+// The one place the server calls out: a provider request with the original server's guards (integrations on, https unless
 // allowed, TLS checked against the system or an admin's CA bundle, same-host redirects only, a deadline for the
 // whole sync, a size cap) and its error wording, which never quotes the token.
 import { X509Certificate } from "node:crypto";
@@ -40,7 +40,7 @@ function errText(raw: string): string {
 
 const DEADLINE = (host: string) => `${host} took longer than the server allows for one sync`;
 
-// The OS's own wording for connection failures, as Python's URLError carried it (strerror only: never the request).
+// The OS's own wording for connection failures, as the original server's URLError carried it (strerror only: never the request).
 const STRERROR: Record<string, string> = {
   ECONNREFUSED: "Connection refused",
   ECONNRESET: "Connection reset by peer",

@@ -22,7 +22,7 @@ scripts/start-issue.sh Branch for an issue (AGENTS.md)
 data/                  Live data (planner.db, backups/). Gitignored. Never touch.
 server/**/*.test.ts    Unit tests for the server's internals (bun test)
 web/test/              Golden tests (the TS model against the classic model frozen in web/test/classic/), style tests
-tests/test_*.py        The API contract suite: black-box HTTP tests (unittest, stdlib; dev-only)
+tests/api/             The API contract suite: black-box HTTP tests against the server as a subprocess, with fake trackers (bun test; dev-only)
 tests/ui/smoke.mjs     jsdom smoke test of the page against a real server (dev-only, npm)
 tests/visual/shoot.ts  Screenshot comparison between two servers (dev-only)
 deploy/                systemd unit, launchd plist, Windows logon task
@@ -66,7 +66,7 @@ Dockerfile, docker-compose.yml
   binary sets `__RELYK_EMBED`, so `static.ts` serves the embedded copies;
   from source it reads `web/dist` from disk.
 - Tests, from fastest: `bun run test` (server unit tests, the page's golden
-  and style tests), `bun run test:api` (the Python contract suite against
+  and style tests), `bun run test:api` (the API contract suite against
   the server from source, or a binary with `PLANNER_SERVER_CMD`),
   `bun run test:ui` (jsdom smoke test; builds the page and starts its own
   server), and `tests/visual/shoot.ts` (screenshots; `web/README.md`).
@@ -75,16 +75,17 @@ Dockerfile, docker-compose.yml
 ## Server (`server/`)
 
 TypeScript on Bun, using only Bun's built-ins (decision 46). It was ported
-from the Python server it replaced, and keeps its API, files and flags byte
-for byte: the Python tests pin them (`PLANNER_SERVER_CMD` runs them against a
-built binary). Where a reply must match what Python produced (JSON
-formatting, key order, error texts), `py.ts` supplies the Python semantics.
+from the original server it replaced, and keeps its API, files and flags byte
+for byte: the contract suite in `tests/api/` pins them (`PLANNER_SERVER_CMD`
+runs it against a built binary). Where a reply must match what the original
+server produced (JSON formatting, key order, error texts), `py.ts` supplies
+those semantics.
 
 | Module | What's there |
 |---|---|
 | `main.ts` | the command line, start-up checks (admin token, umask 077), starting `Bun.serve`, backups and the poll |
 | `config.ts` | `CFG`, constants (`VIEW_KEYS`, `MAX_BODY`), argparse-compatible flags and `PLANNER_*` defaults |
-| `py.ts` | Python semantics the API depends on: `json.dumps` formatting, key order, `str()`, `strip()`, `urlparse`, `int()` |
+| `py.ts` | the original server's semantics the API depends on: `json.dumps` formatting, key order, `str()`, `strip()`, `urlparse`, `int()` |
 | `db.ts` | one `bun:sqlite` connection, schema and upgrades, `tx()`, the `secrets.json` file and its migration |
 | `backups.ts` | daily copy (`VACUUM INTO`) and pruning |
 | `plans.ts`, `diff.ts` | validation, saving, version coalescing, view-only saves; the change log |

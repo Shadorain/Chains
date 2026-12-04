@@ -21,9 +21,9 @@ const enc = (v: string) => v === '' ? NONE : v, dec = (v: string) => v === NONE 
  * A select (.sel): a button showing the chosen words and a chevron that opens a listbox in a .menu, portalled into
  * <body>. Radix gives it keyboard use and typeahead; wrap it in a <label> to name it. Uncontrolled with defaultValue.
  */
-export function Select({ value, defaultValue, options, onChange, className, disabled, defaultOpen, onOpenChange, ref, ...rest }: {
+export function Select({ value, defaultValue, options, onChange, className, disabled, defaultOpen, onOpenChange, onListKeyDown, keepFocus, ref, ...rest }: {
   value?: string; defaultValue?: string; options: readonly Opt[]; onChange?: (v: string) => void; className?: string; disabled?: boolean;
-  defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; ref?: Ref<HTMLButtonElement>; id?: string; 'aria-label'?: string; 'aria-describedby'?: string;
+  defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; onListKeyDown?: KeyboardEventHandler<HTMLDivElement>; keepFocus?: boolean; ref?: Ref<HTMLButtonElement>; id?: string; 'aria-label'?: string; 'aria-describedby'?: string;
   onFocus?: FocusEventHandler<HTMLButtonElement>; onBlur?: FocusEventHandler<HTMLButtonElement>; onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
 } & Data) {
   const [own, setOwn] = useState(defaultValue ?? '');
@@ -33,7 +33,8 @@ export function Select({ value, defaultValue, options, onChange, className, disa
       <RS.Value>{options.find(o => o.v === v)?.l ?? ''}</RS.Value>
     </RS.Trigger>
     <RS.Portal>
-      <RS.Content className="menu sel-m" position="popper" side="bottom" align="start" sideOffset={4} collisionPadding={8} style={inFlow('select')}>
+      <RS.Content className="menu sel-m" position="popper" side="bottom" align="start" sideOffset={4} collisionPadding={8} style={inFlow('select')}
+        onKeyDown={onListKeyDown} onCloseAutoFocus={keepFocus ? e => e.preventDefault() : undefined}>
         <RS.Viewport>{options.map(o => <RS.Item key={o.v} value={enc(o.v)} data-v={o.v}><RS.ItemText>{o.l}</RS.ItemText></RS.Item>)}</RS.Viewport>
       </RS.Content>
     </RS.Portal>
@@ -52,25 +53,28 @@ export function Checkbox({ checked, defaultChecked, onChange, className, ...rest
 function clampNum(n: number, min?: number, max?: number) { return Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n)) }
 
 /**
- * A number field (.numf): a text input with inputMode=numeric between − and + buttons. ArrowUp/ArrowDown and the
- * buttons step it; a value out of min..max is clamped when the field commits (blur or Enter) or loses focus.
+ * A number field (.numf): a text input with role=spinbutton and inputMode=numeric, shown between − and + buttons. The
+ * input comes first in the DOM, so a wrapping label names and focuses it; the buttons are a pointer aid kept out of the
+ * accessibility tree (ArrowUp/ArrowDown do the same) and placed with CSS order. A value out of min..max is clamped when
+ * the field commits (blur or Enter) or loses focus; one that's refused shows `value` again once the field is left.
  * onInput gets every keystroke (for soft() edits), onCommit the settled value (the native change event, as
- * CommitInput); the field shows `value` again whenever it changes. onFocus also runs as a stepper takes focus, so an
- * edit begun with + gets its undo snapshot.
+ * CommitInput). onFocus also runs as a button is pressed, so an edit begun with + gets its undo snapshot.
  */
 export function NumberField({ value, onInput, onCommit, min, max, step = 1, onFocus, className, ...rest }: {
   value: string; onInput?: (v: string) => void; onCommit?: (v: string) => void; min?: number; max?: number; step?: number;
   onFocus?: () => void; className?: string;
 } & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue' | 'min' | 'max' | 'step' | 'onInput' | 'onFocus' | 'type'> & Data) {
-  const ref = useRef<HTMLInputElement>(null), cb = useRef({ onInput, onCommit, min, max });
-  useLayoutEffect(() => { cb.current = { onInput, onCommit, min, max } });
+  const ref = useRef<HTMLInputElement>(null), cb = useRef({ value, onInput, onCommit, min, max }), back = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => { cb.current = { value, onInput, onCommit, min, max } });
   useEffect(() => { const el = ref.current!; if (el.value !== value) el.value = value }, [value]);
   /** Clamps what's typed; a blank or non-number is left for the caller to refuse. */
   const settle = (s: string) => { const n = Number(s); const c = cb.current; return s.trim() === '' || !Number.isFinite(n) ? s : String(clampNum(n, c.min, c.max)) };
+  /** After the caller has taken or refused a value, a field no longer focused shows the stored one. */
+  const restore = () => { clearTimeout(back.current); back.current = window.setTimeout(() => { const el = ref.current; if (el && document.activeElement !== el && el.value !== cb.current.value) el.value = cb.current.value }) };
   useEffect(() => {
     const el = ref.current!;
-    el.onchange = () => { const s = settle(el.value); if (s !== el.value) { el.value = s; cb.current.onInput?.(s) } cb.current.onCommit?.(s) };
-    return () => { el.onchange = null };
+    el.onchange = () => { const s = settle(el.value); if (s !== el.value) { el.value = s; cb.current.onInput?.(s) } cb.current.onCommit?.(s); restore() };
+    return () => { el.onchange = null; clearTimeout(back.current) };
   }, []);
   const bump = (d: number) => {
     const el = ref.current!, n = Number(el.value), base = el.value.trim() === '' || !Number.isFinite(n) ? (d > 0 ? min ?? 0 : max ?? 0) - d * step : n;
@@ -80,13 +84,15 @@ export function NumberField({ value, onInput, onCommit, min, max, step = 1, onFo
   };
   const key: KeyboardEventHandler<HTMLInputElement> = e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); bump(e.key === 'ArrowUp' ? 1 : -1) } };
   const n = Number(value), atMin = min !== undefined && value !== '' && n <= min, atMax = max !== undefined && value !== '' && n >= max;
-  const stepper = (d: number, icon: string, label: string, off: boolean): ReactNode =>
-    <button type="button" className="numf-b" tabIndex={-1} aria-label={label} disabled={off || rest.disabled} onFocus={onFocus} onClick={() => bump(d)}><Ico n={icon} /></button>;
+  // Pressing a button keeps focus in the input (and takes the undo snapshot there, as Safari doesn't focus buttons).
+  const stepper = (d: number, icon: string, off: boolean): ReactNode =>
+    <button type="button" className={'numf-b' + (d < 0 ? ' dn' : '')} tabIndex={-1} aria-hidden="true" disabled={off || rest.disabled}
+      onPointerDown={e => { e.preventDefault(); onFocus?.() }} onClick={() => bump(d)}><Ico n={icon} /></button>;
   return <span className={'numf' + (className ? ' ' + className : '')}>
-    {stepper(-1, 'minus', 'Decrease', atMin)}
-    <input {...rest} ref={ref} type="text" inputMode="numeric" defaultValue={value} aria-valuemin={min} aria-valuemax={max} onFocus={onFocus} onKeyDown={key}
-      onChange={e => onInput?.(e.currentTarget.value)} onBlur={e => { const el = e.currentTarget, s = settle(el.value); if (s !== el.value) { el.value = s; onInput?.(s) } }} />
-    {stepper(1, 'plus', 'Increase', atMax)}
+    <input {...rest} ref={ref} type="text" role="spinbutton" inputMode="numeric" defaultValue={value} aria-valuenow={value !== '' && Number.isFinite(n) ? n : undefined}
+      aria-valuemin={min} aria-valuemax={max} onFocus={onFocus} onKeyDown={key} onChange={e => onInput?.(e.currentTarget.value)}
+      onBlur={e => { const el = e.currentTarget, s = settle(el.value); if (s !== el.value) { el.value = s; onInput?.(s) } restore() }} />
+    {stepper(-1, 'minus', atMin)}{stepper(1, 'plus', atMax)}
   </span>;
 }
 
