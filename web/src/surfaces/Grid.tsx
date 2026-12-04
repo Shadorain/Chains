@@ -43,6 +43,17 @@ addEventListener('pointercancel', () => gnEnd(true));
 // Capture, like the other drags: Esc cancels the drag before the page's Esc.
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && gn) { e.preventDefault(); e.stopImmediatePropagation(); gnEnd(true) } }, { capture: true });
 hsBusyWhen(() => !!gn); pollBusyWhen(() => !!gn);
+// Pressing a cell and dragging (#192) keeps the plus cursor until release: html.gtdrag sets it on every element with
+// !important and turns off text selection, so the cursor no longer follows whatever is under the pointer (read-only
+// cells, the row number, links, borders, text, or past the Grid).
+const gtEnd = () => document.documentElement.classList.remove('gtdrag');
+addEventListener('pointerup', gtEnd); addEventListener('pointercancel', gtEnd); addEventListener('blur', gtEnd);
+function gtDown(e: RPointerEvent) {
+  if (e.button !== 0 || e.pointerType === 'touch') return;
+  const tg = e.target as HTMLElement, td = tg.closest('td[data-k]');
+  if (!td || td.classList.contains('editing') || tg.closest('a[href],input,select,textarea,button')) return;
+  document.getSelection()?.removeAllRanges(); document.documentElement.classList.add('gtdrag');
+}
 function NameEdge({ w, W }: { w: number; W: number }) {
   const down = (e: RPointerEvent) => {
     e.stopPropagation(); if (e.button !== 0) return; e.preventDefault();
@@ -337,7 +348,7 @@ export function Grid() {
   };
 
   const nw = gnWidth(W);
-  return <div id="gridv" className="gridv" tabIndex={0} style={{ '--gnw': nw + 'px' } as CSSProperties} hidden={!on} role="tabpanel" aria-labelledby="tab-grid" onClick={onClick} onDoubleClick={onDbl} onKeyDown={onKey}>
+  return <div id="gridv" className="gridv" tabIndex={0} style={{ '--gnw': nw + 'px' } as CSSProperties} hidden={!on} role="tabpanel" aria-labelledby="tab-grid" onClick={onClick} onDoubleClick={onDbl} onKeyDown={onKey} onPointerDown={gtDown} onDragStart={e => e.preventDefault()}>
     {on ? <table className="gt">{gridHead(gsort, nw, W)}
       <tbody>{gridBody({ S, C, rows, gsort, gsel, ed, msel: v.msel, done })}</tbody></table> : null}
     <Hsb />

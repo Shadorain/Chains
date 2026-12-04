@@ -58,6 +58,7 @@ html.gndrag,html.gndrag *{cursor:col-resize!important;user-select:none}
 /* Lane bands (Milestones, External dependencies): a quiet labelled divider, not a solid bar. */
 .gt tr.lane td{background:var(--chrome);color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-bold);height:32px;border-top:1px solid var(--hair);border-bottom-color:var(--hair)}
 .gt td.ed{cursor:cell}
+html.gtdrag,html.gtdrag *{cursor:cell!important;-webkit-user-select:none;user-select:none}
 .gt td.ro{color:var(--mute)}
 .gt td.sel{box-shadow:inset 0 0 0 2px var(--accent)}
 .gt td.editing{padding:var(--s1) var(--s2);overflow:visible}
