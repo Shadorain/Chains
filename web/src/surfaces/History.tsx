@@ -127,7 +127,8 @@ function useOutsideClose(open: boolean) {
 
 /** Save a named version (#vdl): flush, then POST with base_rev; a 409 opens the conflict dialog. */
 export function SaveVersion() {
-  const open = vdl.use(), ref = useRef<HTMLInputElement>(null), back = useBack(() => ref.current);
+  const open = vdl.use(), [dirty, setDirty] = useState(false), ref = useRef<HTMLInputElement>(null), back = useBack(() => ref.current);
+  if (!open && dirty) setDirty(false);
   const save = async () => {
     const note = ref.current!.value.trim() || 'Saved version'; vdl.set(false); await flush();
     const cur = store.get().cur!;
@@ -136,9 +137,9 @@ export function SaveVersion() {
       if (store.get().v.histOpen) { tab.set('versions'); reloadHist(); setTimeout(() => document.getElementById('ver-btn')?.focus()) }
     } catch (e) { const err = e as ApiError; if (err.status === 409) conflict(err.body); else toast('Could not save the version: ' + err.message) }
   };
-  return <DialogShell open={open} onClose={() => vdl.set(false)} ovId="vdl" labelledBy="vdh" onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
+  return <DialogShell open={open} onClose={() => vdl.set(false)} ovId="vdl" labelledBy="vdh" dismiss="form" dirty={dirty} onOpenAutoFocus={back.onOpenAutoFocus} onCloseAutoFocus={back.onCloseAutoFocus}>
           <h2 id="vdh">Save a named version</h2><p>Name this point so you can find it in History and restore it later.</p>
-          <label className="field">Version name<input id="vdn" ref={ref} placeholder="e.g. Baseline after PI planning" onKeyDown={e => { if (e.key === 'Enter') void save() }} /></label>
+          <label className="field">Version name<input id="vdn" ref={ref} onChange={e => setDirty(!!e.target.value)} placeholder="e.g. Baseline after PI planning" onKeyDown={e => { if (e.key === 'Enter') void save() }} /></label>
           <div className="btns"><button className="btn pri" id="vd-save" onClick={save}>Save version</button><button className="btn" id="vd-close" onClick={() => vdl.set(false)}>Cancel</button></div>
   </DialogShell>;
 }

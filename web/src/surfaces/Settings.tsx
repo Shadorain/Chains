@@ -55,7 +55,13 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   const [tab, setTab] = useState(() => LS.get(K.apsec) || 'gen'), list = useRef<HTMLDivElement>(null);
   const pick = (k: string) => { setTab(k); LS.set(K.apsec, k) };
   const int = useIntegrations(open, () => pick('int'));
-  const close = () => { if (int.canClose()) onClose() }, signin = useStore(s => s.signin) !== null;
+  // A New team name typed but not added holds the dialog once, as unsaved card edits do; closing again drops it.
+  const draft = useRef(''), [teamWarn, setTeamWarn] = useState(false), [onDraft] = useState(() => (n: string) => { draft.current = n });
+  const close = () => {
+    if (!int.canClose()) return;
+    if (draft.current && !teamWarn) { setTeamWarn(true); pick('people'); setTimeout(() => document.getElementById('pt-new')?.focus()); return }
+    setTeamWarn(false); onClose();
+  }, signin = useStore(s => s.signin) !== null;
   const secs: Sec[] = [
     { k: 'gen', label: 'General', icon: 'user', body: <General /> },
     { k: 'map', label: 'Map', icon: 'map', body: <MapPrefs /> },
@@ -64,7 +70,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
     { k: 'int', label: 'Modules & Integrations', icon: 'link', body: <><h3>Modules & Integrations</h3>
       <h4 className="pt-h">Modules</h4><Modules /><h4 className="pt-h">Integrations</h4><Integrations api={int} /></> },
     // Only behind a sign-in (#102): without one the app has no people or teams.
-    ...(signin ? [{ k: 'people', label: 'People & teams', icon: 'users', body: <PeopleTeams /> }] : []),
+    ...(signin ? [{ k: 'people', label: 'People & teams', icon: 'users', body: <PeopleTeams onDraft={onDraft} warn={teamWarn} /> }] : []),
   ];
   const cur = secs.some(s => s.k === tab) ? tab : 'gen';
   // Radix's vertical tabs answer Up and Down; the phone layout lays them out in a row, so Left and Right move too.
@@ -73,7 +79,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
     const i = secs.findIndex(s => s.k === cur), n = secs[(i + d + secs.length) % secs.length]!; e.preventDefault(); pick(n.k);
     list.current?.querySelector<HTMLElement>(`[data-aps="${n.k}"]`)?.focus();
   };
-  return <DialogShell open={open} onClose={close} ovId="apd" className="aps" labelledBy="aph" describedBy="aps-say"
+  return <DialogShell open={open} onClose={close} ovId="apd" className="aps" labelledBy="aph" describedBy="aps-say" dismiss="backdrop"
     onOpenAutoFocus={e => { e.preventDefault(); document.getElementById(cur === 'gen' ? 'ap-me' : 'ap-tab-' + cur)?.focus() }}>
           <div className="aps-hd"><h2 id="aph">Settings</h2><p className="aps-say" id="aps-say">These settings are saved in this browser only. For settings that apply to the whole plan, use <b>More &gt; Plan settings</b>.</p><IconButton icon="x" id="ap-x" label="Close settings" tip="Close" onClick={close} /></div>
           <Tabs.Root className="aps-bd" value={cur} onValueChange={pick} orientation="vertical" activationMode="automatic">
