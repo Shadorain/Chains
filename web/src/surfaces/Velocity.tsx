@@ -74,7 +74,7 @@ function PerPerson({ data }: { data: TeamVelocity }) {
         const done = p.sprints.reduce((n, x) => n + (x.completed_sp ?? 0), 0), plan = p.sprints.reduce((n, x) => n + (x.planned_sp ?? 0), 0);
         return <tr key={p.person_id} data-person={p.person_id}>
           <th scope="row" className="cap-who">{p.name}</th>
-          {p.sprints.map((x, i) => <td key={i} className={x.completed_sp !== null && x.planned_sp !== null && x.completed_sp < x.planned_sp ? 'vel-under' : undefined}>{sp(x.completed_sp)} / {sp(x.planned_sp)}</td>)}
+          {p.sprints.map((x, i) => <td key={data.sprints[i]!.id} className={x.completed_sp !== null && x.planned_sp !== null && x.completed_sp < x.planned_sp ? 'vel-under' : undefined}>{sp(x.completed_sp)} / {sp(x.planned_sp)}</td>)}
           <td>{round1(done)} / {round1(plan)}</td>
         </tr>;
       })}</tbody>
