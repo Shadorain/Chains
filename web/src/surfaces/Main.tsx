@@ -73,10 +73,10 @@ function Summary({ S, C, v }: { S: Plan; C: Computed; v: ViewState }) {
     ['risk', 'a-risk', nr, 'at risk', 'at risk', 'Items at risk of missing their date', nr],
     ['warn', 'a-red', nw, '', s(nw, 'link conflict', 'link conflicts'), 'Tasks whose status breaks a link: started or finished before what they wait on', nw],
     ['bklink', 'a-red', bl, '', 'blocked ' + s(bl, 'link', 'links'), `${bl} of ${all.length} links are marked blocked`, bl],
-    ['ext', 'a-late', xbad ? xo.length : 0, '', `${s(xo.length, 'external', 'externals')} not delivered`, 'External items not yet delivered, some overdue or at risk, and the work that waits on them', xbad ? xo.length : 0],
+    ['ext', 'a-late', xbad ? xo.length : 0, '', `${s(xo.length, 'external item', 'external items')} not delivered`, 'External items not yet delivered, some overdue or at risk, and the work that waits on them', xbad ? xo.length : 0],
   ];
   const more = probs.filter(p => p[6]), top = more.filter(p => p[3]).map(p => chip(p[0], p[1], p[2], p[3] + (p[2] ? '' : p[4].slice(p[3].length)), p[5]));
-  const ms = C.mss.length ? `${mr} of ${C.mss.length} milestones` : '', xb = C.exts.length ? <button className="pmx" {...pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">{`${xd} of ${C.exts.length} externals delivered`}</button> : null;
+  const ms = C.mss.length ? `${mr} of ${C.mss.length} milestones` : '', xb = C.exts.length ? <button className="pmx" {...pr('ext')} title="Highlight the external items not yet delivered and the work that waits on them">{`${xd} of ${C.exts.length} external items delivered`}</button> : null;
   // The status date sits in the header; phones hide that, so the summary carries its own copy.
   const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (fixed)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk work is worked out as of this date. Click to change it';
   return <div id="tal" className="smry" role="region" aria-label="Plan summary">
