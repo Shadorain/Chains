@@ -247,6 +247,15 @@ try {
   D.close();
   $('#cal-tab-ooo').click(); await sleep(300);
 
+  // export and restore (#136): an admin's backup holds the team data, and restoring it matches what is here
+  const backup = await api('ada@demo.example', 'GET', 'export');
+  ok(backup.team_data?.sprints.length >= 10 && backup.team_data.people.length === 5 && !('team_data' in await api(MO, 'GET', 'export')), 'an admin\'s backup holds people, teams and calendar data; a member\'s is plans only');
+  const E = await page('ada@demo.example', html);
+  E.$('#imp-file').click(); await sleep(100);
+  E.$('#impx').value = JSON.stringify(backup); E.$('#impparse').click(); await sleep(1500);
+  ok(/^Restored \d+ plans? from the backup\. Team data: Nothing new\.$/.test(E.$('#toast').textContent), 'restoring it on the same server matches instead of duplicating: ' + E.$('#toast').textContent);
+  E.close();
+
   // picking a plan switches back
   $('#plans [data-plan]').click(); await sleep(500);
   ok(!$('#calendar') && $('#views') && !$('#cal-btn').hasAttribute('aria-current'), 'picking a plan in the sidebar switches back to it');

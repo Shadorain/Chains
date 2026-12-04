@@ -4,7 +4,8 @@
 import { Fragment, useMemo, useRef, useState } from 'react';
 import { blank, norm } from '../model/core';
 import { buildImport, guessMap, IFIELDS, impApply, impNotes, impSummary, isJira, parseCSV, readXlsx, type FieldMap, type Rows } from '../model/import';
-import { db } from '../state/api';
+import { api, db } from '../state/api';
+import { loadPeople } from '../state/team';
 import { usePlan, useStore, useView } from '../state/hooks';
 import { mutate, newPlan, reloadPlans, setView, toast } from '../state/store';
 import { useBack } from '../ui/back';
@@ -19,7 +20,7 @@ const sample = (rows: Rows, i: number) => i < 0 ? '' : String(rows.map(r => r[i]
 /** A plan file or a full backup, chosen as a file or pasted. The dialog closes once everything is in; a restore that
  * fails partway says how far it got (say) and leaves the dialog open. */
 async function impJson(j: unknown, say: (m: string) => void) {
-  const o = j as { plans?: { name?: string; data?: unknown }[] };
+  const o = j as { plans?: { name?: string; data?: unknown }[]; team_data?: unknown };
   if (Array.isArray(o.plans)) {
     let n = 0;
     for (const p of o.plans) {
@@ -27,10 +28,22 @@ async function impJson(j: unknown, say: (m: string) => void) {
       try { await db.create(p.name || d.title, d) } catch (e) { await reloadPlans(); say(`Restored ${n} of ${o.plans.length} plans, then the server refused one: ${(e as Error).message}`); return }
       n++;
     }
-    await reloadPlans(); close(); toast(`Restored ${n} ${n === 1 ? 'plan' : 'plans'} from the backup.`); return;
+    await reloadPlans();
+    const team = o.team_data ? await restoreTeam(o.team_data) : '';
+    close(); toast(`Restored ${n} ${n === 1 ? 'plan' : 'plans'} from the backup.${team}`); return;
   }
   const d = norm(o); if (!d) throw new Error('it is not a plan file from Relyk Chains');
   delete d.sample; if (await newPlan(d, d.title)) { close(); toast('Plan file imported as a new plan.') }
+}
+
+/** A backup's people, teams and calendar data (#136), for an admin behind a sign-in; anyone else is told it was left
+ * out. Returns the words for the toast. */
+async function restoreTeam(td: unknown): Promise<string> {
+  try {
+    const r = await api<{ summary: string }>('POST', '/api/team/restore', { team_data: td });
+    await loadPeople();
+    return ` Team data: ${r.summary}.`;
+  } catch (e) { return ` Its people, teams and calendar data were left out: ${(e as Error).message}.` }
 }
 
 function Mapping({ f, m, setM, obj, setObj, dest, setDest }: { f: File_; m: FieldMap; setM: (m: FieldMap) => void; obj: string; setObj: (s: string) => void; dest: string; setDest: (s: string) => void }) {

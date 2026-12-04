@@ -1,0 +1,107 @@
+// TeamDataTest: people, teams, OOO, holiday changes, sprints and capacity in export and restore (#136). The demo
+// server's export (as an admin) restores into a fresh server behind a sign-in proxy, then again into one that already
+// has it, where records match and update instead of doubling; only admins export or restore team data.
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { inOrder, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
+
+const ADA = "ada@demo.example", MO = "mo@demo.example", ROOT = "root@corp.example";
+
+describe("TeamDataTest", () => {
+  let tmp: string, tmp2: string;
+  let demo: Server, fresh: Server;
+  let file: Json;
+
+  beforeAll(async () => {
+    tmp = tempDir();
+    tmp2 = tempDir();
+    demo = await startServer(tmp, ["--demo-users"]);
+    fresh = await startServer(tmp2, ["--trust-user-header", "Remote-User", "--admins", ROOT]);
+  });
+
+  afterAll(async () => {
+    await stopServer(demo);
+    await stopServer(fresh);
+    removeDir(tmp);
+    removeDir(tmp2);
+  });
+
+  const onDemo = (who: string, method: string, path: string, body?: Json) => request(demo.port, method, path, body, { "X-Demo-User": who });
+  const onFresh = (who: string, method: string, path: string, body?: Json) => request(fresh.port, method, path, body, { "Remote-User": who });
+  async function ok(p: Promise<[number, Json]>): Promise<Json> {
+    const [code, r] = await p;
+    expect([code < 300, r]).toEqual([true, r]);
+    return r;
+  }
+  /** Everything a restore should bring back, by names rather than ids. */
+  async function snapshot(call: typeof onDemo, who: string): Promise<Json> {
+    const team = (await ok(call(who, "GET", "/api/teams"))).find((t: Json) => t.name === "Data platform").id;
+    const sprints = (await ok(call(who, "GET", `/api/sprints?team=${team}`))).sprints;
+    const caps = await Promise.all(sprints.map((s: Json) => ok(call(who, "GET", `/api/capacity?sprint=${s.id}`))));
+    const ooo = (await ok(call(who, "GET", `/api/ooo?team=${team}&from=2000-01-01&to=2000-12-31`)));
+    return {
+      people: (await ok(call(who, "GET", "/api/people"))).filter((p: Json) => p.login !== ROOT).map((p: Json) => [p.login, p.name, p.role, p.team_id === team]),
+      sprints: sprints.map((s: Json) => [s.name, s.start, s.end, s.workdays, s.totals]),
+      capacity: caps.map((c: Json) => c.rows.map((r: Json) => [r.name, r.planned_sp, r.completed_sp, r.ooo_days, r.available_sp, r.flag])),
+      ooo_people: ooo.people.length,
+    };
+  }
+
+  inOrder({
+    async test_1_only_an_admins_export_has_team_data() {
+      expect(Object.keys(await ok(onDemo(MO, "GET", "/api/export")))).toEqual(["exported", "version", "plans"]);
+      await ok(onDemo(ADA, "POST", "/api/holidays", { kind: "add", date: "2027-03-01", name: "Office closure" }));
+      file = await ok(onDemo(ADA, "GET", "/api/export"));
+      const td = file.team_data;
+      expect(td.format).toBe(1);
+      expect(td.teams).toEqual([{ name: "Data platform", ext_id: null }]);
+      expect(td.people.map((p: Json) => p.login).sort()).toEqual(["ada@demo.example", "mo@demo.example", "new@demo.example", "pat@demo.example", "sam@demo.example"]);
+      expect(td.people.find((p: Json) => p.login === MO)).toEqual({ login: MO, name: "Mo Member", team: "Data platform", role: "member", ext_id: null });
+      expect([td.sprints.length, td.capacity.length, td.holidays.length]).toEqual([10, 40, 1]);
+      expect(td.ooo.length).toBeGreaterThan(3);
+    },
+
+    async test_2_restoring_into_an_empty_server_recreates_it() {
+      // only the admin who just signed in is here yet
+      expect((await ok(onFresh(ROOT, "GET", "/api/export"))).team_data).toMatchObject({ teams: [], people: [{ login: ROOT, role: "admin" }], sprints: [] });
+      const r = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: file.team_data }));
+      const ooo = file.team_data.ooo.length;
+      expect(r.summary).toBe(`5 people, 1 team, ${ooo} OOO entries, 1 holiday change, 10 sprints, 40 capacity rows`);
+      expect([r.people, r.teams, r.skipped]).toEqual([{ added: 5, updated: 0 }, { added: 1, updated: 0 }, 0]);
+      expect(await snapshot(onFresh, ROOT)).toEqual(await snapshot(onDemo, ADA));
+      const h = await ok(onFresh(ROOT, "GET", "/api/team/history?limit=1"));
+      expect(h[0].summary).toBe(`root@corp.example restored ${r.summary} from an export file`);
+    },
+
+    async test_3_restoring_again_matches_instead_of_duplicating() {
+      const again = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: file.team_data }));
+      expect(again.summary).toBe("Nothing new");
+      // a changed note, a renamed person and a new completed number update those records only
+      const td = structuredClone(file.team_data);
+      td.ooo[0].note = "Changed";
+      td.people.find((p: Json) => p.login === MO).name = "Mo M";
+      td.capacity[0].completed_sp = 1.5;
+      const r = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: td }));
+      expect(r.summary).toBe("1 person, 1 OOO entry, 1 capacity row");
+      expect([r.people, r.ooo, r.capacity]).toEqual([{ added: 0, updated: 1 }, { added: 0, updated: 1 }, { added: 0, updated: 1 }]);
+      expect((await ok(onFresh(ROOT, "GET", "/api/people"))).length).toBe(6);
+      // OOO or a sprint overlapping a different one here is skipped, not doubled
+      td.ooo[0].end = td.ooo[0].start;
+      td.sprints[0].end = td.sprints[0].start;
+      const s = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { ooo: [td.ooo[0]], sprints: [td.sprints[0]] } }));
+      expect([s.summary, s.skipped]).toEqual(["Nothing new; 2 skipped", 2]);
+    },
+
+    async test_4_the_admin_restoring_keeps_their_role() {
+      const td = { people: [{ login: ROOT, name: "Root", role: "member" }] };
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: td }));
+      expect((await ok(onFresh(ROOT, "GET", "/api/me"))).person).toMatchObject({ name: "Root", role: "admin" });
+    },
+
+    async test_5_only_admins_restore_and_the_body_is_checked() {
+      const [c, r] = await onDemo(MO, "POST", "/api/team/restore", { team_data: file.team_data });
+      expect([c, r.error]).toEqual([403, "Only an admin can restore people, teams and calendar data"]);
+      const [c2, r2] = await onDemo(ADA, "POST", "/api/team/restore", { team_data: [] });
+      expect([c2, r2.error]).toEqual([400, "team_data must be the team_data from an export"]);
+    },
+  }, test);
+});
