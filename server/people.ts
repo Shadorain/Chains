@@ -26,7 +26,7 @@ const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 /** The name shown for a person: the one an admin or PM set, else --users', else the sign-in id. */
 export const display = (p: Person) => p.name || CFG.users.get(lower(p.login)) || p.login;
 
-const personById = (con: Database, id: number) => con.query("SELECT * FROM people WHERE id=?").get(id) as Person | null;
+export const personById = (con: Database, id: number) => con.query("SELECT * FROM people WHERE id=?").get(id) as Person | null;
 const teamById = (con: Database, id: number) => con.query("SELECT * FROM teams WHERE id=?").get(id) as TeamRow | null;
 
 // What the change log keeps of each record: enough to say what changed, with the name as it was shown then.
@@ -50,7 +50,7 @@ export function signIn(con: Database, login: string): Person {
 }
 
 /** 409 with the record as it is now, when the body's rev is not the stored one. A body without rev is not checked. */
-function stale(con: Database, b: Dict, kind: string, rev: number, id: number, current: () => Dict): Reply | null {
+export function stale(con: Database, b: Dict, kind: string, rev: number, id: number, current: () => Dict): Reply | null {
   if (!Object.hasOwn(b, "rev")) return null;
   if (typeof b.rev !== "number" || !Number.isInteger(b.rev)) return err(400, "rev must be a whole number");
   if (b.rev === rev) return null;

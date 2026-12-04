@@ -1,6 +1,8 @@
 // Demo sign-in (--demo-users): sample people the page can switch between, and the sample data they share. Only used
 // when the setting is on; without it nothing here runs and the X-Demo-User header is ignored.
 import type { Database } from "bun:sqlite";
+import { dayNum, isoDay, today, weekday } from "../shared/dates";
+import { CFG } from "./config";
 import { now } from "./py";
 
 /** The header the page sets to the chosen person's sign-in id. It takes the trusted sign-in header's place. */
@@ -37,6 +39,17 @@ const STEPS: SeedStep[] = [
     const team = (con.query("SELECT id FROM teams WHERE name=?").get(DEMO_TEAM) as { id: number }).id;
     const add = con.query("INSERT INTO people(login, name, team_id, role, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(login) DO NOTHING");
     for (const p of DEMO_PEOPLE) add.run(p.id, p.name, p.team === null ? null : team, p.role, ts);
+  } },
+  // Sample OOO (#103), around the day the database was seeded: Sam is out today, Mo next week, Pat later this month.
+  { key: "ooo", run: con => {
+    const ts = now(), t = dayNum(today(CFG.timezone))!, monday = t - weekday(t) + 7;
+    const add = con.query('INSERT INTO ooo(person_id, start, "end", note, created_by, created, updated) SELECT id, ?, ?, ?, id, ?, ? FROM people WHERE login=?');
+    const rows: [string, number, number, string][] = [
+      ["sam@demo.example", t, t + 1, "Training"],
+      ["mo@demo.example", monday, monday + 2, "Vacation"],
+      ["pat@demo.example", monday + 10, monday + 11, ""],
+    ];
+    for (const [login, a, b, note] of rows) add.run(isoDay(a), isoDay(b), note, ts, ts, login);
   } },
 ];
 

@@ -23,14 +23,21 @@ import legendHtml from './legend.html' with { type: 'text' };
 import { Tip } from '../ui/Tip';
 
 // ------------------------------------------------------------------ app bar
-function AppBar() {
-  const { S, C } = usePlan(), histOpen = useStore(s => s.v.histOpen), cur = useStore(s => s.cur), demo = useStore(s => s.demo) !== null;
-  const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (fixed)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk work is worked out as of this date. Click to change it';
-  const dl = (ext: string, text: string, type?: string) => download('relyk-chains-' + fileSafe(S.title) + ext, text, type);
-  return <header className="appbar">
+/** The app bar's start, shared with the Calendar's: the demo sign-in warning and, on phones, the sidebar button. */
+export function AppBarStart() {
+  const demo = useStore(s => s.demo) !== null;
+  return <>
     {/* In the sticky header so it stays in view; stickTops counts it in --ab. */}
     {demo ? <p className="demo-bar" id="demo-bar" role="note"><Ico n="alert" />Demo sign-in: anyone can act as anyone. Don't use with real data.</p> : null}
     <IconButton icon="menu" id="rail-tg" label="Show plans" onClick={() => setView({ railOpen: !store.get().v.railOpen })} />
+  </>;
+}
+function AppBar() {
+  const { S, C } = usePlan(), histOpen = useStore(s => s.v.histOpen), cur = useStore(s => s.cur);
+  const asTx = `As of ${fd(C.T)}${S.cal.asof ? ' (fixed)' : ''}`, asTip = (S.cal.asof ? 'Status date, set in Plan settings' : 'Status date: today') + '. Late, overdue and at-risk work is worked out as of this date. Click to change it';
+  const dl = (ext: string, text: string, type?: string) => download('relyk-chains-' + fileSafe(S.title) + ext, text, type);
+  return <header className="appbar">
+    <AppBarStart />
     <input id="ttl" className="ttl" aria-label="Plan name" value={S.title} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { S.title = v }) }}
       onBlur={e => { if (!e.target.value.trim()) soft(S => { S.title = 'Untitled plan' }) }} />
     <Tip tip={asTip}><button className="btn quiet asof" id="asof-btn" data-cal="0" onClick={openPlanSettings}><Ico n="calendar" />{asTx}</button></Tip>

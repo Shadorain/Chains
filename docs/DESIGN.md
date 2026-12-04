@@ -521,6 +521,16 @@ A number and what it counts (`.bad` turns it red). On the release page
 (`.relp-k`) phones lay them out two to a row, the number above its label; the
 page's actions (`.relp-a`) get their own row there, Edit release first.
 
+### Calendar grid `.ooo-g` (`calendar.css`)
+A month as a table: names down the left (`.ooo-who`, sticky, `--cal-who`
+wide), one column per day (`--cal-day` at least) that scrolls sideways under
+the names when the window is narrow. Weekends are `--cal-wk`, holidays
+`--cal-hol` with the date in `--cal-holink`, today's date a solid accent pill
+and a ruled column. An OOO block (`.ooo-b`) is the soft accent box spanning its
+days (`.ro` when you can't change it); a drag in progress tints its days
+`--accent-soft`. The sidebar's Calendar button is a `.rli` (`.rail-cal`) on its
+own line above the account button.
+
 ### Icons `.ico`
 One inline SVG sprite at the top of `<body>` in `index.html` (`<symbol id="i-NAME">`,
 paths adapted from Lucide, ISC). One style: 24-unit grid, `currentColor` stroke,

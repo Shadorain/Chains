@@ -112,8 +112,11 @@ are gitignored.
    `PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64` for a built binary), with
    fake Jira, GitHub and GitLab servers. It needs a built page (`web/dist`).
 5. `bun run test:ui` (`cd tests/ui && npm ci --ignore-scripts && node
-   smoke.mjs`): the jsdom smoke test (Node 18+); it builds the page and starts
-   its own server. Add one or two `ok(...)` lines for each new feature.
+   smoke.mjs && node smoke-team.mjs`): the jsdom smoke tests (Node 18+); each
+   builds the page and starts its own server. `smoke.mjs` runs without a
+   sign-in; `smoke-team.mjs` with `--demo-users`, as several people at once,
+   for the team features (People & teams, the Calendar). Add one or two
+   `ok(...)` lines for each new feature, in the file that can see it.
 6. For anything visible: `tests/visual/shoot.ts` against the previous build
    (`web/README.md`), and in a real browser with the sample plan: all four
    views, light and dark, a window under 900px wide, a clean console. Attach a
@@ -188,7 +191,7 @@ Closed menus and dialogs are not in the DOM (`!$('#more')`). jsdom lacks
   `web/ARCHITECTURE.md`.
 - `scripts/build.ts`: builds the page, then the five binaries and
   `dist/SHA256SUMS`.
-- `tests/`: the API contract suite (`tests/api/`, bun test), `tests/ui/smoke.mjs` (jsdom),
+- `tests/`: the API contract suite (`tests/api/`, bun test), `tests/ui/smoke.mjs` and `smoke-team.mjs` (jsdom),
   `tests/visual/shoot.ts` (screenshots).
 
 ## State: where things live

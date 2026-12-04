@@ -1,0 +1,135 @@
+// Out of office (#103): the days each person is away, shared with their team. Full days only, stored as YYYY-MM-DD in
+// the server's time zone, both ends included. Shared team data (#135): each row has a rev, a stale change gets 409 with
+// the row as it is now, and every change is logged in team_changes in the request's transaction. Only behind a
+// sign-in, like people and teams.
+import type { Database } from "bun:sqlite";
+import { dayNum, today } from "../shared/dates";
+import { can, canSee, type Person } from "./access";
+import { logTeamChange } from "./changes";
+import { CFG } from "./config";
+import { display, personById, stale } from "./people";
+import { head, now, strip, type Dict } from "./py";
+import type { Reply } from "./routes";
+
+// "end" is an SQL keyword, so it is quoted wherever it is named.
+export const OOO_SCHEMA = `
+CREATE TABLE IF NOT EXISTS ooo(
+  id INTEGER PRIMARY KEY AUTOINCREMENT, person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
+  start TEXT NOT NULL, "end" TEXT NOT NULL, note TEXT NOT NULL DEFAULT '', created_by INTEGER, created REAL NOT NULL,
+  updated REAL NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
+CREATE INDEX IF NOT EXISTS ix_ooo_person ON ooo(person_id, start);
+`;
+
+interface OooRow { id: number; person_id: number; start: string; end: string; note: string; created_by: number | null; created: number; updated: number; rev: number }
+
+const err = (code: number, msg: string): Reply => [{ error: msg }, code];
+const NOT_ALLOWED = "Only an admin, the team's PM or the person themselves can change their OOO";
+/** The longest span one OOO entry, or one calendar request, may cover. */
+const MAX_DAYS = 366;
+
+const oooById = (con: Database, id: number) => con.query("SELECT * FROM ooo WHERE id=?").get(id) as OooRow | null;
+const oooJson = (r: OooRow): Dict => ({ id: r.id, person_id: r.person_id, start: r.start, end: r.end, note: r.note, rev: r.rev, updated: r.updated });
+// What the change log keeps: whose it is, by name and team as they were then.
+const oooRec = (r: OooRow, p: Person): Dict => ({ id: r.id, person_id: p.id, name: display(p), team_id: p.team_id, start: r.start, end: r.end, note: r.note, rev: r.rev });
+
+/** May `me` change `p`'s OOO? Their own, their team's PM, or an admin. */
+const mayEdit = (me: Person, p: Person) => can(me, "self", { team_id: p.team_id, person_id: p.id });
+
+function dateArg(v: unknown, what: string): string | Reply {
+  return typeof v === "string" && dayNum(v) !== null ? v : err(400, `${what} must be a date, YYYY-MM-DD`);
+}
+
+/** start, end and note from the body, each falling back to `was` (an edit sends only what changed). */
+function fields(b: Dict, was: { start: string; end: string; note: string } | null): { start: string; end: string; note: string } | Reply {
+  const start = Object.hasOwn(b, "start") || !was ? dateArg(b.start, "start") : was.start;
+  if (typeof start !== "string") return start;
+  const end = Object.hasOwn(b, "end") || !was ? dateArg(b.end, "end") : was.end;
+  if (typeof end !== "string") return end;
+  if (end < start) return err(400, "end can't be before start");
+  if (dayNum(end)! - dayNum(start)! >= MAX_DAYS) return err(400, `OOO can cover at most ${MAX_DAYS} days`);
+  let note = was?.note ?? "";
+  if (Object.hasOwn(b, "note")) {
+    if (typeof b.note !== "string") return err(400, "note must be text");
+    note = head(strip(b.note), 80);
+  }
+  return { start, end, note };
+}
+
+/** 400 when the person already has OOO on one of these days: one entry per day keeps the calendar readable. */
+function overlap(con: Database, person: number, start: string, end: string, skip: number): Reply | null {
+  const r = con.query('SELECT start, "end" FROM ooo WHERE person_id=? AND start<=? AND "end">=? AND id!=? LIMIT 1').get(person, end, start, skip) as { start: string; end: string } | null;
+  return r ? err(400, `That overlaps OOO already marked from ${r.start} to ${r.end}`) : null;
+}
+
+/** The people whose rows the calendar shows: a team's members, or just `me` for someone with no team. */
+function rows(con: Database, me: Person, team: number | null): Person[] {
+  if (team === null) return [me];
+  return con.query("SELECT * FROM people WHERE team_id=? ORDER BY CASE WHEN name='' THEN login ELSE name END COLLATE NOCASE").all(team) as Person[];
+}
+
+/** /api/ooo. null for any other path. */
+export function routeOoo(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, me: Person | null): Reply | null {
+  if (p[0] !== "ooo") return null;
+  if (!me) return err(404, "OOO needs a sign-in proxy (--trust-user-header)");
+  if (p.length === 1 && method === "GET") {
+    // Everyone sees their own team; an admin may ask for any team.
+    const t = q.get("team");
+    const team = t === undefined || t === "" ? me.team_id : Number(t);
+    if (team !== null && !Number.isInteger(team)) return err(400, "team must be a team id");
+    if (team !== me.team_id && !(team !== null && canSee(me, { team_id: team }))) return err(403, "You can only see your own team's calendar");
+    const day = today(CFG.timezone);
+    const from = dateArg(q.get("from") ?? day, "from"), to = dateArg(q.get("to") ?? q.get("from") ?? day, "to");
+    if (typeof from !== "string") return from;
+    if (typeof to !== "string") return to;
+    if (to < from || dayNum(to)! - dayNum(from)! >= MAX_DAYS) return err(400, `from and to must be in order and at most ${MAX_DAYS} days apart`);
+    const ps = rows(con, me, team), ids = ps.map(x => x.id), marks = ids.map(() => "?").join(",");
+    const list = con.query(`SELECT * FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=? ORDER BY start, id`).all(...ids, to, from) as OooRow[];
+    const out = (con.query(`SELECT COUNT(DISTINCT person_id) n FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=?`).get(...ids, day, day) as { n: number }).n;
+    return [{
+      team_id: team, today: day, from, to, out_today: out,
+      people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
+      ooo: list.map(oooJson),
+    }, 200];
+  }
+  if (p.length === 1 && method === "POST") {
+    const pid = b.person_id ?? me.id;
+    const person = typeof pid === "number" && Number.isInteger(pid) ? personById(con, pid) : null;
+    if (!person) return err(404, "Person not found");
+    if (!mayEdit(me, person)) return err(403, NOT_ALLOWED);
+    const f = fields(b, null);
+    if (Array.isArray(f)) return f;
+    const clash = overlap(con, person.id, f.start, f.end, 0);
+    if (clash) return clash;
+    const ts = now();
+    const id = Number(con.query('INSERT INTO ooo(person_id, start, "end", note, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(person.id, f.start, f.end, f.note, me.id, ts, ts).lastInsertRowid);
+    const r = oooById(con, id)!;
+    logTeamChange(con, me, "ooo", id, person.team_id, null, oooRec(r, person), ts);
+    return [oooJson(r), 201];
+  }
+  if (p.length !== 2) return err(404, "Unknown endpoint");
+  const id = Number(p[1]);
+  const r = Number.isInteger(id) ? oooById(con, id) : null;
+  const person = r && personById(con, r.person_id);
+  // Someone else's team's OOO is not there, as far as they can tell.
+  if (!r || !person || !canSee(me, { team_id: person.team_id, person_id: person.id })) return err(404, "OOO not found");
+  if (method !== "PATCH" && method !== "DELETE") return err(404, "Unknown endpoint");
+  if (!mayEdit(me, person)) return err(403, NOT_ALLOWED);
+  const conflict = stale(con, b, "ooo", r.rev, r.id, () => oooJson(r));
+  if (conflict) return conflict;
+  const ts = now();
+  if (method === "DELETE") {
+    con.query("DELETE FROM ooo WHERE id=?").run(r.id);
+    logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(r, person), null, ts);
+    return [{ deleted: r.id }, 200];
+  }
+  const f = fields(b, r);
+  if (Array.isArray(f)) return f;
+  if (f.start !== r.start || f.end !== r.end || f.note !== r.note) {
+    const clash = overlap(con, person.id, f.start, f.end, r.id);
+    if (clash) return clash;
+    con.query('UPDATE ooo SET start=?, "end"=?, note=?, updated=?, rev=rev+1 WHERE id=?').run(f.start, f.end, f.note, ts, r.id);
+    logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(r, person), oooRec(oooById(con, r.id)!, person), ts);
+  }
+  return [oooJson(oooById(con, r.id)!), 200];
+}
