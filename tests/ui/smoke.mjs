@@ -448,8 +448,37 @@ try {
     ok(name('1.1.1') === n1 && bar().style.left === left0 && !$('#grid .ghost') && !$('#grid .rdl') && !$('#grid .b.on'), 'Esc cancels the whole drag');
     const mk = c => $(`#grid .mk[data-id="${row(c).dataset.id}"]`), m1 = name('M1'), m2 = name('M2');
     r = dragEl(mk('M1'), 0, (rows().indexOf(row('M2')) - rows().indexOf(row('M1'))) * 42 + 10); await settle();
-    ok(r.hint === 'Move to after M2' && name('M1') === m2 && name('M2') === m1, 'a milestone drags up or down among its siblings');
+    ok(r.hint === 'Between M2 and M3' && name('M1') === m2 && name('M2') === m1, 'a milestone drags up or down among its siblings');
     $('#undo').click(); await settle()}
+  // milestones and externals on any row (#175): by row drag, marker drag and the editor's Show under and Position
+  {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c), yOf = c => rows().indexOf(row(c)) * 42;
+    const near = c => {const l = rows().map(r => r.querySelector('.cd')?.textContent), i = l.indexOf(c); return l.slice(i - 1, i + 2).join(' ')};
+    const dragRow = (c, y) => {const r = row(c); at(r, 'pointerdown', 20, yOf(c) + 21); at(r, 'pointermove', 20, y); const hint = $('#grid .rdl')?.textContent || ''; at(r, 'pointerup', 20, y); row(c).click(); return hint};
+    const id = row('M3').dataset.id, mk = () => $(`#grid .mk[data-id="${id}"]`), left0 = mk().style.left, t0 = $('#tal').textContent;
+    let hint = dragRow('M3', yOf('1.2.3') + 4); await settle();
+    ok(hint === 'Between 1.2.2 and 1.2.3' && near('M3') === '1.2.2 M3 1.2.3' && row('M3').style.paddingLeft === row('1.2.1').style.paddingLeft && !isOpen(), 'dragging a milestone row between two tasks places it there, indented like a task');
+    ok(row('M3').dataset.id === id && mk().style.left === left0 && $('#tal').textContent === t0, 'it keeps its code, its gate and the tallies');
+    $('#undo').click(); await settle();
+    ok(near('M3') === 'M2 M3 M4', 'one undo puts it back in its section');
+    hint = dragRow('M3', yOf('1.2.3') + 4); await settle(); await saved();
+    {const it = (await mplan()).data.items.find(i => i.id === id), pid = w.localStorage.getItem('planner.last');
+      ok(it.parent === row('1.2').dataset.id && it.after === row('1.2.2').dataset.id, 'the place is saved as the row it follows');
+      $$('#plans [data-plan]').find(p => p.dataset.plan !== pid).click(); await settle(); $(`#plans [data-plan="${pid}"]`).click(); await settle();
+      ok(near('M3') === '1.2.2 M3 1.2.3', 'and it is still there after reopening the plan')}
+    {const el = mk(), x = parseFloat(el.style.left) + 6, y = parseFloat(el.style.top) + 5, dy = (rows().indexOf(row('1.2.2')) - rows().indexOf(row('M3'))) * 42 - 10;
+      at(el, 'pointerdown', x, y); at(el, 'pointermove', x, y + dy); hint = $('#grid .labels .rdl:not([hidden])')?.textContent || ''; at(w, 'pointerup', x, y + dy); await settle();
+      ok(hint === 'Between 1.2.1 and 1.2.2' && near('M3') === '1.2.1 M3 1.2.2' && mk().style.left === left0, 'dragging its marker up moves it to the row under the pointer and keeps its gate')}
+    row('M3').click(); await settle();
+    await pick($('#f-pos'), '0');
+    ok(near('M3') === '1.2 M3 1.2.1', 'Position in the editor moves it to the top of the feature');
+    await pick($('#f-parent'), 'root'); await pick($('#f-pos'), '1');
+    ok(near('M3') === '1.3.4 M3 2' && row('M3').style.paddingLeft === row('1').style.paddingLeft, 'Show under: Between objectives, then Position, puts it after objective 1 at the top level');
+    row('1').querySelector('[data-tog]').click(); await settle();
+    ok(near('M3') === '1 M3 2', 'collapsing the objective above leaves it showing');
+    row('1').querySelector('[data-tog]').click(); await settle();
+    await pick($('#f-parent'), '');
+    ok(near('M3') === 'M2 M3 M4' && mk().style.left === left0, 'back in its section, it keeps its code and gate');
+    $('#dr [data-act=close]').click(); await settle()}
   {const pe = $('#dr + .drh'), drw = () => d.documentElement.style.getPropertyValue('--drw'), saved = () => w.localStorage.getItem('planner.drw');
     pe.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'ArrowLeft', bubbles: true})); await settle();
     ok(drw() === '450px' && saved() === '450' && pe.getAttribute('aria-valuenow') === '450', 'Left arrow on the editor edge widens it and remembers the width');
@@ -664,6 +693,10 @@ try {
     ok($('#q-status').value === 'blocked' && barOf('2.1.3').classList.contains('blocked'), 'changing the status in quick edit updates the bar');
     $('#undo').click(); await settle(); $('#undo').click(); await settle();
     ok(rowOf('2.1.3').querySelector('.nm').textContent === n0 && !barOf('2.1.3').classList.contains('blocked') && qe(), 'undo takes back each quick edit change in one step, leaving quick edit open');
+    $('#qe-min').click(); await settle();
+    ok(qe() && !$('#qe #q-name') && $('#qe-min').getAttribute('aria-expanded') === 'false' && $('#grid .b.on')?.dataset.id === id && $$('#grid path.e.cl').length > 0, 'collapsing quick edit leaves its header, with the item and its chain still highlighted');
+    $('#qe-min').click(); await settle();
+    ok($('#qe #q-name') && $('#qe-min').getAttribute('aria-expanded') === 'true', 'expanding quick edit brings its fields back');
     // The autosave after the two Undos re-renders the map; let it land before reading focus.
     await saved(); press('Escape', $('#q-name')); await settle();
     ok(!qe() && !$('#grid .b.on') && d.activeElement === rowOf('2.1.3'), 'Esc closes quick edit and focus goes back to the item');
@@ -671,6 +704,9 @@ try {
     ok(!qe() && !isOpen(), 'clicking the open item again closes quick edit');
     pc(barOf('2.1.3')); await settle(); pc($('#tal')); await settle();
     ok(!qe() && !isOpen(), 'a click outside closes quick edit');
+    pc(barOf('2.1.3')); await settle(); $('#qe-min').click(); await settle(); pc($('#tal')); await settle(); pc(barOf('2.1.3')); await settle();
+    ok(qe() && $('#qe #q-name'), 'quick edit closed while collapsed opens expanded next time');
+    pc($('#tal')); await settle();
     pc(barOf('2.1.3')); await settle(); $('#qe-full').click(); await settle();
     ok(!qe() && isOpen() && $('#f-name').value === n0 && d.activeElement === $('#f-name'), 'Open in panel swaps quick edit for the drawer on the same item');
     $('#dr [data-act=close]').click(); await settle(); $('#hist-btn').click(); await settle(); pc(barOf('2.1.3')); await settle();

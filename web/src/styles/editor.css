@@ -45,9 +45,12 @@
 .swp .sws{margin-top:0}
 
 @media(prefers-reduced-motion:reduce){.dep.flash{animation:none;box-shadow:0 0 0 4px var(--yel)}}
-/* Quick edit (surfaces/QuickEdit.tsx): the menu shell holding the drawer's fields, its header a panel header. */
+/* Quick edit (surfaces/QuickEdit.tsx): the menu shell holding the drawer's fields, its header a panel header that drags
+   the popover and, collapsed (.min), is all of it. */
 .menu.qe{gap:0;width:min(340px,calc(100vw - 2*var(--s3)));padding:0 var(--s4) var(--s4)}
-.qe .panel-hd{position:static;gap:var(--s1);margin:0 calc(-1*var(--s4));padding-left:var(--s4)}
+.menu.qe.min{padding-bottom:0}
+.qe .panel-hd{position:static;gap:var(--s1);margin:0 calc(-1*var(--s4));padding-left:var(--s4);cursor:grab;touch-action:none}
+.qe.min .panel-hd{border-bottom:0}
 .qe .panel-hd h2{flex:1}
 .qe .field{margin-top:var(--s3)}
 .qe .hint{margin:var(--s3) 0 0}

@@ -129,6 +129,8 @@ export function diff(oldIn: Dict | null, nw: Dict): Change[] {
       const a = get(was, f), b = get(it, f);
       if (s(a) !== s(b) && !(blank(a) && blank(b))) out.push([iid, kind, get(it, "name", ""), label, show(f, a), show(f, b)]);
     }
+    const mp = markPos(was, names), np = markPos(it, names);
+    if (mp !== np) out.push([iid, kind, get(it, "name", ""), "Position", mp, np]);
     const od = byId(get(was, "deps", []), false);
     const nd = byId(get(it, "deps", []), false);
     for (const [did, d] of nd) {
@@ -168,6 +170,16 @@ export function diff(oldIn: Dict | null, nw: Dict): Change[] {
     if (!nrl.has(rid)) out.push([rid, "release", get(r, "name", ""), "Deleted", get(r, "name", ""), ""]);
   }
   return out;
+}
+
+/** Where a milestone or external shows (planner issue #175), or "" for other items: in its top section, last in its
+ * objective or feature, or on its own row there or between objectives, first or after the row its `after` names. */
+function markPos(it: Dict, names: Map<unknown, unknown>): string {
+  if (get(it, "type") !== "ms" && get(it, "type") !== "ext") return "";
+  const p = truthy(get(it, "parent")), a = get(it, "after");
+  if (typeof a !== "string") return p ? "Last" : "Top section";
+  const at = a === "" ? "First" : `After ${str(names.has(a) ? names.get(a) : "?")}`;
+  return p ? at : `Between objectives, ${at[0]!.toLowerCase()}${at.slice(1)}`;
 }
 
 /** A plan's priority list: task ids in rank order, each once, leaving out tasks not in `keep` (deleted ones). */

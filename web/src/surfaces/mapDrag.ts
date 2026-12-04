@@ -4,8 +4,8 @@
 // and the board's clicks and Enter/Space. Previews move the drawn elements straight in the DOM, at most once a frame;
 // the store changes once, when a drag ends. Auto-scroll by an edge keeps going on animation frames. installMap() wires it all to #board and returns the cleanup.
 import { TOGK, TYPES, link } from '../model/core';
-import { downOf, lvlOf, prioPut, rowsVisible } from '../model/compute';
-import { gateTxt } from '../model/items';
+import { downOf, groupOf, lvlOf, prioPut, ROOT, rowsVisible } from '../model/compute';
+import { gateTxt, markAt, markRows, placeMark } from '../model/items';
 import type { Computed, Item, LinkType, Nudge, Plan, Row } from '../model/types';
 import { addItem } from '../state/actions';
 import { hsBusyWhen, hsGet, hsSet } from '../state/hscroll';
@@ -34,10 +34,14 @@ const q = <T extends Element = HTMLElement>(c: ParentNode, s: string) => c.query
 
 // ------------------------------------------------------------------ shared drag state
 interface BarDrag { id: string; rel?: boolean; el: HTMLElement; gt: boolean; l0: number; t0: number; x0: number; y0: number; sx: number; sy: number; on: boolean; from: number; min: number; pid: number; tgt: number; raf: number; cx?: number; cy?: number; gh?: HTMLElement; row?: RowM | null; ln?: HTMLElement[] }
-interface Slot { y: number; p?: string | null; ref?: string | null; after?: boolean; same: boolean; at?: number | null; txt?: string }
-interface Slots { by: Map<number, Slot>; spans: [number, number, Slot?][] }
+/** A drop spot. A milestone's or external's (#175) is index k of group g's rows; spots for several groups at one
+ * height are alternatives (alt, the first included), picked by lv, their outline level. */
+interface Slot { y: number; p?: string | null; ref?: string | null; after?: boolean; same: boolean; at?: number | null; txt?: string; g?: string | null; k?: number; lv?: number; x?: number; ph?: string; alt?: Slot[] }
+/** Drop spots by height, and spans that snap to their nearer edge; lv and cg: the dragged item's level and group (#175). */
+interface Slots { by: Map<number, Slot>; spans: [number, number, Slot?][]; lv?: number; cg?: string | null }
 interface RowM extends Slots { i: number; lo: number; hi: number; x: number; pr: boolean; tgt?: Slot | false | null }
-interface RowMv { id: string; el: HTMLElement; lab: HTMLElement; y0: number; cy: number; pid: number; on: boolean; raf: number; blk?: HTMLElement[]; lo?: number; hi?: number; ly0?: number; pr?: boolean; by?: Slots['by']; spans?: Slots['spans']; x?: number; ln?: HTMLElement; tgt?: Slot | null }
+/** A Work breakdown row drag. For a milestone (#175) the pointer's x picks the level: p0 is level 0's indent, ls one level. */
+interface RowMv { id: string; el: HTMLElement; lab: HTMLElement; y0: number; cx: number; cy: number; pid: number; on: boolean; raf: number; blk?: HTMLElement[]; lo?: number; hi?: number; ly0?: number; pr?: boolean; by?: Slots['by']; spans?: Slots['spans']; lv?: number; cg?: string | null; p0?: number; ls?: number; x?: number; ln?: HTMLElement; tgt?: Slot | null }
 let drag: BarDrag | null = null, rowMv: RowMv | null = null, noClick = false, spaceOn = false;
 let ld: { id: string; side: string; el: HTMLElement; x0: number; y0: number; sx: number; sy: number; on: boolean; hit: Hit | null; svg?: SVGSVGElement; edge?: HTMLElement; lab?: HTMLElement } | null = null;
 let lnd: { g: GeoLine; k: string; el: Element; v: boolean; x0: number; y0: number; pid: number; on: boolean; n0: Nudge; nz: Nudge | null } | null = null;
@@ -56,21 +60,49 @@ function dragNoClick(esc?: boolean) {
 }
 const swallow = () => { noClick = true; setTimeout(() => { noClick = false }, 0) };
 
-// ------------------------------------------------------------------ row drop spots (rowSlots, prSlots)
+// ------------------------------------------------------------------ row drop spots (rowSlots, markSlots, prSlots)
 const rowUnder = (C: Computed, n: Row, a: Row) => { for (let p = C.map[(n as Item).parent!]; p; p = C.map[p.parent!]) if (p === a) return true; return false };
-const rowNo = (C: Computed, it: Item) => "Can't drop here. " + (it.type === 'task' ? 'Tasks go inside a feature' : it.type === 'feat' ? 'Features go inside an objective' : it.type === 'obj' ? 'Objectives go between objectives' : `It stays ${it.parent ? 'under ' + C.lbl[it.parent] : 'in its section'}. To move it, use Show under in its editor`);
+const rowNo = (it: Item) => "Can't drop here. " + (it.type === 'task' ? 'Tasks go inside a feature' : it.type === 'feat' ? 'Features go inside an objective' : it.type === 'obj' ? 'Objectives go between objectives' : `Drop it between tasks, features or objectives, or in the ${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section`);
 function rowSlots(S: Plan, C: Computed, it: Item, rows: Row[], RH: number): Slots {
   const T = it.type, pk = it.parent || null, by = new Map<number, Slot>(), spans: Slots['spans'] = [];
   const at = S.items.filter(n => (n.parent || null) === pk && n.type === T && n !== it).map(n => n.id), now = S.items.filter(n => (n.parent || null) === pk && n.type === T).indexOf(it);
   const add = (y: number, p: string | null, ref: string | null, after: boolean) => { const same = ref === it.id || p === pk && (ref ? at.indexOf(ref) + (after ? 1 : 0) : at.length) === now, o = by.get(y); if (o && (o.same || !same && !after)) return; by.set(y, { y, p, ref, after, same }) };
   rows.forEach((n, i) => {
     const np = (n as Item).parent || null;
-    if (n.type === T && (T === 'task' || T === 'feat' || T === 'obj' || np === pk)) {
+    if (n.type === T) {
       let j = i; while (j + 1 < rows.length && rowUnder(C, rows[j + 1]!, n)) j++;
       add(i * RH, np, n.id, false); add((j + 1) * RH, np, n.id, true); spans.push([i * RH, (j + 1) * RH]);
     } else if ((T === 'task' && n.type === 'feat' || T === 'feat' && n.type === 'obj') && !(rows[i + 1]?.type === T && (rows[i + 1] as Item).parent === n.id)) add((i + 1) * RH, n.id, null, false);
   });
   return { by, spans };
+}
+/** A milestone's or external's row group's outline level (#175): 0 for its top section and between objectives. */
+const markLv = (C: Computed, g: string | null) => g === null || g === ROOT ? 0 : C.map[g]?.type === 'obj' ? 1 : 2;
+/** Where index k of group g's rows puts milestone or external it: "between 1.2.1 and 1.2.2", "first in 1.2", "after 3". */
+function markPh(C: Computed, it: Item, g: string | null, k: number) {
+  const R = markRows(C, it.id, g), a = R[k - 1], b = R[k], gn = g === null ? (it.type === 'ms' ? 'Milestones' : 'External dependencies') : C.lbl[g];
+  if (a && b) return `between ${C.lbl[a.id]} and ${C.lbl[b.id]}`;
+  return g === ROOT ? (a ? `after ${C.lbl[a.id]}` : b ? `before ${C.lbl[b.id]}` : 'between objectives') : a ? `last in ${gn}` : b ? `first in ${gn}` : `in ${gn}`;
+}
+/** Milestones and externals (#175): at each edge of a row, a spot in the row's group, and in an objective or feature
+ * right under its row (its end when it's collapsed). Rows of the other kind's top section offer none. */
+function markSlots(S: Plan, C: Computed, it: Item, rows: Row[], RH: number, pad: (lv: number) => number): Slots {
+  const by = new Map<number, Slot>(), spans: Slots['spans'] = [], cur = markAt(C, it.id), seen = new Set<string>(), ms = it.type === 'ms';
+  const add = (y: number, g: string | null, k: number) => {
+    const key = `${y} ${g} ${k}`; if (seen.has(key)) return; seen.add(key);
+    const lv = markLv(C, g), ph = markPh(C, it, g, k), s: Slot = { y, g, k, lv, x: pad(lv), ph, txt: ph[0]!.toUpperCase() + ph.slice(1), same: g === cur.g && k === cur.k }, o = by.get(y);
+    if (o) (o.alt ??= [o]).push(s); else by.set(y, s);
+  };
+  rows.forEach((r, i) => {
+    if (r.type === 'msh' || r.type === 'exth' || r.type === 'nph') { if (r.type === (ms ? 'msh' : 'exth') && !(ms ? S.msCollapsed : S.extCollapsed)) add((i + 1) * RH, null, 0); return }
+    const n = r as Item, g = groupOf(n); if (g === null && n.type !== it.type) return;
+    spans.push([i * RH, (i + 1) * RH]);
+    if (n === it) { add(i * RH, cur.g, cur.k); add((i + 1) * RH, cur.g, cur.k); return }
+    let j = i; while (j + 1 < rows.length && rowUnder(C, rows[j + 1]!, n)) j++;
+    const k = markRows(C, it.id, g).indexOf(n); add(i * RH, g, k); add((j + 1) * RH, g, k + 1);
+    if (n.type === 'obj' || n.type === 'feat') add((i + 1) * RH, n.id, n.collapsed ? markRows(C, it.id, n.id).length : 0);
+  });
+  return { by, spans, lv: markLv(C, cur.g), cg: cur.g };
 }
 function prSlots(S: Plan, C: Computed, it: Item, rows: Row[], RH: number): Slots {
   const by = new Map<number, Slot>(), spans: Slots['spans'] = [], p = S.prio.filter(x => C.rank[x]), qq = p.filter(x => x !== it.id), di = rows.findIndex(r => r.type === 'nph');
@@ -81,13 +113,21 @@ function prSlots(S: Plan, C: Computed, it: Item, rows: Row[], RH: number): Slots
   spans.push([(di + 1) * RH, rows.length * RH, add((di + 1) * RH, null)]);
   return { by, spans };
 }
-function rowSlotAt(m: Slots, y: number, RH: number) {
-  const sp = m.spans.find(([a, b]) => y >= a && y < b); if (sp) return sp[2] || m.by.get(y - sp[0] < sp[1] - y ? sp[0] : sp[1]) || null;
-  let s: Slot | null = null, bd = RH * .75; for (const o of m.by.values()) { const d = Math.abs(o.y - y); if (d < bd) { bd = d; s = o } } return s;
+/** The drop spot at height y. Of alternatives at one height, the one nearest level lv, then the one in the dragged
+ * item's own group, then the deeper. */
+function rowSlotAt(m: Slots, y: number, RH: number, lv = m.lv ?? 0) {
+  const sp = m.spans.find(([a, b]) => y >= a && y < b); let s: Slot | null = null;
+  if (sp) s = sp[2] || m.by.get(y - sp[0] < sp[1] - y ? sp[0] : sp[1]) || null;
+  else { let bd = RH * .75; for (const o of m.by.values()) { const d = Math.abs(o.y - y); if (d < bd) { bd = d; s = o } } }
+  const rank = (o: Slot) => [Math.abs(o.lv! - lv), o.g === m.cg ? 0 : 1, -o.lv!];
+  return s?.alt ? s.alt.reduce((b, o) => { const ro = rank(o), rb = rank(b), i = ro.findIndex((v, j) => v !== rb[j]); return i >= 0 && ro[i]! < rb[i]! ? o : b }) : s;
 }
-/** The change a drop spot makes, run inside mutate(): a priority, or a place in the outline (a parent it lands in opens). */
+const slotsFor = (S: Plan, C: Computed, it: Item, rows: Row[], RH: number, pr: boolean, pad: (lv: number) => number) => pr ? prSlots(S, C, it, rows, RH) : C.isP(it.id) ? markSlots(S, C, it, rows, RH, pad) : rowSlots(S, C, it, rows, RH);
+/** The change a drop spot makes, run inside mutate(): a priority, a place among a group's rows, or a place in the
+ * outline (a parent it lands in opens). */
 const rowPut = (id: string, s: Slot) => (S: Plan, C: Computed) => {
   if ('at' in s && s.at !== undefined) { prioPut(S, C, id, s.at); return }
+  if (s.k !== undefined) { placeMark(S, C, id, s.g ?? null, s.k); return }
   const it = C.map[id]!, np = s.p !== (it.parent || null); placeItem(S, C, id, s.p!, s.ref!, s.after); if (np && C.map[s.p!]) C.map[s.p!]!.collapsed = false;
 };
 const slotTxt = (C: Computed, s: Slot) => s.txt || (s.ref ? `Move to ${s.after ? 'after' : 'before'} ${C.lbl[s.ref]}` : `Move into ${C.lbl[s.p!]}`);
@@ -117,7 +157,7 @@ function barDrags(kx: K) {
     const ch = q(g, '.chart')!; d.gh = document.createElement('div'); d.gh.className = 'ghost'; d.gh.appendChild(document.createElement('span')); ch.appendChild(d.gh);
     const { S, C } = st(), v = vw(), it = !d.rel ? C.map[d.id] : undefined, rows = it && rowsVisible(S, C, { prio: v.prioRows }), i = rows ? rows.findIndex(r => r.id === d.id) : -1;
     if (!it || !rows || i < 0 || v.prioRows && it.type !== 'task') return;
-    d.row = { i, lo: -i * G.RH, hi: (rows.length - 1 - i) * G.RH, x: rowPad(v.prioRows ? 0 : lvlOf(C, it), G.W, v.mapZ), pr: v.prioRows, ...(v.prioRows ? prSlots : rowSlots)(S, C, it, rows, G.RH) };
+    d.row = { i, lo: -i * G.RH, hi: (rows.length - 1 - i) * G.RH, x: rowPad(v.prioRows ? 0 : lvlOf(C, it), G.W, v.mapZ), pr: v.prioRows, ...slotsFor(S, C, it, rows, G.RH, v.prioRows, lv => rowPad(lv, G.W, v.mapZ)) };
     d.ln = [q(g, '.labels')!, ch].map((p, k) => { const l = document.createElement('div'); l.className = 'rdl'; l.hidden = true; if (!k) l.appendChild(document.createElement('span')); p.appendChild(l); return l });
   }
   function dragAt() {
@@ -137,9 +177,9 @@ function barDrags(kx: K) {
     const stx = d.gt ? (bad ? (d.rel ? `Too early. Its last task lands in step ${d.min}` : `Too early. Snaps to ${gateTxt(d.min)}`) : moved ? `Move to ${gateTxt(tgt)}` : 'No change') : bad ? `Too early. The earliest is step ${d.min}` : moved ? `Move to step ${tgt}` : `Step ${tgt} (no change)`;
     d.gh!.firstChild!.textContent = stx;
     if (R) {
-      const [lw, lc] = d.ln as [HTMLElement, HTMLElement], sp = s && !s.same && ('at' in s && s.at !== undefined ? (s.at === null ? 'off the priority list' : `priority ${s.at + 1}`) : s.ref ? `${s.after ? 'after' : 'before'} ${C.lbl[s.ref]}` : `into ${C.lbl[s.p!]}`);
-      const rw = s === false ? (R.pr ? "Can't drop here. Drop it between tasks, or under Not prioritized" : rowNo(C, C.map[d.id]!)) : sp && !(bad || moved) ? s.txt || (s.ref ? 'Move to ' + sp : 'Move ' + sp) : sp;
-      lw.hidden = s === null; lc.hidden = !s; lw.className = 'rdl' + (s ? '' : ' bad'); lw.style.cssText = `top:${s ? s.y : (R.i + .5) * G.RH + dy}px;left:${R.x}px`; if (s) lc.style.cssText = `top:${s.y}px;left:0`;
+      const [lw, lc] = d.ln as [HTMLElement, HTMLElement], sp = s && !s.same && (s.ph ?? ('at' in s && s.at !== undefined ? (s.at === null ? 'off the priority list' : `priority ${s.at + 1}`) : s.ref ? `${s.after ? 'after' : 'before'} ${C.lbl[s.ref]}` : `into ${C.lbl[s.p!]}`));
+      const rw = s === false ? (R.pr ? "Can't drop here. Drop it between tasks, or under Not prioritized" : rowNo(C.map[d.id]!)) : sp && !(bad || moved) ? s.txt || (s.ref ? 'Move to ' + sp : 'Move ' + sp) : sp;
+      lw.hidden = s === null; lc.hidden = !s; lw.className = 'rdl' + (s ? '' : ' bad'); lw.style.cssText = `top:${s ? s.y : (R.i + .5) * G.RH + dy}px;left:${(s ? s.x : undefined) ?? R.x}px`; if (s) lc.style.cssText = `top:${s.y}px;left:0`;
       lw.firstChild!.textContent = bad || moved ? stx + (rw ? ' · ' + rw : '') : rw || 'No change';
     }
     if (hsGet('map') !== sx || scrollY !== sy) d.raf = requestAnimationFrame(dragAt);
@@ -168,7 +208,7 @@ function rowReorder(kx: K) {
   on(board, 'pointerdown', (e: PointerEvent) => {
     const t = e.target as Element; if (e.button !== 0 || !t.isConnected) return;
     const el = t.closest<HTMLElement>('.labels>.lr[data-id]'), { C } = st(); if (!el || !C.map[el.dataset.id!] || vw().prioRows && C.map[el.dataset.id!]!.type !== 'task') return;
-    rowMv = { id: el.dataset.id!, el, lab: el.parentNode as HTMLElement, y0: e.clientY, cy: e.clientY, pid: e.pointerId, on: false, raf: 0 };
+    rowMv = { id: el.dataset.id!, el, lab: el.parentNode as HTMLElement, y0: e.clientY, cx: e.clientX, cy: e.clientY, pid: e.pointerId, on: false, raf: 0 };
   });
   function rowMvStart(m: RowMv) {
     const { S, C } = st(), v = vw(), G = geo(), it = C.map[m.id]!, rows = rowsVisible(S, C, { prio: v.prioRows }), i = rows.findIndex(r => r.id === m.id), els = [...m.lab.children].filter(c => c.classList.contains('lr')) as HTMLElement[];
@@ -176,7 +216,8 @@ function rowReorder(kx: K) {
     let j = i; while (j + 1 < rows.length && rowUnder(C, rows[j + 1]!, it)) j++;
     m.on = true; try { m.el.setPointerCapture(m.pid) } catch { /* gone */ }
     m.blk = els.slice(i, j + 1); m.blk.forEach(r => r.classList.add('rmv')); m.lo = -i * G.RH; m.hi = (rows.length - j - 1) * G.RH;
-    m.ly0 = m.y0 - m.lab.getBoundingClientRect().top; m.pr = v.prioRows; Object.assign(m, (m.pr ? prSlots : rowSlots)(S, C, it, rows, G.RH)); m.x = rowPad(m.pr ? 0 : lvlOf(C, it), G.W, v.mapZ);
+    m.ly0 = m.y0 - m.lab.getBoundingClientRect().top; m.pr = v.prioRows; Object.assign(m, slotsFor(S, C, it, rows, G.RH, m.pr, lv => rowPad(lv, G.W, v.mapZ))); m.x = rowPad(m.pr ? 0 : lvlOf(C, it), G.W, v.mapZ);
+    m.p0 = rowPad(0, G.W, v.mapZ); m.ls = rowPad(1, G.W, v.mapZ) - m.p0;
     m.ln = document.createElement('div'); m.ln.appendChild(document.createElement('span')); m.lab.appendChild(m.ln);
     grid().classList.add('rowdrag'); lkHide();
   }
@@ -184,10 +225,10 @@ function rowReorder(kx: K) {
     const m = rowMv; if (!m || !m.on) return; m.raf = 0;
     const r = board.getBoundingClientRect(), top = hdrBottom(), bot = Math.min(r.bottom, innerHeight), sy = scrollY, { C } = st();
     const vv = r.height ? (m.cy > bot - 36 ? 1 : m.cy < top + 36 ? -1 : 0) : 0; if (vv) scrollBy(0, vv * 14);
-    const y = m.cy - m.lab.getBoundingClientRect().top, dy = Math.max(m.lo!, Math.min(m.hi!, y - m.ly0!)); m.blk!.forEach(el => el.style.transform = `translateY(${dy}px)`);
-    const s = rowSlotAt(m as unknown as Slots, y, RH());
-    m.tgt = s; m.ln!.className = 'rdl' + (s ? '' : ' bad'); m.ln!.style.cssText = `top:${s ? s.y : y}px;left:${m.x}px`;
-    m.ln!.firstChild!.textContent = s ? (s.same ? 'No change' : slotTxt(C, s)) : m.pr ? "Can't drop here. Drop it between tasks, or under Not prioritized" : rowNo(C, C.map[m.id]!);
+    const lb = m.lab.getBoundingClientRect(), y = m.cy - lb.top, dy = Math.max(m.lo!, Math.min(m.hi!, y - m.ly0!)); m.blk!.forEach(el => el.style.transform = `translateY(${dy}px)`);
+    const s = rowSlotAt(m as unknown as Slots, y, RH(), Math.round((m.cx - lb.left - m.p0!) / m.ls!));
+    m.tgt = s; m.ln!.className = 'rdl' + (s ? '' : ' bad'); m.ln!.style.cssText = `top:${s ? s.y : y}px;left:${s?.x ?? m.x}px`;
+    m.ln!.firstChild!.textContent = s ? (s.same ? 'No change' : slotTxt(C, s)) : m.pr ? "Can't drop here. Drop it between tasks, or under Not prioritized" : rowNo(C.map[m.id]!);
     if (vv && scrollY !== sy) m.raf = requestAnimationFrame(rowMvAt);
   }
   function rowMvEnd(cancel: boolean, esc?: boolean) {
@@ -199,7 +240,7 @@ function rowReorder(kx: K) {
   on(window, 'pointermove', (e: PointerEvent) => {
     const m = rowMv; if (!m || e.pointerId !== m.pid) return;
     if (!m.on) { if (Math.abs(e.clientY - m.y0) < 6) return; rowMvStart(m); if (!rowMv) return }
-    e.preventDefault(); m.cy = e.clientY; cancelAnimationFrame(m.raf); rowMvAt();
+    e.preventDefault(); m.cx = e.clientX; m.cy = e.clientY; cancelAnimationFrame(m.raf); rowMvAt();
   }, { passive: false });
   on(window, 'pointerup', () => rowMvEnd(false));
   on(window, 'pointercancel', () => rowMvEnd(true));

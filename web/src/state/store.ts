@@ -18,6 +18,10 @@ export interface ViewState extends ViewCtx {
   prioRows: boolean;
   /** The item `sel` shows in quick edit instead of the drawer (surfaces/QuickEdit.tsx); quick edit only while it equals sel. */
   qe: string | null;
+  /** Quick edit dragged out of the way: its top left in the window, held until it closes (#179). */
+  qePos: { x: number; y: number } | null;
+  /** Quick edit collapsed to its header (#179); cleared when it closes. */
+  qeMin: boolean;
   /** Items picked with Shift+click or Ctrl/Cmd+A for the bulk bar (surfaces/Bulk.tsx), in the order picked. Never saved. */
   msel: string[];
   critOn: boolean; linesOn: boolean; tagsOn: boolean;
@@ -64,7 +68,7 @@ export interface AppState {
 
 const initView = (): ViewState => ({
   sel: null, selRel: null, focus: null, flt: { hide: [], compact: true }, view: 'map', relHide: null, relPage: null,
-  prioRows: false, qe: null, msel: [], critOn: false, linesOn: LS.get(K.lines) !== '0', tagsOn: LS.get(K.tags) === '1',
+  prioRows: false, qe: null, qePos: null, qeMin: false, msel: [], critOn: false, linesOn: LS.get(K.lines) !== '0', tagsOn: LS.get(K.tags) === '1',
   calOpen: false, histOpen: false, mapZ: zClamp(parseFloat(LS.get(K.mapzoom) || '')), full: false, railOpen: false, findOpen: false, importOpen: false, calendar: false,
 });
 export const ZMIN = .5, ZMAX = 2, ZSTEPS = [.5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2];
@@ -96,6 +100,8 @@ function commit(S: Plan = state.plan.S, v: ViewState = state.v) {
   if (nv.sel || nv.selRel) nv = { ...nv, calOpen: false };
   // The drawer and History share the right edge; an item in quick edit (qe === sel) leaves History open.
   if ((nv.sel && nv.qe !== nv.sel || nv.selRel || nv.calOpen) && nv.histOpen) nv = { ...nv, histOpen: false };
+  // Quick edit's position and collapse last while it shows the same item: the next one opens placed and expanded.
+  if ((nv.qePos || nv.qeMin) && (nv.qe !== state.v.qe || nv.qe !== nv.sel)) nv = { ...nv, qePos: null, qeMin: false };
   set(computeAll(S, nv));
   save();
 }

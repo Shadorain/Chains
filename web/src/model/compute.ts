@@ -69,6 +69,27 @@ export const featsOf = (C: Computed, o: Item) => (C.kids[o.id] || []).filter(f =
 export const lvlOf = (C: Computed, n: Item) => n.type === 'obj' ? 0 : n.type === 'feat' ? 1 : n.type === 'task' ? 2 : !n.parent ? 0 : C.map[n.parent]?.type === 'feat' ? 2 : 1;
 /** Milestones and externals shown under an objective or feature; for an objective, also those under its features. */
 export const placedIn = (C: Computed, it: Item): Item[] => (C.kids[it.id] || []).flatMap(k => k.type === 'ms' || k.type === 'ext' ? [k] : it.type === 'obj' && k.type === 'feat' ? placedIn(C, k) : []);
+/** The objectives' row group (#175), which is also C.kids' key for top-level items. */
+export const ROOT = 'root';
+/** A milestone or external in its top section: no parent, and not placed between objectives. */
+export const inTop = (n: Item) => !n.parent && n.after === undefined;
+/** The row group an item sits in: ROOT, the id of its objective or feature, or null for a milestone's or external's top section. */
+export const groupOf = (n: Item): string | null => n.type === 'obj' ? ROOT : n.parent || (n.after !== undefined ? ROOT : null);
+/** A group's rows in order (#175), from its kids in S.items order and g's type: the objectives (ROOT), an objective's
+ * features or a feature's tasks, each followed by the milestone or external placed after it (`after`, which can have one
+ * after it in turn); those placed first lead. Then, but not at the root, the ones with no `after`, as before #175, also
+ * with their followers. Last, any placed after a row that isn't there. */
+export function rowOrder(ks: Item[], g: string, gt: string | undefined): Item[] {
+  const mk = (n: Item) => n.type === 'ms' || n.type === 'ext', ty = g === ROOT ? 'obj' : gt === 'obj' ? 'feat' : 'task', by = new Map<string, Item[]>();
+  const pl = ks.filter(n => mk(n) && n.after !== undefined), seen = new Set<Item>(), out: Item[] = [];
+  for (const m of pl) { const a = by.get(m.after!); if (a) a.push(m); else by.set(m.after!, [m]) }
+  const emit = (id: string) => { for (const m of by.get(id) || []) if (!seen.has(m)) { seen.add(m); out.push(m); emit(m.id) } };
+  const row = (n: Item) => { out.push(n); emit(n.id) };
+  emit(''); ks.filter(n => n.type === ty).forEach(row);
+  if (g !== ROOT) ks.filter(n => mk(n) && n.after === undefined).forEach(row);
+  return [...out, ...pl.filter(m => !seen.has(m))];
+}
+export const groupRows = (C: Computed, g: string) => rowOrder(C.kids[g] || [], g, C.map[g]?.type);
 /** ' idk' when an item shows its ticket key in place of its outline number. */
 export const idk = (C: Computed, id: string) => C.lbl[id] !== C.code[id] ? ' idk' : '';
 export const held = (C: Computed, id: string) => C.chain[id] && !C.done(id);
@@ -154,15 +175,16 @@ function relHideSet(S: Plan, C: Computed, v: ViewCtx): Set<string> | null {
  return s;
 }
 /** Rows for the map, Grid and Gantt. With prio there are no objective or feature rows: milestones and externals in
- * their top sections, the ranked tasks in priority order, a "Not prioritized" divider, then the rest in outline order. */
+ * their top sections, the ranked tasks in priority order, a "Not prioritized" divider, then the rest in outline order.
+ * Otherwise each group's rows in groupRows() order, under their objective or feature unless it's collapsed. */
 export function rowsVisible(S: Plan, C: Computed, o?: { prio?: boolean }): Row[] {
- const P = !!o?.prio, r: Row[] = [], F = C.fs, H = C.hr, ok = (n: Item) => (!F || F.has(n.id)) && (!H || H.has(n.id)), top = (n: Item) => (P || !n.parent) && ok(n), ms = C.mss.filter(top), xs = C.exts.filter(top);
- const pl = (p: Item) => { for (const n of C.kids[p.id] || []) if ((n.type === 'ms' || n.type === 'ext') && ok(n)) r.push(n) };
+ const P = !!o?.prio, r: Row[] = [], F = C.fs, H = C.hr, ok = (n: Item) => (!F || F.has(n.id)) && (!H || H.has(n.id)), top = (n: Item) => (P || inTop(n)) && ok(n), ms = C.mss.filter(top), xs = C.exts.filter(top);
+ const grp = (g: string) => { for (const n of groupRows(C, g)) if (ok(n)) { r.push(n); if ((n.type === 'obj' || n.type === 'feat') && !n.collapsed) grp(n.id) } };
  const head = (id: string, type: HeadRow['type']): HeadRow => ({ id, type });
  if (ms.length) { r.push(head('__ms', 'msh')); if (!S.msCollapsed) r.push(...ms) }
  if (xs.length) { r.push(head('__ext', 'exth')); if (!S.extCollapsed) r.push(...xs) }
  if (P) { const ts = C.order.filter(ok); if (ts.length) r.push(...ts.filter(t => C.rank[t.id]).sort((a, b) => C.rank[a.id]! - C.rank[b.id]!), head('__np', 'nph'), ...ts.filter(t => !C.rank[t.id])); return r }
- for (const o of C.kids.root || []) { if (o.type !== 'obj' || !ok(o)) continue; r.push(o); if (o.collapsed) continue; for (const f of C.kids[o.id] || []) { if (f.type !== 'feat' || !ok(f)) continue; r.push(f); if (f.collapsed) continue; for (const t of C.kids[f.id] || []) if (t.type === 'task' && ok(t)) r.push(t); pl(f) } pl(o) }
+ grp(ROOT);
  return r;
 }
 /** Puts task id at index i (from 0) of the priority list, or takes it off with i null. Call inside mutate(). */

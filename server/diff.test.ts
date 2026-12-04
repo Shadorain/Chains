@@ -56,6 +56,14 @@ describe("diff", () => {
     expect(rows(p(["t1"]), p(["t1", "t1", "o1", "zz"]))).toEqual([]);
   });
 
+  test("a milestone's row place (#175) is one Position line, named by the row it follows", () => {
+    const at = (m: Dict) => plan({}, [{ id: "m1", type: "ms", name: "Gate", deps: [], ...m }]);
+    expect(rows(at({ parent: null }), at({ parent: "o1", after: "t1" }))).toEqual([["m1", "Parent", "", "Obj"], ["m1", "Position", "Top section", "After Task"]]);
+    expect(rows(at({ parent: "o1", after: "t1" }), at({ parent: "o1", after: "" }))).toEqual([["m1", "Position", "After Task", "First"]]);
+    expect(rows(at({ parent: "o1", after: "t1" }), at({ parent: "o1" }))).toEqual([["m1", "Position", "After Task", "Last"]]);
+    expect(rows(at({ parent: null }), at({ parent: null, after: "o1" }))).toEqual([["m1", "Position", "Top section", "Between objectives, after Obj"]]);
+  });
+
   test("plan settings: step widths in step order, task box, live sync, ticket links, ids, as-of date", () => {
     const b = plan({ title: "P2", stepW: { "12": 200, "3": 420 }, taskW: 140, taskLabel: "key", sync: { int: "jira", scope: "x" },
       ticketUrl: "https://j/browse/", itemIds: "key", cal: { asof: "2027-01-05" } });

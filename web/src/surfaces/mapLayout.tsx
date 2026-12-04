@@ -3,7 +3,7 @@
 // (geo) the drags and hovers read. Pure apart from what it's given; the component measures.
 import type { CSSProperties, ReactNode } from 'react';
 import { days, dn, fd, LBL, lagTxt, nzSig, RST, tag, tkKey, TYPES } from '../model/core';
-import { featsOf, focusSet, held, idk, lateHeld, linkState, lvlOf, placedIn, rkTxt, rowsVisible, selChain, stepsShown, tasksUnder } from '../model/compute';
+import { featsOf, focusSet, held, idk, inTop, lateHeld, linkState, lvlOf, placedIn, rkTxt, rowsVisible, selChain, stepsShown, tasksUnder } from '../model/compute';
 import { fanOut, laneOut, poly, route, tagAt, type Port, type Pt, type Route, type RouteTask } from '../model/links';
 import type { Computed, Item, Link, Nudge, Plan, RelStat } from '../model/types';
 import { gateTxt } from '../model/items';
@@ -126,7 +126,7 @@ function mapRows(K: Ctx) {
   rows.forEach((row, i) => {
     const y = i * RH;
     if (row.type === 'exth') {
-      BG.push(<div key={'bg' + row.id} className="rbg exth" style={{ top: y, height: RH }}></div>); const xs = C.exts.filter(x => PM || !x.parent), xd = xs.filter(x => C.done(x.id)).length;
+      BG.push(<div key={'bg' + row.id} className="rbg exth" style={{ top: y, height: RH }}></div>); const xs = C.exts.filter(x => PM || inTop(x)), xd = xs.filter(x => C.done(x.id)).length;
       L.push(<SecRow key={row.id} tog="__ext" cls="exth" open={!S.extCollapsed} name="External dependencies" meta={`${xd} of ${xs.length} delivered`} style={padSt(RH)} />);
       if (S.extCollapsed) xs.filter(x => !FV || FV.has(x.id)).forEach(x => B.push(xMark(x, i, false, 'x' + x.id))); return;
     }
@@ -136,7 +136,7 @@ function mapRows(K: Ctx) {
     }
     BG.push(<div key={'bg' + row.id} className={`rbg ${row.type}`} style={{ top: y, height: RH }}></div>);
     if (row.type === 'msh') {
-      const ms = C.mss.filter(m => PM || !m.parent), mr = ms.filter(m => C.done(m.id)).length;
+      const ms = C.mss.filter(m => PM || inTop(m)), mr = ms.filter(m => C.done(m.id)).length;
       L.push(<SecRow key={row.id} tog="__ms" cls="msh" open={!S.msCollapsed} name="Milestones" meta={`${mr} of ${ms.length} reached`} style={padSt(RH)} />);
       if (S.msCollapsed) ms.filter(m => !FV || FV.has(m.id)).forEach(m => B.push(msMark(m, i, 'm' + m.id))); return;
     }
@@ -185,7 +185,7 @@ function mapRows(K: Ctx) {
 
 /** Which links show and their routes (decision 9: the shapes are frozen). */
 function mapLinks({ C, v, zf, map, rows, RH, P, D, NC, bx, bL, bR, bc, gap, step, cy, F, FV, PM, SC, rx, ri }: Ctx) {
-  const anc = (id: string) => { if (id in ri) return ri[id]!; const n = map[id]; if (!n) return -1; if (n.type === 'ms' && (PM || !n.parent)) return ri.__ms ?? -1; if (n.type === 'ext' && (PM || !n.parent)) return ri.__ext ?? -1; let p = map[n.parent!]; while (p && !(p.id in ri)) p = map[p.parent!]; return p ? ri[p.id]! : -1 };
+  const anc = (id: string) => { if (id in ri) return ri[id]!; const n = map[id]; if (!n) return -1; if (n.type === 'ms' && (PM || inTop(n))) return ri.__ms ?? -1; if (n.type === 'ext' && (PM || inTop(n))) return ri.__ext ?? -1; let p = map[n.parent!]; while (p && !(p.id in ri)) p = map[p.parent!]; return p ? ri[p.id]! : -1 };
   // A port is where a line attaches.
   const port = (id: string, side: string, row: number, tgt: boolean): Port => {
     const n = map[id]!, y = cy(row);

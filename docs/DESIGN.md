@@ -336,12 +336,14 @@ Move up and Move down on the left and Delete on the right.
 
 ### Quick edit `#qe`
 `surfaces/QuickEdit.tsx` (decision 53). A plain click on a task, milestone or
-external opens a `.menu.qe` popover anchored under it (map bar or row, Gantt
-bar, Grid name), on the drawer's own fields: name, then status and owner, start
-by and due, and release for a task; reached, owner and due for a milestone;
-status, expected date and contact for an external. Its `.panel-hd` carries the
-kind and ID, *Open in panel* (`i-panel`) and close. No links, notes or actions:
-those stay in the drawer, one click away.
+external opens a `.menu.qe` popover beside it (map bar or row, Gantt bar, Grid
+name), on the side covering least of the highlighted chain (`qePlace.ts`), on
+the drawer's own fields: name, then status and owner, start by and due, and
+release for a task; reached, owner and due for a milestone; status, expected
+date and contact for an external. Its `.panel-hd` carries the kind and ID,
+collapse (`i-chev-up`, `i-chev-down` to expand; `.qe.min` is the header
+alone), *Open in panel* (`i-panel`) and close, and drags the popover (`grab`
+cursor). No links, notes or actions: those stay in the drawer, one click away.
 
 ### Bulk bar `#bulk`
 `surfaces/Bulk.tsx` (decision 54). Floats at the foot of the window while items

@@ -3,7 +3,8 @@
 import { useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
 import { clampLag, days, fd, dn, KIND, LBL, lagTxt, link, okUrl, tkKey, tkUrl, TYPES, XS } from '../model/core';
 import { today } from '../../../shared/dates';
-import { downOf, featsOf, held, linkState, prioPut, rkTxt, tasksUnder } from '../model/compute';
+import { downOf, featsOf, held, inTop, linkState, prioPut, rkTxt, ROOT, tasksUnder } from '../model/compute';
+import { markAt, markRows, placeMark } from '../model/items';
 import type { Computed, Item, Link, Plan } from '../model/types';
 import { api } from '../state/api';
 import { useStore } from '../state/hooks';
@@ -126,11 +127,16 @@ function GateRow({ C, it }: { C: Computed; it: Item }) {
   const g = C.step[it.id]!, mn = C.minOf(it.id), p = it.gate;
   return <div className="btns"><button className="btn" data-act="mvl" disabled={g <= mn} onClick={act('mvl', () => moveGate(it.id, g - 1))}>Earlier gate</button><button className="btn" data-act="mvr" onClick={act('mvr', () => moveGate(it.id, g + 1))}>Later gate</button>{p ? <button className="btn" data-act="unpin" onClick={() => moveGate(it.id, mn)}>Reset to auto</button> : null}<span className="muted">{p ? (p >= mn ? `Pinned to ${gateTxt(p)}. ${allowTxt(mn)}.` : `Pinned to ${gateTxt(p)}, but its links push it to ${gateTxt(mn)}.`) : `At ${gateTxt(g)}, the earliest its links allow. Drag its marker on the map to pin it.`}</span></div>;
 }
-/** "Show under" for milestones and externals: their top section, or any objective or feature. It only moves the row. */
+/** "Show under" for milestones and externals: their top section, between objectives, or any objective or feature; and
+ * "Position" among that group's rows (#175). It only moves the row. */
 function UnderRow({ C, it }: { C: Computed; it: Item }) {
-  const o = (n: Item, pad: string) => ({ v: n.id, l: `${pad}${C.lbl[n.id]} ${n.name}` });
-  const set = (v: string) => mutate((S, C) => { const x = itm(S, it.id)!, p = C.map[v]; x.parent = p && (p.type === 'obj' || p.type === 'feat') ? p.id : null; if (!x.parent) { if (x.type === 'ms') S.msCollapsed = false; else S.extCollapsed = false } for (let a = p; a; a = C.map[a.parent!]) a.collapsed = false });
-  return <><label className="field">Show under<Select id="f-parent" data-f="parent" value={it.parent || ''} onChange={set} options={[{ v: '', l: `${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section (top)` }, ...(C.kids.root || []).filter(n => n.type === 'obj').flatMap(ob => [o(ob, ''), ...featsOf(C, ob).map(f => o(f, '\u00a0\u00a0\u00a0'))])]} /></label><p className="hint">This only changes where its row appears. It doesn't add links.</p></>;
+  const o = (n: Item, pad: string) => ({ v: n.id, l: `${pad}${C.lbl[n.id]} ${n.name}` }), { g, k } = markAt(C, it.id), R = markRows(C, it.id, g);
+  // A new group keeps its order in S.items for the top section (as before #175) and puts it last anywhere else.
+  const set = (v: string) => mutate((S, C) => { const g = v === '' ? null : v; placeMark(S, C, it.id, g, g === null ? S.items.filter(n => n.type === it.type && inTop(n) && S.items.indexOf(n) < S.items.indexOf(itm(S, it.id)!)).length : markRows(C, it.id, g).length) });
+  const pos = [{ v: '0', l: 'First' }, ...R.slice(0, -1).map((n, i) => ({ v: String(i + 1), l: `After ${C.lbl[n.id]} ${n.name}` })), ...R.length ? [{ v: String(R.length), l: 'Last' }] : []];
+  return <><div className="two"><label className="field">Show under<Select id="f-parent" data-f="parent" value={g ?? ''} onChange={set} options={[{ v: '', l: `${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section (top)` }, { v: ROOT, l: 'Between objectives' }, ...(C.kids.root || []).filter(n => n.type === 'obj').flatMap(ob => [o(ob, ''), ...featsOf(C, ob).map(f => o(f, '\u00a0\u00a0\u00a0'))])]} /></label>
+    {R.length ? <label className="field">Position<Select id="f-pos" value={String(k)} onChange={v => mutate((S, C) => placeMark(S, C, it.id, g, +v))} options={pos} /></label> : null}</div>
+    <p className="hint">This only changes where its row appears. It doesn't add links.</p></>;
 }
 
 // ------------------------------------------------------------------ ticket link
@@ -248,7 +254,7 @@ export function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState
   const hasTk = ['task', 'feat', 'obj', 'ext'].includes(it.type), mo: string[] = [], more: ReactNode[] = [];
   if (hasTk) { more.push(<Frag key="url"><label className="field">Custom ticket link<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></Frag>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('custom ticket link') }
   if (it.type === 'task') { more.push(<Frag key="pin"><label className="field">Pinned to step<NumberField id="f-earliest" data-f="earliest" min={1} value={String(it.earliest || '')} placeholder="Auto" onFocus={beginEdit} onInput={v => { const n = +v; soft(S => { itm(S, id)!.earliest = n > 0 ? Math.floor(n) : null }) }} /></label><p className="hint">Keeps it at this step or later.</p></Frag>); if (it.earliest) mo.push('pinned to step ' + it.earliest) }
-  if (it.type === 'ms' || ext) { more.push(<UnderRow key="under" C={C} it={it} />); if (it.parent) mo.push('shown under ' + (C.lbl[it.parent] || '')) }
+  if (it.type === 'ms' || ext) { more.push(<UnderRow key="under" C={C} it={it} />); if (it.parent) mo.push('shown under ' + (C.lbl[it.parent] || '')); else if (it.after !== undefined) mo.push('shown between objectives') }
   const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="f-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;
   const key = <label className="field">Ticket key<F it={it} f="key" id="f-key" placeholder="e.g. UDM-1031" /></label>, kk = String(it.key || '').trim();
   const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<Select id="f-status" data-f="status" value={val} onChange={v => setStatus(id, v)} options={opts.map(([v, l]) => ({ v, l }))} /></label>;
