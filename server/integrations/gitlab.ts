@@ -134,7 +134,7 @@ export const GitLab: Provider = {
 
   async create(cfg, it) {
     const project = str(or(cfg.project, ""));
-    if (!refKey(project + "#1")) throw new IntError("Set the project for new issues (group/project) in Settings > Integrations > GitLab");
+    if (!refKey(project + "#1")) throw new IntError("Set the project for new issues (group/project) in Settings > Modules & Integrations > GitLab");
     gitAllowed(cfg, project, "GitLab");
     const body: Record<string, unknown> = { title: or(it.title, "Untitled") };
     if (day(it.due)) body.due_date = day(it.due);

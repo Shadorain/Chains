@@ -36,6 +36,8 @@ export const CFG = {
   admins: new Set<string>(),
   /** --timezone: the IANA zone whose date is "today" for everyone. */
   timezone: "UTC",
+  /** --modules-off: module ids (server/modules.ts) locked off; Settings can't turn them on. */
+  modules_off: new Set<string>(),
 };
 
 interface Args {
@@ -58,6 +60,7 @@ interface Args {
   demo_users: boolean;
   admins: string;
   timezone: string;
+  modules_off: string;
 }
 
 interface Opt { flag: string; key: keyof Args | "help"; kind: "str" | "int" | "bool" | "help"; def: string | boolean; help?: string }
@@ -112,6 +115,9 @@ function options(root: string): Opt[] {
     { flag: "--demo-users", key: "demo_users", kind: "bool", def: process.env.PLANNER_DEMO_USERS === "1",
       help: "For review and tests only: act as if a sign-in proxy were in front, and let the page switch between "
         + "sample people. Anyone can act as anyone, so never use it with real data or with --trust-user-header" },
+    { flag: "--modules-off", key: "modules_off", kind: "str", def: env("PLANNER_MODULES_OFF", ""),
+      help: "Comma list of modules to lock off, e.g. calendar: they are hidden for everyone and an admin can't turn "
+        + "them on in Settings. Their data is kept" },
   ];
 }
 

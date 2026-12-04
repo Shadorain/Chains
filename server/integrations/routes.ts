@@ -129,12 +129,12 @@ const WAS: Record<string, string> = { status: "status", assignee: "assignee", du
 
 async function push(prov: Provider, kind: string, pid: string, scope: string, r: { data: string; rev: number }, b: Dict, user: string): Promise<Reply> {
   const row = tx(con => intRow(con, kind));
-  if (!row || !row.enabled) return err(409, `${prov.label} is turned off in Settings > Integrations`);
-  if (!row.can_write) return err(403, `${prov.label} is read only. An admin can allow writing in Settings > Integrations.`);
+  if (!row || !row.enabled) return err(409, `${prov.label} is turned off in Settings > Modules & Integrations`);
+  if (!row.can_write) return err(403, `${prov.label} is read only. An admin can allow writing in Settings > Modules & Integrations.`);
   const changes = or(get(b, "changes"), []), create = or(get(b, "create"), []);
   if (!Array.isArray(changes) || !Array.isArray(create)) throw new BadValue("changes and create must be lists");
   if (create.length && !row.can_create) {
-    return err(403, `Creating ${prov.label} issues is off. An admin can allow it in Settings > Integrations.`);
+    return err(403, `Creating ${prov.label} issues is off. An admin can allow it in Settings > Modules & Integrations.`);
   }
   const cfg = intCfg(row);
   cfg._deadline = now() + CFG.pull_timeout;

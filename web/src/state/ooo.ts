@@ -4,7 +4,7 @@
 import { api, ApiError } from './api';
 import { cell } from './cell';
 import { toast } from './store';
-import { people } from './team';
+import { moduleOn, people } from './team';
 
 /** workdays: the server's count of working days in it (weekends and the team's holidays don't count). */
 export type OooKind = 'ooo' | 'floating';
@@ -32,7 +32,7 @@ let asked = 0;
 /** Load the month picked; a reply to an older request is dropped. */
 export async function loadOoo(): Promise<void> {
   const n = ++asked, me = people.get(), { month, team } = calPick.get();
-  if (!me) { calendar.set(null); return }
+  if (!moduleOn(me, 'calendar')) { calendar.set(null); return }
   if (!month) {
     // Start on the server's this month (its time zone decides today), which loads it.
     const r = await api<CalData>('GET', '/api/ooo');

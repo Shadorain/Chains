@@ -297,6 +297,25 @@ try {
   ok(/^Restored \d+ plans? from the backup\. Team data: Nothing new\.$/.test(E.$('#toast').textContent), 'restoring it on the same server matches instead of duplicating: ' + E.$('#toast').textContent);
   E.close();
 
+  // modules (#181): Mo sees the Calendar switch read only; Ada turns the Calendar off, so Mo's button goes and his open
+  // Calendar leaves for the plan; turning it on again brings back his OOO
+  const openMods = async P => {P.$('#app-set').click(); await settle(); P.$('#ap-tab-int').dispatchEvent(new P.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle()};
+  const blocks = $$('#ooo-grid .ooo-b').length;
+  await openMods(A);
+  ok($('#ap-tab-int').textContent === 'Modules & Integrations' && $('[data-mod=calendar] [data-mon]').disabled, 'Settings has Modules & Integrations, read only for a member');
+  $('#ap-x').click(); await settle();
+  const F = await page('ada@demo.example', html);
+  await openMods(F);
+  F.$('[data-mod=calendar] [data-mon]').click(); await settle();
+  ok(F.$('[data-mod=calendar] [data-mon]').getAttribute('aria-checked') === 'false' && !F.$('#cal-btn'), 'an admin turns the Calendar off in Settings');
+  await A.refresh();
+  ok(!$('#cal-btn') && !$('#calendar') && $('#views'), 'Mo\'s Calendar button goes and his open Calendar leaves for the plan');
+  F.$('[data-mod=calendar] [data-mon]').click(); await settle();
+  F.close();
+  await A.refresh();
+  $('#cal-btn').click(); await settle();
+  ok(blocks > 0 && $$('#ooo-grid .ooo-b').length === blocks, 'turning it on again brings back Mo\'s Calendar with his OOO');
+
   // picking a plan switches back
   $('#plans [data-plan]').click(); await settle();
   ok(!$('#calendar') && $('#views') && !$('#cal-btn').hasAttribute('aria-current'), 'picking a plan in the sidebar switches back to it');

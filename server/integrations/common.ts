@@ -26,7 +26,7 @@ export function allow(cfg: Dict): string[] {
 
 export function needAllow(cfg: Dict, label: string): void {
   if (!allow(cfg).length) {
-    throw new IntError(`No projects are allowed for ${label} yet. An admin sets them in Settings > Integrations.`);
+    throw new IntError(`No projects are allowed for ${label} yet. An admin sets them in Settings > Modules & Integrations.`);
   }
 }
 

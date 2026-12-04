@@ -5,6 +5,7 @@
 import type { Database } from "bun:sqlite";
 import { can, canSetPlanTeam, isListedAdmin, ROLES, type Person, type Role } from "./access";
 import { lastChangedBy, logTeamChange, routeChanges } from "./changes";
+import { modulesJson } from "./modules";
 import { CFG } from "./config";
 import { head, lower, now, strip, type Dict } from "./compat";
 import { err, type Reply } from "./routes";
@@ -126,7 +127,7 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
   if (p[0] === "me" && p.length === 1 && method === "GET") {
     if (!me) return [{ signin: false, person: null, team: null }, 200];
     const t = me.team_id === null ? null : teamById(con, me.team_id);
-    return [{ signin: true, person: personJson(me, me), team: t && teamJson(con, me, t), can_create_team: me.role === "admin" }, 200];
+    return [{ signin: true, person: personJson(me, me), team: t && teamJson(con, me, t), can_create_team: me.role === "admin", modules: modulesJson(con) }, 200];
   }
   if (!me) return err(404, "People and teams need a sign-in proxy (--trust-user-header)");
   const changes = routeChanges(method, p, q, con, me, pid => { const x = personById(con, pid); return x ? display(x) : "someone"; });
