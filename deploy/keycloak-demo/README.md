@@ -36,6 +36,22 @@ deploy/keycloak-demo/start.sh
 The first start takes a minute or two (Keycloak's image is about 500 MB). It
 prints `Ready` when everything answers.
 
+To let others try it from their own machines, give the name they reach this
+one by, such as its Tailscale name or a LAN name:
+
+```sh
+deploy/keycloak-demo/start.sh --host mac.example.ts.net
+```
+
+Then everyone opens `http://<that name>:4180` instead of localhost, ports 4180
+and 8180 must be open to them, and Chains still listens only on this machine.
+Changing the name restarts Keycloak from scratch (the realm is set up again).
+
+If a port is already taken, `start.sh` says so; pick others with
+`PROXY_PORT=4280 KC_PORT=8280 CHAINS_PORT=8095 deploy/keycloak-demo/start.sh`
+(browsers refuse some ports, such as 4190, so stick to ones like these).
+The sign-in page is then on `PROXY_PORT` instead of 4180.
+
 ## Sign in and try it
 
 Open http://localhost:4180. It sends you to Keycloak; sign in as one of these:
