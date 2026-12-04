@@ -178,6 +178,7 @@ describe("SeparateServerTest", () => {
         [[], { PLANNER_TZ: "Pacific/Pago_Pago" }, "Pacific/Pago_Pago"],
         [["--timezone", "Pacific/Kiritimati"], { PLANNER_TZ: "Pacific/Pago_Pago" }, "Pacific/Kiritimati"],
         [[], { PLANNER_TZ: "", TZ: "Asia/Tokyo" }, "Asia/Tokyo"], // default: the machine's zone
+        [["--timezone", "utc"], {}, "UTC"], // reported by its canonical name
       ] as [string[], Record<string, string>, string][]) {
         const srv = await startServer(join(tmp, tz.replace("/", "-")), args, env);
         try {

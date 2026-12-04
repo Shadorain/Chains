@@ -1,7 +1,7 @@
 // Settings shared by every module (the original server's CFG and constants) and the command line, which keeps argparse's
 // flags, PLANNER_* defaults, abbreviations and error wording.
 import { join } from "node:path";
-import { isTimeZone, localTimeZone } from "../shared/dates";
+import { isTimeZone } from "../shared/dates";
 import { pyInt, repr, strip } from "./py";
 
 export const VERSION = "1.0.0";
@@ -173,7 +173,8 @@ export function parseArgs(argv: string[], root: string): Args {
   if (tz && !isTimeZone(tz)) {
     fail(opts, `argument --timezone: unknown time zone ${repr(tz)} (use an IANA name such as America/New_York, or UTC)`);
   }
-  out.timezone = tz || localTimeZone();
+  // The canonical name (utc → UTC, US/Eastern stays itself); with none, this machine's zone.
+  out.timezone = new Intl.DateTimeFormat("en-US", { timeZone: tz || undefined }).resolvedOptions().timeZone;
   return out as unknown as Args;
 }
 
