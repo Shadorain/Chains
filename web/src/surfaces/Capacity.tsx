@@ -116,6 +116,7 @@ function SprintForm({ sprint, team, last, today, onClose }: { sprint: Sprint | n
   const [name, setName] = useState(sprint?.name ?? (n ? last.name.replace(/\d+\s*$/, String(+n[1]! + 1)) : 'Sprint 1'));
   const [start, setStart] = useState(sprint?.start ?? start0), [end, setEnd] = useState(sprint?.end ?? addDays(start0, 11));
   const [err, setErr] = useState(''), [busy, setBusy] = useState(false), ov = overridesOf(holidayYears.use());
+  const [first] = useState({ name, start, end }), dirty = name !== first.name || start !== first.start || end !== first.end;
   const run = async (f: () => Promise<void>) => {
     setBusy(true); setErr('');
     try { await f(); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
@@ -125,7 +126,7 @@ function SprintForm({ sprint, team, last, today, onClose }: { sprint: Sprint | n
     const f = { name: name.trim(), start, end };
     void run(() => (sprint ? editSprint(sprint, f) : addSprint(team, f)));
   };
-  return <DialogShell open onClose={onClose} className="ooo-dlg" id="sp-dlg" labelledBy="sp-h">
+  return <DialogShell open onClose={onClose} className="ooo-dlg" id="sp-dlg" labelledBy="sp-h" dismiss="form" dirty={dirty}>
     <h2 id="sp-h">{sprint ? `Change ${sprint.name}` : 'Add sprint'}</h2>
     <form onSubmit={e => { e.preventDefault(); save() }}>
       <label className="field">Name<input id="sp-name" maxLength={80} value={name} onChange={e => setName(e.target.value)} /></label>

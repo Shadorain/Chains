@@ -7,8 +7,9 @@ import { lower } from "./compat";
 export type Role = "admin" | "pm" | "member";
 export const ROLES: readonly Role[] = ["admin", "pm", "member"];
 
-/** A signed-in person, as stored in people. */
-export interface Person { id: number; login: string; name: string; proxy_name: string; team_id: number | null; role: Role; ext_id: string | null; created: number; rev: number; floating_allowance: number | null }
+/** A signed-in person, as stored in people. last_seen: their last sign-in (#212), null before it was kept; groups: the
+ * JSON list of groups their last sign-in sent, null without --groups-header. */
+export interface Person { id: number; login: string; name: string; proxy_name: string; team_id: number | null; role: Role; ext_id: string | null; created: number; rev: number; floating_allowance: number | null; last_seen: number | null; groups: string | null }
 
 /** What a change needs:
  * - "self": the person the record belongs to, their team's PM, or an admin;

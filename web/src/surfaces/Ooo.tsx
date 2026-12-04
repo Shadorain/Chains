@@ -195,6 +195,7 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
   const [specs, setSpecs] = useState<Record<string, DaySpec>>(() => Object.fromEntries((form.entry?.days ?? []).map(d => [d.day, d])));
   const [all, setAll] = useState<DayType>(() => { const t = form.entry?.days[0]?.type; return t && form.entry!.days.every(d => d.type === t) ? t : 'pto' });
   const [note, setNote] = useState(form.entry?.note ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const dirty = Object.keys(specs).length !== (form.entry?.days.length ?? 0) || (form.entry ? false : all !== 'pto') || person !== form.person || start !== form.start || end !== form.end || note !== (form.entry?.note ?? '');
   const who = ps.find(p => p.id === person)?.name ?? '', ov = overridesOf(holidayYears.use());
   const ok = !!start && !!end && end >= start && dayNum(end)! - dayNum(start)! < 366;
   // The person's own holidays (#208): a federal holiday they worked is a working day for them.
@@ -225,7 +226,7 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
     <Segmented aria-label={`${label}, type`} attr="data-type" className="ooo-type" value={d.type} onPick={t => pick(d.day, t)} choices={TYPE_CHOICES} />
     {d.type === 'ooo' ? <Away d={d} label={label} set={setDay} usePto={() => pick(d.day, 'pto')} /> : null}
   </>;
-  return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h">
+  return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h" dismiss="form" dirty={dirty}>
     <h2 id="ooo-h">{title}</h2>
     <form onSubmit={e => { e.preventDefault(); save() }}>
       {!form.entry && ps.length > 1 ? <label className="field">Who<Select id="ooo-who" value={String(person)} onChange={v => setPerson(+v)} options={ps.map(p => ({ v: String(p.id), l: p.name }))} /></label> : null}
