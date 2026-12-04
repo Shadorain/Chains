@@ -147,7 +147,8 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
    the --edge border, keyboard or pointer focus draws --focus, disabled sits on --pane, :user-invalid or aria-invalid
    turns the border red. A Select (.sel, ui/fields.tsx) is a button drawn as a field with the sprite's chevron (--chev);
    its list is a .menu (.sel-m) of options, the chosen one ticked. A NumberField (.numf) is a text input between − and +
-   buttons the field's height (the tall --ctl on touch screens). Date pickers are themed.
+   buttons the field's height (the tall --ctl on touch screens). A DateField (.datef) is a text input with clear and
+   calendar buttons inside its right edge; its calendar is a .menu (.dcal) of day cells, today ringed, the date filled.
    .field is the label wrapping a control (the words above it); a .hint paragraph follows it, .ferr inside a hint names
    a problem. .two puts two fields side by side; .w2 pairs its two children when the panel is wide, and two .two rows
    inside make one row of four. */
@@ -182,10 +183,26 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .numf-b:hover:not(:disabled){border-color:var(--mute);color:var(--ink)}
 .numf-b:disabled{border-color:var(--hair);color:var(--hair);cursor:not-allowed}
 @media(pointer:coarse){.numf,.numf>input{--fh:var(--ctl)}}
-:where(input[type=date]){height:var(--fh);line-height:calc(var(--fh) - 2px)}
-:where(input[type=date])::-webkit-datetime-edit{padding:0;line-height:inherit}
-:where(input[type=date])::-webkit-calendar-picker-indicator{margin:0 calc(-1*var(--s1)) 0 var(--s2);padding:var(--s1);border-radius:var(--r-1);opacity:.6;cursor:pointer}
-:where(input[type=date])::-webkit-calendar-picker-indicator:hover{opacity:1;background-color:var(--hover)}
+.datef{--db:var(--ctl-xs);display:flex;align-items:center;position:relative}
+.datef>input{flex:1;min-width:0;padding-right:calc(var(--s2) + 2*var(--db))}
+.datef-b{position:absolute;right:var(--s1);display:grid;place-items:center;width:var(--db);height:var(--db);padding:0;border:0;border-radius:var(--r-1);background:none;color:var(--mute);cursor:pointer}
+.datef-b:not(:last-child){right:calc(var(--s1) + var(--db))}
+.datef-b:hover:not(:disabled){background:var(--hover);color:var(--ink)}
+.datef-b:disabled{cursor:not-allowed}
+.dcal{min-width:0;width:max-content;padding:var(--s3)}
+.dcal-hd{display:flex;align-items:center;justify-content:space-between;gap:var(--s2);margin-bottom:var(--s2)}
+.dcal-hd h3{margin:0;font-size:var(--t-md);font-weight:var(--w-bold)}
+.dcal table{border-collapse:collapse}
+.dcal th{width:var(--ctl-sm);padding:0 0 var(--s1);color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-medium);text-align:center}
+.dcal td{width:var(--ctl-sm);height:var(--ctl-sm);padding:0;border-radius:var(--r-2);text-align:center;font-size:var(--t-sm);font-variant-numeric:tabular-nums;cursor:pointer}
+.dcal td:hover{background:var(--hover)}
+.dcal td:focus-visible{outline:var(--focus);outline-offset:-2px}
+.dcal td.out{color:var(--mute)}
+.dcal td.tdy{box-shadow:inset 0 0 0 1px var(--accent-line);color:var(--accent);font-weight:var(--w-bold)}
+.dcal td[aria-selected=true]{background:var(--solid);color:var(--on-solid)}
+.dcal td[aria-disabled=true]{color:var(--hair);cursor:not-allowed;background:none}
+.dcal-ft{display:flex;justify-content:flex-end;margin-top:var(--s2)}
+@media(pointer:coarse){.datef{--db:var(--ctl-sm)}.dcal th,.dcal td{width:var(--ctl)}.dcal td{height:var(--ctl)}}
 :where(input[type=search])::-webkit-search-cancel-button{opacity:.6;cursor:pointer}
 /* Checkbox (.ck, a Radix button with role=checkbox, ui/fields.tsx) and radio: the same --edge border, the accent when on,
    with the sprite's check (or a dot) in --onfill. */
@@ -202,7 +219,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 :where(input[type=file])::file-selector-button{min-height:var(--ctl);margin-right:var(--s3);padding:0 var(--s4);border:1px solid var(--hair);border-radius:var(--r-2);background:var(--bg);color:var(--ink);font:inherit;font-size:var(--t-md);font-weight:var(--w-medium);cursor:pointer}
 :where(input[type=file])::file-selector-button:hover{background:var(--chrome)}
 .field{display:block;margin-top:var(--s4);color:var(--ink);font-size:var(--t-sm);font-weight:var(--w-medium)}
-:is(.field,.drow label)>:is(input,.sel,.numf,textarea){margin-top:var(--s2)}
+:is(.field,.drow label)>:is(input,.sel,.numf,.datef,textarea){margin-top:var(--s2)}
 .field #f-name{min-height:40px;font-size:var(--t-lg);font-weight:var(--w-bold)}
 .ferr{color:var(--red);font-weight:var(--w-medium)}
 /* A search field: the sprite's search icon inside the box (.srch wraps the input). */

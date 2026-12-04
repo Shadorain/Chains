@@ -5,6 +5,7 @@ import { mutate } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { LiveSync } from './Sync';
 import { PanelHeader } from '../ui/controls';
+import { DateField } from '../ui/DateField';
 import { NumberField, Select } from '../ui/fields';
 import { CommitInput, J } from './edparts';
 import { closeEditor } from './Editor';
@@ -18,7 +19,7 @@ export function PlanSettings({ S, openSettings }: { S: Plan; openSettings: () =>
     <PanelHeader title="Plan settings" close={{ label: 'Close plan settings', 'data-act': 'close', onClick: closeEditor }} />
     <p className="dsay scope"><Ico n="info" /><span>{'These settings apply to everyone who uses this plan. Your name, theme and map preferences are in '}<button className="lnk inl" data-appset="" onClick={openSettings}>Settings</button>{' at the bottom of the sidebar.'}</span></p>
     <p className="dsay">Late starts, overdue work and risks are worked out as of the status date.</p>
-    <label className="field">Status date{S.cal.asof ? null : <span className="muted">{` · blank, so it uses today (${fd(dn(todayIso())!)})`}</span>}<CommitInput id="c-asof" data-cf="asof" type="date" value={S.cal.asof} onCommit={v => set(S => { S.cal.asof = okd(v) })} /></label>
+    <DateField label={<>Status date{S.cal.asof ? null : <span className="muted">{` · blank, so it uses today (${fd(dn(todayIso())!)})`}</span>}</>} id="c-asof" data-cf="asof" value={S.cal.asof} placeholder="Today" onCommit={v => set(S => { S.cal.asof = okd(v) })} />
     <p className="hint">{S.cal.asof ? <button className="lnk" data-act="asof-today" onClick={() => { set(S => { S.cal.asof = '' }); document.getElementById('c-asof')?.focus() }}>Use today instead</button> : 'Leave it blank to follow today\'s date.'}</p>
     <label className="field">Item IDs<Select id="c-ids" data-pf="itemIds" value={k ? 'key' : 'outline'} onChange={v => set(S => { S.itemIds = v === 'key' ? 'key' : 'outline' })} options={[{ v: 'outline', l: 'Outline numbers (1.2.3)' }, { v: 'key', l: 'Ticket keys (UDM-123)' }]} /></label>
     <p className="hint">With ticket keys, features and tasks show their ticket key in place of the outline number. Ones without a key keep their number. Objectives, milestones and external items always keep theirs.</p>

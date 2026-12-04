@@ -11,6 +11,7 @@ import { GNMIN, gnMax, gnWidth, setGnW, sizes, useSizes } from '../state/sizes';
 import { editView, mutate, pollBusyWhen, store, toast } from '../state/store';
 import { openItem } from './QuickEdit';
 import { mselRange } from './Bulk';
+import { DateField, readDate } from '../ui/DateField';
 import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Fcs, KindGlyph, Tk } from './rowbits';
@@ -217,7 +218,11 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
       onListKeyDown={e => { if (e.key === 'Enter') mv.current = [1, 0]; else if (e.key === 'Tab') { e.preventDefault(); commit([0, e.shiftKey ? -1 : 1]) } }}
       value={val} onChange={v => { setVal(v); commit(mv.current, v) }} options={opts.map(([v, l]) => ({ v, l }))} />;
   }
-  if (col.d) return <input {...p} type="date" value={val} onChange={e => setVal(e.target.value)} />;
+  // Opening the calendar moves focus out of the input but not out of the cell; a picked day commits at once. Enter and
+  // Tab take the text as the drawer would (12/5/26, Dec 9); text that isn't a date leaves the cell as it was.
+  if (col.d) return <DateField {...p} value={val} onChange={setVal} onCommit={v => commit(null, v)} clearable={false}
+    onKeyDown={e => { if (e.key === 'Enter' || e.key === 'Tab') { const v = readDate(e.currentTarget.value, false); if (v !== null) cur.current = v } key(e) }}
+    onBlur={e => { if (!e.currentTarget.parentElement!.contains(e.relatedTarget)) commit(null) }} />;
   return <input {...p} type="text" value={val} onChange={e => setVal(e.target.value)} {...(k === 'prio' ? { inputMode: 'numeric' as const, placeholder: 'Not prioritized' } : k === 'deps' ? { placeholder: 'e.g. 1.2.2, X3 SS+1, UDM-1031' } : {})} />;
 }
 

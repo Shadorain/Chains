@@ -953,8 +953,14 @@ try {
       ok(!$('.sel-m') && cell('1.1.3', 'status').textContent.includes('Done') && $('#gridv td.sel')?.dataset.k === 'status' && $('#gridv td.sel') !== cell('1.1.3', 'status'), 'Enter in a Grid status list picks and moves down a row');
       cell('1.1.3', 'status').dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(40);
       key('Tab'); await sleep(60);
-      ok(!$('.sel-m') && !$('#gridv td.editing') && $('#gridv td.sel')?.dataset.k !== 'status' && d.activeElement?.closest('#gridv'), 'Tab in a Grid status list moves to the next cell')}
-    for (let i = 0; i < 4; i++) $('#undo').click(); await sleep(50);
+      ok(!$('.sel-m') && !$('#gridv td.editing') && $('#gridv td.sel')?.dataset.k !== 'status' && d.activeElement?.closest('#gridv'), 'Tab in a Grid status list moves to the next cell');
+      const dd = cell('1.1.3', 'due'); dd.dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(40);
+      const di = dd.querySelector('input'); setVal(di, '12/5/26'); di.dispatchEvent(new w.Event('input', {bubbles: true})); di.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); await sleep(40);
+      ok(cell('1.1.3', 'due').textContent === 'Dec 5' && !$('#gridv td.editing'), 'a Grid date cell takes 12/5/26 on Enter');
+      cell('1.1.3', 'due').dispatchEvent(new w.MouseEvent('dblclick', {bubbles: true})); await sleep(40);
+      const d2 = cell('1.1.3', 'due').querySelector('input'); setVal(d2, '2026-02-30'); d2.dispatchEvent(new w.Event('input', {bubbles: true})); d2.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'Enter', bubbles: true, cancelable: true})); await sleep(40);
+      ok(cell('1.1.3', 'due').textContent === 'Dec 5', 'a Grid date cell refuses a day that does not exist')}
+    for (let i = 0; i < 5; i++) $('#undo').click(); await sleep(50);
     ok(cell('1.1.2', 'key') && cell('1.1.3', 'deps').textContent === '1.1.2 FF', 'undo takes the grid edits back one at a time')}
   {const codes = sel => $$(sel).map(r => r.querySelector('.cd, .gcd')?.textContent);
     const g = codes('#gridv tbody tr');
@@ -1314,6 +1320,31 @@ try {
     {const sec = k => $(`#dr details[data-sec=${k}]`);
       ok($('#f-name') && $('#f-status') && $('#f-owner') && $('#f-due') && !$('#f-name').closest('details') && !$('#f-status').closest('details') && !$('#f-due').closest('details'), 'a task\'s name, status, owner and dates sit above its sections');
       ok(sec('det') && !sec('det').open && sec('det').contains($('#f-key')) && sec('det').contains($('#f-prio')) && sec('step').contains($('#dr [data-act=mvr]')) && sec('notes').contains($('#f-notes')), 'ticket key, priority, step buttons and notes sit in collapsed sections');
+      // Dates in the page's current month, so the calendar shows today beside them whatever day the test runs.
+      {const due = () => $('#f-due'), cal = () => due().parentElement.querySelector('[aria-label^="Choose date"]');
+        const until = async c => {for (let i = 0; i < 100 && !c(); i++) await sleep(10)}, p2 = n => String(n).padStart(2, '0');
+        const now = new w.Date(), y = now.getFullYear(), m = now.getMonth() + 1, ym = `${y}-${p2(m)}`;
+        // The day after the 28th, then the same day a month on (kept inside a shorter month).
+        const d1 = new w.Date(y, m - 1, 29), nx = new w.Date(d1.getFullYear(), d1.getMonth() + 1, 1), last = new w.Date(nx.getFullYear(), nx.getMonth() + 1, 0).getDate();
+        const want = `${nx.getFullYear()}-${p2(nx.getMonth() + 1)}-${p2(Math.min(d1.getDate(), last))}`;
+        typeTo(due(), `${m}/24/${y}`); await sleep(20); commit(due(), due().value); await sleep(30);
+        ok(due().value === ym + '-24', `a date typed as ${m}/24/${y} is taken and shown as ${ym}-24`);
+        commit(due(), 'next tuesday-ish'); await sleep(30);
+        ok(due().value === ym + '-24', 'a typed text that is not a date goes back to the last date');
+        commit(due(), `${y}-02-31`); await sleep(30); commit(due(), `${y}-13-45`); await sleep(30);
+        ok(due().value === ym + '-24', 'a day that does not exist (Feb 31, month 13) is refused, not rolled over');
+        commit(due(), 'jan 1'); await sleep(30);
+        ok(due().value === (m === 1 && now.getDate() === 1 ? `${y}-01-01` : `${y + 1}-01-01`), 'a date typed without a year is the next time that day comes');
+        commit(due(), `${m}/24/${y}`); await sleep(30);
+        cal().click(); await until(() => d.activeElement?.closest?.('.dcal'));
+        ok($('.dcal [role=grid]') && $('.dcal td[aria-selected=true]')?.dataset.date === ym + '-24' && d.activeElement === $(`.dcal td[data-date="${ym}-24"]`) && $('.dcal td.tdy')?.getAttribute('aria-current') === 'date'
+          && $$('.dcal th').map(t => t.textContent).join() === 'Mo,Tu,We,Th,Fr,Sa,Su', 'the calendar opens on the date, focused, weeks starting Monday, today marked');
+        $(`.dcal td[data-date="${ym}-28"]`).click(); await until(() => !$('.dcal') && d.activeElement === due());
+        ok(due().value === ym + '-28' && !$('.dcal') && d.activeElement === due(), 'clicking a day picks it, closes the calendar and returns to the field');
+        cal().click(); await until(() => d.activeElement?.closest?.('.dcal')); key('ArrowRight'); await sleep(10); key('PageDown'); await sleep(10); key('Enter'); await until(() => !$('.dcal'));
+        ok(due().value === want, 'arrow keys and PageDown move through the calendar and Enter picks');
+        due().parentElement.querySelector('[aria-label="Clear date"]').click(); await sleep(30);
+        ok(due().value === '' && !due().parentElement.querySelector('[aria-label="Clear date"]'), 'the clear button empties the date')}
       sec('det').open = true; sec('det').dispatchEvent(new w.Event('toggle')); $('#dr [data-act=close]').click(); await sleep(30);
       await addTask();
       ok(sec('det').open && JSON.parse(w.localStorage.getItem('planner.edsec')).det === true, 'an editor section stays open for this viewer');
