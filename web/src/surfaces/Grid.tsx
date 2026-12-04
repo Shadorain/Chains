@@ -44,15 +44,15 @@ addEventListener('pointercancel', () => gnEnd(true));
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && gn) { e.preventDefault(); e.stopImmediatePropagation(); gnEnd(true) } }, { capture: true });
 hsBusyWhen(() => !!gn); pollBusyWhen(() => !!gn);
 // Pressing a cell and dragging (#192) keeps the plus cursor until release: html.gtdrag sets it on every element with
-// !important and turns off text selection, so the cursor no longer follows whatever is under the pointer (read-only
-// cells, the row number, links, borders, text, or past the Grid).
+// !important, so the cursor no longer follows whatever is under the pointer (read-only cells, the row number, links,
+// borders, selected text, or past the Grid). Text still selects for copying; dragstart is blocked on #gridv.
 const gtEnd = () => document.documentElement.classList.remove('gtdrag');
 addEventListener('pointerup', gtEnd); addEventListener('pointercancel', gtEnd); addEventListener('blur', gtEnd);
 function gtDown(e: RPointerEvent) {
   if (e.button !== 0 || e.pointerType === 'touch') return;
   const tg = e.target as HTMLElement, td = tg.closest('td[data-k]');
   if (!td || td.classList.contains('editing') || tg.closest('a[href],input,select,textarea,button')) return;
-  document.getSelection()?.removeAllRanges(); document.documentElement.classList.add('gtdrag');
+  document.documentElement.classList.add('gtdrag');
 }
 function NameEdge({ w, W }: { w: number; W: number }) {
   const down = (e: RPointerEvent) => {
