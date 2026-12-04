@@ -4,7 +4,7 @@ import { CFG } from "../config";
 import { secretToken, setSecretToken, tx } from "../db";
 import { clip, KIND, lookup, s, STATUS } from "../diff";
 import { logChange, text } from "../plans";
-import type { Reply } from "../routes";
+import { err, type Reply } from "../routes";
 import { ADMIN_WINDOW, adminCheck } from "../security";
 import { capitalize, dumps, get, hkey, isDict, loads, now, or, str, strip, truthy, ValueErr, type Dict, type PyVal } from "../py";
 import type { Provider } from "./common";
@@ -12,7 +12,6 @@ import { IntError } from "./http";
 import { INT_INTERVALS, INT_KINDS, intCfg, intEffective, intPublic, intRow, intSettings } from "./registry";
 import { INT_SCOPES, intLinks, intPrune, intPull, intState } from "./sync";
 
-const err = (code: number, msg: string, extra: Dict = {}): Reply => [{ error: msg, ...extra }, code];
 const unexpected = (kind: string, e: unknown) =>
   process.stderr.write(`integration ${kind}: unexpected reply (${(e as Error)?.constructor?.name ?? "Error"})\n`);
 

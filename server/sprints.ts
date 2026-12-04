@@ -12,7 +12,7 @@ import { CFG } from "./config";
 import { BY_NAME, display, personById, stale } from "./people";
 import { head, now, strip, type Dict } from "./py";
 import { teamHolidays } from "./holidays";
-import type { Reply } from "./routes";
+import { dateArg, err, type Reply } from "./routes";
 
 // "end" is an SQL keyword, so it is quoted wherever it is named.
 export const SPRINTS_SCHEMA = `
@@ -35,7 +35,6 @@ CREATE TABLE IF NOT EXISTS capacity_ack(
 interface SprintRow { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; created: number; updated: number; rev: number }
 interface CapRow { sprint_id: number; person_id: number; planned_sp: number | null; base_sp: number | null; completed_sp: number | null; ext_id: string | null; updated_by: number | null; updated: number; rev: number }
 
-const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 const NOT_ALLOWED = "Only an admin or the team's PM can change sprints and story points";
 /** The longest a sprint may run. */
 const MAX_DAYS = 120;
@@ -70,10 +69,6 @@ function spArg(v: unknown, what: string, nullable: boolean): number | null | Rep
 function extArg(v: unknown, what: string): string | null | Reply {
   if (v === null || v === "") return null;
   return typeof v === "string" && v.length <= 64 ? strip(v) || null : err(400, `${what} must be text, at most 64 characters`);
-}
-
-function dateArg(v: unknown, what: string): string | Reply {
-  return typeof v === "string" && dayNum(v) !== null ? v : err(400, `${what} must be a date, YYYY-MM-DD`);
 }
 
 interface SprintFields { name: string; start: string; end: string; ext_id: string | null; board_id: string | null }

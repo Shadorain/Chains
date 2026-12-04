@@ -12,7 +12,7 @@ import { CFG } from "./config";
 import { teamHolidays } from "./holidays";
 import { display, personById } from "./people";
 import { now, type Dict } from "./py";
-import type { Reply } from "./routes";
+import { err, type Reply } from "./routes";
 
 /** Server-wide settings shared by every team, one row per key. */
 export const SETTINGS_SCHEMA = `
@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS team_settings(key TEXT PRIMARY KEY, value TEXT NOT NU
 const MAX = 50;
 const DEFAULT_KEY = "floating_default";
 
-const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 const days = (n: number) => `${n} floating ${n === 1 ? "holiday" : "holidays"}`;
 
 /** The allowance everyone gets per year, unless their own is set; 0 when no admin has set one. */
