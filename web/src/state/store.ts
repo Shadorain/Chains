@@ -216,6 +216,11 @@ export async function conflictKeep() { set({ conflict: null }); await flush(true
 addEventListener('beforeunload', e => { if (state.cur && JSON.stringify(state.plan.S) !== lastSaved) { void flush(); e.preventDefault() } });
 /** Import restoring a backup: the plan list again from the server. */
 export async function reloadPlans() { set({ plans: await db.list(false) }) }
+/** Behind a sign-in: put the open plan in a team, or none (#102). Saved at once; not a plan edit, so not in Undo. */
+export async function setPlanTeam(team: number | null) {
+  const id = state.cur?.id; if (!id) return;
+  try { const p = await db.patch(id, { team }); set({ plans: state.plans.map(x => x.id === id ? { ...x, team: p.team ?? null } : x) }) } catch (e) { toast((e as Error).message) }
+}
 /** History > Restore: the server's restored plan replaces S, and the plan before it stays in Undo. */
 export function restored(data: unknown, rev: number) {
   histPush(JSON.stringify(state.plan.S));

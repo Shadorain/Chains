@@ -3,6 +3,7 @@ import { Database } from "bun:sqlite";
 import { chmodSync, closeSync, mkdirSync, openSync, readFileSync, renameSync, writeSync } from "node:fs";
 import { join } from "node:path";
 import { CFG } from "./config";
+import { PEOPLE_SCHEMA } from "./people";
 import { dumps, truthy, type Dict } from "./py";
 
 const SCHEMA = `
@@ -130,9 +131,13 @@ export function initDb(): boolean {
   c.transaction(() => {
     c.run(SCHEMA);
     c.run(INT_SCHEMA);
+    c.run(PEOPLE_SCHEMA);
     // When a version row was first made, so autosave merging can't slide forever.
     const cols = c.query("PRAGMA table_info(versions)").all() as { name: string }[];
     if (!cols.some(x => x.name === "created")) c.run("ALTER TABLE versions ADD COLUMN created REAL");
+    // A plan's optional team (#102): a column, not a plan field, so restoring an old version keeps the plan's team.
+    const pcols = c.query("PRAGMA table_info(plans)").all() as { name: string }[];
+    if (!pcols.some(x => x.name === "team_id")) c.run("ALTER TABLE plans ADD COLUMN team_id INTEGER REFERENCES teams(id) ON DELETE SET NULL");
     old = {};
     for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
       old[r.id] = r.token;

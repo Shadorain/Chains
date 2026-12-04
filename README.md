@@ -69,6 +69,7 @@ variable too. `--help` lists them.
 | `--timezone` | `PLANNER_TZ` | *(this machine's)* | The time zone that decides what today is, for everyone, so people in other zones see the same day. An IANA name such as `America/New_York` or `UTC`; an unknown name stops the server |
 | `--trust-user-header` | `PLANNER_USER_HEADER` | *(none)* | Take each person's name from this header, set by a sign-in proxy (such as `Remote-User`), instead of *Your name*. See *Sign-in through a proxy* |
 | `--users` | `PLANNER_USERS` | *(none)* | With `--trust-user-header`: a JSON file that gives sign-in names a display name |
+| `--admins` | `PLANNER_ADMINS` | *(none)* | With a sign-in: comma list of sign-in ids that are always admins of people and teams, such as `alice@agency.mil,bob@agency.mil`. See *People and teams* |
 | `--demo-users` | `PLANNER_DEMO_USERS=1` | off | For review and tests only: switch between sample people without a sign-in proxy. See *Demo sign-in* |
 
 ## Run it in Docker
@@ -367,6 +368,26 @@ Sign-in names are shown as the proxy sends them. To show `alex@agency.mil` as
 person; capitals in the sign-in name don't matter, and anyone not listed keeps
 their sign-in name. Restart the server after changing the file.
 
+### People and teams
+
+Behind a sign-in proxy (or with *Demo sign-in*), everyone who signs in is added
+to a people list, at first with no team; until they're on one, the sidebar
+says *Ask your PM to add you to a team*. *Settings > People & teams* lists the
+teams, with how many people each has, and everyone's team and role.
+
+- **Admins** add, rename and delete teams and change anyone. Start the server
+  with `--admins alice@agency.mil,bob@agency.mil` (or `PLANNER_ADMINS`) so a
+  new server has its first admins; listed people stay admins.
+- **PMs** manage their own team: add people who have no team yet, remove them,
+  set their display name and make them PM or Member, and rename the team.
+- **Members** can change their own display name. The display name is shown
+  everywhere, History included, instead of the sign-in id.
+
+Each person is in one team. A plan can belong to a team (*Plan settings >
+Team*); your team's plans come first in the sidebar. That doesn't stop anyone
+from opening a plan. The server checks every change, whatever the page shows.
+Without a sign-in, none of this appears.
+
 ```json
 {"alex@agency.mil": "Alex Kim", "sam@agency.mil": "Sam Ortiz"}
 ```
@@ -476,7 +497,7 @@ non-integer `base_rev` gets 400.
 | POST | `/api/plans` | Create `{name, data}` or copy `{copy_from}` |
 | GET | `/api/plans/{id}` | Plan with data and `rev` |
 | PUT | `/api/plans/{id}` | Save `{data, base_rev}`; 409 `{rev, updated, updated_by}` if someone saved first. If only view state changed (tab, collapsed rows, timeline), it is kept without a new rev or version and the reply is `{rev, updated, unchanged: true}`, where `rev` is your `base_rev` |
-| PATCH | `/api/plans/{id}` | `{name}` or `{archived: true/false}` |
+| PATCH | `/api/plans/{id}` | `{name}`, `{archived: true/false}` or, behind a sign-in, `{team: id or null}` |
 | DELETE | `/api/plans/{id}` | Delete an archived plan for good |
 | GET | `/api/plans/{id}/versions` | Version list |
 | POST | `/api/plans/{id}/versions` | Named version `{note, base_rev}`; 409 if `base_rev` is given and stale |
@@ -484,6 +505,11 @@ non-integer `base_rev` gets 400.
 | POST | `/api/plans/{id}/restore` | Restore `{version_id}` |
 | GET | `/api/plans/{id}/changes?item=&limit=&before=` | Change log |
 | GET | `/api/export` | Every plan, for backup |
+| GET | `/api/me` | Behind a sign-in: `{signin: true, person, team, can_create_team}`; without one `{signin: false, person: null, team: null}` |
+| GET | `/api/people` | Behind a sign-in: everyone who has signed in, `{id, login, name, team_id, role, ext_id, created, can}`; `can` lists what you may change (`name`, `team`, `role`). 404 without a sign-in |
+| PATCH | `/api/people/{id}` | `{name, team_id, role}` (any of them); 403 when your role doesn't allow it |
+| GET / POST | `/api/teams` | Behind a sign-in: teams `{id, name, size, ext_id, created, can}` / add one `{name}` (admins) |
+| PATCH / DELETE | `/api/teams/{id}` | Rename `{name}` (its PM or an admin) / delete (admins); its people and plans are left with no team |
 | GET | `/api/integrations` | `{enabled, admin, admin_ok, admin_locked, admin_from, items}`: `admin_from` is `flag`, `file` or `env`, where the admin token was set; `admin_locked` is true while this computer is locked out after too many wrong tokens (a settings PUT then gets 429); each tracker's settings (with `deployment`, `deployments`) and `has_token`, never the token |
 | PUT | `/api/integrations/{kind}` | Save settings (`enabled`, `deployment` `cloud`/`server`, `base_url`, `email`, `token`, `can_write`, `can_create`, `interval`, …); needs `X-Admin-Token`. Cloud refuses `insecure`, `allow_http` and `ca_file` |
 | POST | `/api/integrations/{kind}/test` | Try the saved settings; 409 while the integration is off |

@@ -122,6 +122,9 @@ async function main(): Promise<void> {
     CFG.user_header = DEMO_HEADER;
     for (const p of DEMO_PEOPLE) CFG.users.set(lower(p.id), p.name);
   }
+  const admins = a.admins.split(",").map(x => lower(strip(x))).filter(x => x);
+  if (admins.length && !CFG.user_header) exit("--admins names people by their sign-in id, so it needs --trust-user-header (or --demo-users).");
+  CFG.admins = new Set(admins);
   if (a.users) {
     if (!hdr) exit("--users maps sign-in names to display names, so it needs --trust-user-header too.");
     let names: unknown;

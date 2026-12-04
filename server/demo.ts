@@ -26,11 +26,18 @@ export const DEMO_PEOPLE: readonly DemoPerson[] = [
 interface SeedStep { key: string; run: (con: Database) => void }
 
 // Later tickets append steps here, never edit or reorder ones that shipped: a database seeded by an older build gets
-// only the new steps on its next start. #102 adds a step writing DEMO_PEOPLE and DEMO_TEAM as rows; #103 and #105
-// add sample OOO and sprints for those people.
+// only the new steps on its next start. #103 and #105 add sample OOO and sprints for these people.
 const STEPS: SeedStep[] = [
-  // People and teams have no tables yet (#102); this marks the sample team as set up.
+  // People and teams had no tables yet when this shipped (#134); "people" below writes them.
   { key: "team", run: () => {} },
+  // DEMO_PEOPLE and DEMO_TEAM as rows, with their roles (#102). Someone who already signed in keeps their row.
+  { key: "people", run: con => {
+    const ts = now();
+    con.query("INSERT INTO teams(name, created) VALUES (?, ?) ON CONFLICT(name) DO NOTHING").run(DEMO_TEAM, ts);
+    const team = (con.query("SELECT id FROM teams WHERE name=?").get(DEMO_TEAM) as { id: number }).id;
+    const add = con.query("INSERT INTO people(login, name, team_id, role, created) VALUES (?, ?, ?, ?, ?) ON CONFLICT(login) DO NOTHING");
+    for (const p of DEMO_PEOPLE) add.run(p.id, p.name, p.team === null ? null : team, p.role, ts);
+  } },
 ];
 
 /** Run the seed steps this database hasn't had yet, in one transaction. Returns the keys it ran. */

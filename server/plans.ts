@@ -43,11 +43,13 @@ export function rev(v: unknown): number {
   return v;
 }
 
-export interface PlanRow { id: string; name: string; created: number; updated: number; updated_by: string; rev: number; archived: number; data: string }
+export interface PlanRow { id: string; name: string; created: number; updated: number; updated_by: string; rev: number; archived: number; data: string; team_id: number | null }
 
 export function planRow(r: PlanRow, withData = false): Dict {
   const p: Dict = { id: r.id, name: r.name, created: r.created, updated: r.updated, updated_by: r.updated_by, rev: r.rev,
     archived: !!r.archived };
+  // A plan's optional team (#102, decision 63) only exists behind a sign-in.
+  if (CFG.user_header) p.team = r.team_id;
   if (withData) p.data = loads(r.data);
   return p;
 }

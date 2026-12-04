@@ -28,6 +28,8 @@ export const CFG = {
   users: new Map<string, string>(),
   /** --demo-users: user_header is the page's X-Demo-User, and only the sample people's ids are accepted. */
   demo: false,
+  /** --admins: lower-cased sign-in ids that are always admins of people and teams. */
+  admins: new Set<string>(),
   /** --timezone: the IANA zone whose date is "today" for everyone. */
   timezone: "UTC",
 };
@@ -48,6 +50,7 @@ export interface Args {
   trust_user_header: string;
   users: string;
   demo_users: boolean;
+  admins: string;
   timezone: string;
 }
 
@@ -91,6 +94,9 @@ function options(root: string): Opt[] {
     { flag: "--users", key: "users", kind: "str", def: env("PLANNER_USERS", ""),
       help: "With --trust-user-header: a JSON file of sign-in names to display names, "
         + "{\"alex@agency.mil\": \"Alex Kim\"}; anyone not in it is shown by their sign-in name" },
+    { flag: "--admins", key: "admins", kind: "str", def: env("PLANNER_ADMINS", ""),
+      help: "With --trust-user-header: comma list of sign-in ids that are admins of people and teams, "
+        + "e.g. alice@agency.mil,bob@agency.mil, so a new server can be set up" },
     { flag: "--demo-users", key: "demo_users", kind: "bool", def: process.env.PLANNER_DEMO_USERS === "1",
       help: "For review and tests only: act as if a sign-in proxy were in front, and let the page switch between "
         + "sample people. Anyone can act as anyone, so never use it with real data or with --trust-user-header" },

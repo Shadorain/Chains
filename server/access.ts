@@ -1,0 +1,30 @@
+// Who may change what (#102). Every endpoint that changes shared people or team data asks can(), so the rule lives in
+// one place and the page's controls follow the same answers (the server sends them along with each record).
+import { CFG } from "./config";
+import { lower } from "./py";
+
+export type Role = "admin" | "pm" | "member";
+export const ROLES: readonly Role[] = ["admin", "pm", "member"];
+
+/** A signed-in person, as stored in people. */
+export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; ext_id: string | null; created: number }
+
+/** What a change needs:
+ * - "self": the person the record belongs to, their team's PM, or an admin;
+ * - "team": the PM of the record's team, or an admin;
+ * - "admin": an admin. */
+export type Need = "self" | "team" | "admin";
+
+/** The record being changed: the team it belongs to and, for a person's own records, whose it is. */
+export interface Scope { team_id: number | null; person_id?: number | null }
+
+/** Can `me` make a change needing `need` to a record in `rec`? A PM with no team manages nothing. */
+export function can(me: Person, need: Need, rec: Scope): boolean {
+  if (me.role === "admin") return true;
+  if (need === "admin") return false;
+  if (me.role === "pm" && me.team_id !== null && rec.team_id === me.team_id) return true;
+  return need === "self" && rec.person_id != null && rec.person_id === me.id;
+}
+
+/** --admins: these sign-in ids are admins whatever their stored role. */
+export const isListedAdmin = (login: string) => CFG.admins.has(lower(login));

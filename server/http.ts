@@ -3,6 +3,8 @@
 import type { Server } from "bun";
 import { CFG, MAX_BODY, VERSION, WRITE_METHODS } from "./config";
 import { tx } from "./db";
+import { display, signIn } from "./people";
+import type { Person } from "./access";
 import { routeInt } from "./integrations/routes";
 import { dumps, head, isDict, loads, lower, lstripChars, parseQs, pyInt, strftime, strip, unquote, urlparse, ValueErr, type Dict } from "./py";
 import { route, type Reply } from "./routes";
@@ -17,9 +19,9 @@ function log(line: string): void {
   process.stderr.write(`${strftime("%H:%M:%S")} ${line}\n`);
 }
 
-/** Who is asking. With --trust-user-header, the sign-in proxy's header (its --users display name if it has one), or
- * null when the request doesn't carry exactly one; X-User is ignored. With --demo-users the same, from the page's
- * X-Demo-User (a sample person's id). Else the page's X-User. */
+/** Who is asking. With --trust-user-header, the sign-in id from the proxy's header, or null when the request doesn't
+ * carry exactly one; X-User is ignored. With --demo-users the same, from the page's X-Demo-User (a sample person's id).
+ * Else the name typed in the page, from X-User. */
 function userOf(h: Headers): string | null {
   const name = CFG.user_header;
   if (!name) return head(strip(unquote(h.get("x-user") ?? "")) || "unknown", 80);
@@ -35,10 +37,9 @@ function userOf(h: Headers): string | null {
   } catch {
     // not UTF-8: keep the Latin-1 reading, as the original server did
   }
-  const known = CFG.users.get(lower(u));
   // Demo sign-in knows only its sample people.
-  if (CFG.demo && !known) return null;
-  return head(known || u, 80);
+  if (CFG.demo && !CFG.users.has(lower(u))) return null;
+  return u;
 }
 
 function sendBytes(code: number, data: Uint8Array | string, ctype: string, cache = "no-store", close = false): Response {
@@ -158,7 +159,15 @@ export function makeHandler(files: StaticFiles) {
       if (got.name.endsWith(".html")) refreshCsp(got.data);
       return sendBytes(200, got.data, contentType(got.name), "no-cache", clientClose);
     }
-    const user = userOf(req.headers);
+    const who = userOf(req.headers);
+    // Behind a sign-in, the person is looked up (and added on their first request) before anything else, and named
+    // by their display name (decision 62).
+    let me: Person | null = null, user = who;
+    if (CFG.user_header && who !== null) {
+      const p = tx(con => signIn(con, who));
+      me = p;
+      user = head(display(p), 80);
+    }
     // Health stays open so container health checks and the page's first probe work without a sign-in.
     if (user === null && !(parts.length === 2 && parts[1] === "health")) {
       return fail(401, `Not signed in: this server takes your name from the sign-in proxy's ${CFG.user_header} header, `
@@ -183,7 +192,7 @@ export function makeHandler(files: StaticFiles) {
         const ip = server.requestIP(req)?.address ?? "";
         res = await routeInt(method, parts.slice(1), b, user ?? "", ip.startsWith("::ffff:") ? ip.slice(7) : ip, req.headers.get("x-admin-token") ?? "");
       } else {
-        res = tx(con => route(method, parts.slice(1), q, b, con, user));
+        res = tx(con => route(method, parts.slice(1), q, b, con, user, me));
       }
     } catch (e) {
       // A stored blob that doesn't parse is json.loads's ValueError in the original server.

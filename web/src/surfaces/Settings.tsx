@@ -13,6 +13,7 @@ import { CheckRow, IconButton, Segmented } from '../ui/controls';
 import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
 import { Integrations, useIntegrations } from './Integrations';
+import { PeopleTeams } from './People';
 import { clickOpensQuick } from './QuickEdit';
 import { Conn, NameInput, ThemeSeg } from './shared';
 
@@ -52,12 +53,14 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   const [tab, setTab] = useState(() => LS.get(K.apsec) || 'gen'), list = useRef<HTMLDivElement>(null);
   const pick = (k: string) => { setTab(k); LS.set(K.apsec, k) };
   const int = useIntegrations(open, () => pick('int'));
-  const close = () => { if (int.canClose()) onClose() };
+  const close = () => { if (int.canClose()) onClose() }, signin = useStore(s => s.signin) !== null;
   const secs: Sec[] = [
     { k: 'gen', label: 'General', icon: 'user', body: <General /> },
     { k: 'map', label: 'Map', icon: 'map', body: <MapPrefs /> },
     { k: 'plans', label: 'Plans and storage', icon: 'server', body: <PlansPrefs close={onClose} /> },
     { k: 'int', label: 'Integrations', icon: 'link', body: <><h3>Integrations</h3><Integrations api={int} /></> },
+    // Only behind a sign-in (#102): without one the app has no people or teams.
+    ...(signin ? [{ k: 'people', label: 'People & teams', icon: 'users', body: <PeopleTeams /> }] : []),
   ];
   const cur = secs.some(s => s.k === tab) ? tab : 'gen';
   // Radix's vertical tabs answer Up and Down; the phone layout lays them out in a row, so Left and Right move too.

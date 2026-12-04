@@ -34,6 +34,7 @@
  .aps-nav>button{gap:var(--s2);padding:0 var(--s2);font-size:var(--t-sm)}
  .aps-pn{padding:var(--s3) var(--s4) var(--s5)}
  .aprow{grid-template-columns:minmax(0,1fr);gap:var(--s2)}
+ .pt-person{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pt-who{grid-column:1/-1}
  .aps-ft{padding:var(--s3) var(--s4)}
  .grid.lbn .lr .nm{min-width:2.5em}
  .rr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rn{grid-column:1/-1}.rr .rf{white-space:normal}
