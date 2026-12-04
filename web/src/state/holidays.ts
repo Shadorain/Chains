@@ -7,7 +7,7 @@ import { api } from './api';
 import { cell } from './cell';
 import { calPick, loadOoo } from './ooo';
 import { toast } from './store';
-import { people } from './team';
+import { moduleOn, people } from './team';
 
 export interface Override { id: number; date: string; name: string; kind: 'off' | 'add'; rev: number }
 export interface YearHolidays { year: number; holidays: Holiday[]; federal: (Holiday & { off: number | null })[]; overrides: Override[]; can_edit: boolean }
@@ -19,7 +19,7 @@ let asked = 0;
 async function load(): Promise<void> {
   const n = ++asked;
   // No month yet means the calendar hasn't heard the server's today; it loads again once it has.
-  if (!people.get() || !calPick.get().month) { holidayYears.set(new Map()); return }
+  if (!moduleOn(people.get(), 'calendar') || !calPick.get().month) { holidayYears.set(new Map()); return }
   const y = +calPick.get().month.slice(0, 4), years = [...new Set([y - 1, y, y + 1, ...wanted])];
   const got = await Promise.all(years.map(yr => api<YearHolidays>('GET', '/api/holidays?year=' + yr)));
   if (n === asked) holidayYears.set(new Map(got.map(h => [h.year, h])));

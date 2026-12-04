@@ -1,0 +1,32 @@
+// Settings > Modules & Integrations, the modules half (#181): one row per module with its switch. Admins switch them;
+// everyone else sees them read only. Modules are about people, so without a sign-in there is nothing to switch.
+import { useState } from 'react';
+import { useStore } from '../state/hooks';
+import { people, setModule, type Module } from '../state/team';
+import { Checkbox } from '../ui/fields';
+
+function Row({ m, admin, onSay }: { m: Module; admin: boolean; onSay: (s: string) => void }) {
+  const flip = (on: boolean) => { onSay(''); setModule(m.id, on).catch((e: Error) => onSay(`Couldn't turn ${on ? 'on' : 'off'} the ${m.name}: ${e.message}`)) };
+  return <div className={'icard' + (m.on ? '' : ' off')} data-mod={m.id}>
+    <div className="icard-hd"><h4>{m.name}</h4><span className="grow"></span>
+      <Checkbox role="switch" className="tgl" data-mon="" aria-label={'Use the ' + m.name} checked={m.on} disabled={!admin || m.locked} onChange={flip} /></div>
+    <p className="hint">{m.description}{m.locked ? <> <b>Turned off on this server.</b></> : null}</p>
+  </div>;
+}
+
+export function Modules() {
+  const ps = people.use(), signin = useStore(s => s.signin) !== null, [say, setSay] = useState('');
+  let body;
+  if (!signin) body = <p className="hint">Modules such as the Calendar are about people, so they need a sign-in. This server has none, so there is nothing to switch here.</p>;
+  else if (!ps) body = <p className="hint">Loading…</p>;
+  else {
+    const admin = ps.me.role === 'admin';
+    body = <>
+      <p className="hint">{admin ? 'Turning a module off hides it for everyone. Its data is kept, and is back as it was when you turn it on again.'
+        : 'Only an admin can turn modules on or off.'}</p>
+      {ps.modules.map(m => <Row key={m.id} m={m} admin={admin} onSay={setSay} />)}
+      {say ? <p className="hint ferr" role="alert">{say}</p> : null}
+    </>;
+  }
+  return <div id="ap-modb">{body}</div>;
+}

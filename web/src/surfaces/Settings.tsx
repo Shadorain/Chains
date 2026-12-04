@@ -1,5 +1,5 @@
 // App Settings (decisions 34, 40): the viewer's own preferences, kept in this browser, plus where plans are stored and the
-// server's integrations. A Radix Dialog with Radix Tabs, rendered on the classic markup (#apd.ov > .dlg.aps, one
+// server's modules and integrations. A Radix Dialog with Radix Tabs, rendered on the classic markup (#apd.ov > .dlg.aps, one
 // section[data-apsec] per tab). The last section shown opens again (planner.apsec). Plan settings are per plan, in More.
 import * as Tabs from '@radix-ui/react-tabs';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
@@ -14,6 +14,7 @@ import { CheckRow, IconButton, Segmented } from '../ui/controls';
 import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
 import { Integrations, useIntegrations } from './Integrations';
+import { Modules } from './Modules';
 import { PeopleTeams } from './People';
 import { clickOpensQuick } from './QuickEdit';
 import { Conn, NameInput, ThemeSeg } from './shared';
@@ -59,7 +60,9 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
     { k: 'gen', label: 'General', icon: 'user', body: <General /> },
     { k: 'map', label: 'Map', icon: 'map', body: <MapPrefs /> },
     { k: 'plans', label: 'Plans and storage', icon: 'server', body: <PlansPrefs close={onClose} /> },
-    { k: 'int', label: 'Integrations', icon: 'link', body: <><h3>Integrations</h3><Integrations api={int} /></> },
+    // Modules first (#181), then the integration cards as before. The key stays 'int' so a saved last section still opens.
+    { k: 'int', label: 'Modules & Integrations', icon: 'link', body: <><h3>Modules & Integrations</h3>
+      <h4 className="pt-h">Modules</h4><Modules /><h4 className="pt-h">Integrations</h4><Integrations api={int} /></> },
     // Only behind a sign-in (#102): without one the app has no people or teams.
     ...(signin ? [{ k: 'people', label: 'People & teams', icon: 'users', body: <PeopleTeams /> }] : []),
   ];

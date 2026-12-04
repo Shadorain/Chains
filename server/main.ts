@@ -21,6 +21,7 @@ import { CFG, parseArgs, VERSION } from "./config";
 import { db, initDb, SECRETS, secretsSave } from "./db";
 import { DEMO_HEADER, DEMO_PEOPLE, seedDemo } from "./demo";
 import { makeHandler, utf8Error } from "./http";
+import { MODULES } from "./modules";
 import { pollLoop } from "./integrations/sync";
 import { isDict, loads, lower, repr, strip } from "./py";
 import { inlineScriptCsp } from "./security";
@@ -125,6 +126,10 @@ async function main(): Promise<void> {
   const admins = a.admins.split(",").map(x => lower(strip(x))).filter(x => x);
   if (admins.length && !CFG.user_header) exit("--admins names people by their sign-in id, so it needs --trust-user-header (or --demo-users).");
   CFG.admins = new Set(admins);
+  const off = a.modules_off.split(",").map(x => lower(strip(x))).filter(x => x);
+  const unknown = off.filter(x => !MODULES.some(m => m.id === x));
+  if (unknown.length) exit(`--modules-off: no module called ${unknown.join(", ")} (there are: ${MODULES.map(m => m.id).join(", ")}).`);
+  CFG.modules_off = new Set(off);
   const out = strip(a.sign_out_url);
   if (out && !hdr) exit("--sign-out-url signs people out of the sign-in proxy, so it needs --trust-user-header too.");
   // A path on this site or an http(s) address: the page puts it in a link, so nothing like javascript: gets through.

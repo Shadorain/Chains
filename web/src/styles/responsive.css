@@ -31,7 +31,7 @@
  .aps-say{order:3;flex-basis:100%}
  .aps-bd{grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)}
  .aps-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px var(--s2);padding:var(--s2) var(--s3);border-right:0;border-bottom:1px solid var(--line)}
- .aps-nav>button{gap:var(--s2);padding:0 var(--s2);font-size:var(--t-sm)}
+ .aps-nav>button{gap:var(--s2);padding:var(--s1) var(--s2);font-size:var(--t-sm)}
  .aps-pn{padding:var(--s3) var(--s4) var(--s5)}
  .aprow{grid-template-columns:minmax(0,1fr);gap:var(--s2)}
  .pt-person{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pt-who{grid-column:1/-1}

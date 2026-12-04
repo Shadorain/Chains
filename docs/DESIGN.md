@@ -516,7 +516,7 @@ marker is hidden. In the editor's sections the title is a `.edl` span that never
 wraps; only the muted summary after it is cut short.
 
 ### Integration card `.icard` / lock bar `.ilock`
-*Settings* > *Integrations* (`surfaces/Integrations.tsx`, decision 41). The admin lock is one
+*Settings* > *Modules & Integrations* (`surfaces/Integrations.tsx`, decision 41). The admin lock is one
 `.ilock` bar: a state chip, one muted line, then the token field and Unlock
 (one `.ilock-f` group that wraps as a unit), or
 Lock. Each tracker is an `.icard`, ruled off above rather than boxed, whose head row is its name, state chip (Off,
@@ -525,7 +525,9 @@ Not saved yet, Read only, Can write) and a switch (`input.tgl` with
 row in `.icard-f`, each cell a field and at most one short hint; `.ifw` spans
 both columns, and phones get one column. The section is
 `section[data-apsec="int"]`, so a Settings dialog with a section list shows it
-as its own entry.
+as its own entry. Modules (#181, `surfaces/Modules.tsx`) sit above the trackers
+in the same `.icard` rows: name and switch, then one muted line saying what the
+module holds; a module locked off by the server keeps its switch disabled.
 
 ### KPI tiles `.kpis` / `.kpi`
 A number and what it counts (`.bad` turns it red). On the release page

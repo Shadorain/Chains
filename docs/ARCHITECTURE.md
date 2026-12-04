@@ -255,6 +255,15 @@ those semantics.
   the right-click menu (`OooMenu` in `surfaces/ContextMenus.tsx`) and the
   Holidays dialog's allowance section read it. Changes log a
   `KINDS.floating` change.
+- **Modules** (#181, decision 74; `server/modules.ts`, `surfaces/Modules.tsx`):
+  `MODULES` lists each team tool with the `/api` paths and change kinds it
+  owns. `route()` answers an off module's paths with 404 before any handler,
+  and `/api/team/changes` drops its kinds. On or off is a `module.<id>` row
+  in `team_settings` (none: on), unless `--modules-off` locks it off.
+  `/api/me` carries `modules`; the page's loaders, the Calendar button and
+  the Calendar view check `moduleOn()` from `state/team.ts`, and
+  `loadPeople()` leaves an open Calendar once it is off. `PATCH
+  /api/modules/<id>` (admins) logs a `KINDS.module` change.
 - **Sprints and capacity** (#105, decision 67; `server/sprints.ts`,
   `web/src/state/sprints.ts`, `surfaces/Capacity.tsx`): `sprints(id,
   team_id, name, start, end, ext_id, board_id, created, updated, rev)` and

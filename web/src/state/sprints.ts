@@ -6,7 +6,7 @@ import { api, ApiError } from './api';
 import { cell } from './cell';
 import { calendar, calPick } from './ooo';
 import { toast } from './store';
-import { people } from './team';
+import { moduleOn, people } from './team';
 
 /** workdays: Mon–Fri from start to end, minus the team's holidays. ext_id and board_id: a tracker's ids, for later. */
 export interface Sprint { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; rev: number; workdays: number }
@@ -42,7 +42,7 @@ let asked = 0;
 /** Load the team's sprints and the picked sprint's table; a reply to an older request is dropped. */
 async function loadSprints(): Promise<void> {
   const n = ++asked, me = people.get(), { team } = calPick.get();
-  if (!me) { sprints.set(null); capTable.set(null); perPerson.set(null); return }
+  if (!moduleOn(me, 'calendar')) { sprints.set(null); capTable.set(null); perPerson.set(null); return }
   const list = await api<Sprints>('GET', '/api/sprints' + (team === undefined || team === null ? '' : '?team=' + team));
   if (n !== asked) return;
   sprints.set(list);

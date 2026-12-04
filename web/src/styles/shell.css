@@ -131,7 +131,8 @@
 .aps-hd .btn.icon{align-self:center}
 .aps-bd{flex:1;display:grid;grid-template-columns:200px minmax(0,1fr);min-height:0}
 .aps-nav{display:flex;flex-direction:column;gap:1px;padding:var(--s4) var(--s3);border-right:1px solid var(--line)}
-.aps-nav>button{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:0 var(--s3);border:0;border-radius:var(--r-2);background:none;color:var(--mute);font-size:var(--t-md);font-weight:var(--w-medium);text-align:left;white-space:nowrap;cursor:pointer}
+/* A long name (Modules & Integrations) wraps onto a second line rather than running past the list. */
+.aps-nav>button{display:flex;align-items:center;gap:var(--s3);min-height:var(--ctl-sm);padding:var(--s1) var(--s3);border:0;border-radius:var(--r-2);background:none;color:var(--mute);font-size:var(--t-md);font-weight:var(--w-medium);text-align:left;cursor:pointer}
 .aps-nav>button:hover{background:var(--hover);color:var(--ink)}
 /* Selected like any list row (Releases, Quick find, the rail): the soft accent ground and the --sel-bar. */
 .aps-nav>button[aria-selected=true]{background:var(--accent-soft);color:var(--accent);box-shadow:var(--sel-bar)}

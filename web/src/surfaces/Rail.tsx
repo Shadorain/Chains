@@ -14,14 +14,14 @@ import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
 import { Conn, MeHint, NameInput, ThemeSeg } from './shared';
 import { Tip } from '../ui/Tip';
-import { people } from '../state/team';
+import { moduleOn, people } from '../state/team';
 import { NO_TEAM } from './People';
 import { CalendarButton } from './Calendar';
 
-/** The Calendar button, behind a sign-in only (#103). */
+/** The Calendar button, behind a sign-in only (#103) and while its module is on (#181). */
 function CalendarEntry() {
-  const signed = people.use() !== null, on = useStore(s => s.v.calendar);
-  return signed ? <CalendarButton on={on} /> : null;
+  const calOn = moduleOn(people.use(), 'calendar'), on = useStore(s => s.v.calendar);
+  return calOn ? <CalendarButton on={on} /> : null;
 }
 
 /** A sidebar list row (plans, releases): one anatomy, one CSS rule (.rli). Core.railRow in the classic page. */

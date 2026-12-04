@@ -4,6 +4,7 @@
 // polls: "anything new since N?".
 import type { Database } from "bun:sqlite";
 import { can, canSee, type Person } from "./access";
+import { offKinds } from "./modules";
 import { dumps, loads, pyInt, type Dict } from "./py";
 import type { Reply } from "./routes";
 
@@ -85,6 +86,8 @@ const KINDS: Record<string, Kind> = {
     if (a?.changed === false) return `${who} restored an export file with nothing new` + (typeof a.skipped === "number" && a.skipped ? ` (${a.skipped} skipped)` : "");
     return `${who} restored ${typeof a?.summary === "string" ? a.summary : "team data"} from an export file`;
   } },
+  // A module turned on or off (#181): "Ada turned off the Calendar".
+  module: { directory: true, describe: (who, _b, a) => `${who} ${a?.on ? "turned on" : "turned off"} the ${String(a?.name)}` },
   // Holidays apply to everyone, so everyone signed in sees their changes. "Ada turned off Columbus Day (Oct 12, 2026)"
   holiday: { directory: true, describe: (who, b, a) => {
     const r = (a ?? b)!, day = DAY.format(new Date(String(r.date) + "T00:00:00Z")), name = String(r.name);
@@ -135,7 +138,9 @@ export function routeChanges(method: string, p: string[], q: Map<string, string>
     const seq = latest(con);
     if (!q.has("since")) return [{ seq, changes: [] }, 200];
     const rows = con.query("SELECT * FROM team_changes WHERE seq>? ORDER BY seq LIMIT 1000").all(pyInt(q.get("since"))) as ChangeRow[];
-    const changes = rows.filter(r => visible(me, r)).map(r => ({ seq: r.seq, at: r.at, kind: r.kind, record_id: r.record_id, team_id: r.team_id }));
+    // A module that is off leaves the feed, so nobody's page reloads its data (#181).
+    const off = offKinds(con);
+    const changes = rows.filter(r => !off.has(r.kind) && visible(me, r)).map(r => ({ seq: r.seq, at: r.at, kind: r.kind, record_id: r.record_id, team_id: r.team_id }));
     return [{ seq, changes }, 200];
   }
   if (p[1] === "history") {

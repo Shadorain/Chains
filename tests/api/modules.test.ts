@@ -1,0 +1,79 @@
+// ModulesTest: modules (#181) with demo sign-in's sample people: an admin switches the Calendar off and on, others
+// can't, its API and feed changes go while it's off, its data stays, and --modules-off locks it off.
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, PAT, removeDir, request, runServer, startServer, stopServer, tempDir, type Json } from "./helpers";
+
+const CAL = { id: "calendar", name: "Calendar", description: expect.any(String) };
+
+describe("ModulesTest", () => {
+  const { call, as, seq } = demoServer();
+  let ooo: Json;
+
+  inOrder({
+    async test_1_on_by_default_for_everyone() {
+      expect((await as(MO, "GET", "/api/me")).modules).toEqual([{ ...CAL, on: true, locked: false }]);
+      expect(await as(MO, "GET", "/api/modules")).toEqual([{ ...CAL, on: true, locked: false }]);
+      ooo = await as(MO, "POST", "/api/ooo", { start: "2030-02-04", end: "2030-02-08", note: "Trip" });
+    },
+
+    async test_2_only_an_admin_switches() {
+      for (const who of [PAT, MO]) {
+        expect(await call(who, "PATCH", "/api/modules/calendar", { on: false })).toEqual([403, { error: "Only an admin can turn modules on or off" }]);
+      }
+      expect((await call(ADA, "PATCH", "/api/modules/calendar", { on: "no" }))[0]).toBe(400);
+      expect((await call(ADA, "PATCH", "/api/modules/poker", { on: false }))[0]).toBe(404);
+      expect((await as(MO, "GET", "/api/modules"))[0].on).toBe(true);
+    },
+
+    async test_3_off_hides_the_api_and_the_feed() {
+      const before = await seq();
+      expect(await as(ADA, "PATCH", "/api/modules/calendar", { on: false })).toEqual({ ...CAL, on: false, locked: false });
+      // Switching to the same state again logs nothing.
+      await as(ADA, "PATCH", "/api/modules/calendar", { on: false });
+      expect((await as(MO, "GET", "/api/me")).modules[0].on).toBe(false);
+      for (const [m, path] of [["GET", "/api/ooo"], ["POST", "/api/ooo"], ["GET", "/api/holidays?year=2030"], ["GET", "/api/sprints"],
+        ["GET", "/api/capacity?sprint=1"], ["GET", "/api/velocity"], ["PUT", "/api/floating/default"]] as const) {
+        expect([path, await call(ADA, m, path, m === "GET" ? undefined : {})]).toEqual([path, [404, { error: "Unknown endpoint" }]]);
+      }
+      const feed = await as(MO, "GET", `/api/team/changes?since=${before}`);
+      expect(feed.changes.map((c: Json) => c.kind)).toEqual(["module"]);
+      // An OOO logged before the switch leaves the feed while the Calendar is off.
+      expect((await as(MO, "GET", `/api/team/changes?since=${before - 1}`)).changes.map((c: Json) => c.kind)).toEqual(["module"]);
+      // An admin's backup still includes its data.
+      expect((await as(ADA, "GET", "/api/export")).team_data.ooo.length).toBeGreaterThan(0);
+    },
+
+    async test_4_on_again_brings_the_data_back() {
+      await as(ADA, "PATCH", "/api/modules/calendar", { on: true });
+      const cal = await as(MO, "GET", "/api/ooo?from=2030-02-01&to=2030-02-28");
+      expect(cal.ooo.map((o: Json) => [o.id, o.start, o.end, o.note])).toEqual([[ooo.id, "2030-02-04", "2030-02-08", "Trip"]]);
+      const log = (await as(ADA, "GET", "/api/team/history?limit=2")).map((c: Json) => [c.kind, c.summary]);
+      expect(log).toEqual([["module", "Ada Admin turned on the Calendar"], ["module", "Ada Admin turned off the Calendar"]]);
+    },
+  }, test);
+
+  test("modules_off_locks_a_module_off", async () => {
+    const tmp = tempDir();
+    const srv = await startServer(tmp, ["--demo-users"], { PLANNER_MODULES_OFF: "Calendar" });
+    try {
+      const h = { "X-Demo-User": ADA };
+      expect((await request(srv.port, "GET", "/api/modules", undefined, h))[1]).toEqual([{ ...CAL, on: false, locked: true }]);
+      expect(await request(srv.port, "PATCH", "/api/modules/calendar", { on: true }, h)).toEqual([409, { error: "Calendar is turned off on this server" }]);
+      expect((await request(srv.port, "GET", "/api/ooo", undefined, h))[0]).toBe(404);
+    } finally {
+      await stopServer(srv);
+      removeDir(tmp);
+    }
+  });
+
+  test("modules_off_names_a_module", async () => {
+    const tmp = tempDir();
+    try {
+      const r = await runServer(["--port", "0", "--data", tmp, "--modules-off", "calendar,poker"]);
+      expect(r.code).toBe(1);
+      expect(r.stderr).toContain("--modules-off: no module called poker");
+    } finally {
+      removeDir(tmp);
+    }
+  });
+});

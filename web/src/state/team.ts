@@ -5,20 +5,24 @@
 // again only when something changed. Edits send each record's rev; a stale one gets 409 and the record as it is now.
 import { api, ApiError } from './api';
 import { cell } from './cell';
-import { POLL_MS, store, toast } from './store';
+import { POLL_MS, setView, store, toast } from './store';
 
 export type Role = 'admin' | 'pm' | 'member';
 export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; rev: number; can: ('name' | 'team' | 'role')[] }
 export interface Team { id: number; name: string; size: number; rev: number; can: ('rename' | 'delete')[] }
-export interface People { me: Person; team: Team | null; canCreateTeam: boolean; people: Person[]; teams: Team[] }
+/** A module (#181) and whether it is in use; locked: the server turned it off, so Settings can't turn it on. */
+export interface Module { id: string; name: string; description: string; on: boolean; locked: boolean }
+export interface People { me: Person; team: Team | null; canCreateTeam: boolean; people: Person[]; teams: Team[]; modules: Module[] }
 /** One line of a team's history (GET /api/team/history). */
 export interface Change { seq: number; at: number; by: string | null; kind: string; summary: string }
-interface Me { signin: boolean; person: Person | null; team: Team | null; can_create_team?: boolean }
+interface Me { signin: boolean; person: Person | null; team: Team | null; can_create_team?: boolean; modules: Module[] }
 
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', pm: 'PM', member: 'Member' };
 export const people = cell<People | null>(null);
 /** The change counter last seen; History reloads when it moves. */
 export const teamSeq = cell(0);
+/** Is the module on? Never without a sign-in, where modules don't apply. */
+export const moduleOn = (p: People | null, id: string) => !!p?.modules.find(m => m.id === id)?.on;
 
 let asked = 0;
 /** Fetch everything again; a reply to an older request (someone else signed in since) is dropped. */
@@ -27,7 +31,10 @@ export async function loadPeople(): Promise<void> {
   if (store.get().signin === null) { people.set(null); return }
   const [me, ps, ts] = await Promise.all([api<Me>('GET', '/api/me'), api<Person[]>('GET', '/api/people'), api<Team[]>('GET', '/api/teams')]);
   if (n !== asked || !me.person) return;
-  people.set({ me: me.person, team: me.team, canCreateTeam: !!me.can_create_team, people: ps, teams: ts });
+  const next = { me: me.person, team: me.team, canCreateTeam: !!me.can_create_team, people: ps, teams: ts, modules: me.modules };
+  people.set(next);
+  // The Calendar was turned off while open here: back to the plan.
+  if (store.get().v.calendar && !moduleOn(next, 'calendar')) { setView({ calendar: false }); toast('The Calendar was turned off.') }
 }
 
 /** Make a change, then load the lists again. A 409 means someone saved first: say who, and show theirs. Other errors
@@ -44,6 +51,11 @@ export const addTeam = (name: string) => change('POST', '/api/teams', { name }, 
 export const renameTeam = (t: Team, name: string) => change('PATCH', '/api/teams/' + t.id, { name, rev: t.rev }, t.name);
 export const deleteTeam = (t: Team) => change('DELETE', '/api/teams/' + t.id, { rev: t.rev }, t.name);
 export const editPerson = (p: Person, patch: { name?: string; team_id?: number | null; role?: Role }) => change('PATCH', '/api/people/' + p.id, { ...patch, rev: p.rev }, p.name);
+/** An admin turns a module on or off; everyone's page follows on its next poll. */
+export async function setModule(id: string, on: boolean): Promise<void> {
+  await api('PATCH', '/api/modules/' + id, { on });
+  await loadPeople();
+}
 export const teamHistory = (team: number | null) => api<Change[]>('GET', '/api/team/history?limit=30' + (team === null ? '' : '&team=' + team));
 
 // ------------------------------------------------------------------ live updates
