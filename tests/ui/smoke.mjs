@@ -664,6 +664,10 @@ try {
     ok($('#q-status').value === 'blocked' && barOf('2.1.3').classList.contains('blocked'), 'changing the status in quick edit updates the bar');
     $('#undo').click(); await settle(); $('#undo').click(); await settle();
     ok(rowOf('2.1.3').querySelector('.nm').textContent === n0 && !barOf('2.1.3').classList.contains('blocked') && qe(), 'undo takes back each quick edit change in one step, leaving quick edit open');
+    $('#qe-min').click(); await settle();
+    ok(qe() && !$('#qe #q-name') && $('#qe-min').getAttribute('aria-expanded') === 'false' && $('#grid .b.on')?.dataset.id === id && $$('#grid path.e.cl').length > 0, 'collapsing quick edit leaves its header, with the item and its chain still highlighted');
+    $('#qe-min').click(); await settle();
+    ok($('#qe #q-name') && $('#qe-min').getAttribute('aria-expanded') === 'true', 'expanding quick edit brings its fields back');
     // The autosave after the two Undos re-renders the map; let it land before reading focus.
     await saved(); press('Escape', $('#q-name')); await settle();
     ok(!qe() && !$('#grid .b.on') && d.activeElement === rowOf('2.1.3'), 'Esc closes quick edit and focus goes back to the item');
@@ -671,6 +675,9 @@ try {
     ok(!qe() && !isOpen(), 'clicking the open item again closes quick edit');
     pc(barOf('2.1.3')); await settle(); pc($('#tal')); await settle();
     ok(!qe() && !isOpen(), 'a click outside closes quick edit');
+    pc(barOf('2.1.3')); await settle(); $('#qe-min').click(); await settle(); pc($('#tal')); await settle(); pc(barOf('2.1.3')); await settle();
+    ok(qe() && $('#qe #q-name'), 'quick edit closed while collapsed opens expanded next time');
+    pc($('#tal')); await settle();
     pc(barOf('2.1.3')); await settle(); $('#qe-full').click(); await settle();
     ok(!qe() && isOpen() && $('#f-name').value === n0 && d.activeElement === $('#f-name'), 'Open in panel swaps quick edit for the drawer on the same item');
     $('#dr [data-act=close]').click(); await settle(); $('#hist-btn').click(); await settle(); pc(barOf('2.1.3')); await settle();
