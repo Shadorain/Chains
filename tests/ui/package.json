@@ -1,5 +1,5 @@
 {
-  "name": "planner-ui-tests",
+  "name": "relyk-chains-ui-tests",
   "private": true,
   "description": "Dev-only UI smoke test of the page. Not needed to run Relyk Chains.",
   "type": "module",

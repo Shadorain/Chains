@@ -116,7 +116,10 @@ are gitignored.
    builds the page and starts its own server. `smoke.mjs` runs without a
    sign-in; `smoke-team.mjs` with `--demo-users`, as several people at once,
    for the team features (People & teams, the Calendar). Add one or two
-   `ok(...)` lines for each new feature, in the file that can see it.
+   `ok(...)` lines for each new feature, in the file that can see it. Never
+   wait a fixed time: `await settle()` after an action, `await saved()` before
+   reading what the autosave wrote, `await until(fn, 'what')` for anything else
+   (`tests/ui/lib.mjs`).
 6. For anything visible: `tests/visual/shoot.ts` against the previous build
    (`web/README.md`), and in a real browser with the sample plan: all four
    views, light and dark, a window under 900px wide, a clean console. Attach a

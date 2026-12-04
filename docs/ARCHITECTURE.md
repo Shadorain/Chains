@@ -27,6 +27,7 @@ web/test/              Golden tests (the TS model against the classic model froz
 tests/api/             The API contract suite: black-box HTTP tests against the server as a subprocess, with fake trackers (bun test; dev-only)
 tests/ui/smoke.mjs     jsdom smoke test of the page against a real server (dev-only, npm)
 tests/ui/smoke-team.mjs  The same with demo sign-in, as several people: People & teams, the Calendar
+tests/ui/lib.mjs       Their shared server start, field helpers and condition waits (settle, saved, until)
 tests/visual/shoot.ts  Screenshot comparison between two servers (dev-only)
 deploy/                systemd unit, launchd plist, Windows logon task
 docs/                  This file, DECISIONS.md, BACKLOG.md, DESIGN.md, design-gallery.html
