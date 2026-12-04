@@ -10,8 +10,11 @@ RUN bun install --frozen-lockfile
 COPY server server
 COPY scripts scripts
 COPY web web
+# BuildKit sets TARGETARCH; the classic builder (e.g. colima without buildx) leaves it empty, so fall back to this
+# stage's own architecture, which is the image's when nothing is cross-built.
 ARG TARGETARCH
-RUN bun scripts/build.ts "linux-$([ "$TARGETARCH" = arm64 ] && echo arm64 || echo x64)" \
+RUN arch="${TARGETARCH:-$(uname -m)}"; case "$arch" in arm64|aarch64) arch=arm64;; *) arch=x64;; esac \
+ && bun scripts/build.ts "linux-$arch" \
  && cp dist/relyk-chains-linux-* /relyk-chains
 
 FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
