@@ -8,6 +8,7 @@ COPY package.json bun.lock tsconfig.json ./
 COPY web/package.json web/bun.lock web/
 RUN bun install --frozen-lockfile
 COPY server server
+COPY shared shared
 COPY scripts scripts
 COPY web web
 ARG TARGETARCH

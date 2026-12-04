@@ -1,7 +1,8 @@
 // Settings shared by every module (the original server's CFG and constants) and the command line, which keeps argparse's
 // flags, PLANNER_* defaults, abbreviations and error wording.
 import { join } from "node:path";
-import { pyInt, repr } from "./py";
+import { isTimeZone, localTimeZone } from "../shared/dates";
+import { pyInt, repr, strip } from "./py";
 
 export const VERSION = "1.0.0";
 export const MAX_BODY = 25 * 1024 * 1024;
@@ -25,6 +26,8 @@ export const CFG = {
   user_header: "",
   /** --users: lower-cased sign-in name -> display name. */
   users: new Map<string, string>(),
+  /** --timezone: the IANA zone whose date is "today" for everyone. */
+  timezone: "UTC",
 };
 
 export interface Args {
@@ -42,6 +45,7 @@ export interface Args {
   integrations_sync_gap: number;
   trust_user_header: string;
   users: string;
+  timezone: string;
 }
 
 interface Opt { flag: string; key: keyof Args | "help"; kind: "str" | "int" | "bool" | "help"; def: string | boolean; help?: string }
@@ -74,6 +78,9 @@ function options(root: string): Opt[] {
       def: env("PLANNER_INTEGRATIONS_PULL_TIMEOUT", "120"), help: "Seconds one sync may take in total before the server gives up on it" },
     { flag: "--integrations-sync-gap", key: "integrations_sync_gap", kind: "int", def: env("PLANNER_INTEGRATIONS_SYNC_GAP", "30"),
       help: "Seconds between two manual syncs of the same issues" },
+    { flag: "--timezone", key: "timezone", kind: "str", def: env("PLANNER_TZ", ""),
+      help: "Time zone that decides what today is for everyone, an IANA name such as America/New_York "
+        + "(default: this machine's)" },
     { flag: "--trust-user-header", key: "trust_user_header", kind: "str", def: env("PLANNER_USER_HEADER", ""),
       help: "Take each person's name from this header, set by a sign-in proxy (e.g. Remote-User), instead of the "
         + "name typed in the page; requests without it get 401. Only safe when nothing but that proxy can reach "
@@ -156,6 +163,11 @@ export function parseArgs(argv: string[], root: string): Args {
     out[key] = o.kind === "int" ? intArg(opts, o, v) : v;
   }
   if (extra.length) fail(opts, `unrecognized arguments: ${extra.join(" ")}`);
+  const tz = strip(String(out.timezone));
+  if (tz && !isTimeZone(tz)) {
+    fail(opts, `argument --timezone: unknown time zone ${repr(tz)} (use an IANA name such as America/New_York, or UTC)`);
+  }
+  out.timezone = tz || localTimeZone();
   return out as unknown as Args;
 }
 

@@ -1,5 +1,6 @@
 // The plan endpoints under /api. Each runs inside one transaction; the caller sends the reply after commit.
 import type { Database } from "bun:sqlite";
+import { today } from "../shared/dates";
 import { CFG, VERSION } from "./config";
 import { checkPlan, createPlan, logChange, planById, planRow, rev, savePlan, text, viewMerge, viewStrip, type PlanRow } from "./plans";
 import { dumps, eq, get, head, loads, now, pyInt, str, strftime, strip, truthy, type Dict } from "./py";
@@ -14,8 +15,9 @@ const listArgs = (q: Map<string, string>, k: string, def: number, max: number) =
 export function route(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, who: string | null): Reply {
   const is = (...want: string[]) => p.length === want.length && want.every((w, i) => p[i] === w);
   if (is("health")) {
+    const base = { ok: true, version: VERSION, timezone: CFG.timezone, today: today(CFG.timezone) };
     // The page shows this name, read only, instead of the one typed in Your name.
-    return [CFG.user_header ? { ok: true, version: VERSION, signin: true, user: who } : { ok: true, version: VERSION }, 200];
+    return [CFG.user_header ? { ...base, signin: true, user: who } : base, 200];
   }
   // Only health is answered without a name (the handler refuses the rest with 401).
   const user = who ?? "";
