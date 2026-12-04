@@ -109,6 +109,10 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     if (typeof from !== "string") return from;
     if (typeof to !== "string") return to;
     if (to < from || dayNum(to)! - dayNum(from)! >= MAX_DAYS) return err(400, `from and to must be in order and at most ${MAX_DAYS} days apart`);
+    // The Month view (#191) asks from the Sunday before the 1st, which can be in the year before: it names the year.
+    const y = q.get("year") ?? from.slice(0, 4);
+    if (!/^\d{4}$/.test(y)) return err(400, "year must be a four-digit year");
+    const year = Number(y);
     const ps = rows(con, me, team), ids = ps.map(x => x.id), marks = ids.map(() => "?").join(",");
     const list = con.query(`SELECT * FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=? ORDER BY start, id`).all(...ids, to, from) as OooRow[];
     // "Out today" is about your own team, whichever team an admin is looking at.
@@ -120,7 +124,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
       team_id: team, today: day, from, to, out_today: out,
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
       ooo: list.map(o => ({ ...oooJson(o), workdays: workdays(o.start, o.end, hol) })),
-      floating: floatingView(con, me, ps, +from.slice(0, 4), day),
+      floating: floatingView(con, me, ps, year, day),
     }, 200];
   }
   if (p.length === 1 && method === "POST") {

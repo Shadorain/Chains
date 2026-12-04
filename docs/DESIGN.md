@@ -64,6 +64,7 @@ them.
 | Links | `--FS` ink, `--SS` teal, `--FF` violet, `--SF` plum | link type colours; none is blue, so a line never reads as in-progress work |
 | Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour, `--logo` the mark's ground | |
 | Feature colours | `--pal-1` … `--pal-10` | `PAL` as CSS, for the legend and the custom-colour wheel |
+| Person colours | `--who-1` … `--who-9`, `--on-who-N`, `--who-x-N` | A person's OOO bars and dot in the Calendar, by person id (`whoColor`); feature palette hues without Slate, the same in both themes; the label white or dark text, whichever reaches 4.5:1; floating stripes mix away from the label |
 | Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar: Indigo grounds under Slate borders and text, taken from the dark steps because `.rail` is `color-scheme:dark` in both themes |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px, `--s7` 32px | padding, margin, gap |
@@ -535,6 +536,15 @@ module holds; a module locked off by the server keeps its switch disabled.
 A number and what it counts (`.bad` turns it red). On the release page
 (`.relp-k`) phones lay them out two to a row, the number above its label; the
 page's actions (`.relp-a`) get their own row there, Edit release first.
+
+### Calendar month `.om` (`calendar.css`, #191)
+
+Weeks as rows, Sunday first, in `.om-cal`; each `.om-week` is a 7-column grid whose day boxes (`.om-day`, `.out` for
+the months either side, `.wk`, `.hol` hatched with the name, `.tdy` with a filled day number) fill every row, and
+whose bars (`.om-bar`, `--who` from `whoColor`) sit in lanes of `--om-bar` on top: `.cl`/`.cr` square the ends that
+continue on another week, `.fl` stripes a floating holiday. A day with more than three lanes gets `.om-more`. The
+people panel `.om-side` sits right, and under 900px becomes a row of chips above the grid; under 600px bars show the
+first name only.
 
 ### Calendar grid `.ooo-g` (`calendar.css`)
 A month as a table: names down the left (`.ooo-who`, sticky, `--cal-who`

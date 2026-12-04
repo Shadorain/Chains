@@ -68,6 +68,19 @@
  --cal-tdy:light-dark(var(--indigo-6),var(--indigo-9));
  --ooo:light-dark(var(--accent-soft),var(--indigo-5));--ooo-line:light-dark(var(--accent-line),var(--indigo-9));
  --ooo-fl:light-dark(var(--ok-soft),var(--grass-5));
+ /* Person colours (#191): each person's OOO bars and dot, everywhere in the Calendar, by person id (whoColor in
+    surfaces/OooMonth.tsx). Feature palette hues without Slate, ordered so neighbours differ, and the same in both
+    themes so a person keeps their colour. --on-who-N is the label: white where it reaches 4.5:1, else dark text
+    (measured: who-1 4.6, who-3 4.7, who-6 4.6, who-9 4.8 with --onyel). Ruby is darkened 10% and Violet and Plum
+    keep their light step 10 in dark, for white at 5.3, 6.3 and 5.2. --who-x-N is what a floating holiday's stripes mix in:
+    away from the label (black under white text, white under dark), so the stripes only raise its contrast. */
+ --who-1:var(--pal-1);--who-2:color-mix(in srgb,var(--pal-4) 90%,#000);--who-3:var(--pal-6);--who-4:#654dc4;--who-5:var(--pal-5);
+ --who-6:var(--pal-2);--who-7:#a144af;--who-8:var(--pal-7);--who-9:var(--pal-9);
+ --on-who-1:var(--onyel);--on-who-2:#fff;--on-who-3:var(--onyel);--on-who-4:#fff;--on-who-5:#fff;
+ --on-who-6:var(--onyel);--on-who-7:#fff;--on-who-8:#fff;--on-who-9:var(--onyel);
+ --who-x-1:#fff;--who-x-2:#000;--who-x-3:#fff;--who-x-4:#000;--who-x-5:#000;--who-x-6:#fff;--who-x-7:#000;--who-x-8:#000;--who-x-9:#fff;
+ /* The Month view's week rows: the day number line, a bar lane, and the lanes shown before "+N more". */
+ --om-head:24px;--om-bar:20px;--om-side:200px;
  /* The floating-holiday balance's numbers: muted in light, ink in dark, where muted 12px text recedes (#158). */
  --fl-num:light-dark(var(--mute),var(--ink));
  --cal-who:180px;--cal-who-sm:120px;--cal-day:30px;
