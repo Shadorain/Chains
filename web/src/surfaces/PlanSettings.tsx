@@ -16,9 +16,15 @@ import { closeEditor } from './Editor';
 function PlanTeam() {
   const data = people.use(), cur = useStore(s => s.cur), team = useStore(s => s.plans.find(p => p.id === s.cur?.id)?.team ?? null);
   if (!data || !cur) return null;
+  // The server's rule (decision 63): an admin anywhere; a PM between their own team and none; members can't.
+  const { me } = data, mine = (id: number | null) => id === null || id === me.team_id;
+  const may = me.role === 'admin' || (me.role === 'pm' && me.team_id !== null && mine(team));
+  const name = data.teams.find(t => t.id === team)?.name ?? 'No team';
+  const choices = data.teams.filter(t => me.role === 'admin' || mine(t.id));
   return <>
-    <label className="field">Team<Select id="c-team" value={String(team ?? '')} onChange={v => void setPlanTeam(v ? +v : null)} options={[{ v: '', l: 'No team' }, ...data.teams.map(t => ({ v: String(t.id), l: t.name }))]} /></label>
-    <p className="hint">The team this plan belongs to. Its people see it first in the sidebar, under <i>My team's plans</i>. Everyone can still open it.</p>
+    {may ? <label className="field">Team<Select id="c-team" value={String(team ?? '')} onChange={v => void setPlanTeam(v ? +v : null)} options={[{ v: '', l: 'No team' }, ...choices.map(t => ({ v: String(t.id), l: t.name }))]} /></label>
+      : <><div className="field">Team</div><p className="muted" id="c-team-ro">{name}</p></>}
+    <p className="hint">{`The team this plan belongs to. Its people see it first in the sidebar, under My team's plans. Everyone can still open it.${may ? '' : ' Only an admin or the PM of the team can change it.'}`}</p>
   </>;
 }
 

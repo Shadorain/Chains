@@ -153,6 +153,7 @@ try {
   ok(xmas && xcells.length && xcells.every(td => td.classList.contains('hol') && td.dataset.tip === 'Christmas Day'), 'a holiday shows on every row, named on hover');
   $('#hol-btn').click(); await sleep(300);
   ok($('#hol-dlg') && $$('#hol-fed li').length >= 11 && !$('#hol-fed [role=switch]') && /Only an admin/.test($('#hol-dlg').textContent), 'a member sees the year\'s holidays but can\'t change them');
+  ok(A.d.activeElement?.id === 'hol-close' && !$('.tip'), 'the Holidays dialog opens with focus on Close and no tooltip');
   $('#hol-close').click(); await sleep(200);
   const C = await page('ada@demo.example', html);
   C.$('#cal-btn').click(); await sleep(300); await december(C);
@@ -169,6 +170,13 @@ try {
   sw().click(); await sleep(700); await A.refresh();
   ok($(`#ooo-grid thead th[data-date="${xmas}"]`).classList.contains('hol'), 'turned back on, Christmas shows again');
   C.close();
+  // an admin's team pick doesn't stay with the next person signed in
+  await api('ada@demo.example', 'POST', 'teams', {name: 'Web'});
+  await A.pick($('#demo-as'), 'ada@demo.example'); await sleep(400);
+  await A.pick($('#cal-team'), String((await api('ada@demo.example', 'GET', 'teams')).find(t => t.name === 'Web').id));
+  ok($$('#ooo-grid tbody tr').length === 0, 'an admin can look at another team\'s calendar');
+  await A.pick($('#demo-as'), MO); await sleep(400);
+  ok($$('#ooo-grid tbody tr').length === 4 && !/Couldn't load/.test($('#toast').textContent), 'switching person goes back to their own team');
 
   // sprints and capacity (#105): members read, the PM adds a sprint, copies SP forward and sets it; live both ways
   $('#cal-tab-cap').click(); await sleep(500);
