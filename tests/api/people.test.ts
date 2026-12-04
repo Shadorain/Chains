@@ -117,12 +117,23 @@ describe("PeopleTest", () => {
     async test_9_plans_have_an_optional_team() {
       const p = await as("pat@agency.mil", "POST", "/api/plans", { name: "Team plan", data: plan() });
       expect(p.team).toBeNull();
-      const got = await as("mo@agency.mil", "PATCH", "/api/plans/" + p.id, { team: teams["Data platform"] });
+      // members can't set it; a PM only between their own team and none; an admin anywhere
+      await refused("mo@agency.mil", "PATCH", "/api/plans/" + p.id, { team: teams["Data platform"] });
+      await refused("pat@agency.mil", "PATCH", "/api/plans/" + p.id, { team: teams.Web });
+      const got = await as("pat@agency.mil", "PATCH", "/api/plans/" + p.id, { team: teams["Data platform"] });
       expect(got.team).toBe(teams["Data platform"]);
+      await refused("wes@agency.mil", "PATCH", "/api/plans/" + p.id, { team: teams.Web });
+      await refused("pat@agency.mil", "PATCH", "/api/plans/" + p.id, { team: teams.Web });
       expect((await as("mo@agency.mil", "GET", "/api/plans")).find((x: Json) => x.id === p.id).team).toBe(teams["Data platform"]);
       const ch = await as("mo@agency.mil", "GET", `/api/plans/${p.id}/changes`);
-      expect([ch[0].field, ch[0].old, ch[0].new, ch[0].user]).toEqual(["Team", "", "Data", "Mo"]);
-      await refused("mo@agency.mil", "PATCH", "/api/plans/" + p.id, { team: 999 }, 404);
+      expect([ch[0].field, ch[0].old, ch[0].new, ch[0].user]).toEqual(["Team", "", "Data", "Pat Manager"]);
+      await refused("root@agency.mil", "PATCH", "/api/plans/" + p.id, { team: 999 }, 404);
+      // a refused team leaves the rest of the request unapplied: nothing archived, nothing logged
+      await refused("root@agency.mil", "PATCH", "/api/plans/" + p.id, { archived: true, team: 999 }, 404);
+      expect((await as("mo@agency.mil", "GET", "/api/plans/" + p.id)).archived).toBe(false);
+      expect((await as("mo@agency.mil", "GET", `/api/plans/${p.id}/changes`)).length).toBe(ch.length);
+      await as("root@agency.mil", "PATCH", "/api/plans/" + p.id, { team: teams.Web });
+      await as("root@agency.mil", "PATCH", "/api/plans/" + p.id, { team: teams["Data platform"] });
       // deleting the team leaves its plans and people with none
       await as("root@agency.mil", "DELETE", `/api/teams/${teams["Data platform"]}`);
       expect((await as("mo@agency.mil", "GET", "/api/plans/" + p.id)).team).toBeNull();

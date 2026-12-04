@@ -26,5 +26,12 @@ export function can(me: Person, need: Need, rec: Scope): boolean {
   return need === "self" && rec.person_id != null && rec.person_id === me.id;
 }
 
+/** Moving a plan between teams (#102): an admin, or a PM of both the team it leaves and the team it joins (either may
+ * be none). Members can't. */
+export function canSetPlanTeam(me: Person, from: number | null, to: number | null): boolean {
+  if (me.role === "member") return false;
+  return (from === null || can(me, "team", { team_id: from })) && (to === null || can(me, "team", { team_id: to }));
+}
+
 /** --admins: these sign-in ids are admins whatever their stored role. */
 export const isListedAdmin = (login: string) => CFG.admins.has(lower(login));

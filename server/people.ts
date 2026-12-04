@@ -1,7 +1,7 @@
 // People and teams (#102): who is signed in, which team they are in and their role. Only used behind a sign-in proxy
 // (--trust-user-header) or demo sign-in; without one the tables stay empty and the endpoints answer 404.
 import type { Database } from "bun:sqlite";
-import { can, isListedAdmin, ROLES, type Person, type Role } from "./access";
+import { can, canSetPlanTeam, isListedAdmin, ROLES, type Person, type Role } from "./access";
 import { CFG } from "./config";
 import { head, lower, now, strip, type Dict } from "./py";
 import type { Reply } from "./routes";
@@ -23,7 +23,7 @@ const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 /** The name shown for a person: the one an admin or PM set, else --users', else the sign-in id. */
 export const display = (p: Person) => p.name || CFG.users.get(lower(p.login)) || p.login;
 
-const personById = (con: Database, id: number) => con.query("SELECT * FROM people WHERE id=?").get(id) as Person | null;
+export const personById = (con: Database, id: number) => con.query("SELECT * FROM people WHERE id=?").get(id) as Person | null;
 const teamById = (con: Database, id: number) => con.query("SELECT * FROM teams WHERE id=?").get(id) as TeamRow | null;
 
 /** The person behind a sign-in id, added with no team on their first request. --admins are made admins here. */
@@ -79,11 +79,13 @@ function teamArg(con: Database, v: unknown): number | null | Reply {
   return teamById(con, v) ? v : err(404, "Team not found");
 }
 
-/** Set a plan's optional team (PATCH /api/plans/<id> {"team": id or null}). Returns an error reply or the team's name. */
-export function planTeamArg(con: Database, v: unknown): { team: number | null; name: string } | Reply {
-  if (!CFG.user_header) return err(400, "Plan teams need a sign-in proxy (--trust-user-header)");
+/** Set a plan's optional team (PATCH /api/plans/<id> {"team": id or null}), now `from`. Returns an error reply or the
+ * team's name. */
+export function planTeamArg(con: Database, v: unknown, me: Person | null, from: number | null): { team: number | null; name: string } | Reply {
+  if (!CFG.user_header || !me) return err(400, "Plan teams need a sign-in proxy (--trust-user-header)");
   const t = teamArg(con, v);
   if (Array.isArray(t)) return t;
+  if (t !== from && !canSetPlanTeam(me, from, t)) return err(403, "Only an admin, or the PM of both teams, can move a plan to another team");
   return { team: t, name: t === null ? "" : teamById(con, t)!.name };
 }
 
