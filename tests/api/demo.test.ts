@@ -74,7 +74,7 @@ describe("DemoUsersOffTest", () => {
     const srv = await startServer(tmp);
     try {
       const [, h] = await request(srv.port, "GET", "/api/health", undefined, { "X-Demo-User": ADMIN });
-      expect(h).toEqual({ ok: true, version: h.version });
+      expect([h.signin, h.user, h.demo]).toEqual([undefined, undefined, undefined]);
       const [code, p] = await request(srv.port, "POST", "/api/plans", { name: "P", data: plan() }, { "X-Demo-User": ADMIN, "X-User": "Typed" });
       expect([code, p.updated_by]).toEqual([201, "Typed"]);
     } finally {

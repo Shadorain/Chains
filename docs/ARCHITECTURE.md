@@ -9,6 +9,7 @@ adding checks); `docs/DESIGN.md` the look.
 
 ```
 server/                The server in TypeScript on Bun (below)
+shared/dates.ts        Plain days and working days (holidays, OOO, today in a zone), imported by server/ and web/
 web/                   The page: React 19 + TypeScript, Radix primitives (web/ARCHITECTURE.md)
   src/model/           Pure TypeScript: the plan model, compute, link routing, import, export, live sync
   src/state/           The store, hooks, actions, sizes, sideways scrolling, the HTTP API, preferences
@@ -21,6 +22,7 @@ scripts/build.ts       Builds web/dist, then the five binaries and SHA256SUMS in
 scripts/start-issue.sh Branch for an issue (AGENTS.md)
 data/                  Live data (planner.db, backups/). Gitignored. Never touch.
 server/**/*.test.ts    Unit tests for the server's internals (bun test)
+shared/**/*.test.ts    Unit tests for the shared modules (bun test)
 web/test/              Golden tests (the TS model against the classic model frozen in web/test/classic/), style tests
 tests/api/             The API contract suite: black-box HTTP tests against the server as a subprocess, with fake trackers (bun test; dev-only)
 tests/ui/smoke.mjs     jsdom smoke test of the page against a real server (dev-only, npm)

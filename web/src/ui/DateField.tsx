@@ -4,6 +4,7 @@
 import * as PO from '@radix-ui/react-popover';
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react';
 import { dn, iso, todayIso } from '../model/core';
+import { weekday as wd, ymdNum } from '../../../shared/dates';
 import { Ico } from './Icon';
 import { inFlow } from './menus';
 
@@ -11,9 +12,7 @@ type Data = Partial<Record<`data-${string}`, string>>;
 const DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const day = (n: number) => new Date(n * 864e5);
-/** Monday 0 … Sunday 6. */
-const wd = (n: number) => (day(n).getUTCDay() + 6) % 7;
-const monthStart = (n: number) => { const d = day(n); return Math.round(Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1) / 864e5) };
+const monthStart = (n: number) => { const d = day(n); return ymdNum(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) };
 /** The same day of the month `k` months on, kept inside the shorter month. */
 function addMonths(n: number, k: number) {
   const d = day(n), y = d.getUTCFullYear(), m = d.getUTCMonth() + k, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();

@@ -15,6 +15,7 @@ import { lookup, lookupService } from "node:dns/promises";
 import { readFileSync, statSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join, resolve } from "node:path";
+import { today } from "../shared/dates";
 import { backupLoop, backupSafely } from "./backups";
 import { CFG, parseArgs, VERSION } from "./config";
 import { db, initDb, SECRETS, secretsSave } from "./db";
@@ -69,6 +70,7 @@ async function main(): Promise<void> {
   process.umask(0o077);
   CFG.data = resolve(a.data);
   CFG.coalesce = a.coalesce;
+  CFG.timezone = a.timezone;
   const extra = new Set(a.allowed_hosts.split(",").map(h => strip(h).toLowerCase()).filter(h => h));
   CFG.any_host = extra.has("*");
   extra.delete("*");
@@ -173,6 +175,7 @@ async function main(): Promise<void> {
   });
   const shown = a.host === "127.0.0.1" || a.host === "0.0.0.0" ? "localhost" : a.host;
   process.stdout.write(`Relyk Chains ${VERSION} running at http://${shown}:${a.port}  (data: ${CFG.data})\n`);
+  process.stdout.write(`Today is ${today(CFG.timezone)} in ${CFG.timezone} (--timezone).\n`);
   if (CFG.demo) {
     process.stdout.write("Demo sign-in is on: anyone can act as any sample person. Don't use it with real data.\n");
   } else if (hdr) {
