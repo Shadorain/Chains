@@ -8,7 +8,7 @@ export const TOKEN = "s3cret-token-never-echoed";
 export const ADM = "adm-test-token-0123";
 const CAT: Record<string, string> = { "To Do": "new", "In Progress": "indeterminate", "Done": "done" };
 
-export interface Req { method: string; path: string; headers: Headers; body: Json }
+interface Req { method: string; path: string; headers: Headers; body: Json }
 
 /** parse_qs reduced to the last value per name; blank values are dropped, as parse_qs drops them. */
 function query(u: URL): Record<string, string> {
@@ -35,7 +35,7 @@ async function record(reqs: Req[], r: Request): Promise<[Req, URL]> {
 interface Issue { summary: string; type: string; status: string; parent?: string; fix?: string; assignee?: string | null;
   due?: string | null; start?: string; blocks?: string[]; labels?: string[]; resolved?: string }
 
-export function jiraIssues(): Record<string, Issue> {
+function jiraIssues(): Record<string, Issue> {
   return {
     "INI-1": { summary: "Customer self-service", type: "Initiative", status: "To Do" },
     "PLAT-10": { summary: "Account portal", type: "Epic", status: "In Progress", parent: "INI-1", fix: "R1" },
@@ -49,7 +49,7 @@ export function jiraIssues(): Record<string, Issue> {
 }
 
 /** A fake Jira: issues in memory, every request logged. */
-export class FakeJira {
+class FakeJira {
   issues = jiraIssues();
   reqs: Req[] = [];
   made = 0;
@@ -167,7 +167,7 @@ export function linkedPlan(scope = "project = PLAT"): Json {
   ] };
 }
 
-export const ARGS = ["--integrations", "--integrations-admin-token", ADM, "--integrations-sync-gap", "0"];
+const ARGS = ["--integrations", "--integrations-admin-token", ADM, "--integrations-sync-gap", "0"];
 
 /** What a test class shares: the server, its data folder, a fake Jira, and the request helpers. */
 export class Base {

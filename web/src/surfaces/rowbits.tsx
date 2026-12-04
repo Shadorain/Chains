@@ -7,7 +7,7 @@ import { palCss, palNow } from '../styles/palette';
 
 // A stored colour is any value from a plan file.
 // eslint-disable-next-line @typescript-eslint/no-base-to-string
-export const okc = (v: unknown) => /^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : '';
+const okc = (v: unknown) => /^#[0-9a-fA-F]{6}$/.test(String(v ?? '')) ? String(v) : '';
 
 /** The feature colour of a row as CSS: its own (feature) or its parent feature's. */
 export function fcol(C: Computed, n: Item): string | null {

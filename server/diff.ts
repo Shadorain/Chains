@@ -1,7 +1,7 @@
 // The field-level change log: what one save changed, as rows people read in History.
 import { dumps, get, hkey, isDict, len, head, str, strip, truthy, type Dict, type PyVal } from "./py";
 
-export type Change = [item_id: unknown, item_type: string, item_name: unknown, field: string, old: unknown, new: unknown];
+type Change = [item_id: unknown, item_type: string, item_name: unknown, field: string, old: unknown, new: unknown];
 
 const ITEM_FIELDS: [string, string][] = [
   ["name", "Name"], ["key", "Ticket key"], ["url", "Link override"], ["parent", "Parent"],

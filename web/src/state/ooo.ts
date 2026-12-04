@@ -59,7 +59,7 @@ export const showCal = (p: { month?: string; team?: number | null }) => calPick.
 /** Make a change, then load again. A 409 means someone saved first: say who, and show theirs. Other errors reach
  * the caller, which shows them by the form. */
 /** What an OOO change did to the person's capacity (#106): a sprint's available SP, from and to. */
-export interface CapMove { sprint_id: number; sprint: string; planned_sp: number; from: number; to: number }
+interface CapMove { sprint_id: number; sprint: string; planned_sp: number; from: number; to: number }
 /** The OOO tab's note after a change that moved someone's capacity: whose, and the sprints. */
 export const oooCapNote = cell<{ person: number; moves: CapMove[] } | null>(null);
 
@@ -75,7 +75,7 @@ async function change(method: string, url: string, body: unknown, person: number
   }
   await loadOoo();
 }
-export interface OooFields { start: string; end: string; note: string; kind: OooKind }
+interface OooFields { start: string; end: string; note: string; kind: OooKind }
 export const addOoo = (person_id: number, f: OooFields) => change('POST', '/api/ooo', { person_id, ...f }, person_id);
 export const editOoo = (o: OooEntry, f: Partial<OooFields>) => change('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
 export const deleteOoo = (o: OooEntry) => change('DELETE', '/api/ooo/' + o.id, { rev: o.rev }, o.person_id);

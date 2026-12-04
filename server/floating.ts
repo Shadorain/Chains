@@ -54,7 +54,7 @@ function usedIn(con: Database, person: number, year: number, skip = 0): number {
   return list.reduce((n, o) => n + workdays(o.start < a ? a : o.start, o.end > z ? z : o.end, hol), 0);
 }
 
-export interface Balance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean }
+interface Balance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean }
 
 /** A person's floating holidays in `year`: allowance, used and left (never below 0); own: their own allowance is set. */
 export function balance(con: Database, p: Person, year: number): Balance {

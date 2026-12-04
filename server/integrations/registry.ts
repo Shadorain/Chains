@@ -22,7 +22,7 @@ const INT_ONPREM = ["ca_file", "insecure", "allow_http"];
 export const INT_INTERVALS = [0, 5, 15, 30, 60, 240, 1440]; // minutes between background pulls; 0 = off
 const CTRL_RE = /[\x00-\x1f\x7f]/;
 
-export interface IntRow { id: string; enabled: number; can_write: number; can_create: number; interval: number; cfg: string;
+interface IntRow { id: string; enabled: number; can_write: number; can_create: number; interval: number; cfg: string;
   token: string; updated: number | null; updated_by: string | null; tested: string | null }
 
 export const intRow = (con: Database, kind: string) => con.query("SELECT * FROM integrations WHERE id=?").get(kind) as IntRow | null;

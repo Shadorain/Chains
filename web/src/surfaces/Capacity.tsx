@@ -21,9 +21,9 @@ import { Velocity } from './Velocity';
 /** "9 working days". */
 const workText = (n: number) => `${n} working ${n === 1 ? 'day' : 'days'}`;
 /** "Sprint 14 · Jan 5 to Jan 16 · 9 working days". */
-export const sprintLabel = (s: Sprint) => `${s.name} · ${dayRange(s.start, s.end)} · ${workText(s.workdays)}`;
+const sprintLabel = (s: Sprint) => `${s.name} · ${dayRange(s.start, s.end)} · ${workText(s.workdays)}`;
 /** "2 people flagged". */
-export const flaggedText = (n: number) => `${n} ${n === 1 ? 'person' : 'people'} flagged`;
+const flaggedText = (n: number) => `${n} ${n === 1 ? 'person' : 'people'} flagged`;
 /** SP as shown: halves kept, nothing set as a dash. */
 export const sp = (v: number | null) => (v === null ? '–' : String(v));
 

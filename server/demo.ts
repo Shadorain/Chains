@@ -9,11 +9,11 @@ import { now } from "./py";
 /** The header the page sets to the chosen person's sign-in id. It takes the trusted sign-in header's place. */
 export const DEMO_HEADER = "X-Demo-User";
 
-export type DemoRole = "admin" | "pm" | "member";
+type DemoRole = "admin" | "pm" | "member";
 
 /** One sample person: the sign-in id the page sends, the display name the server records, and the role and team
  * they are meant to have once people and teams exist (#102). team is null for someone not on a team yet. */
-export interface DemoPerson { id: string; name: string; role: DemoRole; team: string | null }
+interface DemoPerson { id: string; name: string; role: DemoRole; team: string | null }
 
 export const DEMO_TEAM = "Data platform";
 

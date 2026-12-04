@@ -8,7 +8,7 @@ import { setDefaultTimeout } from "bun:test";
 
 setDefaultTimeout(30_000);
 
-export const ROOT = dirname(dirname(import.meta.dir));
+const ROOT = dirname(dirname(import.meta.dir));
 export const TLS_DIR = join(ROOT, "tests", "tls");
 
 /** Shell-style split of PLANNER_SERVER_CMD: whitespace separates, single and double quotes group. */
@@ -18,7 +18,7 @@ function shellSplit(s: string): string[] {
   return out;
 }
 
-export function serverCmd(): string[] {
+function serverCmd(): string[] {
   const cmd = process.env.PLANNER_SERVER_CMD;
   return cmd ? shellSplit(cmd) : [process.env.BUN || process.execPath, "run", "server/main.ts"];
 }
@@ -89,7 +89,7 @@ export async function runServer(args: string[], env: Record<string, string> = {}
   return { code: proc.exitCode, stderr };
 }
 
-export interface Reply { status: number; body: Json; raw: Uint8Array; headers: Headers }
+interface Reply { status: number; body: Json; raw: Uint8Array; headers: Headers }
 
 /** One HTTP request with these headers (and no X-User unless given). JSON replies are parsed; others come back raw. */
 export async function http(port: number, method: string, path: string, opts: { body?: string | Uint8Array | null; headers?: Record<string, string>; timeout?: number } = {}): Promise<Reply> {

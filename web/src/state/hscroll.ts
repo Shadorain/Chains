@@ -5,7 +5,7 @@
 import { createElement, useEffect } from 'react';
 import { setHsReveal } from './items';
 
-export type HsKey = 'map' | 'grid' | 'gantt';
+type HsKey = 'map' | 'grid' | 'gantt';
 const HSV: Record<HsKey, number> = { map: 0, grid: 0, gantt: 0 };
 const box = (k: HsKey) => document.getElementById(k === 'map' ? 'board' : k + 'v');
 // The element that slides; the pinned columns that stay; the one whose right edge is where the sliding part shows.
