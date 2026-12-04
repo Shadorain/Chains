@@ -185,7 +185,7 @@ const gridEl = () => document.getElementById('gridv');
 function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed; done: (mv: [number, number] | null) => void }) {
   const k = ed.k, col = GCOLS.find(c => c.k === k)!, sel = k === 'status' || k === 'rel';
   const [val, setVal] = useState(() => sel ? (k === 'status' ? it.status || '' : it.rel || '') : col.d ? fld(it)[k] || '' : ed.initial ?? cellVal(C, it, k));
-  const fin = useRef(false), ref = useRef<HTMLInputElement & HTMLButtonElement>(null), cur = useRef(val);
+  const fin = useRef(false), mv = useRef<[number, number] | null>(null), ref = useRef<HTMLInputElement & HTMLButtonElement>(null), cur = useRef(val);
   useLayoutEffect(() => { cur.current = val });
   const commit = (mv: [number, number] | null, v = cur.current) => {
     if (fin.current) return; fin.current = true;
@@ -210,9 +210,11 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
     const opts: [string, string][] = k === 'rel' ? [...(it.type === 'task' ? [['', 'Same as feature'], ['-', 'No release']] as [string, string][] : [['', 'No release']] as [string, string][]), ...S.releases.map(r => [r.id, r.name] as [string, string])]
       : it.type === 'task' ? [['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done'], ['blocked', 'Blocked']] : it.type === 'ms' ? [['todo', 'When links are met'], ['done', 'Mark as reached']] : XS;
     // The list opens with the editor, and focus moving into it isn't leaving the cell. Closing it ends the edit: a pick
-    // has already committed (Radix reports the change first), Esc or a click away leave the value as it was.
-    return <Select {...p} defaultOpen onOpenChange={o => { if (!o) commit(null) }} onBlur={e => { if (e.currentTarget.dataset.state !== 'open') commit(null) }}
-      value={val} onChange={v => { setVal(v); commit(null, v) }} options={opts.map(([v, l]) => ({ v, l }))} />;
+    // has already committed (Radix reports the change first), Esc or a click away leave the value as it was. Enter picks
+    // and moves down a row, Tab moves across, as in the other cells; focus goes back to the Grid, not the gone button.
+    return <Select {...p} defaultOpen keepFocus onOpenChange={o => { if (!o) commit(mv.current) }} onBlur={e => { if (e.currentTarget.dataset.state !== 'open') commit(null) }}
+      onListKeyDown={e => { if (e.key === 'Enter') mv.current = [1, 0]; else if (e.key === 'Tab') { e.preventDefault(); commit([0, e.shiftKey ? -1 : 1]) } }}
+      value={val} onChange={v => { setVal(v); commit(mv.current, v) }} options={opts.map(([v, l]) => ({ v, l }))} />;
   }
   if (col.d) return <input {...p} type="date" value={val} onChange={e => setVal(e.target.value)} />;
   return <input {...p} type="text" value={val} onChange={e => setVal(e.target.value)} {...(k === 'prio' ? { inputMode: 'numeric' as const, placeholder: 'Not prioritized' } : k === 'deps' ? { placeholder: 'e.g. 1.2.2, X3 SS+1, UDM-1031' } : {})} />;
