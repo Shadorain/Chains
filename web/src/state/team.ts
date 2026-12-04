@@ -1,18 +1,24 @@
-// People and teams (#102), behind a sign-in only: who you are, the people list and the teams. Loaded when the store
-// learns who is signed in (and again when demo sign-in switches person); null without a sign-in, so nothing shows.
-// What each person may change comes from the server (`can`), which also enforces it.
-import { api } from './api';
+// Shared team data (#102, #135), behind a sign-in only: who you are, the people list and the teams. Loaded when the
+// store learns who is signed in (and again when demo sign-in switches person); null without a sign-in, so nothing
+// shows. What each person may change comes from the server (`can`), which also enforces it.
+// Live: on the plans' timer, the page asks the server's change counter "anything new since N?" and loads the lists
+// again only when something changed. Edits send each record's rev; a stale one gets 409 and the record as it is now.
+import { api, ApiError } from './api';
 import { cell } from './cell';
-import { store, toast } from './store';
+import { POLL_MS, store, toast } from './store';
 
 export type Role = 'admin' | 'pm' | 'member';
-export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; can: ('name' | 'team' | 'role')[] }
-export interface Team { id: number; name: string; size: number; can: ('rename' | 'delete')[] }
+export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; rev: number; can: ('name' | 'team' | 'role')[] }
+export interface Team { id: number; name: string; size: number; rev: number; can: ('rename' | 'delete')[] }
 export interface People { me: Person; team: Team | null; canCreateTeam: boolean; people: Person[]; teams: Team[] }
+/** One line of a team's history (GET /api/team/history). */
+export interface Change { seq: number; at: number; by: string | null; kind: string; summary: string }
 interface Me { signin: boolean; person: Person | null; team: Team | null; can_create_team?: boolean }
 
 export const ROLE_LABEL: Record<Role, string> = { admin: 'Admin', pm: 'PM', member: 'Member' };
 export const people = cell<People | null>(null);
+/** The change counter last seen; History reloads when it moves. */
+export const teamSeq = cell(0);
 
 let asked = 0;
 /** Fetch everything again; a reply to an older request (someone else signed in since) is dropped. */
@@ -24,18 +30,43 @@ export async function loadPeople(): Promise<void> {
   people.set({ me: me.person, team: me.team, canCreateTeam: !!me.can_create_team, people: ps, teams: ts });
 }
 
-/** Make a change, then load the lists again. Errors reach the caller, which shows them. */
-async function change(method: string, url: string, body?: unknown) { await api(method, url, body); await loadPeople() }
-export const addTeam = (name: string) => change('POST', '/api/teams', { name });
-export const renameTeam = (id: number, name: string) => change('PATCH', '/api/teams/' + id, { name });
-export const deleteTeam = (id: number) => change('DELETE', '/api/teams/' + id);
-export const editPerson = (id: number, patch: { name?: string; team_id?: number | null; role?: Role }) => change('PATCH', '/api/people/' + id, patch);
+/** Make a change, then load the lists again. A 409 means someone saved first: say who, and show theirs. Other errors
+ * reach the caller, which shows them. */
+async function change(method: string, url: string, body: unknown, what: string) {
+  try { await api(method, url, body) } catch (e) {
+    if (!(e instanceof ApiError) || e.status !== 409) throw e;
+    const by = typeof e.body.updated_by === 'string' ? e.body.updated_by : 'Someone';
+    toast(`${by} changed ${what} just now, so your change wasn't saved. Showing theirs.`);
+  }
+  await loadPeople();
+}
+export const addTeam = (name: string) => change('POST', '/api/teams', { name }, 'the teams');
+export const renameTeam = (t: Team, name: string) => change('PATCH', '/api/teams/' + t.id, { name, rev: t.rev }, t.name);
+export const deleteTeam = (t: Team) => change('DELETE', '/api/teams/' + t.id, { rev: t.rev }, t.name);
+export const editPerson = (p: Person, patch: { name?: string; team_id?: number | null; role?: Role }) => change('PATCH', '/api/people/' + p.id, { ...patch, rev: p.rev }, p.name);
+export const teamHistory = (team: number | null) => api<Change[]>('GET', '/api/team/history?limit=30' + (team === null ? '' : '&team=' + team));
+
+// ------------------------------------------------------------------ live updates
+// While the tab is visible and someone is signed in, ask the counter every POLL_MS, and at once when the tab shows again.
+let pollT: ReturnType<typeof setTimeout> | undefined, since: number | null = null;
+function pollLater() { clearTimeout(pollT); if (people.get() && document.visibilityState !== 'hidden') pollT = setTimeout(() => void poll(), POLL_MS) }
+async function poll() {
+  clearTimeout(pollT);
+  try {
+    const r = await api<{ seq: number; changes: unknown[] }>('GET', '/api/team/changes' + (since === null ? '' : '?since=' + since));
+    const moved = since !== null && r.changes.length > 0;
+    since = r.seq;
+    if (moved) { await loadPeople(); teamSeq.set(r.seq) }
+  } catch { /* the plans' poll shows the connection state; try again on the next tick */ }
+  pollLater();
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') clearTimeout(pollT); else if (people.get()) void poll() });
 
 // Whoever is signed in decides what loads: on boot, and on every demo switch.
 let seen: string | null = null;
 store.subscribe(() => {
   const s = store.get().signin;
   if (s === seen) return;
-  seen = s;
-  loadPeople().catch((e: Error) => { people.set(null); toast('Couldn\'t load people and teams: ' + e.message) });
+  seen = s; since = null; clearTimeout(pollT);
+  loadPeople().then(() => poll()).catch((e: Error) => { people.set(null); toast('Couldn\'t load people and teams: ' + e.message) });
 });

@@ -383,6 +383,11 @@ teams, with how many people each has, and everyone's team and role.
 - **Members** can change their own display name. The display name is shown
   everywhere, History included, instead of the sign-in id.
 
+Changes made by others show up within about ten seconds, without reloading. If
+two people change the same person or team at once, the second is told who got
+there first and sees their version instead of overwriting it. Admins see every
+team's recent changes on that page, PMs their own team's.
+
 Each person is in one team. A plan can belong to a team (*Plan settings >
 Team*); your team's plans come first in the sidebar. That doesn't stop anyone
 from opening a plan. The server checks every change, whatever the page shows.
@@ -507,9 +512,11 @@ non-integer `base_rev` gets 400.
 | GET | `/api/export` | Every plan, for backup |
 | GET | `/api/me` | Behind a sign-in: `{signin: true, person, team, can_create_team}`; without one `{signin: false, person: null, team: null}` |
 | GET | `/api/people` | Behind a sign-in: everyone who has signed in, `{id, login, name, team_id, role, ext_id, created, can}`; `can` lists what you may change (`name`, `team`, `role`). 404 without a sign-in |
-| PATCH | `/api/people/{id}` | `{name, team_id, role}` (any of them); 403 when your role doesn't allow it |
+| PATCH | `/api/people/{id}` | `{name, team_id, role, rev}` (any of them); 403 when your role doesn't allow it; 409 `{error: "conflict", rev, updated_by, current}` when `rev` is not the stored one |
 | GET / POST | `/api/teams` | Behind a sign-in: teams `{id, name, size, ext_id, created, can}` / add one `{name}` (admins) |
-| PATCH / DELETE | `/api/teams/{id}` | Rename `{name}` (its PM or an admin) / delete (admins); its people and plans are left with no team |
+| PATCH / DELETE | `/api/teams/{id}` | Rename `{name, rev}` (its PM or an admin) / delete `{rev}` (admins); its people and plans are left with no team; 409 as for people |
+| GET | `/api/team/changes?since=` | Behind a sign-in: the change counter `{seq, changes}`; with `since`, the changes you may see after it (`{seq, at, kind, record_id, team_id}`) |
+| GET | `/api/team/history?team=&limit=&before=` | A team's changes, newest first, for its PM or an admin (every team's without `team`): `{seq, at, by, kind, record_id, team_id, before, after, summary}`; 403 for anyone else |
 | GET | `/api/integrations` | `{enabled, admin, admin_ok, admin_locked, admin_from, items}`: `admin_from` is `flag`, `file` or `env`, where the admin token was set; `admin_locked` is true while this computer is locked out after too many wrong tokens (a settings PUT then gets 429); each tracker's settings (with `deployment`, `deployments`) and `has_token`, never the token |
 | PUT | `/api/integrations/{kind}` | Save settings (`enabled`, `deployment` `cloud`/`server`, `base_url`, `email`, `token`, `can_write`, `can_create`, `interval`, …); needs `X-Admin-Token`. Cloud refuses `insecure`, `allow_http` and `ca_file` |
 | POST | `/api/integrations/{kind}/test` | Try the saved settings; 409 while the integration is off |

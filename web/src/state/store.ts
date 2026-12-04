@@ -257,7 +257,7 @@ function savedSay(p: PlanMeta): SaveLine {
 // ------------------------------------------------------------------ other people's saves (#56, store.js poll)
 // While the tab is visible the page checks every POLL_MS, and at once when it becomes visible again. The check is the
 // plan list, which carries each plan's rev but no plan data; the open plan is fetched only when its rev moved.
-const POLL_MS = 10000;
+export const POLL_MS = 10000;
 // Kept as they are on this page when someone else's version loads: the server's VIEW_KEYS, plus each item's collapsed.
 const VIEW_KEYS = ['view', 'relOpen', 'msCollapsed', 'extCollapsed', 'relCollapsed', 'tl', 'sample'] as const;
 // pollP: the check running, if any. behind: the server has a newer rev that waits until the user is done editing.

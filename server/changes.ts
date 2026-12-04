@@ -1,0 +1,106 @@
+// Shared team data (#135): one change log and one change counter for every record people share in a team (people and
+// teams now; OOO, holidays, sprints and capacity later). Each change is one row in team_changes, written by the
+// endpoint in the same transaction as the change itself, so the two can never disagree. seq is the counter the page
+// polls: "anything new since N?".
+import type { Database } from "bun:sqlite";
+import { can, canSee, type Person } from "./access";
+import { dumps, loads, pyInt, type Dict } from "./py";
+import type { Reply } from "./routes";
+
+// No foreign keys: the history of a deleted team or person stays readable.
+export const CHANGES_SCHEMA = `
+CREATE TABLE IF NOT EXISTS team_changes(
+  seq INTEGER PRIMARY KEY AUTOINCREMENT, team_id INTEGER, at REAL NOT NULL, person_id INTEGER, kind TEXT NOT NULL,
+  record_id TEXT NOT NULL, before TEXT, after TEXT);
+CREATE INDEX IF NOT EXISTS ix_team_changes_team ON team_changes(team_id, seq);
+CREATE INDEX IF NOT EXISTS ix_team_changes_record ON team_changes(kind, record_id, seq);
+`;
+
+const ROLE_AS: Record<string, string> = { admin: "an admin", pm: "a PM", member: "a member" };
+
+/** A kind of shared record. Directory kinds (the people and teams lists) are seen by everyone signed in; the rest only
+ * by the record's team (canSee). describe() words one change for History. */
+interface Kind { directory: boolean; describe: (who: string, before: Dict | null, after: Dict | null, team: (id: unknown) => string, self: boolean) => string }
+
+const KINDS: Record<string, Kind> = {
+  person: { directory: true, describe: (who, b, a, team, self) => {
+    if (!b) return self ? `${String(a!.name)} signed in for the first time` : `${who} added ${String(a!.name)}`;
+    if (!a) return `${who} removed ${String(b.name)}`;
+    // Each part names the person; only the first says who, the rest "them": "moved Sam from A to B and made them a PM".
+    const out: ((n: string) => string)[] = [];
+    if (a.name !== b.name) out.push(() => `renamed ${String(b.name)} to ${String(a.name)}`);
+    if (a.team_id !== b.team_id) {
+      out.push(n => (b.team_id == null ? `added ${n} to ${team(a.team_id)}` : a.team_id == null ? `removed ${n} from ${team(b.team_id)}`
+        : `moved ${n} from ${team(b.team_id)} to ${team(a.team_id)}`));
+    }
+    if (a.role !== b.role) out.push(n => `made ${n} ${ROLE_AS[String(a.role)] ?? String(a.role)}`);
+    const parts = out.map((f, i) => f(i === 0 ? String(a.name) : "them"));
+    return `${who} ${parts.join(" and ") || `changed ${String(a.name)}`}`;
+  } },
+  team: { directory: true, describe: (who, b, a) => (!b ? `${who} added team ${String(a!.name)}` : !a ? `${who} deleted team ${String(b.name)}`
+    : `${who} renamed team ${String(b.name)} to ${String(a.name)}`) },
+};
+
+interface ChangeRow { seq: number; team_id: number | null; at: number; person_id: number | null; kind: string; record_id: string; before: string | null; after: string | null }
+
+/** Write one change. team_id is the record's team after the change (before it, for a deletion or a move out of a
+ * team); history for a team also finds changes whose before was in it. by is who made it, null for the server. */
+export function logTeamChange(con: Database, by: Person | null, kind: string, recordId: number | string, teamId: number | null,
+  before: Dict | null, after: Dict | null, at: number): void {
+  con.query("INSERT INTO team_changes(team_id, at, person_id, kind, record_id, before, after) VALUES (?, ?, ?, ?, ?, ?, ?)").run(
+    teamId, at, by?.id ?? null, kind, String(recordId), before && dumps(before, { compact: true }), after && dumps(after, { compact: true }));
+}
+
+/** Who last changed a record, for a 409's "someone changed this". */
+export function lastChangedBy(con: Database, kind: string, recordId: number | string, name: (id: number) => string): string | null {
+  const r = con.query("SELECT person_id FROM team_changes WHERE kind=? AND record_id=? ORDER BY seq DESC LIMIT 1").get(kind, String(recordId)) as { person_id: number | null } | null;
+  return r?.person_id == null ? null : name(r.person_id);
+}
+
+const latest = (con: Database) => (con.query("SELECT COALESCE(MAX(seq), 0) n FROM team_changes").get() as { n: number }).n;
+
+function visible(me: Person, r: ChangeRow): boolean {
+  if (KINDS[r.kind]?.directory) return true;
+  return canSee(me, { team_id: r.team_id, person_id: r.person_id }) || (r.before !== null && canSee(me, { team_id: (loads(r.before) as Dict).team_id as number | null }));
+}
+
+/** /api/team/changes and /api/team/history. null for any other path. names: person id to display name. */
+export function routeChanges(method: string, p: string[], q: Map<string, string>, con: Database, me: Person, names: (id: number) => string): Reply | null {
+  if (p[0] !== "team" || p.length !== 2 || method !== "GET") return null;
+  if (p[1] === "changes") {
+    // Without since: just the counter, for a page that has only loaded. With it: what this person may see since then.
+    const seq = latest(con);
+    if (!q.has("since")) return [{ seq, changes: [] }, 200];
+    const rows = con.query("SELECT * FROM team_changes WHERE seq>? ORDER BY seq LIMIT 1000").all(pyInt(q.get("since"))) as ChangeRow[];
+    const changes = rows.filter(r => visible(me, r)).map(r => ({ seq: r.seq, at: r.at, kind: r.kind, record_id: r.record_id, team_id: r.team_id }));
+    return [{ seq, changes }, 200];
+  }
+  if (p[1] === "history") {
+    // A team's PM sees its changes, an admin any team's or all; members and people with no team see none.
+    const t = q.get("team");
+    const team = t === undefined || t === "" ? null : pyInt(t);
+    if (team === null ? me.role !== "admin" : !can(me, "team", { team_id: team })) {
+      return [{ error: "Only an admin or the team's PM can see its changes" }, 403];
+    }
+    const lim = Math.max(1, Math.min(pyInt(q.get("limit") ?? 100), 500));
+    let sql = "SELECT * FROM team_changes WHERE 1=1";
+    const args: (number | string)[] = [];
+    if (team !== null) {
+      sql += " AND (team_id=? OR json_extract(before, '$.team_id')=?)";
+      args.push(team, team);
+    }
+    if (q.get("before")) {
+      sql += " AND seq<?";
+      args.push(pyInt(q.get("before")));
+    }
+    const rows = con.query(sql + " ORDER BY seq DESC LIMIT ?").all(...args, lim) as ChangeRow[];
+    const teamName = (id: unknown) => (typeof id === "number" ? (con.query("SELECT name FROM teams WHERE id=?").get(id) as { name: string } | null)?.name ?? "a deleted team" : "no team");
+    return [rows.map(r => {
+      const before = r.before === null ? null : loads(r.before) as Dict, after = r.after === null ? null : loads(r.after) as Dict;
+      const who = r.person_id === null ? "The server" : names(r.person_id);
+      return { seq: r.seq, at: r.at, by: r.person_id === null ? null : who, kind: r.kind, record_id: r.record_id, team_id: r.team_id, before, after,
+        summary: KINDS[r.kind]?.describe(who, before, after, teamName, r.person_id !== null && String(r.person_id) === r.record_id) ?? `${who} changed a ${r.kind}` };
+    }), 200];
+  }
+  return null;
+}
