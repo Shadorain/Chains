@@ -129,7 +129,7 @@ function GateRow({ C, it }: { C: Computed; it: Item }) {
 function UnderRow({ C, it }: { C: Computed; it: Item }) {
   const o = (n: Item, pad: string) => ({ v: n.id, l: `${pad}${C.lbl[n.id]} ${n.name}` });
   const set = (v: string) => mutate((S, C) => { const x = itm(S, it.id)!, p = C.map[v]; x.parent = p && (p.type === 'obj' || p.type === 'feat') ? p.id : null; if (!x.parent) { if (x.type === 'ms') S.msCollapsed = false; else S.extCollapsed = false } for (let a = p; a; a = C.map[a.parent!]) a.collapsed = false });
-  return <><label className="field">Show under<Select id="f-parent" data-f="parent" value={it.parent || ''} onChange={set} options={[{ v: '', l: `${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section (top)` }, ...(C.kids.root || []).filter(n => n.type === 'obj').flatMap(ob => [o(ob, ''), ...featsOf(C, ob).map(f => o(f, '\u00a0\u00a0\u00a0'))])]} /></label><p className="hint">Only where its row is shown. It doesn't add links.</p></>;
+  return <><label className="field">Show under<Select id="f-parent" data-f="parent" value={it.parent || ''} onChange={set} options={[{ v: '', l: `${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section (top)` }, ...(C.kids.root || []).filter(n => n.type === 'obj').flatMap(ob => [o(ob, ''), ...featsOf(C, ob).map(f => o(f, '\u00a0\u00a0\u00a0'))])]} /></label><p className="hint">This only changes where its row appears. It doesn't add links.</p></>;
 }
 
 // ------------------------------------------------------------------ ticket link
@@ -245,14 +245,14 @@ function objParts({ C, it, id, owner, key, kk }: Parts): [ReactNode, ReactNode[]
 export function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState; it: Item }) {
   const kind = KIND[it.type], pm = v.view === 'map' && v.prioRows && it.type === 'task', ext = it.type === 'ext', id = it.id;
   const hasTk = ['task', 'feat', 'obj', 'ext'].includes(it.type), mo: string[] = [], more: ReactNode[] = [];
-  if (hasTk) { more.push(<Frag key="url"><label className="field">Custom ticket link<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></Frag>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('link override') }
+  if (hasTk) { more.push(<Frag key="url"><label className="field">Custom ticket link<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></Frag>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('custom ticket link') }
   if (it.type === 'task') { more.push(<Frag key="pin"><label className="field">Pinned to step<NumberField id="f-earliest" data-f="earliest" min={1} value={String(it.earliest || '')} placeholder="Auto" onFocus={beginEdit} onInput={v => { const n = +v; soft(S => { itm(S, id)!.earliest = n > 0 ? Math.floor(n) : null }) }} /></label><p className="hint">Keeps it at this step or later.</p></Frag>); if (it.earliest) mo.push('pinned to step ' + it.earliest) }
   if (it.type === 'ms' || ext) { more.push(<UnderRow key="under" C={C} it={it} />); if (it.parent) mo.push('shown under ' + (C.lbl[it.parent] || '')) }
   const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="f-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;
   const key = <label className="field">Ticket key<F it={it} f="key" id="f-key" placeholder="e.g. UDM-1031" /></label>, kk = String(it.key || '').trim();
   const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<Select id="f-status" data-f="status" value={val} onChange={v => setStatus(id, v)} options={opts.map(([v, l]) => ({ v, l }))} /></label>;
-  const due = (label: string) => <label className="field">{label}<DateIn id="f-due" data-f="due" value={it.due} set={(S, v) => { itm(S, id)!.due = v }} /></label>;
-  const date = (f: 'startBy' | 'startedOn' | 'doneOn', label: string) => <label className="field">{label}<DateIn id={'f-' + f} data-f={f} value={it[f]} set={(S, v) => { itm(S, id)![f] = v }} /></label>;
+  const due = (label: string) => <DateIn label={label} id="f-due" data-f="due" value={it.due} set={(S, v) => { itm(S, id)!.due = v }} />;
+  const date = (f: 'startBy' | 'startedOn' | 'doneOn', label: string) => <DateIn label={label} id={'f-' + f} data-f={f} value={it[f]} set={(S, v) => { itm(S, id)![f] = v }} />;
   const crit = C.crit.has(id) ? [<br />, 'On the critical path.'] : [];
   const [body, side] = (it.type === 'task' ? taskParts : it.type === 'ms' ? msParts : ext ? extParts : it.type === 'feat' ? featParts : objParts)({ S, C, it, id, owner, key, kk, status, due, date, crit });
   const nt = String(it.notes || '').trim();

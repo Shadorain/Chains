@@ -13,7 +13,7 @@ with the page built in, and the page uses system fonts and no outside scripts.
 1. **Download** the file for your machine from a release (or build them with
    `bun run build`; they land in `dist/` with `SHA256SUMS`). On an air-gapped
    network, carry the one file across on a USB stick. Nothing else is needed:
-   no Python, no Node, no packages.
+   no runtime, no packages.
 
    | Machine | File |
    |---|---|
@@ -35,7 +35,7 @@ with the page built in, and the page uses system fonts and no outside scripts.
 
 Plans are saved in `planner.db` in the `--data` folder (by default a `data`
 folder next to the program). Data folders from every earlier version,
-including the Python one (`planner.db`, `secrets.json`, `backups/`), open as
+including the first one (`planner.db`, `secrets.json`, `backups/`), open as
 they are. On macOS, a file copied from another machine may need
 `xattr -d com.apple.quarantine <file>` before it will start. Relyk Chains
 always runs as a server you open in a browser; opening a file from disk is no
@@ -423,18 +423,17 @@ bun install                    # dev tools and the page's packages (web/ too)
 bun run dev                    # page rebuilt on change, server from source on :8090 with .data-dev
 bun run test                   # server unit tests, the page's golden and style tests
 bun run typecheck              # tsc over server/, scripts/ and web/
-bun run lint                   # ESLint, then Ruff over tests/*.py (install Ruff once: pipx install ruff)
+bun run lint                   # ESLint over server/, scripts/, tests/api/ and web/
 bun run build                  # the page, then the five binaries and SHA256SUMS, into dist/
 bun scripts/build.ts linux-x64 # one binary only (linux-arm64, windows-x64, darwin-arm64, darwin-x64)
-bun run test:api               # the API contract suite against the server from source
+bun run test:api               # the API contract suite (bun test, tests/api/) against the server from source
 PLANNER_SERVER_CMD=dist/relyk-chains-linux-x64 bun run test:api   # the same against a binary
 bun run test:ui                # UI smoke test in jsdom (Node 18+); takes PLANNER_SERVER_CMD too
 ```
 
 Building needs Bun 1.4 or later; cross-compiling downloads each target's Bun
-runtime once. Python (3.8+, standard library) and Node are needed only to run
-the tests, never to run Relyk Chains. The screenshot comparison is in
-[web/README.md](web/README.md).
+runtime once. Node is needed only for the UI smoke test, never to run Relyk
+Chains. The screenshot comparison is in [web/README.md](web/README.md).
 
 ## API
 

@@ -9,8 +9,6 @@ backups/
 
 # Dev tooling
 node_modules/
-__pycache__/
-*.pyc
 
 # OS and editor
 .DS_Store

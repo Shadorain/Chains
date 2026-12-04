@@ -186,6 +186,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .numf{display:flex;align-items:center;gap:var(--s1)}
 .numf>input{flex:1;min-width:0;font-variant-numeric:tabular-nums}
 .numf-b{flex:none;display:grid;place-items:center;width:var(--fh);height:var(--fh);padding:0;border:1px solid var(--edge);border-radius:var(--r-2);background:var(--bg);color:var(--mute);cursor:pointer;transition:border-color var(--dur)}
+.numf-b.dn{order:-1}
 .numf-b:hover:not(:disabled){border-color:var(--mute);color:var(--ink)}
 .numf-b:disabled{border-color:var(--hair);color:var(--hair);cursor:not-allowed}
 @media(pointer:coarse){.numf,.numf>input{--fh:var(--ctl)}}
