@@ -38,14 +38,17 @@
 /* grid view */
 .gridv{isolation:isolate;border:1px solid var(--hair);border-radius:var(--r-3);overflow:clip;background:var(--bg);outline:none;touch-action:pan-y pinch-zoom}
 .gt{border-collapse:separate;border-spacing:0;font-size:var(--t-md);min-width:100%}
-.gt th{position:sticky;top:var(--stk,0px);z-index:3;background:var(--chrome);border-bottom:1px solid var(--hair);padding:var(--s3);text-align:left;font-weight:var(--w-medium);color:var(--mute);white-space:nowrap;font-size:var(--t-sm)}
-.gt td{position:relative;vertical-align:middle;border-bottom:1px solid var(--line);padding:0 var(--s3);height:var(--ctl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px;background:var(--bg);scroll-margin:calc(var(--stk,0px) + 44px) 0 28px}
-.gt .rn{display:table-cell;z-index:2;width:48px;min-width:48px;text-align:right;color:var(--mute);background:var(--chrome);font-variant-numeric:tabular-nums;cursor:pointer;padding:0 var(--s3);border-right:1px solid var(--line)}
+/* Every column has a soft line on its right (#176), in the header and every row, as in a spreadsheet; the last one has
+   none, since .gridv's border closes the table. */
+.gt th{position:sticky;top:var(--stk,0px);z-index:3;background:var(--chrome);border-bottom:1px solid var(--hair);border-right:1px solid var(--line);padding:var(--s3);text-align:left;font-weight:var(--w-medium);color:var(--mute);white-space:nowrap;font-size:var(--t-sm)}
+.gt td{position:relative;vertical-align:middle;border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:0 var(--s3);height:var(--ctl);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:300px;background:var(--bg);scroll-margin:calc(var(--stk,0px) + 44px) 0 28px}
+.gt tr>:last-child{border-right:0}
+.gt .rn{display:table-cell;z-index:2;width:48px;min-width:48px;text-align:right;color:var(--mute);background:var(--chrome);font-variant-numeric:tabular-nums;cursor:pointer;padding:0 var(--s3)}
 .gt th.rn{z-index:4}
 .gt td.rn:hover{color:var(--accent);text-decoration:underline}
 /* The Name column's width is --gnw on #gridv (#91, set from state/sizes.ts in Grid.tsx); longer names end in an ellipsis. Its header's right
    edge (.gnw) drags to resize it. */
-.gt .nmc{z-index:2;width:var(--gnw,320px);min-width:var(--gnw,320px);max-width:var(--gnw,320px);border-right:1px solid var(--line)}
+.gt .nmc{z-index:2;width:var(--gnw,320px);min-width:var(--gnw,320px);max-width:var(--gnw,320px)}
 .gnw{position:absolute;top:0;bottom:0;right:-7px;width:12px;cursor:col-resize;touch-action:none}
 html.gndrag,html.gndrag *{cursor:col-resize!important;user-select:none}
 .gt th.nmc{z-index:4}
