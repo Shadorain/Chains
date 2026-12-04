@@ -48,14 +48,14 @@ export const modulesJson = (con: Database) => MODULES.map(m => ({
 /** PATCH /api/modules/<id> {"on": bool}: an admin turns a module on or off. null for any other path. */
 export function routeModules(method: string, p: string[], b: Dict, con: Database, me: Person | null): Reply | null {
   if (p[0] !== "modules") return null;
+  if (!me) return err(404, "Modules need a sign-in proxy (--trust-user-header)");
   if (p.length === 1 && method === "GET") return [modulesJson(con), 200];
   if (p.length !== 2 || method !== "PATCH") return null;
-  if (!me) return err(404, "Modules need a sign-in proxy (--trust-user-header)");
   const m = MODULES.find(x => x.id === p[1]);
   if (!m) return err(404, "Module not found");
   if (me.role !== "admin") return err(403, "Only an admin can turn modules on or off");
   if (typeof b.on !== "boolean") return err(400, "on must be true or false");
-  if (b.on && CFG.modules_off.has(m.id)) return err(409, `${m.name} is turned off on this server`);
+  if (CFG.modules_off.has(m.id)) return err(409, `${m.name} is turned off on this server`);
   const was = !switchedOff(con, m.id);
   if (was !== b.on) {
     con.query("INSERT INTO team_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, rev=rev+1")

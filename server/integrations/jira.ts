@@ -197,7 +197,7 @@ export const Jira: Provider = {
   },
 
   async create(cfg, it) {
-    if (!truthy(cfg.project)) throw new IntError("Set the project key for new issues in Settings > Integrations > Jira");
+    if (!truthy(cfg.project)) throw new IntError("Set the project key for new issues in Settings > Modules & Integrations > Jira");
     if (!allow(cfg).map(a => a.toUpperCase()).includes(String(cfg.project).toUpperCase())) {
       throw new IntError("The project for new issues must be one of the allowed projects");
     }

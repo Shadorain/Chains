@@ -103,7 +103,7 @@ export const GitHub: Provider = {
   async create(cfg, it) {
     const project = str(or(cfg.project, ""));
     if (!REPO_RE.test(project) || project.split("/").includes("..")) {
-      throw new IntError("Set the repository for new issues (owner/repo) in Settings > Integrations > GitHub");
+      throw new IntError("Set the repository for new issues (owner/repo) in Settings > Modules & Integrations > GitHub");
     }
     gitAllowed(cfg, project, "GitHub");
     const r = or(await call(cfg, "POST", `repos/${project}/issues`, { title: or(it.title, "Untitled") }), {});

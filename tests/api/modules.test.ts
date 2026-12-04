@@ -59,7 +59,21 @@ describe("ModulesTest", () => {
       const h = { "X-Demo-User": ADA };
       expect((await request(srv.port, "GET", "/api/modules", undefined, h))[1]).toEqual([{ ...CAL, on: false, locked: true }]);
       expect(await request(srv.port, "PATCH", "/api/modules/calendar", { on: true }, h)).toEqual([409, { error: "Calendar is turned off on this server" }]);
+      expect(await request(srv.port, "PATCH", "/api/modules/calendar", { on: false }, h)).toEqual([409, { error: "Calendar is turned off on this server" }]);
       expect((await request(srv.port, "GET", "/api/ooo", undefined, h))[0]).toBe(404);
+    } finally {
+      await stopServer(srv);
+      removeDir(tmp);
+    }
+  });
+
+  test("modules_need_a_sign_in", async () => {
+    const tmp = tempDir();
+    const srv = await startServer(tmp);
+    try {
+      const want: [number, Json] = [404, { error: "Modules need a sign-in proxy (--trust-user-header)" }];
+      expect(await request(srv.port, "GET", "/api/modules", undefined, { "X-User": "kim" })).toEqual(want);
+      expect(await request(srv.port, "PATCH", "/api/modules/calendar", { on: false }, { "X-User": "kim" })).toEqual(want);
     } finally {
       await stopServer(srv);
       removeDir(tmp);
