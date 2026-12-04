@@ -134,7 +134,8 @@ relyk-chains \
   --data /var/lib/relyk-chains \
   --trust-user-header X-Forwarded-Email \
   --allowed-hosts chains.corp \
-  --admins alice@corp.example,bob@corp.example
+  --admins alice@corp.example,bob@corp.example \
+  --sign-out-url /oauth2/sign_out
 ```
 
 - `--host 127.0.0.1`: only programs on this machine can reach it. Never change
@@ -144,6 +145,8 @@ relyk-chains \
 - `--admins`: the first admins, by the same id the header carries (their email,
   or username if you use the fallback above). They can create teams and set
   PMs. Listed people stay admins while they're on the list.
+- `--sign-out-url`: adds **Sign out** to the menu under your name, going to
+  oauth2-proxy's sign-out address. Leave it out and there's no Sign out.
 
 oauth2-proxy (with the secrets from the file above in its environment):
 
@@ -162,7 +165,8 @@ oauth2-proxy \
   --email-domain='*' \
   --allowed-group=chains-users \
   --skip-provider-button \
-  --cookie-expire=12h
+  --cookie-expire=12h \
+  --backend-logout-url="https://keycloak.corp/realms/corp/protocol/openid-connect/logout?id_token_hint={id_token}"
 ```
 
 - `--oidc-issuer-url`: your realm's address, exactly as Keycloak reports it at
@@ -174,6 +178,11 @@ oauth2-proxy \
   Drop `--allowed-group` if you skipped the group.
 - `--cookie-expire=12h`: people sign in again at least every 12 hours. Someone
   removed from the group keeps access until then.
+- `--backend-logout-url`: when someone clicks **Sign out**, oauth2-proxy also
+  ends their Keycloak session, by calling Keycloak's logout address with their
+  sign-in token (it fills in `{id_token}` itself; type it exactly like that).
+  Without it, Sign out only clears the proxy's cookie and Keycloak signs the
+  person straight back in. Nothing to change in Keycloak for this.
 
 ## 5. Run them with systemd
 
@@ -187,7 +196,7 @@ After=network.target
 [Service]
 ExecStart=/usr/local/bin/relyk-chains --host 127.0.0.1 --port 8080 --data /var/lib/relyk-chains \
   --trust-user-header X-Forwarded-Email --allowed-hosts chains.corp \
-  --admins alice@corp.example,bob@corp.example
+  --admins alice@corp.example,bob@corp.example --sign-out-url /oauth2/sign_out
 DynamicUser=yes
 StateDirectory=relyk-chains
 UMask=0077
@@ -216,7 +225,8 @@ ExecStart=/usr/local/bin/oauth2-proxy --provider=keycloak-oidc \
   --redirect-url=https://chains.corp/oauth2/callback \
   --https-address=0.0.0.0:443 --tls-cert-file=/etc/chains/tls.crt --tls-key-file=%d/tls.key \
   --upstream=http://127.0.0.1:8080/ --email-domain=* --allowed-group=chains-users \
-  --skip-provider-button --cookie-expire=12h
+  --skip-provider-button --cookie-expire=12h \
+  --backend-logout-url="https://keycloak.corp/realms/corp/protocol/openid-connect/logout?id_token_hint={id_token}"
 DynamicUser=yes
 AmbientCapabilities=CAP_NET_BIND_SERVICE
 Restart=on-failure
@@ -293,6 +303,8 @@ live in the browser's cookie.
 - **Keycloak decides who gets in.** Disable someone there (or take them out of
   `chains-users`) and they can't sign in again; an open session lasts until
   `--cookie-expire`.
+- **Sign out ends both sessions**, the proxy's and Keycloak's, so the next
+  person at a shared computer has to type a password.
 - Chains keeps History of who changed what, and never sees passwords.
 
 ## Optional: the same layout with Docker
@@ -309,6 +321,7 @@ docker run -d --name relyk-chains --restart unless-stopped --network chains \
   -e PLANNER_USER_HEADER=X-Forwarded-Email \
   -e PLANNER_ALLOWED_HOSTS=chains.corp \
   -e PLANNER_ADMINS=alice@corp.example,bob@corp.example \
+  -e PLANNER_SIGN_OUT_URL=/oauth2/sign_out \
   relyk-chains:1.0.0
 
 docker run -d --name oauth2-proxy --restart unless-stopped --network chains \
@@ -320,7 +333,8 @@ docker run -d --name oauth2-proxy --restart unless-stopped --network chains \
   --redirect-url=https://chains.corp/oauth2/callback \
   --https-address=0.0.0.0:443 --tls-cert-file=/etc/chains/tls.crt --tls-key-file=/etc/chains/tls.key \
   --upstream=http://relyk-chains:8080/ --email-domain='*' --allowed-group=chains-users \
-  --skip-provider-button --cookie-expire=12h
+  --skip-provider-button --cookie-expire=12h \
+  --backend-logout-url="https://keycloak.corp/realms/corp/protocol/openid-connect/logout?id_token_hint={id_token}"
 ```
 
 - Never add `-p 8080:8080` to the Chains container: that would let people skip

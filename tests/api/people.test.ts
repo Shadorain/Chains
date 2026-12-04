@@ -173,4 +173,28 @@ describe("PeopleOffTest", () => {
       removeDir(tmp);
     }
   });
+
+  test("--sign-out-url reaches the page only behind a sign-in", async () => {
+    const tmp = tempDir();
+    try {
+      const plain = await startServer(tmp, ["--trust-user-header", "Remote-User"]);
+      try {
+        expect((await request(plain.port, "GET", "/api/health"))[1].sign_out).toBeUndefined();
+      } finally {
+        await stopServer(plain);
+      }
+      const srv = await startServer(tmp, ["--trust-user-header", "Remote-User"], { PLANNER_SIGN_OUT_URL: "/oauth2/sign_out" });
+      try {
+        expect((await request(srv.port, "GET", "/api/health"))[1].sign_out).toBe("/oauth2/sign_out");
+      } finally {
+        await stopServer(srv);
+      }
+      const alone = await runServer(["--port", String(freePort()), "--data", tmp, "--sign-out-url", "/oauth2/sign_out"]);
+      expect([alone.code !== 0, alone.stderr.includes("--sign-out-url signs people out")]).toEqual([true, true]);
+      const bad = await runServer(["--port", String(freePort()), "--data", tmp, "--trust-user-header", "Remote-User", "--sign-out-url", "javascript:alert(1)"]);
+      expect([bad.code !== 0, bad.stderr.includes("--sign-out-url needs a path")]).toEqual([true, true]);
+    } finally {
+      removeDir(tmp);
+    }
+  });
 });

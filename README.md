@@ -69,6 +69,7 @@ variable too. `--help` lists them.
 | `--timezone` | `PLANNER_TZ` | *(this machine's)* | The time zone that decides what today is, for everyone, so people in other zones see the same day. An IANA name such as `America/New_York` or `UTC`; an unknown name stops the server |
 | `--trust-user-header` | `PLANNER_USER_HEADER` | *(none)* | Take each person's name from this header, set by a sign-in proxy (such as `Remote-User`), instead of *Your name*. See *Sign-in through a proxy* |
 | `--users` | `PLANNER_USERS` | *(none)* | With `--trust-user-header`: a JSON file that gives sign-in names a display name |
+| `--sign-out-url` | `PLANNER_SIGN_OUT_URL` | *(none)* | With `--trust-user-header`: the sign-in proxy's sign-out address, such as `/oauth2/sign_out`. The menu under your name then has **Sign out** |
 | `--admins` | `PLANNER_ADMINS` | *(none)* | With a sign-in: comma list of sign-in ids that are always admins of people and teams, such as `alice@agency.mil,bob@agency.mil`. See *People and teams* |
 | `--demo-users` | `PLANNER_DEMO_USERS=1` | off | For review and tests only: switch between sample people without a sign-in proxy. See *Demo sign-in* |
 
@@ -367,6 +368,10 @@ or `X-Auth-Request-Email`. Then:
   health checks.
 - *Your name* at the foot of the sidebar shows the signed-in name and can't be
   edited.
+- With `--sign-out-url /oauth2/sign_out` (or `PLANNER_SIGN_OUT_URL`), the menu
+  under your name has **Sign out**, which goes to that address on the proxy.
+  See [docs/HOSTING.md](docs/HOSTING.md) for making it end the Keycloak session
+  too.
 
 Sign-in names are shown as the proxy sends them. To show `alex@agency.mil` as
 "Alex Kim", pass `--users users.json` (or `PLANNER_USERS`) with one entry per

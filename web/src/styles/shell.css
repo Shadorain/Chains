@@ -115,7 +115,7 @@
 .menu.acct .field{margin-top:var(--s3)}
 .menu.acct .fh{margin:var(--s4) 0 var(--s2)}
 .menu.acct hr{margin:var(--s4) calc(-1*var(--s4)) var(--s3)}
-.acct-all{align-self:flex-start;margin-top:var(--s3)}
+.acct-all,.acct-out{align-self:flex-start;margin-top:var(--s3)}
 .seg.thm{display:flex}.seg.thm>button{flex:1;justify-content:center}
 .conn{display:flex;align-items:center;gap:var(--s2);font-size:var(--t-sm);color:var(--mute)}
 .conn .ico{color:var(--ok)}

@@ -47,6 +47,8 @@ export interface AppState {
   server: { up: boolean; ver: string };
   /** The sign-in proxy's name for this browser (store.js db.signin/who), or null without one. */
   signin: string | null;
+  /** --sign-out-url: where Sign out goes, or null when the server has none. */
+  signOut: string | null;
   /** Demo sign-in (--demo-users): the sample people and the chosen one's id; null without it. */
   demo: { people: DemoPerson[]; id: string } | null;
   /** Bumped when someone else's version loaded and changed the plan's Live sync link. */
@@ -84,7 +86,7 @@ export const store = {
 };
 {
   const S = blank(), v = initView();
-  state = { ...computeAll(S, v), cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, signin: null, demo: null, pulled: 0, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
+  state = { ...computeAll(S, v), cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, signin: null, signOut: null, demo: null, pulled: 0, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
 }
 
 /** Recompute C from S and the view, then publish. The classic page's render(), minus the drawing React now does. */
@@ -355,7 +357,7 @@ export async function boot() {
       const ps = h.demo.people, p = ps.find(x => x.id === LS.get(K.demo)) ?? ps[0]!;
       setDemoId(p.id); who = p.name; demo = { people: ps, id: p.id };
     }
-    setSignin(who); set({ server: { up: !!h.ok, ver: h.version || '' }, signin: who, demo, ...(who !== null ? { me: who } : {}) });
+    setSignin(who); set({ server: { up: !!h.ok, ver: h.version || '' }, signin: who, signOut: h.sign_out || null, demo, ...(who !== null ? { me: who } : {}) });
   } catch { set({ server: { up: false, ver: '' } }) }
   if (state.signin === null && !LS.get(K.user) && !LS.get(K.namehint) && state.server.up) setTimeout(() => { LS.set(K.namehint, '1'); toast('Add your name at the foot of the sidebar so history shows who changed what.') }, 600);
   // Seed only a list that loaded and is empty: a failed load must not add another sample plan to the server.

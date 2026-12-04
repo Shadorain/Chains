@@ -64,9 +64,8 @@ Open http://localhost:4180. It sends you to Keycloak; sign in as one of these:
 | `ben` | `ben-pass` | member |
 | `outsider` | `outsider-pass` | not in the `chains-users` group: gets "403 Forbidden" |
 
-To switch user, sign out of Keycloak and Chains together:
-http://localhost:4180/oauth2/sign_out?rd=http%3A%2F%2Flocalhost%3A8180%2Frealms%2Fchains%2Fprotocol%2Fopenid-connect%2Flogout
-(or use a private window per user).
+To switch user, click your name at the foot of the sidebar, then **Sign out**.
+That ends the Keycloak session too, so you're back on Keycloak's sign-in page.
 
 Things to try:
 
@@ -102,5 +101,6 @@ Logs, data and PID files are in `$TMPDIR/chains-keycloak-demo` (or
   Port 8180, 4180 or 8091 in use? Stop what's using it.
 - **"403 Forbidden" for a user in the group:** see
   `$TMPDIR/chains-keycloak-demo/logs/oauth2-proxy.log`.
-- **Changed `realm.json`?** It's imported only when the container is created:
-  run `stop.sh --clean`, then `start.sh`.
+- **Changed `realm.json` or `start.sh`?** `start.sh` notices and starts again
+  with a fresh Keycloak (the realm is imported only when the container is
+  created).
