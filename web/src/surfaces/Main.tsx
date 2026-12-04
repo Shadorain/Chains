@@ -117,11 +117,11 @@ function Filter({ C, v }: { C: Computed; v: ViewState }) {
   return <Pop id="flt" className="menu fl" label="Filter by status"
     trigger={<button className="btn quiet" id="flt-btn" aria-haspopup="true" aria-pressed={on} hidden={rv} disabled={rv}><Ico n="filter" /><span className="tbl">{on ? `Filter (${v.flt.hide.length})` : 'Filter'}</span><Ico n="chev-down" c="cv" /></button>}>
     <p className="fh">Show tasks that are</p>
-    {FST.map(([k, l]) => <CheckRow key={k} cls="fo" data-fs={k} checked={!v.flt.hide.includes(k)} onChange={e => hideSet(k, e.target.checked)} inner={<><span className={'dot ' + k}></span><span className="fl1">{l}</span><span className="fc">{c[k] || 0}</span></>} />)}
+    {FST.map(([k, l]) => <CheckRow key={k} cls="fo" data-fs={k} checked={!v.flt.hide.includes(k)} onChange={on => hideSet(k, on)} inner={<><span className={'dot ' + k}></span><span className="fl1">{l}</span><span className="fc">{c[k] || 0}</span></>} />)}
     <div className="fq" role="group" aria-label="Quick picks"><button className="btn sm" data-fp="done" onClick={() => pick('done')}>Hide done</button><button className="btn sm" data-fp="stuck" onClick={() => pick('stuck')}>Blocked and waiting</button><button className="btn sm" data-fp="all" disabled={!on} onClick={() => pick('all')}>Show all</button></div>
     <p className="fn">Hiding done work also hides reached milestones and delivered external items. The item you have open always shows.</p>
     <p className="fh">On the map</p>
-    <CheckRow cls="fo" data-fc="" checked={v.flt.compact} onChange={e => setFlt({ ...v.flt, compact: e.target.checked })} inner={<span className="fl1">Close up empty steps</span>} />
+    <CheckRow cls="fo" data-fc="" checked={v.flt.compact} onChange={on => setFlt({ ...v.flt, compact: on })} inner={<span className="fl1">Close up empty steps</span>} />
   </Pop>;
 }
 

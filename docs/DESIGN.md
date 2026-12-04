@@ -172,9 +172,10 @@ its slot today; any other hex shows as stored.
 ## Components
 
 Shared React pieces live in `web/src/ui/`: `controls.tsx` (`IconButton`,
-`PanelHeader`, `Segmented`, `CheckRow`, `LateFlag`), `Dialog.tsx`
-(`DialogShell`), `menus.tsx` (`Menu`, `Item`, `Check`, `Sep`, `Pop`) and
-`Icon.tsx` (`Ico`). Each renders the classes below and passes ids, `data-*`
+`PanelHeader`, `Segmented`, `CheckRow`, `LateFlag`), `fields.tsx` (`Select`,
+`Checkbox`, `NumberField`, `SwatchPicker`), `Dialog.tsx` (`DialogShell`),
+`menus.tsx` (`Menu`, `Item`, `Check`, `Sep`, `Pop`) and `Icon.tsx` (`Ico`).
+The page has no native select, checkbox, number or colour input: use these. Each renders the classes below and passes ids, `data-*`
 and `aria-*` through, so the styles and tests see the same markup. Use them
 rather than writing the markup again.
 
@@ -379,9 +380,9 @@ no class. `--ctl` tall with `--edge` border, `--r-2` radius and the ground
 fill; compact `--ctl-sm` inside a `.panel` and the Grid. Hover darkens the
 border, focus draws `--focus`, disabled sits on `--pane`, a `readonly` value
 (a fixed address) sits on `--pane` with no border, `:user-invalid` or
-`aria-invalid="true"` turns it red. Selects draw the sprite's chevron
-(`--chev`), date pickers and spinners are themed, checkboxes and radios are
-drawn (accent fill, `--chk` check), a file input's button is a `.btn`.
+`aria-invalid="true"` turns it red. A `Select` draws the sprite's chevron
+(`--chev`), date pickers are themed, checkboxes (`.ck`) and radios are drawn
+(accent fill, `--chk` check), a file input's button is a `.btn`.
 `.srch` wraps a search input with the search icon. Opt out only with a class of
 your own look (`.ttl`, `.rq`, `.qf-q`).
 
@@ -396,6 +397,45 @@ panel is wide.
 
 Text helpers: `.muted` secondary text, `.hint` a field's help line, `.empty`
 an empty state ("No tasks yet. …"), `.dsay` a sentence in a panel.
+
+### Select `.sel`
+`<Select value options onChange>` from `ui/fields.tsx`, on
+`@radix-ui/react-select`: a button drawn as a field (its `value` attribute is
+the choice, its id and `data-*` are the ones a native select had) that opens a
+listbox in a `.menu.sel-m`, portalled into `<body>`, at least the button's
+width. The chosen option carries the `--chk` tick; the highlighted one the
+menu's `--hover`. Keyboard: Space, Enter or arrows open it, arrows move,
+typing jumps to a match, Enter picks, Esc closes. Wrap it in a `.field` label
+(or point a `<label htmlFor>` at its id) to name it. Options are `{ v, l }`;
+`''` is a valid value (*No release*). On touch screens options are `--ctl`
+tall. `defaultValue` makes it uncontrolled (integration cards read it back by
+`data-ik`).
+
+```tsx
+<label className="field">Release<Select id="f-rel" value={it.rel} onChange={setRel} options={[{ v: '', l: 'No release' }, ...relOpts(S)]} /></label>
+```
+
+### Checkbox `.ck`
+`<Checkbox checked onChange>` on `@radix-ui/react-checkbox`: a `button` with
+`role="checkbox"` and `aria-checked`, drawn as the field checkbox (`--edge`
+border, `--solid` fill and `--on-solid` check when on). `role="switch"` with
+class `.tgl` makes the integration switch. Use it through `CheckRow` unless it
+stands alone.
+
+### Number field `.numf`
+`<NumberField value min max step onInput onCommit>`: a text input with
+`inputMode="numeric"` between − and + buttons as tall as the field
+(`--ctl-sm` in a panel, `--ctl` on touch screens). ArrowUp and ArrowDown step
+it; a value outside min..max is clamped when it commits (blur or Enter) or
+loses focus, and a button is off at its limit. `onInput` gets each keystroke
+(for `soft()` edits), `onCommit` the settled value; `onFocus` also runs when a
+button takes focus, so a stepped edit has its Undo snapshot.
+
+### Colour picker `.swp`
+`<SwatchPicker value onPick onHex onFocus>` in the feature editor: a `.btn`
+showing the colour opens a popover (`Pop`) of `PAL` swatches (`.sw2`, the
+current one ringed), *No color*, and a hex field for any other colour.
+Swatches save at once; a full `#rrggbb` typed is taken as it's typed.
 
 ### Callout `.info`
 A state summary box, one shape (`--r-2`, no stripe) on a tinted ground:

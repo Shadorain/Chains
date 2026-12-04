@@ -1,0 +1,114 @@
+// Form controls drawn by the design system instead of the browser (docs/DESIGN.md, Components): Select and Checkbox on
+// Radix, NumberField a text input with steppers. Each passes ids, data-* and aria-* to the element tests and labels
+// find: Select's trigger button (its `value` attribute is the chosen value), Checkbox's button (aria-checked), and
+// NumberField's input.
+import * as RC from '@radix-ui/react-checkbox';
+import * as RS from '@radix-ui/react-select';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEventHandler, type InputHTMLAttributes, type KeyboardEventHandler, type ReactNode, type Ref } from 'react';
+import { Ico } from './Icon';
+import { PAL } from '../styles/palette';
+import { inFlow, Pop } from './menus';
+
+type Data = Partial<Record<`data-${string}`, string>>;
+
+/** One choice of a Select: its value and the words it shows. */
+export interface Opt { v: string; l: string }
+// Radix keeps '' for "no value", so a choice whose value is '' (No release, Nothing) is stored under this stand-in.
+const NONE = '\u2400';
+const enc = (v: string) => v === '' ? NONE : v, dec = (v: string) => v === NONE ? '' : v;
+
+/**
+ * A select (.sel): a button showing the chosen words and a chevron that opens a listbox in a .menu, portalled into
+ * <body>. Radix gives it keyboard use and typeahead; wrap it in a <label> to name it. Uncontrolled with defaultValue.
+ */
+export function Select({ value, defaultValue, options, onChange, className, disabled, defaultOpen, onOpenChange, onListKeyDown, focusOnClose, ref, ...rest }: {
+  value?: string; defaultValue?: string; options: readonly Opt[]; onChange?: (v: string) => void; className?: string; disabled?: boolean;
+  defaultOpen?: boolean; onOpenChange?: (open: boolean) => void; onListKeyDown?: KeyboardEventHandler<HTMLDivElement>; focusOnClose?: () => void; ref?: Ref<HTMLButtonElement>; id?: string; 'aria-label'?: string; 'aria-describedby'?: string;
+  onFocus?: FocusEventHandler<HTMLButtonElement>; onBlur?: FocusEventHandler<HTMLButtonElement>; onKeyDown?: KeyboardEventHandler<HTMLButtonElement>;
+} & Data) {
+  const [own, setOwn] = useState(defaultValue ?? '');
+  const v = value ?? own;
+  return <RS.Root value={enc(v)} onValueChange={x => { const n = dec(x); if (value === undefined) setOwn(n); onChange?.(n) }} disabled={disabled} defaultOpen={defaultOpen} onOpenChange={onOpenChange}>
+    <RS.Trigger {...rest} ref={ref} className={'sel' + (className ? ' ' + className : '')} value={v}>
+      <RS.Value>{options.find(o => o.v === v)?.l ?? ''}</RS.Value>
+    </RS.Trigger>
+    <RS.Portal>
+      <RS.Content className="menu sel-m" position="popper" side="bottom" align="start" sideOffset={4} collisionPadding={8} style={inFlow('select')}
+        onKeyDownCapture={onListKeyDown} onCloseAutoFocus={focusOnClose ? e => { e.preventDefault(); focusOnClose() } : undefined}>
+        <RS.Viewport>{options.map(o => <RS.Item key={o.v} value={enc(o.v)} data-v={o.v}><RS.ItemText>{o.l}</RS.ItemText></RS.Item>)}</RS.Viewport>
+      </RS.Content>
+    </RS.Portal>
+  </RS.Root>;
+}
+
+/** A checkbox (.ck): a button with role=checkbox (or role=switch with className "tgl"), checked read from aria-checked. */
+export function Checkbox({ checked, defaultChecked, onChange, className, ...rest }: {
+  checked?: boolean; defaultChecked?: boolean; onChange?: (v: boolean) => void; className?: string; disabled?: boolean; id?: string;
+  role?: 'switch'; 'aria-label'?: string; onFocus?: FocusEventHandler<HTMLButtonElement>;
+} & Data) {
+  return <RC.Root {...rest} className={'ck' + (className ? ' ' + className : '')} checked={checked} defaultChecked={defaultChecked} onCheckedChange={c => onChange?.(c === true)} />;
+}
+
+/** A NumberField value kept within min and max. */
+function clampNum(n: number, min?: number, max?: number) { return Math.min(max ?? Infinity, Math.max(min ?? -Infinity, n)) }
+
+/**
+ * A number field (.numf): a text input with role=spinbutton and inputMode=numeric, shown between − and + buttons. The
+ * input comes first in the DOM, so a wrapping label names and focuses it; the buttons are a pointer aid kept out of the
+ * accessibility tree (ArrowUp/ArrowDown do the same) and placed with CSS order. A value out of min..max is clamped when
+ * the field commits (blur or Enter) or loses focus; one that's refused shows `value` again once the field is left.
+ * onInput gets every keystroke (for soft() edits), onCommit the settled value (the native change event, as
+ * CommitInput). onFocus also runs as a button is pressed, so an edit begun with + gets its undo snapshot.
+ */
+export function NumberField({ value, onInput, onCommit, min, max, step = 1, onFocus, className, ...rest }: {
+  value: string; onInput?: (v: string) => void; onCommit?: (v: string) => void; min?: number; max?: number; step?: number;
+  onFocus?: () => void; className?: string;
+} & Omit<InputHTMLAttributes<HTMLInputElement>, 'value' | 'defaultValue' | 'min' | 'max' | 'step' | 'onInput' | 'onFocus' | 'type'> & Data) {
+  const ref = useRef<HTMLInputElement>(null), cb = useRef({ value, onInput, onCommit, min, max }), back = useRef<number | undefined>(undefined);
+  useLayoutEffect(() => { cb.current = { value, onInput, onCommit, min, max } });
+  useEffect(() => { const el = ref.current!; if (el.value !== value) el.value = value }, [value]);
+  /** Clamps what's typed; a blank or non-number is left for the caller to refuse. */
+  const settle = (s: string) => { const n = Number(s); const c = cb.current; return s.trim() === '' || !Number.isFinite(n) ? s : String(clampNum(n, c.min, c.max)) };
+  /** After the caller has taken or refused a value, a field no longer focused shows the stored one. */
+  const restore = () => { clearTimeout(back.current); back.current = window.setTimeout(() => { const el = ref.current; if (el && document.activeElement !== el && el.value !== cb.current.value) el.value = cb.current.value }) };
+  useEffect(() => {
+    const el = ref.current!;
+    el.onchange = () => { const s = settle(el.value); if (s !== el.value) { el.value = s; cb.current.onInput?.(s) } cb.current.onCommit?.(s); restore() };
+    return () => { el.onchange = null; clearTimeout(back.current) };
+  }, []);
+  const bump = (d: number) => {
+    const el = ref.current!, n = Number(el.value), base = el.value.trim() === '' || !Number.isFinite(n) ? (d > 0 ? min ?? 0 : max ?? 0) - d * step : n;
+    const s = String(clampNum(Math.round((base + d * step) * 1e6) / 1e6, min, max));
+    if (s === el.value) return;
+    el.value = s; onInput?.(s); onCommit?.(s);
+  };
+  const key: KeyboardEventHandler<HTMLInputElement> = e => { if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); bump(e.key === 'ArrowUp' ? 1 : -1) } };
+  const n = Number(value), atMin = min !== undefined && value !== '' && n <= min, atMax = max !== undefined && value !== '' && n >= max;
+  // Pressing a button keeps focus in the input (and takes the undo snapshot there, as Safari doesn't focus buttons).
+  const stepper = (d: number, icon: string, off: boolean): ReactNode =>
+    <button type="button" className={'numf-b' + (d < 0 ? ' dn' : '')} tabIndex={-1} aria-hidden="true" disabled={off || rest.disabled}
+      onPointerDown={e => { e.preventDefault(); onFocus?.() }} onClick={() => bump(d)}><Ico n={icon} /></button>;
+  return <span className={'numf' + (className ? ' ' + className : '')}>
+    <input {...rest} ref={ref} type="text" role="spinbutton" inputMode="numeric" defaultValue={value} aria-valuenow={value !== '' && Number.isFinite(n) ? n : undefined}
+      aria-valuemin={min} aria-valuemax={max} onFocus={onFocus} onKeyDown={key} onChange={e => onInput?.(e.currentTarget.value)}
+      onBlur={e => { const el = e.currentTarget, s = settle(el.value); if (s !== el.value) { el.value = s; onInput?.(s) } restore() }} />
+    {stepper(-1, 'minus', atMin)}{stepper(1, 'plus', atMax)}
+  </span>;
+}
+
+/**
+ * The feature colour picker (.swp): a button showing the colour that opens a popover of the palette PAL, No color, and
+ * a hex field for any other colour (one typed before, or from an imported plan). onPick saves a swatch at once; onHex
+ * runs while a full #rrggbb is typed, after onFocus took the undo snapshot.
+ */
+export function SwatchPicker({ value, onPick, onHex, onFocus }: { value: string; onPick: (c: string) => void; onHex: (c: string) => void; onFocus: () => void }) {
+  const [open, setOpen] = useState(false), custom = value !== '' && !PAL.includes(value);
+  const sw = (c: string, label: string, inner?: ReactNode) => <button key={c || 'none'} className={'sw2' + (value === c ? ' on' : '')} data-col={c} style={c ? { background: c } : undefined}
+    aria-label={label} aria-pressed={value === c} onClick={() => { setOpen(false); onPick(c) }}>{inner}</button>;
+  return <Pop id="f-colors" label="Feature color" className="menu swp" open={open} onOpenChange={setOpen}
+    trigger={<button id="f-colbtn" className="btn swp-t" aria-label={'Color: ' + (value || 'none')}><span className={'sw2' + (value ? '' : ' none')} style={value ? { background: value } : undefined}>{value ? null : <Ico n="x" />}</span><Ico n="chev-down" /></button>}>
+    <div className="sws" role="group" aria-label="Palette">{PAL.map(c => sw(c, 'Color ' + c))}{sw('', 'No color', <Ico n="x" />)}</div>
+    <label className="field">Any other color<input id="f-color" data-f="color" defaultValue={custom ? value : ''} placeholder="#RRGGBB" maxLength={7} autoComplete="off" spellCheck={false}
+      onFocus={onFocus} onChange={e => { const v = e.currentTarget.value.trim(); if (/^#[0-9a-f]{6}$/i.test(v)) onHex(v.toLowerCase()) }} /></label>
+  </Pop>;
+}

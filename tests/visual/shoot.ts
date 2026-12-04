@@ -31,7 +31,7 @@ function menu2(name: string, item: string): State { return { name, run: async p 
 /** The editor drawer: Add > kind opens the new item's editor on both pages; then optional steps inside it. */
 const add = (k: string) => async (p: Page) => { await press('#add-btn')(p); await press(`[data-add="${k}"]`)(p); await p.waitForSelector('#dr.open') };
 const secs = async (p: Page) => { await p.evaluate(() => document.querySelectorAll<HTMLElement>('#dr details[data-sec] > summary').forEach(s => s.click())); await p.waitForTimeout(150) };
-const linked = async (p: Page) => { await press('#f-pick')(p); await press('#pick [data-dep]')(p); await press('#pick [data-dep]:not(:checked)')(p) };
+const linked = async (p: Page) => { await press('#f-pick')(p); await press('#pick [data-dep]')(p); await press('#pick [data-dep]:not(:checked):not([aria-checked=true])')(p) };
 const ed = (name: string, ...steps: ((p: Page) => Promise<void>)[]): State => ({ name, run: async p => { for (const s of steps) await s(p); await p.evaluate(() => scrollTo(0, 0)); await p.waitForTimeout(150) } });
 const STATES: State[] = [
   { name: 'shell' },

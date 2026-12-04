@@ -10,10 +10,11 @@ import { usePlan, useStore } from '../state/hooks';
 import { K, LS } from '../state/prefs';
 import { mutate, setView, store } from '../state/store';
 import { IconButton } from '../ui/controls';
+import { Select } from '../ui/fields';
 import { inFlow } from '../ui/menus';
-import { DateIn, opt } from './edparts';
+import { DateIn } from './edparts';
 import { edBack } from './Editor';
-import { F, itm, relName, RelOpts, setStatus } from './ItemEditor';
+import { F, itm, relName, relOpts, setStatus } from './ItemEditor';
 
 /** Narrower than this, a click opens the drawer: it already fills the screen there. */
 const NARROW = 600;
@@ -68,7 +69,7 @@ export function QuickEdit() {
 /** The fields: the drawer's own (same Undo, autosave and change log), the ones changed most for each kind. */
 function QuickFields({ S, C, it }: { S: Plan; C: Computed; it: Item }) {
   const id = it.id, ext = it.type === 'ext';
-  const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<select id="q-status" data-f="status" value={val} onChange={e => setStatus(id, e.target.value)}>{opts.map(([v, l]) => opt(v, l))}</select></label>;
+  const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<Select id="q-status" data-f="status" value={val} onChange={v => setStatus(id, v)} options={opts.map(([v, l]) => ({ v, l }))} /></label>;
   const date = (f: 'startBy' | 'due', label: string) => <label className="field">{label}<DateIn id={'q-' + f} data-f={f} value={it[f]} set={(S, v) => { itm(S, id)![f] = v }} /></label>;
   const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="q-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;
   const frn = relName(S, C.map[it.parent!]?.rel || '');
@@ -77,7 +78,7 @@ function QuickFields({ S, C, it }: { S: Plan; C: Computed; it: Item }) {
     {it.type === 'task' ? <>
       <div className="two">{status('Status', [['todo', 'Not started'], ['doing', 'In progress'], ['done', 'Done'], ['blocked', 'Blocked']])}{owner}</div>
       <div className="two">{date('startBy', 'Start by')}{date('due', 'Due')}</div>
-      <label className="field">Release<select id="q-rel" data-f="rel" value={it.rel} onChange={e => { const v = e.target.value; mutate(S => { itm(S, id)!.rel = v }) }}><option value="">{`Same as feature (${frn || 'none'})`}</option><option value="-">No release</option><RelOpts S={S} /></select></label>
+      <label className="field">Release<Select id="q-rel" data-f="rel" value={it.rel} onChange={v => mutate(S => { itm(S, id)!.rel = v })} options={[{ v: '', l: `Same as feature (${frn || 'none'})` }, { v: '-', l: 'No release' }, ...relOpts(S)]} /></label>
       <p className="hint">{`Step ${C.step[id]} of ${C.N}`}</p>
     </> : it.type === 'ms' ? <>
       <div className="two">{status('Reached', [['todo', 'When links are met'], ['done', 'Mark as reached']], it.status === 'done' ? 'done' : 'todo')}{owner}</div>

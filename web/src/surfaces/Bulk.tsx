@@ -10,6 +10,7 @@ import type { Item } from '../model/types';
 import { usePlan, useStore } from '../state/hooks';
 import { mutate, setView, store, toast } from '../state/store';
 import { IconButton } from '../ui/controls';
+import { NumberField } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Item as MItem, Menu, Pop, Sep } from '../ui/menus';
 import { Arm } from './edparts';
@@ -91,7 +92,7 @@ export function BulkBar() {
       {S.releases.map(r => <MItem key={r.id} data-rel={r.id} onSelect={() => setRelAll(ids, r.id)}>{r.name || 'Untitled release'}</MItem>)}
     </Menu>
     <Pop id="bulk-dt" label="Shift dates" trigger={<button className="btn sm" id="bulk-dt-btn" disabled={!dated} title={dated ? undefined : 'None of them has a start-by or due date'}>Dates<Ico n="chev-down" /></button>}>
-      <div className="bulk-f"><label className="field">Shift start-by and due dates by<input id="bulk-dt-in" type="number" min="1" step="1" inputMode="numeric" value={days} onChange={e => setDays(e.target.value)} /></label>
+      <div className="bulk-f"><label className="field">Shift start-by and due dates by<NumberField id="bulk-dt-in" min={1} value={days} onInput={setDays} /></label>
         <div className="btns"><button className="btn sm" id="bulk-dt-early" onClick={() => sh(-1)}>Earlier</button><button className="btn sm" id="bulk-dt-late" onClick={() => sh(1)}>Later</button></div></div>
     </Pop>
     <button className="btn sm" id="bulk-chain" disabled={n < 2} title="Each one waits on the one picked before it (finish to start)" onClick={() => chainAll(ids)}><Ico n="link" />Link in order</button>

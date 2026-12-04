@@ -12,6 +12,7 @@ import { K, LS, SS } from '../state/prefs';
 import { ago, flush, isConflicted, mutate, store, toast } from '../state/store';
 import { useBack } from '../ui/back';
 import { DialogShell } from '../ui/Dialog';
+import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { reloadHist } from './History';
 import { Chip, type Intg } from './Integrations';
@@ -123,7 +124,7 @@ export function LiveSync() {
   if (!i) return <>{h}<p className="hint">Loading…</p></>;
   if (!i.enabled) return <>{h}<p className="hint">Integrations are off on this server. To find out how to turn them on, see <Appset /> &gt; <i>Integrations</i>.</p></>;
   const on = i.items.filter(p => p.enabled || p.kind === ln.int), p = i.items.find(x => x.kind === ln.int), st = lst && lst.int === ln.int && lst.scope === ln.scope ? lst : null;
-  const pick = <label className="field">Follow issues from<select id="c-sync" data-sf="int" value={ln.int || ''} onChange={e => setInt(e.target.value)}><option value="">Nothing (not linked)</option>{on.map(p => <option key={p.kind} value={p.kind}>{p.label + (p.enabled ? '' : ' (turned off)')}</option>)}</select></label>;
+  const pick = <label className="field">Follow issues from<Select id="c-sync" data-sf="int" value={ln.int || ''} onChange={setInt} options={[{ v: '', l: 'Nothing (not linked)' }, ...on.map(p => ({ v: p.kind, l: p.label + (p.enabled ? '' : ' (turned off)') }))]} /></label>;
   if (!on.length) return <>{h}{pick}<p className="hint">No integration is turned on yet. Set one up in <Appset /> &gt; <i>Integrations</i>.</p><SendChanges /></>;
   if (!p) return <>{h}{pick}<p className="hint">Linking keeps this plan in step with the tracker: new issues are added, changed ones updated. Nothing in the plan is deleted.</p><SendChanges /></>;
   const n = st?.records?.length || 0, when = st && st.ts ? `Last pulled ${ago(st.ts)}, ${n} ${n === 1 ? 'issue' : 'issues'}.` : 'Not pulled yet.';

@@ -8,6 +8,7 @@ import { K, SS } from '../state/prefs';
 import { ago, store } from '../state/store';
 import { useStore } from '../state/hooks';
 import { CheckRow, Segmented } from '../ui/controls';
+import { Checkbox, Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 
 export interface IntItem {
@@ -74,13 +75,13 @@ export function Chip({ p, on }: { p: IntItem; on: boolean }) {
 }
 
 /** The card's field builders: text inputs, the token input and checkboxes, all read back by `data-ik` on Save. */
-function fieldMakers(p: IntItem, locked: boolean) {
+function fieldMakers(p: IntItem, locked: boolean, dirty: () => void) {
   // Settings values are the server's strings, numbers and booleans.
   // eslint-disable-next-line @typescript-eslint/no-base-to-string
   const val = (k: string) => String(p[k] ?? '');
   const tf = (k: string, l: string, ph: string, ty = 'text', hint = '') => <div><label className="field">{l}<input data-ik={k} type={ty} defaultValue={val(k)} placeholder={ph} autoComplete="off" disabled={locked} /></label>{hint ? <p className="hint">{hint}</p> : null}</div>;
   const token = (l: string, sayT: string) => <div><label className="field">{l}<input data-ik="token" type="password" defaultValue="" placeholder={p.has_token ? 'Saved. Type a new token to replace it' : 'Paste a token'} autoComplete="new-password" disabled={locked} /></label><p className="hint">{p.has_token ? <><Ico n="check" /> A token is saved on the server. </> : null}{sayT}</p></div>;
-  const ck = (k: string, l: React.ReactNode, sayT: React.ReactNode, extra?: { disabled?: boolean; checked?: boolean; onChange?: (v: boolean) => void }) => <div className="ifw"><CheckRow cls="ckf" data-ik={k} {...(extra?.checked !== undefined ? { checked: extra.checked } : { defaultChecked: !!p[k] })} onChange={extra?.onChange && (e => extra.onChange!(e.target.checked))} disabled={extra?.disabled ?? locked} inner={<span>{l}<span className="hint">{sayT}</span></span>} /></div>;
+  const ck = (k: string, l: React.ReactNode, sayT: React.ReactNode, extra?: { disabled?: boolean; checked?: boolean; onChange?: (v: boolean) => void }) => <div className="ifw"><CheckRow cls="ckf" data-ik={k} {...(extra?.checked !== undefined ? { checked: extra.checked } : { defaultChecked: !!p[k] })} onChange={v => { dirty(); extra?.onChange?.(v) }} disabled={extra?.disabled ?? locked} inner={<span>{l}<span className="hint">{sayT}</span></span>} /></div>;
   return { tf, token, ck };
 }
 
@@ -97,9 +98,9 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
     catch (err) { const e = err as ApiError; if (e.body?.admin) { await adminLost(e); return } a.setOn(o => { const c = { ...o }; if (want) c[p.kind] = true; else delete c[p.kind]; return c }); a.redraw(p.kind, { text: e.message }) }
   };
   const save = async () => {
-    const c = ref.current!, b: Record<string, unknown> = { enabled: c.querySelector<HTMLInputElement>('[data-ion]')!.checked, deployment: dep };
+    const c = ref.current!, b: Record<string, unknown> = { enabled: c.querySelector('[data-ion]')!.getAttribute('aria-checked') === 'true', deployment: dep };
     // Only the other deployment's pane is skipped: the card itself may sit in a hidden Settings section.
-    for (const f of c.querySelectorAll<HTMLInputElement>('[data-ik]')) { if (f.closest('[data-pane][hidden]')) continue; const k = f.dataset.ik!; b[k] = f.type === 'checkbox' ? f.checked : k === 'interval' ? +f.value : f.value.trim() }
+    for (const f of c.querySelectorAll<HTMLInputElement | HTMLButtonElement>('[data-ik]')) { if (f.closest('[data-pane][hidden]')) continue; const k = f.dataset.ik!; b[k] = f.getAttribute('role') === 'checkbox' ? f.getAttribute('aria-checked') === 'true' : k === 'interval' ? +f.value : f.value.trim() }
     if (!b.token) delete b.token;
     try { await put(b); a.redraw(p.kind, { text: 'Saved.' }) }
     // A refused save keeps what was typed and says why under the buttons; only a lost admin unlock reloads.
@@ -111,11 +112,11 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
     try { await intApi('POST', `/api/integrations/${encodeURIComponent(p.kind)}/test`, {}); await a.load(); a.setSay(x => { const n = { ...x }; delete n[p.kind]; return n }) }
     catch (err) { a.setSay(x => ({ ...x, [p.kind]: { text: (err as Error).message, bad: true } })) }
   };
-  const { tf, token, ck } = fieldMakers(p, locked);
+  const { tf, token, ck } = fieldMakers(p, locked, () => a.markDirty(p.kind));
   const [canCreate, setCanCreate] = useState(!!p.can_create);
   const moved = 'Changing it forgets the saved token.';
   const status = s ? s.text : p.tested ? <>{p.tested.ok ? <Ico n="check" /> : <Ico n="alert" />}{`${p.tested.message} (${ago(p.tested.ts)})`}</> : '';
-  const hd = <div className="icard-hd"><h4>{p.label}</h4><Chip p={p} on={!!a.on[p.kind]} /><span className="grow"></span><input type="checkbox" role="switch" className="tgl" data-ion="" aria-label={'Use ' + p.label} checked={on} disabled={locked} onChange={e => toggle(e.target.checked)} /></div>;
+  const hd = <div className="icard-hd"><h4>{p.label}</h4><Chip p={p} on={!!a.on[p.kind]} /><span className="grow"></span><Checkbox role="switch" className="tgl" data-ion="" aria-label={'Use ' + p.label} checked={on} disabled={locked} onChange={v => void toggle(v)} /></div>;
   if (!on) return <div className="icard off" data-int={p.kind} ref={ref}>{hd}{s ? <p className="hint ferr" role="status">{s.text}</p> : null}</div>;
   const pane = (k: string, body: React.ReactNode) => <div className="icard-f" data-pane={k} hidden={dep !== k}>{body}</div>;
   return <div className="icard" data-int={p.kind} ref={ref} data-dirty={a.dirty[p.kind] ? '' : undefined}
@@ -129,7 +130,7 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
       {ck('insecure', 'Allow self-signed certificates', 'Skips certificate checks. Test setups only.')}
       {ck('allow_http', 'Allow plain http:// addresses', 'Sends the token unencrypted. Test setups only.')}</>)}
     <div className="icard-f">{tf('allow', h.allow_label || '', h.allow || '', 'text', `${h.allow_say} If you leave it empty, nothing syncs.`)}
-      <div><label className="field">Check for changes<select data-ik="interval" defaultValue={String(p.interval)} disabled={locked}>{INTIV.map(([n, l]) => <option key={n} value={n}>{l}</option>)}</select></label></div></div>
+      <div><label className="field">Check for changes<Select data-ik="interval" defaultValue={String(p.interval)} disabled={locked} onChange={() => a.markDirty(p.kind)} options={INTIV.map(([n, l]) => ({ v: String(n), l }))} /></label></div></div>
     <details className="more"><summary><Ico n="chev-right" c="cv" />{jira ? 'Fields and new issues' : 'New issues'}</summary>
       <div className="icard-f">{jira ? <>{tf('start_field', 'Start date field', 'customfield_10015')}{tf('epic_field', 'Epic link field (Data Center)', 'customfield_10014')}<p className="hint ifw">Custom fields for start dates and older epic links. Leave them blank if you don't use them.</p>
         {tf('project', 'Project key for new issues', h.project || '')}{tf('issue_type', 'Issue type for new issues', 'Task')}</> : tf('project', 'Where new issues go', h.project || '')}</div>

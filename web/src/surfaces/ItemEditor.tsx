@@ -11,10 +11,11 @@ import { K, LS } from '../state/prefs';
 import { beginEdit, dtFmt, mutate, soft, type ViewState } from '../state/store';
 import { addItem } from '../state/actions';
 import { CheckRow, IconButton, PanelHeader } from '../ui/controls';
+import { NumberField, Select, SwatchPicker, type Opt } from '../ui/fields';
 import { Ico } from '../ui/Icon';
-import { act, Arm, DateIn, opt, CommitInput, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf } from './edparts';
-import { featDone, featLate, featRisk, KindGlyph, okc } from './rowbits';
-import { PAL, palNow } from '../styles/palette';
+import { act, Arm, DateIn, DateSay, FeatDot, heldBy, heldTxt, ItemChip, J, lateTxt, nameOf } from './edparts';
+import { featDone, featLate, featRisk, KindGlyph } from './rowbits';
+import { palNow } from '../styles/palette';
 import { closeEditor, openCal } from './Editor';
 
 // ------------------------------------------------------------------ sections (decision 40)
@@ -77,9 +78,9 @@ function DepCard({ C, n, l, bump }: { C: Computed; n: Item; l: Link; bump: () =>
       <IconButton icon="x" className="sm danger" data-rmdep={id} label={`Remove link to ${name}`} title="Remove link" onClick={() => mutate(S => { const o = itm(S, n.id); if (o) o.deps = o.deps.filter(x => x.id !== id) })} /></div>
     {!on && l.note ? <p className="dnote">{l.note}</p> : null}
     <div className="dbody" id={'dlk-' + id} hidden={!on}>
-      <div className="drow"><label>Type<select id={'lt-' + id} data-lk={id} data-lf="type" value={l.type} onChange={e => setL('type', e.target.value)}>{Object.entries(TYPES).map(([k, v]) => opt(k, `${k}: ${v}`))}</select></label>
-        <label>Lag<CommitInput id={'lg-' + id} data-lk={id} data-lf="lag" type="number" min="-9" max="9" step="1" inputMode="numeric" value={String(l.lag)} onCommit={v => setL('lag', v)} /></label>
-        <label>Link status<select id={'ls-' + id} data-lk={id} data-lf="st" value={bk ? 'blocked' : 'auto'} onChange={e => setL('st', e.target.value)}><option value="auto">Automatic</option><option value="blocked">Blocked</option></select></label></div>
+      <div className="drow"><label>Type<Select id={'lt-' + id} data-lk={id} data-lf="type" value={l.type} onChange={v => setL('type', v)} options={Object.entries(TYPES).map(([k, v]) => ({ v: k, l: `${k}: ${v}` }))} /></label>
+        <label>Lag<NumberField id={'lg-' + id} data-lk={id} data-lf="lag" min={-9} max={9} value={String(l.lag)} onCommit={v => setL('lag', v)} /></label>
+        <label>Link status<Select id={'ls-' + id} data-lk={id} data-lf="st" value={bk ? 'blocked' : 'auto'} onChange={v => setL('st', v)} options={[{ v: 'auto', l: 'Automatic' }, { v: 'blocked', l: 'Blocked' }]} /></label></div>
       <p className="dsay">{sayLink(C, n, l)}</p>
       <label className="field">Note<input id={'ln-' + id} data-lk={id} data-lf="note" value={l.note} placeholder={bk ? 'What is blocking this handoff?' : 'Handoff details, ticket link'} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { const x = linkOf(S, n.id, id); if (x) x.note = v }) }} /></label>
       {l.nudge ? <p className="hint">{'Line moved by hand · '}<button className="lnk inl" data-unnudge={id} aria-label={`Reset the line position of the link to ${name}`} onClick={() => mutate(S => { const x = linkOf(S, n.id, id); if (x) delete x.nudge })}>Reset</button></p> : null}
@@ -93,7 +94,7 @@ function PickList({ C, it, q }: { C: Computed; it: Item; q: string }) {
   return <>{list.map(t => {
     const loop = down.has(t.id);
     return <CheckRow key={t.id} cls={`pk${loop ? ' off' : ''}`} data-dep={t.id} checked={it.deps.some(l => l.id === t.id)} disabled={loop}
-      onChange={e => { const on = e.target.checked; mutate(S => { const o = itm(S, it.id)!; o.deps = on ? [...o.deps, link(t.id)] : o.deps.filter(x => x.id !== t.id) }) }}
+      onChange={on => { mutate(S => { const o = itm(S, it.id)!; o.deps = on ? [...o.deps, link(t.id)] : o.deps.filter(x => x.id !== t.id) }) }}
       inner={<><span className="cd">{C.lbl[t.id]}</span><span className="nm">{t.name}</span>{loop ? <em>would create a loop</em> : null}</>} />;
   })}</>;
 }
@@ -125,9 +126,9 @@ function GateRow({ C, it }: { C: Computed; it: Item }) {
 }
 /** "Show under" for milestones and externals: their top section, or any objective or feature. It only moves the row. */
 function UnderRow({ C, it }: { C: Computed; it: Item }) {
-  const o = (n: Item, pad: string) => <option key={n.id} value={n.id}>{`${pad}${C.lbl[n.id]} ${n.name}`}</option>;
+  const o = (n: Item, pad: string) => ({ v: n.id, l: `${pad}${C.lbl[n.id]} ${n.name}` });
   const set = (v: string) => mutate((S, C) => { const x = itm(S, it.id)!, p = C.map[v]; x.parent = p && (p.type === 'obj' || p.type === 'feat') ? p.id : null; if (!x.parent) { if (x.type === 'ms') S.msCollapsed = false; else S.extCollapsed = false } for (let a = p; a; a = C.map[a.parent!]) a.collapsed = false });
-  return <><label className="field">Show under<select id="f-parent" data-f="parent" value={it.parent || ''} onChange={e => set(e.target.value)}><option value="">{`${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section (top)`}</option>{(C.kids.root || []).filter(n => n.type === 'obj').flatMap(ob => [o(ob, ''), ...featsOf(C, ob).map(f => o(f, '\u00a0\u00a0\u00a0'))])}</select></label><p className="hint">This only changes where its row appears. It doesn't add links.</p></>;
+  return <><label className="field">Show under<Select id="f-parent" data-f="parent" value={it.parent || ''} onChange={set} options={[{ v: '', l: `${it.type === 'ms' ? 'Milestones' : 'External dependencies'} section (top)` }, ...(C.kids.root || []).filter(n => n.type === 'obj').flatMap(ob => [o(ob, ''), ...featsOf(C, ob).map(f => o(f, '\u00a0\u00a0\u00a0'))])]} /></label><p className="hint">This only changes where its row appears. It doesn't add links.</p></>;
 }
 
 // ------------------------------------------------------------------ ticket link
@@ -147,7 +148,7 @@ export function stampStatus(it: Item, v: string) {
 }
 export function setStatus(id: string, v: string) { mutate(S => stampStatus(itm(S, id)!, v)) }
 export const relName = (S: Plan, id: string) => S.releases.find(r => r.id === id)?.name;
-export function RelOpts({ S }: { S: Plan }) { return <>{S.releases.map(r => <option key={r.id} value={r.id}>{r.name || 'Untitled release'}</option>)}</> }
+export const relOpts = (S: Plan): Opt[] => S.releases.map(r => ({ v: r.id, l: r.name || 'Untitled release' }));
 
 /** What every kind's body is drawn from: the item and the fields its editor shares across kinds. */
 type Parts = {
@@ -172,9 +173,9 @@ function taskParts({ S, C, it, id, owner, key, kk, status, due, date, crit }: Pa
       <DepBlock C={C} it={it} title="Depends on" />
     </>;
     side.push(<EdBox key="det" k="det" title="Details" say={[kk, orn, it.rel === '-' && 'no release', rk && 'priority ' + rk, it.blocker.trim() && 'blocker'].filter(Boolean).join(', ')}>{key}
-      <div className="two"><label className="field">Feature<select id="f-parent" data-f="parent" value={it.parent || ''} onChange={e => { const p = e.target.value; mutate((S, C) => { placeItem(S, C, id, p, null); C.map[p]!.collapsed = false }) }}>{S.items.filter(f => f.type === 'feat' && C.lbl[f.id]).map(f => <option key={f.id} value={f.id}>{`${C.lbl[f.id]} ${f.name}`}</option>)}</select></label>
-        <label className="field">Release<select id="f-rel" data-f="rel" value={it.rel} onChange={e => { const v = e.target.value; mutate(S => { itm(S, id)!.rel = v }) }}><option value="">{`Same as feature (${frn || 'none'})`}</option><option value="-">No release</option><RelOpts S={S} /></select></label></div>
-      <div className="two"><label className="field">Priority<CommitInput id="f-prio" type="number" min="1" step="1" inputMode="numeric" value={rk ? String(rk) : ''} placeholder="Not prioritized" aria-describedby="f-prioh"
+      <div className="two"><label className="field">Feature<Select id="f-parent" data-f="parent" value={it.parent || ''} onChange={p => mutate((S, C) => { placeItem(S, C, id, p, null); C.map[p]!.collapsed = false })} options={S.items.filter(f => f.type === 'feat' && C.lbl[f.id]).map(f => ({ v: f.id, l: `${C.lbl[f.id]} ${f.name}` }))} /></label>
+        <label className="field">Release<Select id="f-rel" data-f="rel" value={it.rel} onChange={v => mutate(S => { itm(S, id)!.rel = v })} options={[{ v: '', l: `Same as feature (${frn || 'none'})` }, { v: '-', l: 'No release' }, ...relOpts(S)]} /></label></div>
+      <div className="two"><label className="field">Priority<NumberField id="f-prio" min={1} value={rk ? String(rk) : ''} placeholder="Not prioritized" aria-describedby="f-prioh"
         onCommit={val => { const t = val.trim(), n = Math.floor(+t), r = C.rank[id] || null; if (t ? !(n > 0) || n === r : !r) return; mutate((S, C) => prioPut(S, C, id, t ? n - 1 : null)) }} /></label>
         <label className="field">External blocker<F it={it} f="blocker" id="f-blocker" placeholder="Outside this plan" /></label></div>
       <p className="hint" id="f-prioh">{`${rk ? `${rk} of ${Object.keys(C.rank).length} prioritized. ` : ''}Priority 1 comes first; blank takes it off the list.`}</p>
@@ -217,7 +218,7 @@ function featParts({ S, C, it, id, owner, key, kk }: Parts): [ReactNode, ReactNo
     const feeds = [...new Set(ts.flatMap(t => C.succ[t.id] || []).filter(d => !own.has(d)).map(up))];
     const over = ts.filter(t => t.rel).length, pc = palNow(it.color);
     const body = <>
-      <div className="two">{owner}<label className="field">Release<select id="f-rel" data-f="rel" value={it.rel} onChange={e => { const v = e.target.value; mutate(S => { itm(S, id)!.rel = v }) }}><option value="">No release</option><RelOpts S={S} /></select></label></div>{over ? <p className="hint">{`${over} ${over === 1 ? 'task sets' : 'tasks set'} its own release.`}</p> : null}
+      <div className="two">{owner}<label className="field">Release<Select id="f-rel" data-f="rel" value={it.rel} onChange={v => mutate(S => { itm(S, id)!.rel = v })} options={[{ v: '', l: 'No release' }, ...relOpts(S)]} /></label></div>{over ? <p className="hint">{`${over} ${over === 1 ? 'task sets' : 'tasks set'} its own release.`}</p> : null}
       <div className="info">{J(<b>{`${ts.length} ${ts.length === 1 ? 'task' : 'tasks'}`}</b>, ts.length ? `, steps ${Math.min(...ss)} to ${Math.max(...ss)}, ${ts.filter(t => t.status === 'done').length} done` : '')}</div>
       <div className="btns"><button className="btn sm" data-act="add-task" onClick={() => addItem('task', id)}><Ico n="plus" />Add task</button></div>
       <DepBlock C={C} it={it} title="Feature depends on" say="Every task in it waits on these." />
@@ -225,10 +226,7 @@ function featParts({ S, C, it, id, owner, key, kk }: Parts): [ReactNode, ReactNo
     side.push(<EdBox key="flow" k="flow" title="Waits on and waiting on this" say={`waits on ${waits.length}, ${feeds.length} waiting on this`}>
       <h3>{'Its tasks wait on '}<span>{waits.length}</span></h3><div className="ilist">{waits.length ? waits.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">No outside dependencies.</p>}</div>
       <h3>{'Waiting on this '}<span>{feeds.length}</span></h3><div className="ilist">{feeds.length ? feeds.map(d => <ItemChip key={d} C={C} d={d} />) : <p className="muted">Nothing outside this feature waits on it.</p>}</div></EdBox>);
-    side.push(<EdBox key="det" k="det" title="Details" say={[kk, it.color && 'color'].filter(Boolean).join(', ')}>{key}<div className="field">Color<div className="sws" role="group" aria-label="Feature color">
-      {PAL.map(c => <button key={c} className={'sw2' + (pc === c ? ' on' : '')} data-col={c} style={{ background: c }} aria-label={'Color ' + c} aria-pressed={pc === c} onClick={() => mutate(S => { itm(S, id)!.color = c })}></button>)}
-      <label className={'sw2 cust' + (it.color && !PAL.includes(pc) ? ' on' : '')} title="Pick any color"><input type="color" id="f-color" data-f="color" value={palNow(okc(it.color)) || PAL[0]} aria-label="Custom color" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.color = v }) }} /></label>
-      <button className={'sw2' + (it.color ? '' : ' on')} data-col="" title="No color" aria-label="No color" aria-pressed={!it.color} onClick={() => mutate(S => { itm(S, id)!.color = '' })}><Ico n="x" /></button></div></div></EdBox>);
+    side.push(<EdBox key="det" k="det" title="Details" say={[kk, it.color && 'color'].filter(Boolean).join(', ')}>{key}<div className="field">Color<SwatchPicker value={pc} onFocus={beginEdit} onPick={c => mutate(S => { itm(S, id)!.color = c })} onHex={c => soft(S => { itm(S, id)!.color = c })} /></div></EdBox>);
   return [body, side];
 }
 function objParts({ C, it, id, owner, key, kk }: Parts): [ReactNode, ReactNode[]] {
@@ -247,11 +245,11 @@ export function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState
   const kind = KIND[it.type], pm = v.view === 'map' && v.prioRows && it.type === 'task', ext = it.type === 'ext', id = it.id;
   const hasTk = ['task', 'feat', 'obj', 'ext'].includes(it.type), mo: string[] = [], more: ReactNode[] = [];
   if (hasTk) { more.push(<Frag key="url"><label className="field">Custom ticket link<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></Frag>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('custom ticket link') }
-  if (it.type === 'task') { more.push(<Frag key="pin"><label className="field">Pinned to step<input id="f-earliest" data-f="earliest" type="number" min="1" inputMode="numeric" value={it.earliest || ''} placeholder="Auto" onFocus={beginEdit} onChange={e => { const n = +e.target.value; soft(S => { itm(S, id)!.earliest = n > 0 ? Math.floor(n) : null }) }} /></label><p className="hint">Keeps it at this step or later.</p></Frag>); if (it.earliest) mo.push('pinned to step ' + it.earliest) }
+  if (it.type === 'task') { more.push(<Frag key="pin"><label className="field">Pinned to step<NumberField id="f-earliest" data-f="earliest" min={1} value={String(it.earliest || '')} placeholder="Auto" onFocus={beginEdit} onInput={v => { const n = +v; soft(S => { itm(S, id)!.earliest = n > 0 ? Math.floor(n) : null }) }} /></label><p className="hint">Keeps it at this step or later.</p></Frag>); if (it.earliest) mo.push('pinned to step ' + it.earliest) }
   if (it.type === 'ms' || ext) { more.push(<UnderRow key="under" C={C} it={it} />); if (it.parent) mo.push('shown under ' + (C.lbl[it.parent] || '')) }
   const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="f-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;
   const key = <label className="field">Ticket key<F it={it} f="key" id="f-key" placeholder="e.g. UDM-1031" /></label>, kk = String(it.key || '').trim();
-  const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<select id="f-status" data-f="status" value={val} onChange={e => setStatus(id, e.target.value)}>{opts.map(([v, l]) => opt(v, l))}</select></label>;
+  const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<Select id="f-status" data-f="status" value={val} onChange={v => setStatus(id, v)} options={opts.map(([v, l]) => ({ v, l }))} /></label>;
   const due = (label: string) => <label className="field">{label}<DateIn id="f-due" data-f="due" value={it.due} set={(S, v) => { itm(S, id)!.due = v }} /></label>;
   const date = (f: 'startBy' | 'startedOn' | 'doneOn', label: string) => <label className="field">{label}<DateIn id={'f-' + f} data-f={f} value={it[f]} set={(S, v) => { itm(S, id)![f] = v }} /></label>;
   const crit = C.crit.has(id) ? [<br />, 'On the critical path.'] : [];

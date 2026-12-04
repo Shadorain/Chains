@@ -28,7 +28,7 @@
 .drow label{display:block;margin-top:var(--s3);font-size:var(--t-sm);font-weight:var(--w-medium)}
 .pick{max-height:250px;overflow:auto;border:1px solid var(--line);border-radius:var(--r-1);margin-top:var(--s3)}
 .pk{display:flex;align-items:center;gap:var(--s3);padding:var(--s3) var(--s3);border-bottom:1px solid var(--line);font-size:var(--t-md);cursor:pointer}
-.pk input{margin:0}
+.pk .ck{margin:0}
 .pk .cd{flex:none;max-width:9em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:var(--w-bold);font-variant-numeric:tabular-nums}
 .pk .nm{flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pk.off{color:var(--mute);cursor:not-allowed}
@@ -38,9 +38,11 @@
 .sws{display:flex;flex-wrap:wrap;gap:var(--s3);margin-top:var(--s3);align-items:center}
 .sw2{width:34px;height:34px;border-radius:var(--r-full);border:2px solid var(--bg);box-shadow:0 0 0 1px var(--mute);cursor:pointer;padding:0;display:grid;place-items:center;font-size:var(--t-lg);color:var(--mute);background:var(--bg)}
 .sw2.on{box-shadow:0 0 0 3px var(--ink)}
-/* The custom-colour swatch: a wheel through the PAL feature colours (map.js), so "any colour" reads at a glance. */
-.sw2.cust{position:relative;overflow:hidden;background:conic-gradient(var(--pal-4),var(--pal-5),var(--pal-6),var(--pal-2),var(--pal-1),var(--pal-3),var(--pal-4))}
-.sw2.cust input{position:absolute;inset:-8px;width:50px;height:50px;opacity:0;cursor:pointer}
+/* The colour picker (ui/fields.tsx SwatchPicker): its button shows the colour; the popover lists PAL, No color and a hex field. */
+.swp-t{display:flex;width:max-content;gap:var(--s2);margin-top:var(--s2);padding:0 var(--s2)}
+.swp-t>.sw2{width:var(--ico-lg);height:var(--ico-lg);border-width:0;font-size:var(--t-sm)}
+.swp{width:max-content;max-width:min(260px,calc(100vw - 16px));padding:var(--s3)}
+.swp .sws{margin-top:0}
 
 @media(prefers-reduced-motion:reduce){.dep.flash{animation:none;box-shadow:0 0 0 4px var(--yel)}}
 /* Quick edit (surfaces/QuickEdit.tsx): the menu shell holding the drawer's fields, its header a panel header. */

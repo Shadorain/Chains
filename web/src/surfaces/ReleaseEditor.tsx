@@ -5,7 +5,8 @@ import type { Computed, RelStat, RelStatus } from '../model/types';
 import { moveRelGate, gateTxt } from '../state/items';
 import { beginEdit, mutate, setView, soft, type ViewState } from '../state/store';
 import { CheckRow, PanelHeader } from '../ui/controls';
-import { act, Arm, DateIn, opt, FeatDot, ItemChip, J, RelSay } from './edparts';
+import { Select } from '../ui/fields';
+import { act, Arm, DateIn, FeatDot, ItemChip, J, RelSay } from './edparts';
 import { delRel, relLeft } from '../state/releases';
 import { closeEditor } from './Editor';
 
@@ -27,9 +28,9 @@ export function ReleaseEditor({ C, v, rx }: { C: Computed; v: ViewState; rx: Rel
       : lp.length ? J(<b>Left to release:</b>, ' ', lp.map((p, i) => [i ? ' · ' : '', <button className="lnk rlp" id={'rl-' + p.k} data-rl={p.k} aria-expanded={p.k === lk} onClick={() => setLst(p.k === lk ? null : p.k)}>{p.t}</button>]))
       : r.status === 'released' ? J(<b>Released</b>, '. Every task in it is done.') : J(<b>Ready to release</b>, '. Every task in it is done and nothing it waits on is still open.')}</div>
     {lk ? <div className="ilist">{chips(rx[lk as 'todo' | 'up' | 'ms' | 'xt'])}</div> : null}
-    {v.view === 'map' && rx.ts.length ? <><CheckRow cls="pk rhd" id="f-rhide" checked={v.relHide === rid} onChange={e => setView({ relHide: e.target.checked ? rid : null })} inner={<span className="nm">Hide the rest</span>} /><p className="hint">Shows only the rows with this release's work and what it waits on, until you close the release.</p></> : null}
+    {v.view === 'map' && rx.ts.length ? <><CheckRow cls="pk rhd" id="f-rhide" checked={v.relHide === rid} onChange={on => setView({ relHide: on ? rid : null })} inner={<span className="nm">Hide the rest</span>} /><p className="hint">Shows only the rows with this release's work and what it waits on, until you close the release.</p></> : null}
     <label className="field">Name{rf('name', 'f-name')}</label>
-    <div className="two"><label className="field">Target{rf('target', 'f-target', { placeholder: 'e.g. end of PI or a date' })}</label><label className="field">Status<select id="f-rstatus" data-rf="status" value={r.status} onChange={e => { const val = e.target.value as RelStatus; mutate(S => { const x = S.releases.find(x => x.id === rid); if (x) x.status = val }) }}>{Object.entries(RST).map(([k, l]) => opt(k, l))}</select></label></div>
+    <div className="two"><label className="field">Target{rf('target', 'f-target', { placeholder: 'e.g. end of PI or a date' })}</label><label className="field">Status<Select id="f-rstatus" data-rf="status" value={r.status} onChange={v => { const val = v as RelStatus; mutate(S => { const x = S.releases.find(x => x.id === rid); if (x) x.status = val }) }} options={Object.entries(RST).map(([v, l]) => ({ v, l }))} /></label></div>
     <label className="field">Due date<DateIn id="f-rdue" data-rf="due" value={r.due || ''} set={(S, val) => { const x = S.releases.find(x => x.id === rid); if (x) x.due = val }} /></label>{rx.land ? <RelGateRow C={C} x={rx} /> : null}<RelSay C={C} x={rx} />
     <div className="info">{J(<b>{`${rx.done} of ${rx.ts.length} tasks done (${pct}%)`}</b>, rx.land ? [<br />, `Last task lands after step ${rx.land}.`] : null, rx.blk ? [<br />, `${rx.blk} blocked or held up by a blocker.`] : null)}</div>
     <h3>{'Features '}<span>{rx.feats.length}</span></h3><div className="ilist">{rx.feats.length ? rx.feats.map(d => <ItemChip key={d} C={C} d={d} pre={<FeatDot C={C} f={C.map[d]!} />} />) : <p className="muted">Assign a feature from its editor.</p>}</div>

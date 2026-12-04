@@ -88,7 +88,6 @@ export function DateIn({ value, set, ...rest }: { value: string; set: (S: Plan, 
   return <CommitInput type="date" value={value} onFocus={beginEdit} onChange={e => { const v = e.currentTarget.value; if ((!v || isoOk(v)) && v !== value) soft(S => set(S, v)) }}
     onBlur={e => { const el = e.currentTarget; if (el.value && !isoOk(el.value)) el.value = value }} onCommit={() => {}} {...rest} />;
 }
-export const opt = (v: string, l: string) => <option key={v} value={v}>{l}</option>;
 /** A button that asks for a second click before it fires (Delete). */
 export function Arm({ label, armed: alabel, onFire, ...rest }: { label: string; armed: string; onFire: () => void } & React.ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string>) {
   const [on, setOn] = useState(false), t = useRef<ReturnType<typeof setTimeout>>(undefined);
