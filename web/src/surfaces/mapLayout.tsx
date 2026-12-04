@@ -1,6 +1,6 @@
 // The dependency map's drawing (map.js renderBoard): step headers, the timeline and Releases row in the sticky header,
 // the Work breakdown rows, bars, markers, link lines and tags. layoutMap() returns the #grid content and the geometry
-// (geo) the drags and hovers read, as the classic Core.geo. Pure apart from what it's given; the component measures.
+// (geo) the drags and hovers read. Pure apart from what it's given; the component measures.
 import type { CSSProperties, ReactNode } from 'react';
 import { days, dn, fd, LBL, lagTxt, nzSig, RST, tag, tkKey, TYPES } from '../model/core';
 import { featsOf, focusSet, held, idk, lateHeld, linkState, lvlOf, placedIn, rkTxt, rowsVisible, selChain, stepsShown, tasksUnder } from '../model/compute';
@@ -186,7 +186,7 @@ function mapRows(K: Ctx) {
 /** Which links show and their routes (decision 9: the shapes are frozen). */
 function mapLinks({ C, v, zf, map, rows, RH, P, D, NC, bx, bL, bR, bc, gap, step, cy, F, FV, PM, SC, rx, ri }: Ctx) {
   const anc = (id: string) => { if (id in ri) return ri[id]!; const n = map[id]; if (!n) return -1; if (n.type === 'ms' && (PM || !n.parent)) return ri.__ms ?? -1; if (n.type === 'ext' && (PM || !n.parent)) return ri.__ext ?? -1; let p = map[n.parent!]; while (p && !(p.id in ri)) p = map[p.parent!]; return p ? ri[p.id]! : -1 };
-  // A port is where a line attaches (see the classic renderBoard for the fields).
+  // A port is where a line attaches.
   const port = (id: string, side: string, row: number, tgt: boolean): Port => {
     const n = map[id]!, y = cy(row);
     if (n.type === 'ms' || n.type === 'ext') return { x: bx(step(id)), y, c: y, row, v: true, vd: D, ms: n.type === 'ms', d: 0, hh: 0, sl: 0 };

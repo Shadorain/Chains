@@ -6,7 +6,7 @@ import { tx } from "./db";
 import { display, personById, signIn } from "./people";
 import type { Person } from "./access";
 import { routeInt } from "./integrations/routes";
-import { dumps, head, isDict, loads, lower, lstripChars, parseQs, pyInt, strftime, strip, unquote, urlparse, ValueErr, type Dict } from "./py";
+import { dumps, head, isDict, loads, lower, lstripChars, parseQs, toInt, strftime, strip, unquote, urlparse, BadValue, type Dict } from "./compat";
 import { route, type Reply } from "./routes";
 import { blocked, refreshCsp } from "./security";
 import { contentType, type StaticFiles } from "./static";
@@ -20,7 +20,7 @@ function log(line: string): void {
 }
 
 /** Header bytes arrive as Latin-1; proxies send UTF-8. Text that isn't UTF-8 keeps the Latin-1 reading, as the
- * original server did. */
+ * existing clients rely on. */
 function utf8(s: string): string {
   try {
     return new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(s, "latin1"));
@@ -88,7 +88,7 @@ function unsupported(method: string): Response {
   });
 }
 
-/** The first UTF-8 error in b, worded as the original server's UnicodeDecodeError, or null. */
+/** The first UTF-8 error in b, worded as clients have always seen it, or null. */
 export function utf8Error(b: Uint8Array): string | null {
   const cont = (i: number, lo = 0x80, hi = 0xbf) => i < b.length && b[i]! >= lo && b[i]! <= hi;
   for (let i = 0; i < b.length;) {
@@ -115,17 +115,17 @@ async function readBody(req: Request): Promise<Dict> {
   const cl = req.headers.get("content-length");
   let n: number;
   try {
-    n = cl ? pyInt(cl) : 0;
+    n = cl ? toInt(cl) : 0;
   } catch {
-    throw new ValueErr("Bad Content-Length");
+    throw new BadValue("Bad Content-Length");
   }
-  if (n < 0) throw new ValueErr("Bad Content-Length");
-  if (n > MAX_BODY) throw new ValueErr("Request is too large");
+  if (n < 0) throw new BadValue("Bad Content-Length");
+  if (n > MAX_BODY) throw new BadValue("Request is too large");
   const raw = n ? new Uint8Array(await req.arrayBuffer()) : new Uint8Array();
   const bad = utf8Error(raw);
-  if (bad) throw new ValueErr(bad);
+  if (bad) throw new BadValue(bad);
   const b = loads(new TextDecoder().decode(raw) || "{}");
-  if (!isDict(b)) throw new ValueErr("Body must be a JSON object");
+  if (!isDict(b)) throw new BadValue("Body must be a JSON object");
   return b;
 }
 
@@ -190,7 +190,7 @@ export function makeHandler(files: StaticFiles) {
       } catch (e) {
         if (e instanceof SyntaxError) return fail(400, "Body is not valid JSON", true);
         if (e instanceof RangeError) return fail(400, "Body is nested too deeply", true);
-        if (e instanceof ValueErr) return fail(400, e.message, true);
+        if (e instanceof BadValue) return fail(400, e.message, true);
         throw e;
       }
     }
@@ -205,8 +205,8 @@ export function makeHandler(files: StaticFiles) {
         res = tx(con => route(method, parts.slice(1), q, b, con, user, me && personById(con, me.id)));
       }
     } catch (e) {
-      // A stored blob that doesn't parse is json.loads's ValueError in the original server.
-      if (e instanceof ValueErr || e instanceof SyntaxError) res = [{ error: e.message }, 400];
+      // A stored blob that doesn't parse is a 400 with the parse error, as before.
+      if (e instanceof BadValue || e instanceof SyntaxError) res = [{ error: e.message }, 400];
       else { // keep the server up; details go to the log, not the client
         log(`error: ${e instanceof Error ? `${e.constructor.name}(${JSON.stringify(e.message)})` : String(e)}`);
         res = [{ error: "Server error" }, 500];

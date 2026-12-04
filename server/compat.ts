@@ -1,25 +1,25 @@
-// The original server's semantics the port depends on, so replies, stored JSON and change-log text match the original server's exactly:
-// json.dumps formatting, str()/repr(), truthiness, str.strip(), urllib.parse and int() parsing.
+// Semantics the API and storage contract fix: replies, stored JSON and change-log text must stay byte-identical across releases, so
+// these helpers pin the JSON formatting, value printing, truthiness, whitespace stripping, URL parsing and integer parsing.
 
-/** Raised where the original server raised ValueError: the request handler turns it into a 400 with this message. */
-export class ValueErr extends Error {}
+/** A rejected input value: the request handler turns it into a 400 with this message. */
+export class BadValue extends Error {}
 
 export type Dict = Record<string, unknown>;
-// A value read out of parsed JSON whose shape the original server checked at runtime (isinstance, or by failing with
-// AttributeError/TypeError). The port keeps those checks at the same places instead of declaring shapes up front.
+// A value read out of parsed JSON whose shape is checked at runtime, where it is used (or fails with
+// a TypeError there); this keeps which bad inputs give a 400 and which a 500 stable.
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
-export type PyVal = any;
+export type JsonVal = any;
 
 export const isDict = (v: unknown): v is Dict => v !== null && typeof v === "object" && !Array.isArray(v);
 
-/** dict.get: a TypeError (the original server's AttributeError) when v isn't a dict, so a reply of the wrong shape fails like it did. */
-export function get(d: unknown, k: string, def: unknown = null): PyVal {
+/** Read key k: a TypeError when v isn't an object, so input of the wrong shape keeps failing the same way. */
+export function get(d: unknown, k: string, def: unknown = null): JsonVal {
   if (!isDict(d)) throw new TypeError("not a dict");
   return Object.hasOwn(d, k) ? d[k] : def;
 }
 
 
-/** A value used as a dict key: lists and dicts are unhashable in the original server (TypeError, so a 500). */
+/** A value used as a dict key: lists and objects are rejected (TypeError, so a 500). */
 export function hkey(v: unknown): unknown {
   if (v !== null && typeof v === "object") throw new TypeError("unhashable type");
   return v;
@@ -32,10 +32,10 @@ export function truthy(v: unknown): boolean {
   return true;
 }
 
-/** The original server's `a or b`. */
-export const or = (a: unknown, b: unknown): PyVal => (truthy(a) ? a : b);
+/** `a` when truthy, else `b` (truthiness as truthy() defines it). */
+export const or = (a: unknown, b: unknown): JsonVal => (truthy(a) ? a : b);
 
-/** The original server's == for JSON values: dicts ignore key order, and True == 1. */
+/** Equality for JSON values: dicts ignore key order, and True == 1. */
 export function eq(a: unknown, b: unknown): boolean {
   if (a === b) return true;
   const sa = typeof a, sb = typeof b;
@@ -84,7 +84,7 @@ export function head(s: string, n: number): string {
   return cps.length <= n ? s : cps.slice(0, n).join("");
 }
 
-/** A string method on something that isn't a string fails like the original server's AttributeError. */
+/** A string method on something that isn't a string fails with a TypeError, as it always has. */
 export function lower(v: unknown): string {
   if (typeof v !== "string") throw new TypeError("not a str");
   return v.toLowerCase();
@@ -104,9 +104,9 @@ function floatRepr(n: number): string {
   return s.includes(".") ? s : s + ".0";
 }
 
-/** A JSON number as the original server prints it. JSON.parse can't tell 2.0 from 2, so integral values print as ints. */
+/** A JSON number as stored output prints it. JSON.parse can't tell 2.0 from 2, so integral values print as ints. */
 function num(n: number): string {
-  // Past 1e16 a whole number was a float in the JSON (or lost its digits in any case): print it as the original server prints floats.
+  // Past 1e16 a whole number was a float in the JSON (or lost its digits in any case): print it in float form, as stored output has.
   if (Number.isInteger(n) && Math.abs(n) < 1e16) return String(n);
   return floatRepr(n);
 }
@@ -179,15 +179,15 @@ export function dumps(v: unknown, opt: { compact?: boolean; sortKeys?: boolean }
   return out.join("");
 }
 
-// JS objects list integer-like keys ("2", "10") first and in numeric order, whatever order the JSON had; the original server's dicts
+// JS objects list integer-like keys ("2", "10") first and in numeric order, whatever order the JSON had; stored plans
 // keep the order they were written in (a plan's stepW {"10": 5, "2": 3}). Objects parsed with such keys carry their
 // written order under ORDER (an enumerable symbol, so {...spread} copies keep it, as dict(d) does), and dumps() and
-// repr() write keys in that order, new keys after, as the original server appends them.
+// repr() write keys in that order, new keys after, as stored files expect.
 const ORDER = Symbol("keyOrder");
 const INDEX_KEY = /^(?:0|[1-9]\d{0,9})$/;
 const HAS_INDEX_KEY = /"(?:0|[1-9]\d{0,9})"\s*:/;
 
-/** The keys of d in the original server's order. */
+/** The keys of d in their written order. */
 function keysOf(d: Dict): string[] {
   const keys = Object.keys(d);
   const order = (d as { [ORDER]?: string[] })[ORDER];
@@ -257,8 +257,8 @@ function parseOrdered(t: string): unknown {
   return value();
 }
 
-// The original server's json gives up (RecursionError) on nesting this deep; its newest runtime manages about 52,000 levels, older versions
-// about 1,000. No plan comes near either.
+// A depth limit so deep nesting fails cleanly instead of overflowing the stack; files written by older
+// releases never nest past about 1,000. No plan comes near either.
 const MAX_DEPTH = 50_000;
 
 /** How deep brackets nest in valid JSON text, counted outside strings. */
@@ -284,11 +284,11 @@ export function loads(text: string): unknown {
 
 // -------------------------------------------------------------------- int()
 
-export function pyInt(v: unknown): number {
+export function toInt(v: unknown): number {
   if (typeof v === "number" && Number.isInteger(v)) return v;
   const s = typeof v === "string" ? strip(v) : "";
   if (typeof v === "string" && /^[+-]?\d+(_\d+)*$/.test(s)) return Number(s.replace(/_/g, ""));
-  throw new ValueErr(`invalid literal for int() with base 10: ${repr(v)}`);
+  throw new BadValue(`invalid literal for int() with base 10: ${repr(v)}`);
 }
 
 // ------------------------------------------------------------ urllib.parse
@@ -309,7 +309,7 @@ export function urlparse(url: string): Split {
     netloc = url.slice(2, end);
     url = url.slice(end);
     if ((netloc.includes("[") && !netloc.includes("]")) || (netloc.includes("]") && !netloc.includes("["))) {
-      throw new ValueErr("Invalid IPv6 URL");
+      throw new BadValue("Invalid IPv6 URL");
     }
   }
   let i = url.indexOf("#");
@@ -329,7 +329,7 @@ export function hostname(netloc: string): string | null {
   let h = netloc.slice(netloc.lastIndexOf("@") + 1);
   if (h.startsWith("[")) {
     const end = h.indexOf("]");
-    if (end < 0) throw new ValueErr("Invalid IPv6 URL");
+    if (end < 0) throw new BadValue("Invalid IPv6 URL");
     h = h.slice(1, end);
   } else {
     const c = h.indexOf(":");
@@ -348,7 +348,7 @@ export function unquote(s: string): string {
   });
 }
 
-/** parse_qs(q) reduced to its last value per name, as the original server's {k: v[-1]}; blank values are dropped. */
+/** parse_qs(q) reduced to its last value per name, so a repeated name keeps its last value; blank values are dropped. */
 export function parseQs(q: string): Map<string, string> {
   const out = new Map<string, string>();
   for (const part of q.split("&")) {
@@ -383,7 +383,7 @@ export const urlencode = (q: [string, unknown][]) => q.map(([k, v]) => quotePlus
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const p2 = (n: number) => String(n).padStart(2, "0");
 
-/** time.strftime with the C locale, local time, for the few formats the original server used. */
+/** time.strftime with the C locale, local time, for the few formats replies and logs use. */
 export function strftime(fmt: string, secs = now()): string {
   const d = new Date(secs * 1000);
   return fmt.replace(/%([YmdHMSb])/g, (_, c: string) => {

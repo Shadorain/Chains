@@ -6,7 +6,7 @@ import { dayNum, holidayDates, holidays, observed, type Holiday, type HolidayOve
 import { can, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { stale } from "./people";
-import { head, now, strip, type Dict } from "./py";
+import { head, now, strip, type Dict } from "./compat";
 import { err, type Reply } from "./routes";
 
 export const HOLIDAYS_SCHEMA = `

@@ -6,7 +6,7 @@ import { clip, KIND, lookup, s, STATUS } from "../diff";
 import { logChange, text } from "../plans";
 import { err, type Reply } from "../routes";
 import { ADMIN_WINDOW, adminCheck } from "../security";
-import { capitalize, dumps, get, hkey, isDict, loads, now, or, str, strip, truthy, ValueErr, type Dict, type PyVal } from "../py";
+import { capitalize, dumps, get, hkey, isDict, loads, now, or, str, strip, truthy, BadValue, type Dict, type JsonVal } from "../compat";
 import type { Provider } from "./common";
 import { IntError } from "./http";
 import { INT_INTERVALS, INT_KINDS, intCfg, intEffective, intPublic, intRow, intSettings } from "./registry";
@@ -51,12 +51,12 @@ export async function routeInt(method: string, p: string[], b: Dict, user: strin
         const canC = canW && (Object.hasOwn(b, "can_create") ? truthy(b.can_create) : !!(r && r.can_create));
         const iv = Object.hasOwn(b, "interval") ? b.interval : r ? r.interval : 0;
         if (!((typeof iv === "number" || typeof iv === "boolean") && INT_INTERVALS.includes(Number(iv)))) {
-          throw new ValueErr(`Check every must be one of ${INT_INTERVALS.join(", ")} minutes`);
+          throw new BadValue(`Check every must be one of ${INT_INTERVALS.join(", ")} minutes`);
         }
         const eff = intEffective(kind, cfg);
-        if (on && !truthy(eff.base_url)) throw new ValueErr(`Enter the base URL before turning ${prov.label} on`);
+        if (on && !truthy(eff.base_url)) throw new BadValue(`Enter the base URL before turning ${prov.label} on`);
         if (on && kind === "jira" && eff.deployment === "cloud" && !truthy(eff.email)) {
-          throw new ValueErr("Enter the email of the Jira Cloud account the API token belongs to");
+          throw new BadValue("Enter the email of the Jira Cloud account the API token belongs to");
         }
         con.query("INSERT OR REPLACE INTO integrations(id,enabled,can_write,can_create,interval,cfg,token,updated,updated_by,tested) "
           + "VALUES(?,?,?,?,?,?,?,?,?,?)")
@@ -132,7 +132,7 @@ async function push(prov: Provider, kind: string, pid: string, scope: string, r:
   if (!row || !row.enabled) return err(409, `${prov.label} is turned off in Settings > Integrations`);
   if (!row.can_write) return err(403, `${prov.label} is read only. An admin can allow writing in Settings > Integrations.`);
   const changes = or(get(b, "changes"), []), create = or(get(b, "create"), []);
-  if (!Array.isArray(changes) || !Array.isArray(create)) throw new ValueErr("changes and create must be lists");
+  if (!Array.isArray(changes) || !Array.isArray(create)) throw new BadValue("changes and create must be lists");
   if (create.length && !row.can_create) {
     return err(403, `Creating ${prov.label} issues is off. An admin can allow it in Settings > Integrations.`);
   }
@@ -150,30 +150,30 @@ async function push(prov: Provider, kind: string, pid: string, scope: string, r:
   const make: Dict[] = [];
   const keyOf = (it: Dict) => strip(str(or(get(it, "key"), "")));
   for (const chIn of changes) {
-    if (!isDict(chIn) || !items.has(hkey(get(chIn, "item_id")))) throw new ValueErr("Each change needs the item_id of an item in this plan");
+    if (!isDict(chIn) || !items.has(hkey(get(chIn, "item_id")))) throw new BadValue("Each change needs the item_id of an item in this plan");
     const it = items.get(chIn.item_id)!;
     const old = was.get(keyOf(it).toLowerCase());
-    if (!old) throw new ValueErr(`${keyOf(it) || "That item"} is not an issue this plan's last sync returned`);
-    if (!prov.key_ok(cfg, old.key as string)) throw new ValueErr(`${str(old.key)} is outside the projects an admin allows now`);
+    if (!old) throw new BadValue(`${keyOf(it) || "That item"} is not an issue this plan's last sync returned`);
+    if (!prov.key_ok(cfg, old.key as string)) throw new BadValue(`${str(old.key)} is outside the projects an admin allows now`);
     const ch: Dict = {};
     for (const [k, v] of Object.entries(chIn)) if (["status", "assignee", "due", "blocks"].includes(k)) ch[k] = v;
     ch.key = old.key;
     for (const k of ["status", "assignee", "due"]) if (Object.hasOwn(ch, k)) text(ch[k], k);
     if (Object.hasOwn(ch, "blocks")) {
       const bl = ch.blocks;
-      if (!(Array.isArray(bl) && bl.every(x => typeof x === "string"))) throw new ValueErr("blocks must be a list of keys");
-      if (bl.some(x => !was.has(strip(x).toLowerCase()))) throw new ValueErr("Blocks links can only point at issues this plan's last sync returned");
+      if (!(Array.isArray(bl) && bl.every(x => typeof x === "string"))) throw new BadValue("blocks must be a list of keys");
+      if (bl.some(x => !was.has(strip(x).toLowerCase()))) throw new BadValue("Blocks links can only point at issues this plan's last sync returned");
       if (!bl.every(x => prov.key_ok(cfg, was.get(strip(x).toLowerCase())!.key as string))) {
-        throw new ValueErr("Blocks links can only point at projects an admin allows now");
+        throw new BadValue("Blocks links can only point at projects an admin allows now");
       }
       ch.blocks = bl.map(x => was.get(strip(x).toLowerCase())!.key);
     }
     todo.push([it, old, ch]);
   }
   for (const c of create) {
-    if (!isDict(c) || !items.has(hkey(get(c, "item_id")))) throw new ValueErr("Each new issue needs the item_id of an item in this plan");
+    if (!isDict(c) || !items.has(hkey(get(c, "item_id")))) throw new BadValue("Each new issue needs the item_id of an item in this plan");
     const it = items.get(c.item_id)!;
-    if (keyOf(it)) throw new ValueErr(`${str(get(it, "name", "That item"))} already has a ticket key`);
+    if (keyOf(it)) throw new BadValue(`${str(get(it, "name", "That item"))} already has a ticket key`);
     make.push(it);
   }
   // Everything is checked before the first call out, so a bad request sends nothing.
@@ -182,7 +182,7 @@ async function push(prov: Provider, kind: string, pid: string, scope: string, r:
       results.push({ item_id: get(it, "id"), key: ch.key, field, ok, error: msg });
       if (ok) {
         const f = field.split(" ")[0]!;
-        const nw: PyVal = f !== "blocks" ? (f === "status" ? lookup(STATUS, ch[f], ch[f]) : get(ch, f)) : "blocks " + field.slice(field.indexOf(" ") + 1);
+        const nw: JsonVal = f !== "blocks" ? (f === "status" ? lookup(STATUS, ch[f], ch[f]) : get(ch, f)) : "blocks " + field.slice(field.indexOf(" ") + 1);
         log.push([it, `Sent to ${prov.label}: ${capitalize(f)}`, f !== "blocks" ? s(get(old, WAS[f]!, "")) : "", s(nw)]);
       }
     }

@@ -195,7 +195,7 @@ function Editor({ S, C, it, ed, done }: { S: Plan; C: Computed; it: Item; ed: Ed
     done(mv);
   };
   useLayoutEffect(() => {
-    // A long value shows from its start, as the classic editor (built as markup) did; React's select() scrolls to the end.
+    // A long value shows from its start; React's select() would scroll to the end.
     const e = ref.current as HTMLInputElement; e.focus();
     if (e.type === 'text') { if (ed.initial === undefined) { e.select(); e.scrollLeft = 0 } else { const n = e.value.length; e.setSelectionRange(n, n) } }
   // Once, as the editor opens: later keystrokes change ed.initial's meaning, not where the caret starts.
@@ -266,7 +266,7 @@ export function Grid() {
   const [W, setW] = useState(0);
   // eslint-disable-next-line react-hooks/exhaustive-deps, react-hooks/set-state-in-effect -- measuring needs the laid-out Grid
   useLayoutEffect(() => { const w = gnW(); if (w !== W) setW(w) });
-  // Switching views or opening a release clears the selected cell (Store.gsel = null in the classic tab and openRel handlers).
+  // Switching views or opening a release clears the selected cell.
   const [wasOn, setWasOn] = useState(on);
   if (on !== wasOn) { setWasOn(on); if (!on) { setGsel(null); setEd(null) } }
   const rows = on ? gridRows(S, C, gsort) : [], items = rows.filter(isItem);

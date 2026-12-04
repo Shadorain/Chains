@@ -1,6 +1,6 @@
 // Settings > Integrations (sync.js intRender and friends): the admin lock and one card per tracker. The server makes every
 // outside call and keeps the tokens; this page only reads and writes GET/PUT /api/integrations.
-// Card fields are uncontrolled, as the classic cards were: what's typed stays while other cards save, lock or refresh;
+// Card fields are uncontrolled: what's typed stays while other cards save, lock or refresh;
 // a card's own Save or switch remounts it (its gen) from the server's values.
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../state/api';

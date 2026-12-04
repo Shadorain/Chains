@@ -1,6 +1,6 @@
 // GitHub or GitHub Enterprise Server, REST v3 with a token. Scope: owner/repo, optionally milestone:Title.
 // Milestones become releases; an issue with sub-issues becomes a feature over them. Keys are owner/repo#n.
-import { get, isDict, or, str, strip, truthy, urlencode, W } from "../py";
+import { get, isDict, or, str, strip, truthy, urlencode, W } from "../compat";
 import {
   at, day, pd, gitAllowed, gitCat, gitKeyOk, INT_MAX, iter, num, og, pages, rec, refKey, refScope, step,
   type Provider, type Rec, type StepResult,

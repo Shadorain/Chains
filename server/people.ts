@@ -7,7 +7,7 @@ import { can, canSetPlanTeam, isListedAdmin, ROLES, type Person, type Role } fro
 import { lastChangedBy, logTeamChange, routeChanges } from "./changes";
 import { modulesJson } from "./modules";
 import { CFG } from "./config";
-import { head, lower, now, strip, type Dict } from "./py";
+import { head, lower, now, strip, type Dict } from "./compat";
 import { err, type Reply } from "./routes";
 
 // ids are AUTOINCREMENT so a deleted team's id is never reused; ext_id matches a tracker's user or team later.

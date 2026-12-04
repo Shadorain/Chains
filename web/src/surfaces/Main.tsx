@@ -107,7 +107,7 @@ const TABS: [View, string, string][] = [['map', 'map', 'Dependency map'], ['grid
 const PANEL: Record<View, string> = { map: 'board', grid: 'gridv', gantt: 'ganttv', rel: 'relv' };
 function Tabs({ view }: { view: View }) {
   const ref = useRef<HTMLDivElement>(null);
-  // A click on the Grid tab hands focus to the grid, as the classic page ends up; arrow keys keep it on the tabs.
+  // A click on the Grid tab hands focus to the grid; arrow keys keep it on the tabs.
   const go = (v: View, kb?: boolean) => { tl.reset = true; setView({ view: v, relPage: v === 'rel' ? null : store.get().v.relPage }); if (v === 'grid' && !kb) setTimeout(() => document.getElementById('gridv')?.focus({ preventScroll: true })) };
   // APG tabs, automatic activation: Left and Right, Home and End move to a tab and show its view.
   const key = (e: KeyboardEvent) => {
@@ -141,7 +141,7 @@ function Legend({ view }: { view: View }) {
   return <Pop id="lgd" className="lgd" labelledBy="lgd-h" data={{ 'data-view': view === 'map' || view === 'gantt' ? view : 'list' }} open={open} onOpenChange={setOpen}
     trigger={<IconButton icon="info" className="quiet" id="lgd-btn" aria-haspopup="dialog" label="Legend" tip="Legend: what each colour, shape and tag means" />}>
         <div className="lgd-hd"><h2 id="lgd-h">Legend</h2><span id="lgd-on">{{ map: 'Dependency map', grid: 'Grid', gantt: 'Gantt', rel: 'Releases' }[view]}</span><IconButton icon="x" id="lgd-x" label="Close legend" tip="Close" onClick={() => setOpen(false)} /></div>
-        {/* Static markup from the classic index.html, no plan data, so React needn't build it node by node. */}
+        {/* Static markup, no plan data, so React needn't build it node by node. */}
         {/* eslint-disable-next-line @eslint-react/dom-no-dangerously-set-innerhtml -- legend.html is static, no plan data (hard rule 6) */}
         <div className="lgd-bd" dangerouslySetInnerHTML={{ __html: legendHtml }} />
   </Pop>;

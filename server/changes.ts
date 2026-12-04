@@ -4,8 +4,8 @@
 // polls: "anything new since N?".
 import type { Database } from "bun:sqlite";
 import { can, canSee, type Person } from "./access";
+import { dumps, loads, toInt, type Dict } from "./compat";
 import { offKinds } from "./modules";
-import { dumps, loads, pyInt, type Dict } from "./py";
 import type { Reply } from "./routes";
 
 // No foreign keys: the history of a deleted team or person stays readable.
@@ -137,7 +137,7 @@ export function routeChanges(method: string, p: string[], q: Map<string, string>
     // Without since: just the counter, for a page that has only loaded. With it: what this person may see since then.
     const seq = latest(con);
     if (!q.has("since")) return [{ seq, changes: [] }, 200];
-    const rows = con.query("SELECT * FROM team_changes WHERE seq>? ORDER BY seq LIMIT 1000").all(pyInt(q.get("since"))) as ChangeRow[];
+    const rows = con.query("SELECT * FROM team_changes WHERE seq>? ORDER BY seq LIMIT 1000").all(toInt(q.get("since"))) as ChangeRow[];
     // A module that is off leaves the feed, so nobody's page reloads its data (#181).
     const off = offKinds(con);
     const changes = rows.filter(r => !off.has(r.kind) && visible(me, r)).map(r => ({ seq: r.seq, at: r.at, kind: r.kind, record_id: r.record_id, team_id: r.team_id }));
@@ -146,11 +146,11 @@ export function routeChanges(method: string, p: string[], q: Map<string, string>
   if (p[1] === "history") {
     // A team's PM sees its changes, an admin any team's or all; members and people with no team see none.
     const t = q.get("team");
-    const team = t === undefined || t === "" ? null : pyInt(t);
+    const team = t === undefined || t === "" ? null : toInt(t);
     if (team === null ? me.role !== "admin" : !can(me, "team", { team_id: team })) {
       return [{ error: "Only an admin or the team's PM can see its changes" }, 403];
     }
-    const lim = Math.max(1, Math.min(pyInt(q.get("limit") ?? 100), 500));
+    const lim = Math.max(1, Math.min(toInt(q.get("limit") ?? 100), 500));
     let sql = "SELECT * FROM team_changes WHERE 1=1";
     const args: (number | string)[] = [];
     if (team !== null) {
@@ -159,7 +159,7 @@ export function routeChanges(method: string, p: string[], q: Map<string, string>
     }
     if (q.get("before")) {
       sql += " AND seq<?";
-      args.push(pyInt(q.get("before")));
+      args.push(toInt(q.get("before")));
     }
     const rows = con.query(sql + " ORDER BY seq DESC LIMIT ?").all(...args, lim) as ChangeRow[];
     const teamName = (id: unknown) => (typeof id === "number" ? (con.query("SELECT name FROM teams WHERE id=?").get(id) as { name: string } | null)?.name ?? "a deleted team" : "no team");

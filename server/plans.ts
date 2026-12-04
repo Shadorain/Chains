@@ -2,44 +2,44 @@
 import type { Database } from "bun:sqlite";
 import { CFG, VIEW_KEYS } from "./config";
 import { clip, diff } from "./diff";
-import { dumps, get, head, isDict, loads, now, or, ValueErr, type Dict } from "./py";
+import { dumps, get, head, isDict, loads, now, or, BadValue, type Dict } from "./compat";
 
 const scalar = (v: unknown) => v === null || v === undefined || typeof v === "string" || typeof v === "number";
 
-/** Throw ValueErr unless d has the shape diff() and storage rely on. */
+/** Throw BadValue unless d has the shape diff() and storage rely on. */
 export function checkPlan(d: unknown): Dict {
-  if (!isDict(d)) throw new ValueErr("Plan data must be an object");
+  if (!isDict(d)) throw new BadValue("Plan data must be an object");
   const title = get(d, "title", "");
-  if (!(typeof title === "string" || title === null)) throw new ValueErr("Plan title must be text");
+  if (!(typeof title === "string" || title === null)) throw new BadValue("Plan title must be text");
   for (const key of ["items", "releases"]) {
-    if (Object.hasOwn(d, key) && !Array.isArray(d[key])) throw new ValueErr(`Plan ${key} must be a list`);
+    if (Object.hasOwn(d, key) && !Array.isArray(d[key])) throw new BadValue(`Plan ${key} must be a list`);
   }
   for (const i of get(d, "items", []) as unknown[]) {
-    if (!isDict(i)) throw new ValueErr("Each item must be an object");
+    if (!isDict(i)) throw new BadValue("Each item must be an object");
     for (const f of ["id", "type", "parent", "rel", "status"]) {
-      if (!scalar(get(i, f))) throw new ValueErr(`Item ${f} must be text`);
+      if (!scalar(get(i, f))) throw new BadValue(`Item ${f} must be text`);
     }
     const deps = get(i, "deps", []);
-    if (!Array.isArray(deps)) throw new ValueErr("Item links must be a list");
+    if (!Array.isArray(deps)) throw new BadValue("Item links must be a list");
     for (const dep of deps) {
-      if (!isDict(dep) || !scalar(get(dep, "id"))) throw new ValueErr("Each link must be an object with an id");
+      if (!isDict(dep) || !scalar(get(dep, "id"))) throw new BadValue("Each link must be an object with an id");
       const lag = get(dep, "lag");
-      if (lag !== null && typeof lag !== "number") throw new ValueErr("Link lag must be a number");
+      if (lag !== null && typeof lag !== "number") throw new BadValue("Link lag must be a number");
     }
   }
   for (const r of get(d, "releases", []) as unknown[]) {
-    if (!isDict(r) || !scalar(get(r, "id"))) throw new ValueErr("Each release must be an object with an id");
+    if (!isDict(r) || !scalar(get(r, "id"))) throw new BadValue("Each release must be an object with an id");
   }
   return d;
 }
 
 export function text<T>(v: T, what: string): T {
-  if (v !== null && v !== undefined && typeof v !== "string") throw new ValueErr(`${what} must be text`);
+  if (v !== null && v !== undefined && typeof v !== "string") throw new BadValue(`${what} must be text`);
   return v;
 }
 
 export function rev(v: unknown): number {
-  if (typeof v !== "number" || !Number.isInteger(v)) throw new ValueErr("base_rev must be a whole number");
+  if (typeof v !== "number" || !Number.isInteger(v)) throw new BadValue("base_rev must be a whole number");
   return v;
 }
 

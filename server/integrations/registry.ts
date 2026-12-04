@@ -5,7 +5,7 @@
 import type { Database } from "bun:sqlite";
 import { secretToken } from "../db";
 import { text } from "../plans";
-import { hostname, loads, strip, truthy, urlparse, ValueErr, type Dict } from "../py";
+import { hostname, loads, strip, truthy, urlparse, BadValue, type Dict } from "../compat";
 import { isFile } from "../static";
 import { allow, type Provider } from "./common";
 import { GitHub } from "./github";
@@ -89,27 +89,27 @@ export function intSettings(kind: string, old: Dict, b: Dict): [Dict, string | n
     // Kept if stored; rows saved before deployments existed, and callers that don't say, get it from the base URL.
     cfg.deployment = intDeployment(kind, cfg);
   }
-  if (cfg.deployment !== "cloud" && cfg.deployment !== "server") throw new ValueErr("Deployment must be cloud or server");
+  if (cfg.deployment !== "cloud" && cfg.deployment !== "server") throw new BadValue("Deployment must be cloud or server");
   if (cfg.deployment === "cloud" && INT_ONPREM.some(k => truthy(b[k]))) {
     const name = p.cloud_base ? p.deployments[0]![1] : `${p.label} ${p.deployments[0]![1]}`;
-    throw new ValueErr(`${name} always uses checked https. A CA bundle, self-signed certificates and plain http are only for ${p.deployments[1]![1]}.`);
+    throw new BadValue(`${name} always uses checked https. A CA bundle, self-signed certificates and plain http are only for ${p.deployments[1]![1]}.`);
   }
   const eff = intEffective(kind, cfg);
   const baseUrl = String(eff.base_url ?? "");
   const u = urlparse(baseUrl);
   if (baseUrl && (!["http", "https"].includes(u.scheme) || !u.netloc || u.query || u.fragment)) {
-    throw new ValueErr("The base URL must be an https:// address, like https://jira.example.mil");
+    throw new BadValue("The base URL must be an https:// address, like https://jira.example.mil");
   }
   if (u.scheme === "http" && !truthy(eff.allow_http)) {
-    throw new ValueErr(`The base URL must start with https://. Plain http:// can only be allowed for ${p.deployments[1]![1]}, in a test setup.`);
+    throw new BadValue(`The base URL must start with https://. Plain http:// can only be allowed for ${p.deployments[1]![1]}, in a test setup.`);
   }
-  if (truthy(eff.ca_file) && !isFile(String(eff.ca_file))) throw new ValueErr("No CA bundle at that path on the server");
+  if (truthy(eff.ca_file) && !isFile(String(eff.ca_file))) throw new BadValue("No CA bundle at that path on the server");
   if (CTRL_RE.test(truthy(cfg.email) ? String(cfg.email) : "")) {
-    throw new ValueErr("The email can't contain line breaks or control characters");
+    throw new BadValue("The email can't contain line breaks or control characters");
   }
   let tok = text(b.token ?? null, "Token") as string | null;
   tok = tok && strip(tok) ? strip(tok) : null;
-  if (tok && CTRL_RE.test(tok)) throw new ValueErr("The token can't contain line breaks or control characters");
+  if (tok && CTRL_RE.test(tok)) throw new BadValue("The token can't contain line breaks or control characters");
   const ob = String(intEffective(kind, old).base_url ?? "");
   const o = urlparse(ob);
   const moved = !!ob && (o.scheme !== u.scheme || o.netloc.toLowerCase() !== u.netloc.toLowerCase());

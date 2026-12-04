@@ -1,7 +1,7 @@
 // GitLab self-managed or gitlab.com, REST v4 with a PRIVATE-TOKEN. Scope: group/project, optionally milestone:Title.
 // Epics (Premium) become features over their issues; "blocks" issue links become links.
 // Keys are group/project#iid; epics are group&iid.
-import { get, isDict, or, quote, str, strip, truthy, urlencode, urlparse, type PyVal } from "../py";
+import { get, isDict, or, quote, str, strip, truthy, urlencode, urlparse, type JsonVal } from "../compat";
 import {
   at, day, gitAllowed, gitCat, gitKeyOk, INT_MAX, iter, num, og, pages, rec, refKey, refScope, step,
   type Provider, type Rec, type StepResult,
@@ -12,7 +12,7 @@ const call = (cfg: IntCfg, method: string, path: string, body?: unknown) =>
   http(cfg, method, String(cfg.base_url).replace(/\/+$/, "") + "/api/v4/" + path, { "PRIVATE-TOKEN": str(or(cfg.token, "")) }, body);
 
 /** group/project#iid from an issue's web_url, below the base URL's own path (GitLab under https://host/gitlab). */
-function keyOf(cfg: IntCfg, i: PyVal): string {
+function keyOf(cfg: IntCfg, i: JsonVal): string {
   let path = urlparse(str(or(get(i, "web_url"), ""))).path;
   const pre = urlparse(str(or(cfg.base_url, ""))).path.replace(/\/+$/, "");
   if (pre && path.startsWith(pre + "/")) path = path.slice(pre.length);
@@ -64,7 +64,7 @@ export const GitLab: Provider = {
     const issues = await pages(page => call(cfg, "GET", `projects/${pq}/issues?${urlencode([...q, ["page", page]])}`),
       "GitLab answered with something other than a list of issues", isDict);
     const recs: Rec[] = [];
-    const epics = new Map<string, PyVal>();
+    const epics = new Map<string, JsonVal>();
     for (const i of issues.slice(0, INT_MAX)) {
       const key = keyOf(cfg, i);
       if (!key) continue;
@@ -86,7 +86,7 @@ export const GitLab: Provider = {
       }));
     }
     for (const [ek, ep] of epics) {
-      let full: PyVal = {};
+      let full: JsonVal = {};
       const gid = get(ep, "group_id");
       if (typeof gid === "number" && Number.isInteger(gid)) {
         try {

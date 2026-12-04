@@ -7,7 +7,7 @@ import type { Database } from "bun:sqlite";
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { defaultAllowance, setDefaultAllowance } from "./floating";
-import { head, now, strip, type Dict } from "./py";
+import { head, now, strip, type Dict } from "./compat";
 import { dateOrNull as day, err, type Reply } from "./routes";
 
 /** The format of `team_data`; a later change adds fields, so a reader takes what it knows. */

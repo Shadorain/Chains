@@ -1,6 +1,6 @@
 // The modal dialog shell (docs/DESIGN.md, Dialog): Radix Dialog on the classic markup, .ov the backdrop (with the
 // dialog's classic id) and .dlg the box. What closes it:
-// - 'esc' (the default): Esc and its own buttons, never a click on the backdrop, as the classic dialogs;
+// - 'esc' (the default): Esc and its own buttons, never a click on the backdrop;
 // - 'backdrop': also a click on the backdrop itself (Import), though not a click in a dialog stacked over it;
 // - 'any': also any click outside (Quick find and the shortcuts list);
 // - 'none': only its buttons (the save conflict, which must be answered).

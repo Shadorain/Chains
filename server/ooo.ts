@@ -11,7 +11,7 @@ import { teamHolidays } from "./holidays";
 import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
 import { balance, defaultAllowance, floatingOn, overAllowance } from "./floating";
-import { head, now, strip, type Dict } from "./py";
+import { head, now, strip, type Dict } from "./compat";
 import { dateArg, err, type Reply } from "./routes";
 
 // "end" is an SQL keyword, so it is quoted wherever it is named.

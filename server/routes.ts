@@ -12,7 +12,7 @@ import { routeSprints } from "./sprints";
 import { exportTeamData, routeTeamRestore } from "./teamdata";
 import { planTeamArg, routePeople } from "./people";
 import { checkPlan, createPlan, logChange, planById, planRow, rev, savePlan, text, viewMerge, viewStrip, type PlanRow } from "./plans";
-import { dumps, eq, get, head, loads, now, pyInt, str, strftime, strip, truthy, type Dict } from "./py";
+import { dumps, eq, get, head, loads, now, toInt, str, strftime, strip, truthy, type Dict } from "./compat";
 
 export type Reply = [body: unknown, status: number];
 
@@ -23,7 +23,7 @@ export const dateOrNull = (v: unknown): string | null => (typeof v === "string" 
 
 export const dateArg = (v: unknown, what: string): string | Reply => dateOrNull(v) ?? err(400, `${what} must be a date, YYYY-MM-DD`);
 
-const listArgs = (q: Map<string, string>, k: string, def: number, max: number) => Math.max(1, Math.min(pyInt(q.get(k) ?? def), max));
+const listArgs = (q: Map<string, string>, k: string, def: number, max: number) => Math.max(1, Math.min(toInt(q.get(k) ?? def), max));
 
 /** Return [body, status] for /api/<p…>. */
 export function route(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, who: string | null, me: Person | null = null): Reply {
@@ -168,7 +168,7 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
       }
       if (q.get("before")) {
         sql += " AND id<?";
-        args.push(pyInt(q.get("before")));
+        args.push(toInt(q.get("before")));
       }
       sql += " ORDER BY id DESC LIMIT ?";
       args.push(lim);

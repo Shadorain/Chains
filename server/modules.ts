@@ -4,9 +4,9 @@
 // stays, and an admin's backup still includes it. A new module is one entry in MODULES.
 import type { Database } from "bun:sqlite";
 import { logTeamChange } from "./changes";
+import { now, type Dict } from "./compat";
 import { CFG } from "./config";
 import type { Person } from "./access";
-import { now, type Dict } from "./py";
 import { err, type Reply } from "./routes";
 
 interface Module {
