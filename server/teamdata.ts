@@ -32,10 +32,10 @@ export function exportTeamData(con: Database): Dict | null {
   };
 }
 
-type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity", { added: number; updated: number }>;
+type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks", { added: number; updated: number }>;
 const LABELS: [keyof Count, string, string][] = [
   ["people", "person", "people"], ["teams", "team", "teams"], ["ooo", "OOO entry", "OOO entries"], ["holidays", "holiday change", "holiday changes"],
-  ["sprints", "sprint", "sprints"], ["capacity", "capacity row", "capacity rows"],
+  ["sprints", "sprint", "sprints"], ["capacity", "capacity row", "capacity rows"], ["acks", "kept flag", "kept flags"],
 ];
 
 const list = (v: unknown): Dict[] => (Array.isArray(v) ? v.filter((x): x is Dict => !!x && typeof x === "object" && !Array.isArray(x)) : []);
@@ -117,14 +117,19 @@ export function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
       con.query("UPDATE capacity SET planned_sp=?, base_sp=?, completed_sp=?, ext_id=?, updated_by=?, updated=?, rev=rev+1 WHERE sprint_id=? AND person_id=?").run(...v, me.id, ts, sid, pid);
       bump("capacity", false);
     }
-    if (typeof c.ack_ooo_days === "number" && Number.isInteger(c.ack_ooo_days)) {
-      con.query("INSERT INTO capacity_ack(sprint_id, person_id, ack_ooo_days) VALUES (?, ?, ?) ON CONFLICT(sprint_id, person_id) DO UPDATE SET ack_ooo_days=excluded.ack_ooo_days").run(sid, pid, c.ack_ooo_days);
+    // Keep anyway (#106) as the file has it: set, changed, or (none in the file) taken back.
+    const ack = typeof c.ack_ooo_days === "number" && Number.isInteger(c.ack_ooo_days) ? c.ack_ooo_days : null;
+    const had = (con.query("SELECT ack_ooo_days FROM capacity_ack WHERE sprint_id=? AND person_id=?").get(sid, pid) as { ack_ooo_days: number } | null)?.ack_ooo_days ?? null;
+    if (ack !== had) {
+      if (ack === null) con.query("DELETE FROM capacity_ack WHERE sprint_id=? AND person_id=?").run(sid, pid);
+      else con.query("INSERT INTO capacity_ack(sprint_id, person_id, ack_ooo_days) VALUES (?, ?, ?) ON CONFLICT(sprint_id, person_id) DO UPDATE SET ack_ooo_days=excluded.ack_ooo_days").run(sid, pid, ack);
+      bump("acks", had === null);
     }
   }
   const parts = LABELS.flatMap(([k, one, many]) => { const t = n[k].added + n[k].updated; return t ? [`${t} ${t === 1 ? one : many}`] : [] });
   const summary = (parts.join(", ") || "Nothing new") + (skipped ? `; ${skipped} skipped` : "");
   // One change for the lot: every page reloads its team data, and History says who restored what.
-  logTeamChange(con, me, "restore", "team_data", null, null, { summary }, ts);
+  logTeamChange(con, me, "restore", "team_data", null, null, { summary, changed: parts.length > 0, skipped }, ts);
   return { ...n, skipped, summary };
 }
 

@@ -138,7 +138,8 @@ export function sprintTable(con: Database, s: SprintRow): Dict {
   });
   const sum = (k: "planned_sp" | "completed_sp" | "available_sp") => rows.reduce((n, r) => n + (r[k] ?? 0), 0);
   return { sprint: sprintJson(con, s), ended, rows,
-    totals: { planned_sp: sum("planned_sp"), available_sp: sum("available_sp"), completed_sp: sum("completed_sp"), flagged: rows.filter(r => r.flag === "open").length } };
+    totals: { planned_sp: sum("planned_sp"), available_sp: sum("available_sp"), completed_sp: sum("completed_sp"), flagged: rows.filter(r => r.flag === "open").length,
+      completed_n: rows.filter(r => r.completed_sp !== null).length } };
 }
 
 /** Each of the sprints' totals, for the sprint list: what the picker, the Calendar button's badge and velocity show. */
@@ -244,7 +245,12 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
   const s = Number.isInteger(sid) ? sprintById(con, sid) : null;
   if (!s || !canSee(me, { team_id: s.team_id })) return err(404, "Sprint not found");
   const edit = can(me, "team", { team_id: s.team_id });
-  if (p.length === 1 && method === "GET") return [{ ...sprintTable(con, s), can_edit: edit }, 200];
+  if (p.length === 1 && method === "GET") {
+    // Members see everyone's planned SP and OOO days, but only their own completed SP (and the team's total).
+    const t = sprintTable(con, s) as { rows: Dict[] };
+    if (!edit) for (const r of t.rows) if (r.person_id !== me.id) r.completed_sp = null;
+    return [{ ...t, can_edit: edit }, 200];
+  }
   const ack = p.length === 4 && p[3] === "ack";
   if (ack ? method !== "POST" && method !== "DELETE" : p.length !== 3 || (p[2] === "copy" ? method !== "POST" : method !== "PATCH")) return err(404, "Unknown endpoint");
   if (!edit) return err(403, NOT_ALLOWED);
@@ -270,10 +276,13 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
     if (Array.isArray(v)) return v;
     f[k] = v;
   }
-  // Accept or Edit on a flag (resolve) lowers the plan but keeps the full SP that available is counted from; any other
-  // planned SP is a new full SP.
+  // Accept or Edit on a flag (resolve) lowers the plan but keeps the full SP that available is counted from. Later
+  // changes keep it too while planned stays at or below it; only a plan above the full SP becomes the new full SP.
   if (Object.hasOwn(b, "resolve") && typeof b.resolve !== "boolean") return err(400, "resolve must be true or false");
-  if (Object.hasOwn(f, "planned_sp")) f.base_sp = b.resolve === true && f.planned_sp !== null ? was?.base_sp ?? was?.planned_sp ?? null : null;
+  if (Object.hasOwn(f, "planned_sp")) {
+    const keep = f.planned_sp !== null && (b.resolve === true || (was?.base_sp != null && f.planned_sp! <= was.base_sp));
+    f.base_sp = keep ? was?.base_sp ?? was?.planned_sp ?? null : null;
+  }
   if (Object.hasOwn(b, "ext_id")) {
     const v = extArg(b.ext_id, "ext_id");
     if (Array.isArray(v)) return v;

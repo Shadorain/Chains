@@ -10,8 +10,9 @@ import { people } from './team';
 
 /** workdays: Mon–Fri from start to end, minus the team's holidays. ext_id and board_id: a tracker's ids, for later. */
 export interface Sprint { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; rev: number; workdays: number }
-/** A sprint's totals; flagged: people whose planned SP is above what's available and not kept (#106). */
-export interface Totals { planned_sp: number; available_sp: number; completed_sp: number; flagged: number }
+/** A sprint's totals; flagged: people whose planned SP is above what's available and not kept (#106); completed_n: how
+ * many people have completed SP entered (#107). */
+export interface Totals { planned_sp: number; available_sp: number; completed_sp: number; flagged: number; completed_n: number }
 export interface Sprints { team_id: number | null; can_edit: boolean; sprints: (Sprint & { totals: Totals })[] }
 /** One person's SP in a sprint; rev 0 until anything is set. ooo_days: their OOO working days in the sprint. From the
  * server's one rule (#106): available_sp (full SP less OOO days, never below 0; base_sp is the full SP when a flag was
@@ -77,10 +78,28 @@ export async function deleteSprint(s: Sprint) {
   await change('DELETE', '/api/sprints/' + s.id, { rev: s.rev }, s.name);
   if (capPick.get() === s.id) capPick.set(null);
 }
+// One SP edit per row at a time: each waits for the one before and sends the rev that one's reply returned, so quick
+// edits (three ArrowUps) don't conflict with each other.
+const rowRev = new Map<string, number>(), rowQueue = new Map<string, Promise<void>>();
 /** Set one person's planned or completed SP (null clears it). resolve: Accept or Edit on a flag, which keeps the full
  * SP that available is counted from. */
-export const setSp = (s: Sprint, r: CapRow, k: 'planned_sp' | 'completed_sp', v: number | null, resolve = false) =>
-  change('PATCH', `/api/capacity/${s.id}/${r.person_id}`, { [k]: v, rev: r.rev, ...(resolve ? { resolve } : {}) }, `${r.name}'s SP`);
+export function setSp(s: Sprint, r: CapRow, k: 'planned_sp' | 'completed_sp', v: number | null, resolve = false): Promise<void> {
+  const key = `${s.id}:${r.person_id}`;
+  const run = async () => {
+    const rev = Math.max(rowRev.get(key) ?? 0, r.rev);
+    try {
+      const row = await api<CapRow>('PATCH', `/api/capacity/${key.replace(':', '/')}`, { [k]: v, rev, ...(resolve ? { resolve } : {}) });
+      rowRev.set(key, row.rev);
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.status !== 409) throw e;
+      const by = typeof e.body.updated_by === 'string' ? e.body.updated_by : 'Someone';
+      toast(`${by} changed ${r.name}'s SP just now, so your change wasn't saved. Showing theirs.`);
+    }
+  };
+  const p = (rowQueue.get(key) ?? Promise.resolve()).then(run, run);
+  rowQueue.set(key, p.catch(() => {}));
+  return p.then(() => loadSprints());
+}
 /** Keep anyway (on), or take it back. */
 export const keepAnyway = (s: Sprint, r: CapRow, on: boolean) => change(on ? 'POST' : 'DELETE', `/api/capacity/${s.id}/${r.person_id}/ack`, {}, `${r.name}'s SP`);
 export const copyForward = (s: Sprint) => change('POST', `/api/capacity/${s.id}/copy`, {}, 'the SP');

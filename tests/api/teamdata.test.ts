@@ -75,6 +75,7 @@ describe("TeamDataTest", () => {
     async test_3_restoring_again_matches_instead_of_duplicating() {
       const again = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: file.team_data }));
       expect(again.summary).toBe("Nothing new");
+      expect((await ok(onFresh(ROOT, "GET", "/api/team/history?limit=1")))[0].summary).toBe("root@corp.example restored an export file with nothing new");
       // a changed note, a renamed person and a new completed number update those records only
       const td = structuredClone(file.team_data);
       td.ooo[0].note = "Changed";
@@ -89,6 +90,31 @@ describe("TeamDataTest", () => {
       td.sprints[0].end = td.sprints[0].start;
       const s = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { ooo: [td.ooo[0]], sprints: [td.sprints[0]] } }));
       expect([s.summary, s.skipped]).toEqual(["Nothing new; 2 skipped", 2]);
+    },
+
+    async test_3b_kept_flags_follow_the_file() {
+      // Keep anyway on a flagged row here, then a file without it takes it back; one with it sets it again
+      const team = (await ok(onFresh(ROOT, "GET", "/api/teams")))[0].id;
+      const flagged = await (async () => {
+        for (const s of (await ok(onFresh(ROOT, "GET", `/api/sprints?team=${team}`))).sprints) {
+          const r = (await ok(onFresh(ROOT, "GET", `/api/capacity?sprint=${s.id}`))).rows.find((x: Json) => x.flag === "open");
+          if (r) return { s, r };
+        }
+        throw new Error("no flagged row in the sample data");
+      })();
+      await ok(onFresh(ROOT, "POST", `/api/capacity/${flagged.s.id}/${flagged.r.person_id}/ack`, {}));
+      const td = (await ok(onFresh(ROOT, "GET", "/api/export"))).team_data;
+      const row = td.capacity.find((c: Json) => c.start === flagged.s.start && c.ack_ooo_days !== null);
+      expect(row.ack_ooo_days).toBe(flagged.r.ooo_days);
+      row.ack_ooo_days = null;
+      const off = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { capacity: [row] } }));
+      expect([off.summary, off.acks]).toEqual(["1 kept flag", { added: 0, updated: 1 }]);
+      const flag = async () => (await ok(onFresh(ROOT, "GET", `/api/capacity?sprint=${flagged.s.id}`))).rows.find((x: Json) => x.person_id === flagged.r.person_id).flag;
+      expect(await flag()).toBe("open");
+      row.ack_ooo_days = flagged.r.ooo_days;
+      const on = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { capacity: [row] } }));
+      expect([on.summary, on.acks]).toEqual(["1 kept flag", { added: 1, updated: 0 }]);
+      expect(await flag()).toBe("ack");
     },
 
     async test_4_the_admin_restoring_keeps_their_role() {
