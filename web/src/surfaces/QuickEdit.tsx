@@ -58,8 +58,8 @@ export function QuickEdit() {
         onInteractOutside={e => e.preventDefault()}
         onCloseAutoFocus={e => { e.preventDefault(); const v = store.get().v; if (!v.sel && (!document.activeElement || document.activeElement === document.body)) edBack(v, it.id, null, false) }}>
         <div className="panel-hd"><h2 id="qe-h">{`${KIND[it.type]} ${C.lbl[it.id] || ''}`}</h2>
-          <IconButton icon="panel" id="qe-full" label="Open in panel" title="Open in the side panel (Cmd/Ctrl+click, Shift+Enter)" onClick={() => toPanel(it.id)} />
-          <IconButton icon="x" id="qe-x" label="Close quick edit" title="Close" onClick={close} /></div>
+          <IconButton icon="panel" id="qe-full" label="Open in panel" tip="Open in the side panel (Cmd/Ctrl+click, Shift+Enter)" onClick={() => toPanel(it.id)} />
+          <IconButton icon="x" id="qe-x" label="Close quick edit" tip="Close" onClick={close} /></div>
         <QuickFields S={S} C={C} it={it} />
       </PO.Content> : null}
     </PO.Portal>

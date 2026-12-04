@@ -26,7 +26,7 @@ export function J(...p: ReactNode[]): ReactNode[] {
 
 
 export const nameOf = (C: Computed, d: string) => `${C.lbl[d]} ${C.map[d]!.name}`;
-function Ltag({ l }: { l: Link }) { return <i className={`tp ${l.type}${l.st === 'blocked' ? ' bk' : ''}`} title={TYPES[l.type]}>{tag(l)}</i> }
+function Ltag({ l }: { l: Link }) { return <i data-tip={TYPES[l.type]} className={`tp ${l.type}${l.st === 'blocked' ? ' bk' : ''}`}>{tag(l)}</i> }
 /** A feature's state as a status dot, so feature rows line up with task rows. */
 export function FeatDot({ C, f }: { C: Computed; f: Item }) {
   return <span className={'dot ' + (featDone(C, f) ? 'done' : featLate(C, f) ? 'blocked' : tasksUnder(C, f).some(t => t.status === 'doing' || t.status === 'done') ? 'doing' : '')}></span>;
@@ -87,8 +87,8 @@ export function DateIn({ value, set, ...rest }: { value: string; set: (S: Plan, 
   return <DateField value={value} onFocus={beginEdit} onChange={v => soft(S => set(S, v))} {...rest} />;
 }
 /** A button that asks for a second click before it fires (Delete). */
-export function Arm({ label, armed: alabel, onFire, ...rest }: { label: string; armed: string; onFire: () => void } & React.ButtonHTMLAttributes<HTMLButtonElement> & Record<`data-${string}`, string>) {
+export function Arm({ label, armed: alabel, onFire, tip, ...rest }: { label: string; armed: string; onFire: () => void; tip?: string } & Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & Record<`data-${string}`, string>) {
   const [on, setOn] = useState(false), t = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(t.current), []);
-  return <button {...rest} data-armed={on ? '1' : undefined} onClick={() => { clearTimeout(t.current); if (on) { setOn(false); onFire(); return } setOn(true); t.current = setTimeout(() => setOn(false), 3500) }}>{on ? alabel : label}</button>;
+  return <button data-tip={tip} {...rest} data-armed={on ? '1' : undefined} onClick={() => { clearTimeout(t.current); if (on) { setOn(false); onFire(); return } setOn(true); t.current = setTimeout(() => setOn(false), 3500) }}>{on ? alabel : label}</button>;
 }

@@ -26,7 +26,7 @@ function List({ C }: { C: Computed }) {
         const pct = pctOf(x);
         return <button key={x.r.id} className="rr" data-rel={x.r.id}>
           <span className="rn"><b>{x.r.name || 'Untitled release'}</b><span>{when(x)}</span><RelFlag x={x} /></span>
-          <span className="pg" title={`${pct}% of tasks done`}><i style={{ width: pct + '%' }}></i></span>
+          <span data-tip={`${pct}% of tasks done`} className="pg" role="img" aria-label={`${pct}% of tasks done`}><i style={{ width: pct + '%' }}></i></span>
           <span className="rf"><b>{x.done}</b>{` of ${x.ts.length} done`}</span>
           <span className="rf">{x.land ? <>Lands after step <b>{x.land}</b></> : 'No tasks yet'}</span>
           <span className={'rf' + (x.blk ? ' red' : '')}><b>{x.blk}</b> blocked</span>
@@ -47,10 +47,10 @@ function Page({ C, x }: { C: Computed; x: RelStat }) {
     <div className="relp-h"><h2>{r.name || 'Untitled release'}</h2><span className={'chip st ' + r.status}>{RST[r.status]}</span><RelFlag x={x} /><span className="grow"></span><span className="relp-a"><button className="btn" data-act="rel-map" disabled={!x.ts.length}>Show on map</button><button className="btn pri" data-act="rel-edit">Edit release</button></span></div>
     <p className="muted">{when(x)}</p>
     <div className="kpis relp-k">{k(`${x.done}/${x.ts.length}`, 'tasks done')}{k(pct + '%', 'complete')}{x.land ? k('Step ' + x.land, 'last task lands') : null}{k(x.blk, 'blocked or held up', x.blk ? 'bad' : '')}{k(x.up.length, 'needed from outside')}{x.xt.length ? k(x.xt.length, 'external, not delivered') : null}</div>
-    <div className="pg" title={`${pct}% of tasks done`}><i style={{ width: pct + '%' }}></i></div><RelSay C={C} x={x} />
+    <div data-tip={`${pct}% of tasks done`} className="pg" role="img" aria-label={`${pct}% of tasks done`}><i style={{ width: pct + '%' }}></i></div><RelSay C={C} x={x} />
     <h3>Tasks <span>{x.ts.length}</span></h3>
     {x.ts.length ? <div className="relp-tw"><table className="relp-t"><thead><tr><th>Code</th><th>Task</th><th>Owner</th><th>Status</th><th>Step</th><th>Due</th><th>Flags</th></tr></thead><tbody>
-      {x.ts.map(t => <tr key={t.id}><td className="gcd">{C.lbl[t.id]}</td><td><button className="lnk" data-go={t.id} title={t.name}>{t.name}</button></td><td>{t.owner}</td><td><StatusCell C={C} it={t} /></td><td>{C.step[t.id]}</td><td>{t.due ? fd(dn(t.due)!) : ''}</td><td><Flags C={C} it={t} /></td></tr>)}
+      {x.ts.map(t => <tr key={t.id}><td className="gcd">{C.lbl[t.id]}</td><td><button data-tip={t.name} className="lnk" data-go={t.id}>{t.name}</button></td><td>{t.owner}</td><td><StatusCell C={C} it={t} /></td><td>{C.step[t.id]}</td><td>{t.due ? fd(dn(t.due)!) : ''}</td><td><Flags C={C} it={t} /></td></tr>)}
     </tbody></table></div> : <p className="muted">No tasks yet. Assign a feature or task to this release from its editor.</p>}
     <div className="relp-g"><section><h3>Features <span>{x.feats.length}</span></h3><div className="ilist">{x.feats.length ? x.feats.map(d => <ItemChip key={d} C={C} d={d} pre={<FeatDot C={C} f={C.map[d]!} />} />) : <p className="muted">Assign a feature from its editor.</p>}</div></section>
       <section><h3>Needed from outside <span>{x.up.length}</span></h3>{chips(x.up, 'This release depends only on its own work.')}{x.xt.length ? <><h3>Waiting on external teams <span>{x.xt.length}</span></h3>{chips(x.xt, '')}</> : null}</section>

@@ -11,13 +11,14 @@ import { IconButton } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
 import { Conn, MeHint, NameInput, ThemeSeg } from './shared';
+import { Tip } from '../ui/Tip';
 
 /** A sidebar list row (plans, releases): one anatomy, one CSS rule (.rli). Core.railRow in the classic page. */
-function RailRow({ on, dot, name, trail, extra, ...rest }: { on?: boolean; dot?: string; name: string; trail?: string; extra?: ReactNode } & Record<string, unknown>) {
-  return <div className={'rli' + (on ? ' on' : '')} {...rest}><span className={dot || ''}></span><span className="rln">{name}</span><span className="rlt">{trail}</span>{extra}</div>;
+function RailRow({ on, dot, name, trail, extra, tip, ...rest }: { on?: boolean; dot?: string; name: string; trail?: string; extra?: ReactNode; tip?: string } & Record<string, unknown>) {
+  return <Tip tip={tip} side="right"><div className={'rli' + (on ? ' on' : '')} {...rest}><span className={dot || ''}></span><span className="rln">{name}</span><span className="rlt">{trail}</span>{extra}</div></Tip>;
 }
-function RailButton({ on, dot, name, trail, ...rest }: { on?: boolean; dot?: string; name: string; trail?: string } & Record<string, unknown>) {
-  return <button className={'rli' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} {...rest}><span className={dot || ''}></span><span className="rln">{name}</span><span className="rlt">{trail}</span></button>;
+function RailButton({ on, dot, name, trail, tip, ...rest }: { on?: boolean; dot?: string; name: string; trail?: string; tip?: string } & Record<string, unknown>) {
+  return <Tip tip={tip} side="right"><button className={'rli' + (on ? ' on' : '')} aria-current={on ? 'page' : undefined} {...rest}><span className={dot || ''}></span><span className="rln">{name}</span><span className="rlt">{trail}</span></button></Tip>;
 }
 /** A <details> whose open state is a per-browser preference. */
 function RailSec({ id, ls, summary, children }: { id: string; ls: string; summary: ReactNode; children: ReactNode }) {
@@ -37,7 +38,7 @@ function Plans() {
     <label className="rqw"><Ico n="search" /><input id="plan-q" className="rq" type="search" placeholder="Search plans" aria-label="Search plans" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} /></label>
     <div className="rsh"><RailSec id="rail-plans" ls={K.plansRail} summary={<><span id="plans-h">{showArch ? 'Archived plans' : 'Plans'}</span><span id="plans-n">{all.length}</span></>}>
       <nav id="plans" className="plans" aria-label="Plan list">
-        {list.length ? list.map(p => <RailRow key={p.id} on={!!cur && p.id === cur.id} data-plan={p.id} role="button" tabIndex={0} title={p.name} dot="pdot" name={p.name || 'Untitled plan'} trail={ago(p.updated)}
+        {list.length ? list.map(p => <RailRow key={p.id} on={!!cur && p.id === cur.id} data-plan={p.id} role="button" tabIndex={0} tip={p.name} dot="pdot" name={p.name || 'Untitled plan'} trail={ago(p.updated)}
           onClick={() => pick(p.id)} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openPlan(p.id) } }}
           extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); void restorePlan(p.id) }}>Restore</button> : null} />)
           : <p className="pe">{showArch ? 'No archived plans.' : qv ? 'No plans match.' : 'No plans yet.'}</p>}
@@ -52,7 +53,7 @@ function Releases() {
   return <RailSec id="rail-rel" ls={K.relRail} summary={<><span>Releases</span><span id="rail-rel-n">{C.rel.length}</span></>}>
     <nav className="rail-rel-l" id="rail-rel-l" aria-label="Releases in this plan">
       <RailButton on={on(null)} data-rp="" name="All releases" onClick={() => openRel(null)} />
-      {C.rel.map(x => <RailButton key={x.r.id} on={on(x.r.id)} data-rp={x.r.id} title={x.r.name + (x.od ? ', overdue' : x.rk ? ', at risk' : '')} dot={`rail-rel-d ${x.r.status}${x.od || x.rk ? ' bad' : ''}`} name={x.r.name || 'Untitled release'} trail={`${x.done}/${x.ts.length}`} onClick={() => openRel(x.r.id)} />)}
+      {C.rel.map(x => <RailButton key={x.r.id} on={on(x.r.id)} data-rp={x.r.id} tip={x.r.name + (x.od ? ', overdue' : x.rk ? ', at risk' : '')} dot={`rail-rel-d ${x.r.status}${x.od || x.rk ? ' bad' : ''}`} name={x.r.name || 'Untitled release'} trail={`${x.done}/${x.ts.length}`} onClick={() => openRel(x.r.id)} />)}
     </nav>
   </RailSec>;
 }
@@ -62,7 +63,7 @@ function Account({ openSettings }: { openSettings: () => void }) {
   const me = useStore(s => s.me), si = useStore(s => s.signin) !== null, theme = useStore(s => s.theme), [open, setOpen] = useState(false);
   const n = me.trim(), ini = n.split(/\s+/).slice(0, 2).map(w => w[0]).join('').toUpperCase(), tip = n ? (si ? `Signed in as ${n}. Change your theme or connection` : `${n}. Change your name, theme or connection`) : 'Add your name and choose a theme';
   return <Pop id="acct" className="menu acct" label="Your name and theme" open={open} onOpenChange={setOpen}
-    trigger={<button className={'rail-me' + (n ? '' : ' nudge')} id="acct-btn" aria-haspopup="true" aria-label={tip} title={tip}><span className="avi" id="avi">{ini || <Ico n="user" />}</span><span className="rail-mn" id="me-n">{n || 'Add your name'}</span><Ico n="chev-up" c="cv" /></button>}>
+    trigger={<Tip tip={tip}><button className={'rail-me' + (n ? '' : ' nudge')} id="acct-btn" aria-haspopup="true" aria-label={tip}><span className="avi" id="avi">{ini || <Ico n="user" />}</span><span className="rail-mn" id="me-n">{n || 'Add your name'}</span><Ico n="chev-up" c="cv" /></button></Tip>}>
     <label className="field">Your name<NameInput id="me" placeholder="Shown next to your changes in History" /></label>
     <MeHint id="me-h" />
     <p className="fh" id="thm-l">Theme</p>
@@ -77,14 +78,14 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
     <div className="brand"><svg className="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" style={{ fill: 'var(--logo)' }} /><g style={{ fill: 'var(--on-solid)' }}><rect x="10" y="10" width="7" height="7" rx="1" /><rect x="10" y="31" width="7" height="7" rx="1" /><rect x="29" y="10" width="6" height="28" rx="1" /></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" style={{ stroke: 'var(--on-solid)' }} strokeWidth="3.5" /><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" style={{ fill: 'var(--on-solid)', stroke: 'var(--logo)' }} strokeWidth="2" /></svg><h1>Relyk Chains</h1></div>
     <div className="rail-acts">
       <button className="btn pri" id="new-plan" onClick={async () => { await newPlan(blank(), 'Untitled plan'); const t = document.getElementById('ttl') as HTMLInputElement | null; t?.focus(); t?.select() }}><Ico n="plus" />New plan</button>
-      <button className="btn" id="imp-file" title="Import a CSV, Excel or plan file" onClick={() => { setView({ railOpen: false }); openImport() }}><Ico n="upload" />Import</button>
+      <Tip tip="Import a CSV, Excel or plan file"><button className="btn" id="imp-file" onClick={() => { setView({ railOpen: false }); openImport() }}><Ico n="upload" />Import</button></Tip>
     </div>
     <Plans />
     <Releases />
     {/* Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. */}
     <div className="rail-ft">
       <Account openSettings={openSettings} />
-      <IconButton icon="settings" className="sm" id="app-set" label="Settings" title="Settings for you, this browser and the server" onClick={openSettings} />
+      <IconButton icon="settings" className="sm" id="app-set" label="Settings" tip="Settings for you, this browser and the server" onClick={openSettings} />
     </div>
   </aside>;
 }

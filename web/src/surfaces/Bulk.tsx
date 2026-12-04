@@ -15,6 +15,7 @@ import { Ico } from '../ui/Icon';
 import { Item as MItem, Menu, Pop, Sep } from '../ui/menus';
 import { Arm } from './edparts';
 import { stampStatus } from './ItemEditor';
+import { Tip } from '../ui/Tip';
 
 const PICK: Record<string, true> = { task: true, ms: true, ext: true };
 const pickable = (id: string) => !!PICK[store.get().plan.C.map[id]?.type ?? ''];
@@ -87,16 +88,16 @@ export function BulkBar() {
         <label className="field">Owner<input id="bulk-ow-in" value={owner} placeholder="Leave blank to clear the owner" onChange={e => setOwner(e.target.value)} /></label>
         <button className="btn sm pri" id="bulk-ow-go">{`Set for ${n}`}</button></form>
     </Pop>
-    <Menu id="bulk-rel" label="Move to release" trigger={<button className="btn sm" id="bulk-rel-btn" disabled={!tasks} title={tasks ? undefined : 'Only tasks have a release'}>Release<Ico n="chev-down" /></button>}>
+    <Menu id="bulk-rel" label="Move to release" trigger={<Tip tip={tasks ? undefined : 'Only tasks have a release'} wrap={!tasks}><button className="btn sm" id="bulk-rel-btn" disabled={!tasks}>Release<Ico n="chev-down" /></button></Tip>}>
       <MItem data-rel="" onSelect={() => setRelAll(ids, '')}>Same as feature</MItem><MItem data-rel="-" onSelect={() => setRelAll(ids, '-')}>No release</MItem><Sep />
       {S.releases.map(r => <MItem key={r.id} data-rel={r.id} onSelect={() => setRelAll(ids, r.id)}>{r.name || 'Untitled release'}</MItem>)}
     </Menu>
-    <Pop id="bulk-dt" label="Shift dates" trigger={<button className="btn sm" id="bulk-dt-btn" disabled={!dated} title={dated ? undefined : 'None of them has a start-by or due date'}>Dates<Ico n="chev-down" /></button>}>
+    <Pop id="bulk-dt" label="Shift dates" trigger={<Tip tip={dated ? undefined : 'None of them has a start-by or due date'} wrap={!dated}><button className="btn sm" id="bulk-dt-btn" disabled={!dated}>Dates<Ico n="chev-down" /></button></Tip>}>
       <div className="bulk-f"><label className="field">Shift start-by and due dates by<NumberField id="bulk-dt-in" min={1} value={days} onInput={setDays} /></label>
         <div className="btns"><button className="btn sm" id="bulk-dt-early" onClick={() => sh(-1)}>Earlier</button><button className="btn sm" id="bulk-dt-late" onClick={() => sh(1)}>Later</button></div></div>
     </Pop>
-    <button className="btn sm" id="bulk-chain" disabled={n < 2} title="Each one waits on the one picked before it (finish to start)" onClick={() => chainAll(ids)}><Ico n="link" />Link in order</button>
+    <Tip tip="Each one waits on the one picked before it (finish to start)"><button className="btn sm" id="bulk-chain" disabled={n < 2} onClick={() => chainAll(ids)}><Ico n="link" />Link in order</button></Tip>
     <Arm className="btn sm danger" id="bulk-del" label="Delete" armed={`Delete ${n}?`} onFire={() => deleteAll(ids)} />
-    <IconButton icon="x" id="bulk-x" label="Clear selection" title="Clear selection (Esc)" onClick={mselClear} />
+    <IconButton icon="x" id="bulk-x" label="Clear selection" tip="Clear selection (Esc)" onClick={mselClear} />
   </div>;
 }

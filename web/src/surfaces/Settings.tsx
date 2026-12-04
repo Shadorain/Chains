@@ -68,7 +68,7 @@ export function Settings({ open, onClose }: { open: boolean; onClose: () => void
   };
   return <DialogShell open={open} onClose={close} ovId="apd" className="aps" labelledBy="aph" describedBy="aps-say"
     onOpenAutoFocus={e => { e.preventDefault(); document.getElementById(cur === 'gen' ? 'ap-me' : 'ap-tab-' + cur)?.focus() }}>
-          <div className="aps-hd"><h2 id="aph">Settings</h2><p className="aps-say" id="aps-say">These settings are saved in this browser only. For settings that apply to the whole plan, use <b>More &gt; Plan settings</b>.</p><IconButton icon="x" id="ap-x" label="Close settings" title="Close" onClick={close} /></div>
+          <div className="aps-hd"><h2 id="aph">Settings</h2><p className="aps-say" id="aps-say">These settings are saved in this browser only. For settings that apply to the whole plan, use <b>More &gt; Plan settings</b>.</p><IconButton icon="x" id="ap-x" label="Close settings" tip="Close" onClick={close} /></div>
           <Tabs.Root className="aps-bd" value={cur} onValueChange={pick} orientation="vertical" activationMode="automatic">
             <Tabs.List className="aps-nav" aria-label="Settings sections" ref={list} onKeyDown={key} loop>
               {/* Radix focuses a tab from script on mousedown, which Chrome rings (focus-visible) because the dialog opened by

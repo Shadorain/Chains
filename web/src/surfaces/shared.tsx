@@ -5,13 +5,14 @@ import type { Theme } from '../state/prefs';
 import { saveMe, typeMe } from '../state/store';
 import { Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
+import { Tip } from '../ui/Tip';
 
 /** Where plans are kept: one line in the account menu and in Settings (every .conn). store.js connSet(). */
 export function Conn({ id }: { id: string }) {
   const up = useStore(s => s.server.up);
-  return <div id={id} className={'conn' + (up ? '' : ' off')} title={up ? 'Plans, versions and the change log are kept in planner.db' : 'The server cannot be reached'}>
+  return <Tip tip={up ? 'Plans, versions and the change log are kept in planner.db' : 'The server cannot be reached'}><div id={id} className={'conn' + (up ? '' : ' off')}>
     <Ico n={up ? 'server' : 'alert'} />{up ? 'Saved on the local server' : 'Cannot reach the server'}
-  </div>;
+  </div></Tip>;
 }
 
 const THEMES = ([['system', 'monitor', 'System'], ['light', 'sun', 'Light'], ['dark', 'moon', 'Dark']] as const).map(([v, icon, l]) => ({ v, label: <><Ico n={icon} />{l}</> }));
@@ -25,7 +26,7 @@ export function NameInput({ id, placeholder }: { id: string; placeholder: string
   // React's onChange is the input event; the classic page saved on the native change event (on blur after an edit).
   const ref: Ref<HTMLInputElement> = el => { if (el) el.onchange = saveMe };
   // Behind a sign-in proxy the server's name shows, read only.
-  return <input id={id} ref={ref} placeholder={placeholder} autoComplete="name" value={me} readOnly={si} title={si ? 'From your sign-in. The server records your changes under this name.' : undefined} onChange={e => typeMe(e.target.value)} />;
+  return <Tip tip={si ? 'From your sign-in. The server records your changes under this name.' : undefined}><input id={id} ref={ref} placeholder={placeholder} autoComplete="name" value={me} readOnly={si} onChange={e => typeMe(e.target.value)} /></Tip>;
 }
 /** The hint under Your name (wiring.js meLoad). */
 export function MeHint({ id }: { id?: string }) {

@@ -12,7 +12,7 @@ import { openItem } from './QuickEdit';
 import { mselToggle } from './Bulk';
 import { Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
-import { Fcs, fcol, featDone, featLate, featRisk, KindGlyph, rowLbl, tipA, tlDates } from './rowbits';
+import { Fcs, fcol, featDone, featLate, featRisk, KindGlyph, rowLbl, tlDates } from './rowbits';
 
 /** Set when the next draw should put today in the middle (a view opened, the scale changed). Whoever draws clears it. */
 export const tl = { reset: true };
@@ -140,8 +140,8 @@ function TaskBar({ C, n, y, X, ppd, T, ms }: { C: Computed; n: Item; y: number; 
   const what = done ? 'Done' : n.status === 'doing' ? 'In progress' : n.status === 'blocked' ? 'Blocked' : 'Not started';
   const tip = `${C.lbl[n.id]} ${n.name}. ${what}. ` + [tipD('Start by', n.startBy), tipD('due', n.due), tipD('started', n.startedOn), tipD('done', n.doneOn)].filter(Boolean).join(', ') + (f.od ? `. ${days(f.od)} past due` : '') + (f.ls ? `. Should have started ${days(f.ls)} ago` : '');
   const seg = (base: number) => segs.map(([a, b, c]) => <i key={a + c} className={'sg ' + c} style={{ left: px(X(a) - base), width: px(Math.max(4, (b - a + 1) * ppd)) }}></i>);
-  if (s0 !== null) return <div className={'tk' + (n.status === 'blocked' || C.eff[n.id] === 'blocked' ? ' blk' : '') + (ms ? ' msel' : '')} data-id={n.id} data-tdrag={n.id} role="button" tabIndex={0} {...tipA(tip)} style={{ left: px(X(s0)), width: px(Math.max(6, (e0! - s0 + 1) * ppd)), top: px(y + 6) }}>{seg(X(s0))}<i className="th l" data-h="s"></i><i className="th r" data-h="e"></i></div>;
-  if (segs.length) return <div className="tko" data-id={n.id} title={tip} style={{ left: 0, top: px(y + 6) }}>{seg(0)}</div>;
+  if (s0 !== null) return <div data-tip={tip} className={'tk' + (n.status === 'blocked' || C.eff[n.id] === 'blocked' ? ' blk' : '') + (ms ? ' msel' : '')} data-id={n.id} data-tdrag={n.id} role="button" tabIndex={0} aria-label={tip} style={{ left: px(X(s0)), width: px(Math.max(6, (e0! - s0 + 1) * ppd)), top: px(y + 6) }}>{seg(X(s0))}<i className="th l" data-h="s"></i><i className="th r" data-h="e"></i></div>;
+  if (segs.length) return <div data-tip={tip} className="tko" data-id={n.id} role="img" aria-label={tip} style={{ left: 0, top: px(y + 6) }}>{seg(0)}</div>;
   return null;
 }
 
@@ -151,8 +151,8 @@ function Marks({ C, n, y, X, ppd }: { C: Computed; n: Item; y: number; X: (d: nu
   const tip = `${C.lbl[n.id]} ${n.name}. ${LBL[C.eff[n.id]!]}. ${[tipD(n.type === 'ms' ? 'Due' : 'Expected', n.due), tipD('delivered', dd !== null ? n.doneOn : '')].filter(Boolean).join(', ')}${f.od ? `. ${days(f.od)} past due` : ''}`;
   return <>
     {d !== null && dd !== null && d !== dd ? <i className="tln" style={{ left: px(X(Math.min(d, dd)) + ppd / 2), width: px(Math.abs(dd - d) * ppd), top: px(y + 14) }}></i> : null}
-    {d !== null ? <span className={'tmk' + (f.od ? ' od' : '')} data-id={n.id} data-tdrag={n.id} role="button" tabIndex={0} aria-label={tip} title={`${tip}. Drag to change the date`} style={{ left: px(X(d) + ppd / 2 - 8), top: px(y + 7) }}><span className={`${cls} ${dd !== null ? '' : C.eff[n.id]}`}></span></span> : null}
-    {dd !== null ? <span className="tmk" data-id={n.id} role="button" tabIndex={0} {...tipA(tip)} style={{ left: px(X(dd) + ppd / 2 - 8), top: px(y + 7) }}><span className={`${cls} delivered`}></span></span> : null}
+    {d !== null ? <span data-tip={`${tip}. Drag to change the date`} className={'tmk' + (f.od ? ' od' : '')} data-id={n.id} data-tdrag={n.id} role="button" tabIndex={0} aria-label={tip} style={{ left: px(X(d) + ppd / 2 - 8), top: px(y + 7) }}><span className={`${cls} ${dd !== null ? '' : C.eff[n.id]}`}></span></span> : null}
+    {dd !== null ? <span data-tip={tip} className="tmk" data-id={n.id} role="button" tabIndex={0} aria-label={tip} style={{ left: px(X(dd) + ppd / 2 - 8), top: px(y + 7) }}><span className={`${cls} delivered`}></span></span> : null}
   </>;
 }
 
@@ -166,7 +166,7 @@ function Summary({ S, C, n, y, X, ppd }: { S: Plan; C: Computed; n: Item; y: num
   else { unit = ts.length === 1 ? 'task' : 'tasks'; tot = ts.length; nd = ts.filter(t => t.status === 'done').length; late = ts.filter(t => C.df[t.id]?.od || C.df[t.id]?.ls).length; risk = ts.filter(t => C.df[t.id]?.rk && !C.df[t.id]?.od).length; past = relPast(n) }
   const pct = tot ? Math.round(nd / tot * 100) : 0, cd = C.lbl[n.id], fc = fcol(C, n);
   return <>
-    <div className={`tsum ${n.type}${late || past ? ' late' : ''}`} data-id={n.id} role="button" tabIndex={0} title={`${cd} ${n.name}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}`} style={{ left: px(x), width: px(wd), top: px(y + (ob ? 8 : 10)) }}><i style={{ width: pct + '%' }}></i>{!ob && fc ? <b className="cap" style={{ background: fc }}></b> : null}</div>
+    <div data-tip={`${cd} ${n.name}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}`} className={`tsum ${n.type}${late || past ? ' late' : ''}`} data-id={n.id} role="button" aria-label={`${cd} ${n.name}: ${nd} of ${tot} ${unit} done (${pct}%), ${fd(a)} to ${fd(b)}`} tabIndex={0} style={{ left: px(x), width: px(wd), top: px(y + (ob ? 8 : 10)) }}><i style={{ width: pct + '%' }}></i>{!ob && fc ? <b className="cap" style={{ background: fc }}></b> : null}</div>
     <span className="tsl" style={{ left: px(x + wd + 10), top: px(y + 6) }}><b>{`${nd} of ${tot} ${unit} done`}</b>{` · ${fr(a, b)}`}
       {late ? <>{' · '}<span className="ltc">{`${late}${ob ? (late === 1 ? ' feature' : ' features') + ' with late work' : ' late'}`}</span></> : null}
       {risk ? <>{' · '}<span className="ltc">{`${risk}${ob ? (risk === 1 ? ' feature' : ' features') : ''} at risk`}</span></> : null}
@@ -193,9 +193,9 @@ export function Timeline({ rows, W, LW, full, flat, body, rz }: { rows: Row[]; W
     if (cls === 'lo') gl.push(<i key={'g' + n} className="tlg" style={{ left: px(X(n)) }}></i>);
   }
   if (z.bot === 'day') for (let n = lo; n < hi; n++) { const w = dObj(n).getUTCDay(); if (w === 0 || w === 6) gl.push(<i key={'w' + n} className="tlw" style={{ left: px(X(n)), width: px(ppd) }}></i>) }
-  S.releases.forEach(r => { const d = dn(r.due); if (d !== null && d >= lo && d < hi) gl.push(<i key={'r' + r.id} className="tlr" style={{ left: px(X(d) + ppd / 2) }} title={`${r.name} due ${fd(d)}`}></i>) });
+  S.releases.forEach(r => { const d = dn(r.due); if (d !== null && d >= lo && d < hi) gl.push(<i key={'r' + r.id} data-tip={`${r.name} due ${fd(d)}`} className="tlr" role="img" aria-label={`${r.name} due ${fd(d)}`} style={{ left: px(X(d) + ppd / 2) }}></i>) });
   const tx = X(T) + ppd / 2;
-  gl.push(<i key="t" className="tlt" style={{ left: px(tx - 1) }} title={`Today, ${fd(T)}`}></i>);
+  gl.push(<i key="t" data-tip={`Today, ${fd(T)}`} className="tlt" role="img" aria-label={`Today, ${fd(T)}`} style={{ left: px(tx - 1) }}></i>);
   const bars = list.map((n, i) => {
     const y = i * L.RH2;
     return <Fragment key={n.id}>{n.type === 'task' ? <TaskBar C={C} n={n} y={y} X={X} ppd={ppd} T={T} ms={msel.includes(n.id)} /> : n.type === 'ms' || n.type === 'ext' ? <Marks C={C} n={n} y={y} X={X} ppd={ppd} /> : <Summary S={S} C={C} n={n} y={y} X={X} ppd={ppd} />}</Fragment>;

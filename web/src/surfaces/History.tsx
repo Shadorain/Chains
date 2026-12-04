@@ -12,6 +12,7 @@ import { DialogShell } from '../ui/Dialog';
 import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
 import { go } from '../state/items';
+import { Tip } from '../ui/Tip';
 
 interface Version { id: number; note: string; user: string; ts: number; nchanges: number }
 interface Change { id: number; user: string; ts: number; item_id: string; item_type: string; item_name: string; field: string; old: string; new: string }
@@ -98,7 +99,7 @@ export function History() {
   return <aside id="hp" className={'panel aux' + (open ? ' open' : '')} aria-label="History">{open ? <>
     <PanelHeader title="History" close={{ label: 'Close history', 'data-hp': 'close', onClick: close }} />
     <p className="dsay">Every save is recorded. Autosaves from one person within two minutes are grouped into one version.</p>
-    <div className="btns"><Segmented aria-label="Show" attr="data-ht" value={t} onPick={tab.set} choices={[{ v: 'changes', label: 'Change log' }, { v: 'versions', label: 'Versions' }]} /><span className="grow"></span><button className="btn" id="ver-btn" title="Name this point so you can find it here and restore it later" onClick={verOpen}>Save version</button></div>
+    <div className="btns"><Segmented aria-label="Show" attr="data-ht" value={t} onPick={tab.set} choices={[{ v: 'changes', label: 'Change log' }, { v: 'versions', label: 'Versions' }]} /><span className="grow"></span><Tip tip="Name this point so you can find it here and restore it later"><button className="btn" id="ver-btn" onClick={verOpen}>Save version</button></Tip></div>
     <HistList />
   </> : null}</aside>;
 }
@@ -159,7 +160,7 @@ export function SaveDot() {
   };
   const openHist = () => { setOpen(false); setView({ histOpen: true, sel: null, selRel: null, calOpen: false }) };
   return <Pop id="savep" className="menu savep" label="Save state" open={open} onOpenChange={onOpen}
-    trigger={<button id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} aria-label={say} title={say} hidden={!save.text || !cur}><span className="vh" role="status">{save.text}</span>{save.cls === 'err' || save.cls === 'conflict' ? <span className="save-t" aria-hidden="true">Not saved</span> : null}</button>}>
+    trigger={<Tip tip={say}><button id="save" className={'save' + (save.cls ? ' ' + save.cls : '')} aria-label={say} hidden={!save.text || !cur}><span className="vh" role="status">{save.text}</span>{save.cls === 'err' || save.cls === 'conflict' ? <span className="save-t" aria-hidden="true">Not saved</span> : null}</button></Tip>}>
     <p className="fh">{SAVE_STATE[save.cls] ?? 'Saved'}</p>
     <p className="savep-l">{save.tip || save.text}</p>
     <p className="fh">Last change</p>

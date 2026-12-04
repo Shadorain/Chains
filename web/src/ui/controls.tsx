@@ -3,20 +3,21 @@
 import type { ButtonHTMLAttributes, ComponentProps, ReactNode, Ref } from 'react';
 import { Checkbox } from './fields';
 import { Ico } from './Icon';
+import { Tip } from './Tip';
 
 type Data = Partial<Record<`data-${string}`, string>>;
 
-/** A square button showing one icon (.btn.icon). The label is its accessible name and, unless title says more, its tooltip. */
-export function IconButton({ icon, label, title, className, ref, ...rest }: { icon: string; label: string; title?: string; ref?: Ref<HTMLButtonElement> } & ButtonHTMLAttributes<HTMLButtonElement> & Data) {
-  return <button {...rest} ref={ref} className={'btn icon' + (className ? ' ' + className : '')} aria-label={label} title={title ?? label}><Ico n={icon} /></button>;
+/** A square button showing one icon (.btn.icon). The label is its accessible name and, unless tip says more, its tooltip. */
+export function IconButton({ icon, label, tip, className, ref, ...rest }: { icon: string; label: string; tip?: string; ref?: Ref<HTMLButtonElement> } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'title'> & Data) {
+  return <Tip tip={tip ?? label}><button {...rest} ref={ref} className={'btn icon' + (className ? ' ' + className : '')} aria-label={label}><Ico n={icon} /></button></Tip>;
 }
 
 /** A side panel's or panel-like dialog's header: its title and a close button. */
 export function PanelHeader({ title, close }: { title: ReactNode; close: { label: string; onClick: () => void; ref?: Ref<HTMLButtonElement> } & Data }) {
-  return <div className="panel-hd"><h2>{title}</h2><IconButton icon="x" title="Close" {...close} /></div>;
+  return <div className="panel-hd"><h2>{title}</h2><IconButton icon="x" tip="Close" {...close} /></div>;
 }
 
-interface Choice<K extends string> { v: K; label: ReactNode; title?: string }
+interface Choice<K extends string> { v: K; label: ReactNode; tip?: string }
 /**
  * Segmented control (.seg): one choice of a few, each a button with aria-pressed. `attr` names the data attribute each
  * button carries (its value, or `data` of it); onPick is left out where a parent listens for clicks on that attribute.
@@ -26,7 +27,7 @@ export function Segmented<K extends string>({ choices, value, onPick, attr, data
   id?: string; hidden?: boolean; 'aria-label'?: string; 'aria-labelledby'?: string;
 }) {
   return <div {...group} className={'seg' + (className ? ' ' + className : '')} role="group">
-    {choices.map(c => <button key={c.v} {...{ [attr]: data ? data(c.v) : c.v }} aria-pressed={c.v === value} title={c.title} onClick={onPick && (() => onPick(c.v))}>{c.label}</button>)}
+    {choices.map(c => <Tip key={c.v} tip={c.tip}><button {...{ [attr]: data ? data(c.v) : c.v }} aria-pressed={c.v === value} onClick={onPick && (() => onPick(c.v))}>{c.label}</button></Tip>)}
   </div>;
 }
 
@@ -37,7 +38,7 @@ export function CheckRow({ cls, inner, ...box }: { cls: string; inner: ReactNode
 
 /** The date flag of an item or release (.chip.late): overdue, else a late start, else at risk (dashed). Each tip is optional. */
 export function LateFlag({ od, ls, rk, tips = {} }: { od?: number; ls?: number; rk?: number; tips?: { od?: string; ls?: string; rk?: string } }) {
-  return od ? <i className="chip late" title={tips.od}>{`Overdue ${od}d`}</i>
-    : ls ? <i className="chip late" title={tips.ls}>{`Late start ${ls}d`}</i>
-      : rk ? <i className="chip late rk" title={tips.rk}>At risk</i> : null;
+  return od ? <Tip tip={tips.od}><i className="chip late">{`Overdue ${od}d`}</i></Tip>
+    : ls ? <Tip tip={tips.ls}><i className="chip late">{`Late start ${ls}d`}</i></Tip>
+      : rk ? <Tip tip={tips.rk}><i className="chip late rk">At risk</i></Tip> : null;
 }

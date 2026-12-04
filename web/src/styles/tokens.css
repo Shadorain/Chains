@@ -84,7 +84,7 @@
     over the editor), the rail, the phone drawer's scrim and drawer, menus (over panels and the drawer the account menu
     opens from), dialogs, then toasts and the skip link. Inside a view (.board, .ganttv, .gridv isolate their own stack)
     and inside one component, plain 1-8 order the layers locally and never meet this scale. */
- --z-toolbar:15;--z-appbar:16;--z-panel:22;--z-panel-aux:23;--z-rail:30;--z-scrim:44;--z-drawer:45;--z-menu:47;--z-dlg:50;--z-toast:60;
+ --z-toolbar:15;--z-appbar:16;--z-panel:22;--z-panel-aux:23;--z-rail:30;--z-scrim:44;--z-drawer:45;--z-menu:47;--z-dlg:50;--z-tip:55;--z-toast:60;
  /* Glyphs CSS draws: --chk, the sprite's check as a mask (painted in any colour); --chev, the sprite's chev-down as a
     select's background in the --mute of the theme in use (a background image can't take currentColor). */
  --chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
