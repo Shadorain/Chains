@@ -101,7 +101,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .ah.bk{fill:var(--red)}
 .ah.ok{fill:var(--ok);opacity:.65}
 .g{stroke:var(--mute);stroke-width:1.2;stroke-dasharray:2 5;opacity:.7}
-.g.reached{stroke:var(--ok);stroke-dasharray:none;opacity:.5}
+.g.reached{stroke:var(--mark);stroke-dasharray:none;opacity:.5}
 .g.chain{stroke:var(--red)}
 .e.dim,.g.dim{opacity:.1}
 /* An item selected: only its chain's links show (hid hides the rest), thicker than normal, its direct links (cl1) thickest. */
