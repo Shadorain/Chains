@@ -1,7 +1,8 @@
 // An item's editor in the drawer (every kind). Ported from editor.js (renderDrawer, depBlock, depCard, pickList),
 // the item handlers in handlers.js and actions.js (moveRow, gateRow, underRow).
 import { useLayoutEffect, useReducer, useRef, useState, type ReactNode } from 'react';
-import { clampLag, days, fd, dn, KIND, LBL, lagTxt, link, okUrl, tkKey, tkUrl, todayIso, TYPES, XS } from '../model/core';
+import { clampLag, days, fd, dn, KIND, LBL, lagTxt, link, okUrl, tkKey, tkUrl, TYPES, XS } from '../model/core';
+import { today } from '../../../shared/dates';
 import { downOf, featsOf, held, linkState, prioPut, rkTxt, tasksUnder } from '../model/compute';
 import type { Computed, Item, Link, Plan } from '../model/types';
 import { api } from '../state/api';
@@ -143,7 +144,7 @@ function TkSay({ S, it }: { S: Plan; it: Item }) {
 // ------------------------------------------------------------------ item editor
 /** Sets a status on an item in a plan edit, stamping the started and done dates (handlers.js). */
 export function stampStatus(it: Item, v: string) {
-  const td = todayIso(); it.status = v; if (v === 'done') it.blocker = '';
+  const td = today(); it.status = v; if (v === 'done') it.blocker = '';
   if (it.type === 'ext') { if (v === 'delivered') { if (!it.doneOn) it.doneOn = td } else it.doneOn = '' }
   if (it.type === 'task') { if (v === 'doing') { if (!it.startedOn) it.startedOn = td; it.doneOn = '' } else if (v === 'done') { if (!it.startedOn) it.startedOn = td; if (!it.doneOn) it.doneOn = td } else if (v === 'todo') { it.startedOn = ''; it.doneOn = '' } else it.doneOn = '' }
 }

@@ -3,27 +3,24 @@
 // clear button. Weeks start on Monday, as the Gantt's week columns do. Values are YYYY-MM-DD or '' (no date).
 import * as PO from '@radix-ui/react-popover';
 import { useEffect, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react';
-import { dn, iso, todayIso } from '../model/core';
-import { weekday as wd, ymdNum } from '../../../shared/dates';
+import { dn, dObj, DOW, MON, MONTHS } from '../model/core';
+import { isoDay, today, weekday as wd, ymdNum } from '../../../shared/dates';
 import { Ico } from './Icon';
 import { inFlow, usePopClass } from './menus';
 
 type Data = Partial<Record<`data-${string}`, string>>;
-const DOW = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
-const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-const day = (n: number) => new Date(n * 864e5);
-const monthStart = (n: number) => { const d = day(n); return ymdNum(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) };
+const monthStart = (n: number) => { const d = dObj(n); return ymdNum(d.getUTCFullYear(), d.getUTCMonth() + 1, 1) };
 /** The same day of the month `k` months on, kept inside the shorter month. */
 function addMonths(n: number, k: number) {
-  const d = day(n), y = d.getUTCFullYear(), m = d.getUTCMonth() + k, last = new Date(Date.UTC(y, m + 1, 0)).getUTCDate();
-  return Math.round(Date.UTC(y, m, Math.min(d.getUTCDate(), last)) / 864e5);
+  const d = dObj(n), y = d.getUTCFullYear(), m = d.getUTCMonth() + 1 + k, last = dObj(ymdNum(y, m + 1, 0)).getUTCDate();
+  return ymdNum(y, m, Math.min(d.getUTCDate(), last));
 }
-const longDate = (n: number) => { const d = day(n); return `${DOW[wd(n)]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}` };
-const MON3 = MONTHS.map(m => m.slice(0, 3).toLowerCase());
+const longDate = (n: number) => { const d = dObj(n); return `${DOW[wd(n)]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}` };
+const MON3 = MON.map(m => m.toLowerCase());
 /** Year, month (1-12) and day as a date, or '' when that day doesn't exist (Feb 31, month 13) or is out of range. */
 function ymd(y: number, m: number, d: number) {
-  const t = new Date(Date.UTC(y, m - 1, d));
-  return y >= 1900 && y <= 2200 && t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? iso(Math.round(t.getTime() / 864e5)) : '';
+  const n = ymdNum(y, m, d), t = dObj(n);
+  return y >= 1900 && y <= 2200 && t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? isoDay(n) : '';
 }
 /**
  * Typed text as a date: ISO (2026-12-24), M/D/YYYY (D/M/YYYY when the first part can't be a month), or a month name
@@ -42,7 +39,7 @@ export function readDate(s: string, typing: boolean, min?: string, max?: string)
   if (typing && (y === null || !/\d{4}/.test(t))) return null;
   let v: string;
   if (y !== null) v = ymd(y, mo, d);
-  else { const now = todayIso(), ty = +now.slice(0, 4); v = ymd(ty, mo, d); if (v && v < now) v = ymd(ty + 1, mo, d); if (!v) v = ymd(ty + 1, mo, d) }
+  else { const now = today(), ty = +now.slice(0, 4); v = ymd(ty, mo, d); if (v && v < now) v = ymd(ty + 1, mo, d); if (!v) v = ymd(ty + 1, mo, d) }
   return v && (!min || v >= min) && (!max || v <= max) ? v : null;
 }
 
@@ -94,20 +91,20 @@ export function DateField({ value, onChange, onCommit, onFocus, min, max, cleara
 
 /** The month grid: one focusable day (roving tabindex), moved by arrows, PageUp/PageDown (Shift for a year), Home/End. */
 function Calendar({ value, min, max, onPick }: { value: string; min?: string; max?: string; onPick: (v: string) => void }) {
-  const today = dn(todayIso())!, lo = min ? dn(min) : null, hi = max ? dn(max) : null;
+  const tdy = dn(today())!, lo = min ? dn(min) : null, hi = max ? dn(max) : null;
   const clamp = (n: number) => Math.min(hi ?? Infinity, Math.max(lo ?? -Infinity, n));
-  const [focus, setFocus] = useState(() => clamp(dn(value) ?? today));
-  const grid = useRef<HTMLTableElement>(null), ms = monthStart(focus), first = ms - wd(ms), m = day(ms).getUTCMonth();
+  const [focus, setFocus] = useState(() => clamp(dn(value) ?? tdy));
+  const grid = useRef<HTMLTableElement>(null), ms = monthStart(focus), first = ms - wd(ms), m = dObj(ms).getUTCMonth();
   useLayoutEffect(() => { grid.current?.querySelector<HTMLElement>('[tabindex="0"]')?.focus() }, [focus]);
   const off = (n: number) => (lo !== null && n < lo) || (hi !== null && n > hi);
   const key = (e: KeyboardEvent) => {
     const k = e.key, mv: Record<string, number> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7, Home: -wd(focus), End: 6 - wd(focus) };
     let n: number | null = k in mv ? focus + mv[k]! : k === 'PageUp' || k === 'PageDown' ? addMonths(focus, (k === 'PageUp' ? -1 : 1) * (e.shiftKey ? 12 : 1)) : null;
-    if (n === null) { if ((k === 'Enter' || k === ' ') && !off(focus)) { e.preventDefault(); onPick(iso(focus)) } return }
+    if (n === null) { if ((k === 'Enter' || k === ' ') && !off(focus)) { e.preventDefault(); onPick(isoDay(focus)) } return }
     e.preventDefault(); n = clamp(n); setFocus(n);
   };
   const weeks = [0, 1, 2, 3, 4, 5].map(w => [0, 1, 2, 3, 4, 5, 6].map(d => first + w * 7 + d));
-  const label = `${MONTHS[m]} ${day(ms).getUTCFullYear()}`;
+  const label = `${MONTHS[m]} ${dObj(ms).getUTCFullYear()}`;
   return <>
     <div className="dcal-hd">
       <button type="button" className="btn icon quiet sm" aria-label="Previous month" onClick={() => setFocus(clamp(addMonths(focus, -1)))}><Ico n="chev-left" /></button>
@@ -117,11 +114,11 @@ function Calendar({ value, min, max, onPick }: { value: string; min?: string; ma
     <table ref={grid} role="grid" aria-labelledby="dcal-l" onKeyDown={key}>
       <thead><tr>{DOW.map(d => <th key={d} scope="col" abbr={d}>{d.slice(0, 2)}</th>)}</tr></thead>
       <tbody>{weeks.map(wk => <tr key={wk[0]}>{wk.map(n => {
-        const v = iso(n), cls = [day(n).getUTCMonth() !== m && 'out', n === today && 'tdy'].filter(Boolean).join(' ');
-        return <td key={n} data-date={v} className={cls || undefined} tabIndex={n === focus ? 0 : -1} aria-selected={v === value} aria-current={n === today ? 'date' : undefined}
-          aria-disabled={off(n) || undefined} aria-label={longDate(n)} onClick={() => { if (!off(n)) onPick(v) }}>{day(n).getUTCDate()}</td>;
+        const v = isoDay(n), cls = [dObj(n).getUTCMonth() !== m && 'out', n === tdy && 'tdy'].filter(Boolean).join(' ');
+        return <td key={n} data-date={v} className={cls || undefined} tabIndex={n === focus ? 0 : -1} aria-selected={v === value} aria-current={n === tdy ? 'date' : undefined}
+          aria-disabled={off(n) || undefined} aria-label={longDate(n)} onClick={() => { if (!off(n)) onPick(v) }}>{dObj(n).getUTCDate()}</td>;
       })}</tr>)}</tbody>
     </table>
-    <div className="dcal-ft"><button type="button" className="btn sm" disabled={off(today)} onClick={() => onPick(iso(today))}>Today</button></div>
+    <div className="dcal-ft"><button type="button" className="btn sm" disabled={off(tdy)} onClick={() => onPick(isoDay(tdy))}>Today</button></div>
   </>;
 }

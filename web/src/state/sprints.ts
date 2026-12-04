@@ -1,7 +1,7 @@
 // The Calendar's sprints and story point capacity (#105), shared team data behind a sign-in only. Loaded whenever the
 // people lists load (on sign-in, on a demo switch, and when the team change counter moves, #135), so they are live the
 // same way; null without a sign-in. Who may change them comes from the server (`can_edit`), which enforces it.
-import { todayIso } from '../model/core';
+import { today } from '../../../shared/dates';
 import { api, ApiError } from './api';
 import { cell } from './cell';
 import { calendar, calPick } from './ooo';
@@ -46,7 +46,7 @@ async function loadSprints(): Promise<void> {
   const list = await api<Sprints>('GET', '/api/sprints' + (team === undefined || team === null ? '' : '?team=' + team));
   if (n !== asked) return;
   sprints.set(list);
-  const pick = capPick.get(), s = list.sprints.find(x => x.id === pick) ?? currentSprint(list.sprints, todayIso());
+  const pick = capPick.get(), s = list.sprints.find(x => x.id === pick) ?? currentSprint(list.sprints, today());
   const [t, v] = await Promise.all([s ? api<CapTable>('GET', '/api/capacity?sprint=' + s.id) : null,
     list.can_edit && list.team_id !== null ? api<TeamVelocity>('GET', '/api/velocity?team=' + list.team_id) : null]);
   if (n === asked) { capTable.set(t); perPerson.set(v) }

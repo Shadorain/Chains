@@ -1,7 +1,8 @@
 // CSV and .xlsx import (import.js): parsing, the column guess, building plan items from rows, and re-import matching
 // (impMatch/impApply) so importing the same file again updates instead of duplicating. Live sync reuses buildImport and
 // impApply with a field map of its own. readXlsx needs DOMParser (the page's); everything else is plain data.
-import { iso, link, mk, MON, nid } from './core';
+import { link, mk, MON, nid, pl } from './core';
+import { isoDay } from '../../../shared/dates';
 import { JMARK } from './export';
 import type { Item, LinkType, Plan, Release } from './types';
 
@@ -86,16 +87,16 @@ export async function readXlsx(buf: ArrayBuffer): Promise<Rows> {
 export function pdate(v: unknown): string {
   const s = String(v ?? '').trim(); if (!s) return '';
   if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
-  if (/^\d{4,5}(\.\d+)?$/.test(s)) { const n = +s; if (n > 20000 && n < 80000) return iso(Math.floor(n) - 25569) }
+  if (/^\d{4,5}(\.\d+)?$/.test(s)) { const n = +s; if (n > 20000 && n < 80000) return isoDay(Math.floor(n) - 25569) }
   // M/D/Y unless the first part can't be a month (then D/M/Y); impossible dates are skipped, not rolled over.
   let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{2,4})/);
   if (m) {
     let y = +m[3]!; if (y < 100) y += 2000; const df = +m[1]! > 12, mo = df ? +m[2]! : +m[1]!, d = df ? +m[1]! : +m[2]!;
-    if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return ''; return iso(Math.round(Date.UTC(y, mo - 1, d) / 864e5));
+    if (mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return ''; return isoDay(Math.round(Date.UTC(y, mo - 1, d) / 864e5));
   }
   m = s.match(/^(\d{1,2})[/\- ]([A-Za-z]{3})[A-Za-z]*[/\- ,]+(\d{2,4})/);
-  if (m) { const mi = MON.findIndex(x => x.toLowerCase() === m[2]!.toLowerCase()); let y = +m[3]!; if (y < 100) y += 2000; if (mi >= 0) return iso(Math.round(Date.UTC(y, mi, +m[1]!) / 864e5)) }
-  const t = Date.parse(s); if (!isNaN(t)) { const d = new Date(t); return iso(Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5)) }
+  if (m) { const mi = MON.findIndex(x => x.toLowerCase() === m[2]!.toLowerCase()); let y = +m[3]!; if (y < 100) y += 2000; if (mi >= 0) return isoDay(Math.round(Date.UTC(y, mi, +m[1]!) / 864e5)) }
+  const t = Date.parse(s); if (!isNaN(t)) { const d = new Date(t); return isoDay(Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5)) }
   return '';
 }
 export function pstatus(v: unknown) { const s = String(v || '').toLowerCase(); if (/done|closed|resolved|complete|released|finished|accepted/.test(s)) return 'done'; if (/progress|doing|review|active|testing|dev|started|implement/.test(s)) return 'doing'; if (/block|imped|hold/.test(s)) return 'blocked'; return 'todo' }
@@ -223,7 +224,6 @@ export function impApply(P: Plan, b: Built): Matched {
   return x;
 }
 
-const pl = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 /** The preview's summary line (impPreview), with the match counts when importing into plan P. */
 export function impSummary(b: Built, P: Plan | null) {
   const c = b.counts;
