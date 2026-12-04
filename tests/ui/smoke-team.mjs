@@ -145,6 +145,14 @@ try {
   ok(A.row(ids[MO]).querySelector('th').textContent === 'Mo M (you)', 'a name the PM changed shows on Mo\'s calendar without a reload');
   B.close();
 
+  // an admin's team pick doesn't stay with the next person signed in
+  await api('ada@demo.example', 'POST', 'teams', {name: 'Web'});
+  await A.pick($('#demo-as'), 'ada@demo.example'); await sleep(400);
+  await A.pick($('#cal-team'), String((await api('ada@demo.example', 'GET', 'teams')).find(t => t.name === 'Web').id));
+  ok($$('#ooo-grid tbody tr').length === 0, 'an admin can look at another team\'s calendar');
+  await A.pick($('#demo-as'), MO); await sleep(400);
+  ok($$('#ooo-grid tbody tr').length === 4 && !/Couldn't load/.test($('#toast').textContent), 'switching person goes back to their own team');
+
   // picking a plan switches back
   $('#plans [data-plan]').click(); await sleep(500);
   ok(!$('#calendar') && $('#views') && !$('#cal-btn').hasAttribute('aria-current'), 'picking a plan in the sidebar switches back to it');

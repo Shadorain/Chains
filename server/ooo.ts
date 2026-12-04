@@ -84,7 +84,9 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     if (to < from || dayNum(to)! - dayNum(from)! >= MAX_DAYS) return err(400, `from and to must be in order and at most ${MAX_DAYS} days apart`);
     const ps = rows(con, me, team), ids = ps.map(x => x.id), marks = ids.map(() => "?").join(",");
     const list = con.query(`SELECT * FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=? ORDER BY start, id`).all(...ids, to, from) as OooRow[];
-    const out = (con.query(`SELECT COUNT(DISTINCT person_id) n FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=?`).get(...ids, day, day) as { n: number }).n;
+    // "Out today" is about your own team, whichever team an admin is looking at.
+    const own = team === me.team_id ? ids : rows(con, me, me.team_id).map(x => x.id), ownMarks = own.map(() => "?").join(",");
+    const out = (con.query(`SELECT COUNT(DISTINCT person_id) n FROM ooo WHERE person_id IN (${ownMarks}) AND start<=? AND "end">=?`).get(...own, day, day) as { n: number }).n;
     return [{
       team_id: team, today: day, from, to, out_today: out,
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),

@@ -98,7 +98,15 @@ describe("OooTest", () => {
       expect((await as(ADA, "GET", `/api/ooo?team=${web}`)).team_id).toBe(web);
       // someone with no team sees only themselves
       expect((await as(NIA, "GET", "/api/ooo")).people.map((p: Json) => p.name)).toEqual(["Nia Newcomer"]);
-      await as(NIA, "POST", "/api/ooo", { start: "2030-06-03", end: "2030-06-03" });
+      const nia = await as(NIA, "POST", "/api/ooo", { start: "2030-06-03", end: "2030-06-03" });
+      // with no team, Nia still hears of an admin's change to her own OOO
+      const s2 = await seq();
+      await as(ADA, "PATCH", `/api/ooo/${nia.id}`, { note: "Sick" });
+      expect((await as(NIA, "GET", `/api/team/changes?since=${s2}`)).changes.map((c: Json) => c.kind)).toEqual(["ooo"]);
+      // "out today" counts the asker's own team, whichever team an admin is looking at: Sam (out today) is in Web now
+      const day = (await as(ADA, "GET", "/api/health")).today;
+      expect((await as(ADA, "GET", `/api/ooo?team=${web}&from=${day}&to=${day}`)).out_today).toBe(0);
+      expect((await as(SAM, "GET", `/api/ooo?from=${day}&to=${day}`)).out_today).toBe(1);
     },
 
     async test_6_a_stale_rev_gets_409_with_the_current_record() {
