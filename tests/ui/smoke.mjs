@@ -1335,6 +1335,7 @@ try {
         ok(due().value === ym + '-24', 'a day that does not exist (Feb 31, month 13) is refused, not rolled over');
         commit(due(), 'jan 1'); await sleep(30);
         ok(due().value === (m === 1 && now.getDate() === 1 ? `${y}-01-01` : `${y + 1}-01-01`), 'a date typed without a year is the next time that day comes');
+        commit(due(), `${m}/24/${y}`); await sleep(30);
         cal().click(); await until(() => d.activeElement?.closest?.('.dcal'));
         ok($('.dcal [role=grid]') && $('.dcal td[aria-selected=true]')?.dataset.date === ym + '-24' && d.activeElement === $(`.dcal td[data-date="${ym}-24"]`) && $('.dcal td.tdy')?.getAttribute('aria-current') === 'date'
           && $$('.dcal th').map(t => t.textContent).join() === 'Mo,Tu,We,Th,Fr,Sa,Su', 'the calendar opens on the date, focused, weeks starting Monday, today marked');
