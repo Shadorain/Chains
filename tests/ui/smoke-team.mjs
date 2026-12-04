@@ -170,6 +170,39 @@ try {
   ok($(`#ooo-grid thead th[data-date="${xmas}"]`).classList.contains('hol'), 'turned back on, Christmas shows again');
   C.close();
 
+  // sprints and capacity (#105): members read, the PM adds a sprint, copies SP forward and sets it; live both ways
+  $('#cal-tab-cap').click(); await sleep(500);
+  const capRow = (P, pid) => P.$(`#cap-table tr[data-person="${pid}"]`);
+  ok($('#cal-tab-cap').getAttribute('aria-selected') === 'true' && $$('#cap-table tbody tr').length === 4, 'the Capacity tab shows a row per person in the sprint');
+  ok(/^Sprint \d+ · .+ · \d+ working days?$/.test($('#cap-ttl').textContent), 'the sprint shows its working days: ' + $('#cap-ttl').textContent);
+  ok(!$('#cap-table input') && !$('#cap-add') && $('#cap-ro'), 'a member sees the table but can\'t change it');
+  const moOoo = (await api(MO, 'GET', 'capacity?sprint=' + $('#cap-sprint').getAttribute('value'))).rows.find(r => r.person_id === ids[MO]).ooo_days;
+  ok(moOoo > 0 && capRow(A, ids[MO]).querySelector('.cap-ooo').textContent === String(moOoo), 'Mo\'s OOO days next week show in this sprint: ' + moOoo);
+  const D = await page(PAT, html);
+  D.$('#cal-btn').click(); await sleep(300); D.$('#cal-tab-cap').click(); await sleep(500);
+  const nSprints = (await api(PAT, 'GET', 'sprints')).sprints.length;
+  D.$('#cap-add').click(); await sleep(200);
+  ok(D.$('#sp-dlg') && D.$('#sp-name').value === `Sprint ${nSprints + 1}` && /^\d+ working days/.test(D.$('#sp-days').textContent), 'Add sprint follows the last one and counts its working days');
+  const last = (await api(PAT, 'GET', 'sprints')).sprints.at(-1);
+  D.commit(D.$('#sp-start'), last.end); await sleep(50); D.$('#sp-save').click(); await sleep(500);
+  ok(/^That overlaps Sprint/.test(D.$('#sp-err')?.textContent ?? ''), 'an overlapping sprint is refused: ' + D.$('#sp-err')?.textContent);
+  D.$('#sp-cancel').click(); await sleep(200);
+  D.$('#cap-add').click(); await sleep(200); D.$('#sp-save').click(); await sleep(700);
+  ok(!D.$('#sp-dlg') && D.$('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `) && !D.$('#cap-table input[data-k=planned_sp]').value, 'saving adds the sprint and shows its empty table');
+  D.$('#cap-copy').click(); await sleep(700);
+  const planned = P => P.$$('#cap-table input[data-k=planned_sp]').map(i => i.value).join();
+  ok(planned(D) && !planned(D).split(',').includes(''), 'copy fills planned SP from the previous sprint: ' + planned(D));
+  D.commit(capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]'), '12.5'); await sleep(700);
+  const total = (await api(PAT, 'GET', 'capacity?sprint=' + (await api(PAT, 'GET', 'sprints')).sprints.at(-1).id)).totals.planned_sp;
+  ok(capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]').value === '12.5' && D.$('#cap-total').textContent === String(total), 'the PM sets planned SP in halves and the team total follows: ' + total);
+  await A.refresh();
+  for (let i = 0; i < 4 && !$('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `); i++) {$('#cap-next').click(); await sleep(400)}
+  ok($('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `) && capRow(A, ids[MO]).children[1].textContent === '12.5', 'the new sprint and its SP show on Mo\'s page without a reload');
+  D.$('#cap-edit').click(); await sleep(200); D.$('#sp-del').click(); await sleep(700);
+  ok(!D.$('#sp-dlg') && (await api(PAT, 'GET', 'sprints')).sprints.length === nSprints, 'the PM deletes the sprint');
+  D.close();
+  $('#cal-tab-ooo').click(); await sleep(300);
+
   // picking a plan switches back
   $('#plans [data-plan]').click(); await sleep(500);
   ok(!$('#calendar') && $('#views') && !$('#cal-btn').hasAttribute('aria-current'), 'picking a plan in the sidebar switches back to it');

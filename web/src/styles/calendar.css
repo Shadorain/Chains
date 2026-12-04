@@ -61,3 +61,22 @@
 .hol-new{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) auto;gap:var(--s2);align-items:center;margin-top:var(--s3)}
 .hol-new .ferr{grid-column:1/-1;margin:0}
 @media(max-width:600px){.hol-new{grid-template-columns:1fr}}
+
+/* Capacity (#105): a sprint picker, the sprint's line (name, days, working days), and its table: a row per person, the
+   names sticky on a narrow window while the numbers scroll sideways, the team's total in the foot. */
+.cap-pick{width:auto;min-width:min(16em,100%);max-width:100%}
+.cap-none{color:var(--mute)}
+.cap-hd{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2) var(--s3);margin-bottom:var(--s3)}
+.cap-ttl{flex:1 1 16em;margin:0;font-size:var(--t-md);font-weight:var(--w-bold)}
+.cap-scroll{width:fit-content;max-width:100%;overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-2);background:var(--bg)}
+.cap-t{min-width:var(--cap-min);border-collapse:separate;border-spacing:0;font-size:var(--t-sm)}
+.cap-t th,.cap-t td{height:var(--ctl);padding:var(--s1) var(--s3);border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+.cap-t thead th{color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-medium)}
+.cap-t tfoot th,.cap-t tfoot td{border-bottom:0;font-weight:var(--w-bold)}
+.cap-t .cap-who{position:sticky;left:0;z-index:1;width:var(--cal-who);background:var(--bg);text-align:left;font-weight:var(--w-medium);border-right:1px solid var(--hair)}
+.cap-t :is(th,td):not(.cap-who){width:var(--cap-num)}
+.cap-n{width:100%}
+.cap-n>input{text-align:right}
+.cap-ooo,.cap-av{color:var(--mute)}
+#cap-ro{margin-top:var(--s3)}
+@media(max-width:600px){.cap-t{--cal-who:var(--cal-who-sm)}}

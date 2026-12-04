@@ -46,6 +46,24 @@ const KINDS: Record<string, Kind> = {
     if (!a) return `${who} removed ${whose(b)} OOO ${span(b)}`;
     return `${who} changed ${whose(a)} OOO from ${span(b)} to ${span(a)}`;
   } },
+  // "Pat added Sprint 14 (Jan 5 to Jan 16, 2027)"
+  sprint: { directory: false, describe: (who, b, a) => {
+    if (!b) return `${who} added ${String(a!.name)} (${span({ start: a!.start, end: a!.end })})`;
+    if (!a) return `${who} deleted ${String(b.name)} (${span({ start: b.start, end: b.end })})`;
+    const parts: string[] = [];
+    if (a.name !== b.name) parts.push(`renamed ${String(b.name)} to ${String(a.name)}`);
+    if (a.start !== b.start || a.end !== b.end) parts.push(`moved ${String(a.name)} to ${span({ start: a.start, end: a.end })}`);
+    return `${who} ${parts.join(" and ") || `changed ${String(a.name)}`}`;
+  } },
+  // "Pat set Mo's planned SP in Sprint 14 from 8 to 10"
+  capacity: { directory: false, describe: (who, b, a) => {
+    const r = (a ?? b)!, sp = (v: unknown) => (typeof v === "number" ? String(v) : "none");
+    const parts: string[] = [];
+    for (const [k, l] of [["planned_sp", "planned"], ["completed_sp", "completed"]] as const) {
+      if ((b?.[k] ?? null) !== (a?.[k] ?? null)) parts.push(`${l} SP in ${String(r.sprint)} ${b?.[k] == null ? "to" : `from ${sp(b[k])} to`} ${sp(a?.[k])}`);
+    }
+    return `${who} set ${String(r.name)}'s ${parts.join(" and ") || `SP in ${String(r.sprint)}`}`;
+  } },
   // Holidays apply to everyone, so everyone signed in sees their changes. "Ada turned off Columbus Day (Oct 12, 2026)"
   holiday: { directory: true, describe: (who, b, a) => {
     const r = (a ?? b)!, day = DAY.format(new Date(String(r.date) + "T00:00:00Z")), name = String(r.name);

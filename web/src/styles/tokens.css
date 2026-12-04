@@ -47,6 +47,7 @@
  /* The Calendar (#103): weekends a step down, team holidays violet (no status uses it), OOO blocks the soft accent. */
  --cal-wk:var(--slate-3);--cal-hol:var(--violet-3);--cal-holink:var(--violet-11);
  --cal-who:180px;--cal-who-sm:120px;--cal-day:30px;
+ --cap-num:136px;--cap-min:720px;
  --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:light-dark(rgb(0 0 0/.4),rgb(0 0 0/.6));
  /* The rail (sidebar) is dark in both themes (.rail is color-scheme:dark, so these take the dark steps there): Indigo's
     grounds (2-4) under Slate's borders and text. --brand is Indigo 9 (also the logo), --railacc the accent. */

@@ -1,24 +1,37 @@
 // The Calendar (#101): shown in the main area instead of the plan when the sidebar's Calendar button is picked
-// (view state `calendar`, never plan data); picking a plan switches back. Behind a sign-in only. Tabs: OOO (#103),
-// Capacity later (#105).
+// (view state `calendar`, never plan data); picking a plan switches back. Behind a sign-in only. Tabs: OOO (#103) and
+// Capacity (#105).
+import type { KeyboardEvent } from 'react';
 import { calendar } from '../state/ooo';
+import { calTab } from '../state/sprints';
 import { setView } from '../state/store';
 import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
+import { Capacity } from './Capacity';
 import { AppBarStart } from './Main';
 import { Ooo } from './Ooo';
 
+const TABS = [['ooo', 'OOO'], ['cap', 'Capacity']] as const;
+
 export function Calendar() {
+  const tab = calTab.use();
+  // Left and Right move between the tabs, as in the plan's view tabs.
+  const key = (e: KeyboardEvent) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const i = TABS.findIndex(([k]) => k === tab), next = TABS[(i + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length]![0];
+    calTab.set(next);
+    document.getElementById('cal-tab-' + next)?.focus();
+  };
   return <main className="main cal" id="calendar">
     <header className="appbar">
       <AppBarStart />
       <h2 className="cal-ttl"><Ico n="calendar" />Calendar</h2>
     </header>
     <div className="content">
-      <div className="seg tabs cal-tabs" role="tablist" aria-label="Calendar">
-        <button role="tab" id="cal-tab-ooo" aria-controls="cal-ooo" aria-selected="true" tabIndex={0}>OOO</button>
+      <div className="seg tabs cal-tabs" role="tablist" aria-label="Calendar" onKeyDown={key}>
+        {TABS.map(([k, l]) => <button key={k} role="tab" id={'cal-tab-' + k} aria-controls={'cal-' + k} aria-selected={tab === k} tabIndex={tab === k ? 0 : -1} onClick={() => calTab.set(k)}>{l}</button>)}
       </div>
-      <div role="tabpanel" id="cal-ooo" aria-labelledby="cal-tab-ooo"><Ooo /></div>
+      <div role="tabpanel" id={'cal-' + tab} aria-labelledby={'cal-tab-' + tab}>{tab === 'ooo' ? <Ooo /> : <Capacity />}</div>
     </div>
   </main>;
 }

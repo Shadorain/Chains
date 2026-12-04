@@ -532,7 +532,11 @@ days (`.ro` when you can't change it); a drag in progress tints its days
 in every row. The sidebar's Calendar button is a `.rli` (`.rail-cal`) on its
 own line above the account button. The Holidays dialog (`.hol-dlg`) lists the
 year in `.pt-list` rows with a switch each for admins; a holiday turned off is
-struck through (`.hol-row.off`).
+struck through (`.hol-row.off`). The Capacity tab (`.cap`) picks one sprint
+with a Select between previous and next buttons; its table (`.cap-t`) keeps
+the names sticky like the OOO grid, numbers right-aligned in `--cap-num`
+columns, SP as `NumberField`s (step 0.5) for PMs and plain numbers for
+everyone else, and the team total in the foot.
 
 ### Icons `.ico`
 One inline SVG sprite at the top of `<body>` in `index.html` (`<symbol id="i-NAME">`,
