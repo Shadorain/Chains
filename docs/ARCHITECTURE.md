@@ -232,6 +232,11 @@ those semantics.
   sign-in) sets view state `calendar`, and `App` shows `Calendar` instead of
   `Main`; opening a plan or a release clears it. `state/ooo.ts` loads the
   month picked whenever `people` loads, so it is live the same way.
+  Moving and resizing a block by dragging (#189) is `surfaces/oooDrag.ts`:
+  `pressBlock()` follows the pointer past a 6 px threshold, maps it to a day
+  with the view's `dayAt` (`dayAtCells()` over cells carrying `data-date`),
+  keeps the preview in the `oooDrag` cell that views draw, and saves through
+  `editOoo()`; the toast's Undo calls it again with the entry's new rev.
 - **Holidays** (#104, decision 66; `server/holidays.ts`, `web/src/state/holidays.ts`,
   `surfaces/Holidays.tsx`): the federal holidays are never stored. Both
   sides compute them with `shared/dates.ts` (`observed()`, `holidays()`),

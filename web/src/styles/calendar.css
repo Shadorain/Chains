@@ -144,3 +144,15 @@
 .ooo-fl .ico{display:none;width:11px;height:11px;margin-right:2px;vertical-align:-1px}
 #fl-people .pt-meta{white-space:normal}
 @media(max-width:600px){.ooo-fl .ooo-lg{display:none}.ooo-fl .ico{display:inline-block}}
+
+/* Moving and resizing a block (#189): grab the middle, or the handle at either end that shows on hover. */
+.ooo-wrap{position:relative}
+.ooo-b.mv{position:relative;cursor:grab}
+.ooo-h{position:absolute;top:0;bottom:0;width:var(--s2);cursor:ew-resize;opacity:0}
+.ooo-h.l{left:0;border-left:3px solid var(--accent)}
+.ooo-h.r{right:0;border-right:3px solid var(--accent)}
+.ooo-b.mv:hover .ooo-h,.ooo-b.dragging .ooo-h{opacity:1}
+.ooo-b.dragging{cursor:grabbing;box-shadow:var(--e2)}
+.ooo-b.bad,.ooo-b.bad:hover{border-color:var(--red);background:var(--red-soft);color:var(--red)}
+.ooo-hint{position:absolute;right:0;bottom:100%;z-index:2;margin:0 0 var(--s1);padding:var(--s1) var(--s3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--raised);font-size:var(--t-sm);font-weight:var(--w-medium);box-shadow:var(--e1)}
+.ooo-hint.bad{border-color:var(--red);color:var(--red)}

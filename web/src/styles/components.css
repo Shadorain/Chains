@@ -271,6 +271,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 /* Toast: a short message at the bottom, gone after a few seconds. */
 .toast{position:fixed;left:50%;bottom:var(--s6);transform:translateX(-50%);z-index:var(--z-toast);max-width:min(560px,92vw);padding:var(--s3) var(--s5);border-radius:var(--r-2);background:var(--mark);color:var(--bg);box-shadow:var(--e2)}
 .toast[hidden]{display:none}
+.toast-act{margin-left:var(--s3)}
 
 /* Status glyphs: one family of small inline shapes, the same states and colours as the map. .dot a task (round), .dia a
    milestone (diamond), .xq an external item (square). On the map they are .b bars, .mk diamonds and .xk squares. */

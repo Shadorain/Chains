@@ -17,14 +17,23 @@ import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
 import { DOW, MONTHS, pl } from '../model/core';
+import { dayAtCells, oooDrag, pressBlock, withDrag } from './oooDrag';
 
 const SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const short = (s: string) => SHORT.format(new Date(s + 'T00:00:00Z'));
 /** "Dec 1" or "Dec 1 to Dec 5". */
 export const dayRange = (a: string, b: string) => (a === b ? short(a) : `${short(a)} to ${short(b)}`);
 /** YYYY-MM moved by k months. */
-const addMonth = (m: string, k: number) => { const [y, n] = m.split('-').map(Number); return new Date(Date.UTC(y!, n! - 1 + k, 1)).toISOString().slice(0, 7) };
+export const addMonth = (m: string, k: number) => { const [y, n] = m.split('-').map(Number); return new Date(Date.UTC(y!, n! - 1 + k, 1)).toISOString().slice(0, 7) };
 const monthLabel = (m: string) => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+/** The Team grid's day under the pointer: its header cells span the columns. */
+const teamDayAt = dayAtCells(() => [...document.querySelectorAll<HTMLElement>('#ooo-grid thead th[data-date]')]);
+
+/** While a block is dragged (#189): its new days and working days, or why it can't go there. */
+export function DragHint() {
+  const pv = oooDrag.use();
+  return pv ? <p className={'ooo-hint' + (pv.bad ? ' bad' : '')} id="ooo-hint" role="status">{pv.hint}</p> : null;
+}
 
 /** What the form edits: a new entry for a person, or an existing one. */
 interface Form { person: number; start: string; end: string; entry: OooEntry | null }
@@ -59,7 +68,7 @@ export function Ooo() {
     {me.team_id === null && data.team_id === null ? <p className="hint" id="ooo-noteam">You are not on a team yet, so only your own days show. Ask your PM to add you to a team.</p> : null}
     <CapNote data={data} meId={me.id} />
     <Remind data={data} meId={me.id} />
-    <Grid data={data} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />
+    <div className="ooo-wrap"><DragHint /><Grid data={data} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} /></div>
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
   </section>;
@@ -124,17 +133,23 @@ function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
   const [da, db] = drag ? (drag.a < drag.b ? [drag.a, drag.b] : [drag.b, drag.a]) : ['', ''];
   // Mouse only: on a touch screen the grid scrolls, and Add OOO is the way in.
   const down = (d: string) => (e: RPointerEvent) => { if (p.can_edit && e.button === 0 && e.pointerType === 'mouse') { e.preventDefault(); setDrag({ person: p.id, a: d, b: d }) } };
+  // A block being dragged (#189) is drawn at its new days, even in a month the drag turned to; one that would
+  // overlap stays put, marked.
+  const pv = oooDrag.use(), shown = withDrag(ooo, pv, p.id);
+  const whose = you ? 'your' : `${p.name}'s`;
   const cells = [];
   for (let i = 0; i < days.length; i++) {
-    const n = days[i]!, d = isoDay(n), o = ooo.find(x => x.start <= d && x.end >= d);
+    const n = days[i]!, d = isoDay(n), o = shown.find(x => x.start <= d && x.end >= d);
     if (o) {
-      const last = Math.min(dayNum(o.end)!, days[days.length - 1]!), span = last - n + 1;
+      const last = Math.min(dayNum(o.end)!, days[days.length - 1]!), span = last - n + 1, real = ooo.find(x => x.id === o.id) ?? pv!.o;
       const fh = o.kind === 'floating', what = fh ? 'Floating holiday' + (o.note ? ` (${o.note})` : '') : o.note || 'Out of office';
       const lbl = `${p.name}: ${what}, ${dayRange(o.start, o.end)}, ${pl(o.workdays, 'working day')}`, txt = <>{fh ? <Ico n="sun" /> : null}<span className="ooo-bt">{o.note || (fh ? 'Floating' : 'OOO')}</span></>;
+      const cl = (fh ? ' fl' : '') + (fh && span === 1 ? ' one' : '') + (pv?.id === o.id ? (pv.bad ? ' dragging bad' : ' dragging') : '');
       cells.push(<td key={n} colSpan={span} className="ooo-c">
-        <Tip tip={lbl}>{p.can_edit
-          ? <button className={'ooo-b' + (fh ? ' fl' : '') + (fh && span === 1 ? ' one' : '')} data-ooo={o.id} data-kind={o.kind} aria-label={lbl + '. Change or delete'} onClick={() => open({ person: p.id, start: o.start, end: o.end, entry: o })}>{txt}</button>
-          : <span className={'ooo-b ro' + (fh ? ' fl' : '') + (fh && span === 1 ? ' one' : '')} data-ooo={o.id} data-kind={o.kind} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>}</Tip>
+        <Tip tip={pv ? undefined : lbl}>{p.can_edit
+          ? <button className={'ooo-b mv' + cl} data-ooo={o.id} data-kind={o.kind} aria-label={lbl + '. Change or delete'} onPointerDown={e => pressBlock(e, real, whose, teamDayAt)} onClick={() => open({ person: p.id, start: real.start, end: real.end, entry: real })}>
+            <span className="ooo-h l" data-edge="start" aria-hidden="true"></span>{txt}<span className="ooo-h r" data-edge="end" aria-hidden="true"></span></button>
+          : <span className={'ooo-b ro' + cl} data-ooo={o.id} data-kind={o.kind} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>}</Tip>
       </td>);
       i += span - 1;
       continue;
@@ -155,7 +170,7 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
   const [person, setPerson] = useState(form.person), [start, setStart] = useState(form.start), [end, setEnd] = useState(form.end);
   const [note, setNote] = useState(form.entry?.note ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const who = ps.find(p => p.id === person)?.name ?? '', ov = overridesOf(holidayYears.use());
-  const run = async (f: () => Promise<void>) => {
+  const run = async (f: () => Promise<unknown>) => {
     setBusy(true); setErr('');
     try { await f(); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   };

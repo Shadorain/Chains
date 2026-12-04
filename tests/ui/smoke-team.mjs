@@ -22,6 +22,13 @@ async function page(who, html) {
     w.Element.prototype.scrollIntoView = () => {}; w.scrollTo = () => {}; w.scrollBy = () => {};
     w.Element.prototype.hasPointerCapture = () => false; w.Element.prototype.releasePointerCapture = () => {};
     w.PointerEvent = class extends w.MouseEvent {constructor(t, o = {}) {super(t, o); this.pointerType = o.pointerType ?? 'mouse'; this.pointerId = o.pointerId ?? 1}};
+    // jsdom lays nothing out: the Team grid's day columns get boxes 30 px wide from x = 100, so a drag can find its day.
+    const gbr = w.Element.prototype.getBoundingClientRect;
+    w.Element.prototype.getBoundingClientRect = function () {
+      if (!this.matches('#ooo-grid thead th[data-date]')) return gbr.call(this);
+      const i = [...this.parentElement.querySelectorAll('th[data-date]')].indexOf(this), left = 100 + i * 30;
+      return {left, right: left + 30, x: left, y: 0, top: 0, bottom: 20, width: 30, height: 20};
+    };
     w.fetch = (u, o) => fetch(new URL(u, origin), o);
     w.localStorage.setItem('planner.demo', who);
     w.localStorage.setItem('planner.theme', 'light');
@@ -129,6 +136,53 @@ try {
   ok(A.block(ids[MO], 'Course') && !A.block(ids[MO], 'Training'), 'changing the note saves');
   A.block(ids[MO], 'Course').click(); await settle(); $('#ooo-del').click(); await settle();
   ok(!$('#ooo-dlg') && !A.block(ids[MO], 'Course'), 'Delete removes it');
+
+  // moving and resizing a block by dragging it (#189)
+  {const x = day => 100 + days.indexOf(day) * 30 + 15, at = k => days[days.indexOf(mon) + k];
+    const mine = async () => (await api(MO, 'GET', `ooo?from=${days[0]}&to=${days.at(-1)}`)).ooo.find(o => o.note === 'Vacation');
+    const drag = async (el, from, to, end = true) => {
+      A.ptr(el, 'pointerdown', {clientX: x(from), clientY: 30}); await settle();
+      A.ptr(el, 'pointermove', {clientX: x(from) + 2, clientY: 30}); A.ptr(el, 'pointermove', {clientX: x(to), clientY: 30}); await settle();
+      if (end) {A.ptr(el, 'pointerup', {clientX: x(to), clientY: 30}); el.dispatchEvent(new A.w.MouseEvent('click', {bubbles: true, cancelable: true})); await settle()}
+    };
+    ok(!A.row(ids[PAT]).querySelector('.ooo-h') && A.block(ids[MO], 'Vacation').querySelectorAll('.ooo-h').length === 2, 'my blocks have a handle at each end; others\' have none');
+    await drag(A.block(ids[MO], 'Vacation'), mon, at(2), false);
+    ok($('#ooo-hint')?.textContent.endsWith('· 3 working days') && A.block(ids[MO], 'Vacation').closest('td').previousElementSibling?.dataset.date === at(1), 'while dragging, the block follows and a hint shows its days: ' + $('#ooo-hint')?.textContent);
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(2))}); A.block(ids[MO], 'Vacation').click(); await settle();
+    let v = await mine();
+    ok(v.start === at(2) && v.end === at(4) && !$('#ooo-dlg') && /^Moved your OOO to /.test($('#toast').textContent), 'letting go moves it two days, keeping its length, without opening the form');
+    await drag(A.block(ids[MO], 'Vacation').querySelector('.ooo-h.r'), at(4), at(3));
+    v = await mine();
+    ok(v.start === at(2) && v.end === at(3), 'dragging its right end shortens it by a day');
+    $('#toast-act').click(); await settle();
+    v = await mine();
+    ok(v.end === at(4), 'Undo in the toast puts the last day back');
+    const gap = await api(MO, 'POST', 'ooo', {start: at(7), end: at(7), note: 'Gap'}); await A.refresh();
+    await drag(A.block(ids[MO], 'Vacation'), at(2), at(6), false);
+    ok($('#ooo-hint.bad')?.textContent.startsWith('Overlaps') && A.block(ids[MO], 'Vacation').classList.contains('bad'), 'over another block of mine the hint turns red: ' + $('#ooo-hint')?.textContent);
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(6))}); await settle();
+    v = await mine();
+    ok(v.start === at(2) && /stays where it was/.test($('#toast').textContent), 'and letting go there leaves it where it was');
+    await drag(A.block(ids[MO], 'Vacation'), at(2), at(3), false);
+    A.w.dispatchEvent(new A.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); await settle();
+    ok(!$('#ooo-hint') && (await mine()).start === at(2), 'Esc cancels a drag');
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup'); A.block(ids[MO], 'Vacation').click(); await settle();
+    ok(!$('#ooo-dlg'), 'letting go after Esc doesn\'t open the block');
+    await drag(A.block(ids[MO], 'Vacation'), at(2), at(3), false);
+    A.w.dispatchEvent(new A.w.PointerEvent('pointercancel', {bubbles: true})); await settle();
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(3))}); await settle();
+    ok(!$('#ooo-hint') && (await mine()).start === at(2), 'a cancelled pointer cancels the drag, and a later release saves nothing');
+    // Pat changes it while Mo is dragging, so Mo's page still has the old rev when Mo lets go.
+    await drag(A.block(ids[MO], 'Vacation'), at(2), at(3), false);
+    await api(PAT, 'PATCH', 'ooo/' + v.id, {end: at(5), rev: (await mine()).rev});
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(3))}); await settle();
+    v = await mine();
+    ok(v.start === at(2) && v.end === at(5) && /changed this OOO just now/.test($('#toast').textContent) && !$('#toast-act'), 'a drag that hits someone else\'s change says so, offers no Undo, and keeps theirs');
+    await api(MO, 'PATCH', 'ooo/' + v.id, {end: at(4), rev: v.rev}); await A.refresh();
+    A.ptr(A.block(ids[MO], 'Vacation'), 'pointerdown', {clientX: x(at(2))}); A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(2)) + 2}); A.block(ids[MO], 'Vacation').click(); await settle();
+    ok($('#ooo-dlg'), 'a press without a drag still opens the form');
+    $('#ooo-cancel').click(); await settle();
+    await api(MO, 'DELETE', 'ooo/' + gap.id, {}); await A.refresh()}
 
   // marking a floating holiday (#149), with the form and with a right-click
   const year = days[0].slice(0, 4), fday = days[days.indexOf(mon) + 9];
