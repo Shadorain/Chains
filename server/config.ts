@@ -24,6 +24,8 @@ export const CFG = {
   sync_gap: 30,
   /** --trust-user-header: the sign-in proxy's header names each request's user; "" takes the page's X-User. */
   user_header: "",
+  /** --sign-out-url: where the page's Sign out goes (the sign-in proxy's sign-out address); "" hides it. */
+  sign_out: "",
   /** --users: lower-cased sign-in name -> display name. */
   users: new Map<string, string>(),
   /** --demo-users: user_header is the page's X-Demo-User, and only the sample people's ids are accepted. */
@@ -48,6 +50,7 @@ export interface Args {
   integrations_pull_timeout: number;
   integrations_sync_gap: number;
   trust_user_header: string;
+  sign_out_url: string;
   users: string;
   demo_users: boolean;
   admins: string;
@@ -91,6 +94,9 @@ function options(root: string): Opt[] {
       help: "Take each person's name from this header, set by a sign-in proxy (e.g. Remote-User), instead of the "
         + "name typed in the page; requests without it get 401. Only safe when nothing but that proxy can reach "
         + "the server, and the proxy replaces any copy of the header a browser sends" },
+    { flag: "--sign-out-url", key: "sign_out_url", kind: "str", def: env("PLANNER_SIGN_OUT_URL", ""),
+      help: "With --trust-user-header: the sign-in proxy's sign-out address, e.g. /oauth2/sign_out. The menu under "
+        + "your name then has Sign out, which goes there" },
     { flag: "--users", key: "users", kind: "str", def: env("PLANNER_USERS", ""),
       help: "With --trust-user-header: a JSON file of sign-in names to display names, "
         + "{\"alex@agency.mil\": \"Alex Kim\"}; anyone not in it is shown by their sign-in name" },

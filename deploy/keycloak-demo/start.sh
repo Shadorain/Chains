@@ -34,8 +34,9 @@ bind=127.0.0.1
 
 mkdir -p "$STATE/pids" "$STATE/logs" "$STATE/bin" "$STATE/data"
 
-# The name and ports are baked into Keycloak's client and oauth2-proxy's settings, so new ones start them afresh.
-setup="$host $KC_PORT $PROXY_PORT $CHAINS_PORT"
+# The name and ports are baked into Keycloak's client and oauth2-proxy's settings, so new ones start them afresh;
+# so does a changed realm.json or start.sh (a new kit version).
+setup="$host $KC_PORT $PROXY_PORT $CHAINS_PORT $(cat "$HERE/realm.json" "$0" | cksum | cut -d' ' -f1)"
 if [ -f "$STATE/setup" ] && [ "$(cat "$STATE/setup")" != "$setup" ]; then
   echo "Settings changed ($(cat "$STATE/setup") -> $setup): restarting with a fresh Keycloak..."
   "$HERE/stop.sh" >/dev/null
@@ -87,7 +88,7 @@ fi
 
 # 3. Chains, only on 127.0.0.1, taking the person from the header oauth2-proxy sets.
 chains_args=(--host 127.0.0.1 --port "$CHAINS_PORT" --data "$STATE/data"
-  --trust-user-header X-Forwarded-Email --admins admin@chains.test)
+  --trust-user-header X-Forwarded-Email --admins admin@chains.test --sign-out-url /oauth2/sign_out)
 # oauth2-proxy passes the browser's Host on, so Chains must answer to that name too.
 [ "$host" = localhost ] || chains_args+=(--allowed-hosts "$host")
 if ! running chains; then
@@ -105,7 +106,8 @@ if ! running chains; then
 fi
 wait_for "http://127.0.0.1:$CHAINS_PORT/api/health" Chains
 
-# 4. oauth2-proxy in front of Chains. Secrets go in through the environment, not the process list.
+# 4. oauth2-proxy in front of Chains. Secrets go in through the environment, not the process list. Its sign-out
+# (Chains' Sign out) also ends the Keycloak session, through the back-end logout address with the person's ID token.
 if ! running oauth2-proxy; then
   free_port "$PROXY_PORT" oauth2-proxy PROXY_PORT
   [ -f "$STATE/cookie-secret" ] || head -c 24 /dev/urandom | base64 >"$STATE/cookie-secret"
@@ -124,7 +126,7 @@ if ! running oauth2-proxy; then
     --allowed-group=chains-users \
     --cookie-secure=false \
     --skip-provider-button \
-    --whitelist-domain="$host:$KC_PORT" \
+    --backend-logout-url="http://$host:$KC_PORT/realms/chains/protocol/openid-connect/logout?id_token_hint={id_token}" \
     >"$STATE/logs/oauth2-proxy.log" 2>&1 &
   echo $! >"$STATE/pids/oauth2-proxy.pid"
 fi

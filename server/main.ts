@@ -125,6 +125,11 @@ async function main(): Promise<void> {
   const admins = a.admins.split(",").map(x => lower(strip(x))).filter(x => x);
   if (admins.length && !CFG.user_header) exit("--admins names people by their sign-in id, so it needs --trust-user-header (or --demo-users).");
   CFG.admins = new Set(admins);
+  const out = strip(a.sign_out_url);
+  if (out && !hdr) exit("--sign-out-url signs people out of the sign-in proxy, so it needs --trust-user-header too.");
+  // A path on this site or an http(s) address: the page puts it in a link, so nothing like javascript: gets through.
+  if (out && !/^(\/(?!\/)|https?:\/\/)/i.test(out)) exit(`--sign-out-url needs a path such as /oauth2/sign_out or an http(s) address, not ${repr(out)}.`);
+  CFG.sign_out = out;
   if (a.users) {
     if (!hdr) exit("--users maps sign-in names to display names, so it needs --trust-user-header too.");
     let names: unknown;

@@ -25,7 +25,7 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
     const base = { ok: true, version: VERSION, timezone: CFG.timezone, today: today(CFG.timezone) };
     // The page shows this name, read only, instead of the one typed in Your name.
     if (!CFG.user_header) return [base, 200];
-    if (!CFG.demo) return [{ ...base, signin: true, user: who }, 200];
+    if (!CFG.demo) return [{ ...base, signin: true, user: who, ...(CFG.sign_out ? { sign_out: CFG.sign_out } : {}) }, 200];
     // Demo sign-in: the page builds its switcher from this list.
     const seeded = con.query("SELECT step, ts FROM demo_seed ORDER BY rowid").all();
     return [{ ...base, signin: true, user: who, demo: { team: DEMO_TEAM, people: DEMO_PEOPLE, seeded } }, 200];

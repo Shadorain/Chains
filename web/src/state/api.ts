@@ -34,7 +34,7 @@ export interface PlanDoc extends PlanMeta { data: unknown }
 export interface Saved { rev: number; updated?: number; unchanged?: boolean }
 
 export const db = {
-  async health() { return api<{ ok: boolean; version?: string; signin?: boolean; user?: string | null; demo?: { team: string; people: DemoPerson[] } }>('GET', '/api/health') },
+  async health() { return api<{ ok: boolean; version?: string; signin?: boolean; user?: string | null; sign_out?: string; demo?: { team: string; people: DemoPerson[] } }>('GET', '/api/health') },
   list: (arch?: boolean) => api<PlanMeta[]>('GET', '/api/plans' + (arch ? '?archived=1' : '')),
   get: (id: string) => api<PlanDoc>('GET', '/api/plans/' + encodeURIComponent(id)),
   create: (name: string | null, data: Plan | null, copyFrom?: string) => api<PlanDoc>('POST', '/api/plans', { name, data, copy_from: copyFrom }),

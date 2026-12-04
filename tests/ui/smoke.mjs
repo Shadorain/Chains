@@ -1595,15 +1595,16 @@ try {
   // the server's health once, at load (no Store.db.init global), so a second page loads with health saying so.
   {let ld2; const dom2 = new JSDOM(html, {url: base, runScripts: 'dangerously', resources: 'usable', pretendToBeVisual: true, beforeParse(w2) {
       w2.ResizeObserver = class {observe() {} unobserve() {} disconnect() {}}; w2.Element.prototype.scrollIntoView = () => {}; w2.scrollTo = () => {};
-      w2.fetch = (u, o) => String(u).endsWith('api/health') ? Promise.resolve(new Response(JSON.stringify({ok: true, version: 'x', signin: true, user: 'Alex Kim'}), {status: 200})) : fetch(new URL(u, base), o);
+      w2.fetch = (u, o) => String(u).endsWith('api/health') ? Promise.resolve(new Response(JSON.stringify({ok: true, version: 'x', signin: true, user: 'Alex Kim', sign_out: '/oauth2/sign_out'}), {status: 200})) : fetch(new URL(u, base), o);
       w2.localStorage.setItem('planner.user', 'Smoke test'); ld2 = new Promise(r => w2.addEventListener('load', r))}});
     const w2 = dom2.window, $2 = s => w2.document.querySelector(s); await ld2; await sleep(1500);
     $2('#acct-btn').click(); await sleep(50);
     $2('#me').focus(); $2('#me').dispatchEvent(new w2.Event('change', {bubbles: true}));
     ok($2('#me').readOnly && $2('#me').value === 'Alex Kim' && $2('#me-n').textContent === 'Alex Kim' && $2('#avi').textContent === 'AK' && $2('#acct-btn').getAttribute('aria-label').startsWith('Signed in as Alex Kim') && $2('#me-h').textContent.includes('sign-in') && w2.localStorage.getItem('planner.user') === 'Smoke test', 'signed in through a proxy, Your name shows the sign-in name read only and leaves the typed one alone');
+    ok($2('#acct-out')?.getAttribute('href') === '/oauth2/sign_out' && $2('#acct-out').textContent === 'Sign out', 'with --sign-out-url the account menu has Sign out, going to the proxy');
     w2.close();
     $('#acct-btn').click(); await sleep(50);
-    ok(!$('#me').readOnly && $('#me').value === 'Smoke test' && !$('#me-h').textContent.includes('sign-in'), 'without a sign-in proxy Your name is typed as before');
+    ok(!$('#me').readOnly && $('#me').value === 'Smoke test' && !$('#me-h').textContent.includes('sign-in') && !$('#acct-out'), 'without a sign-in proxy Your name is typed as before');
     pclick($('#tal')); await sleep(30)}
 } catch (e) {
   console.log('FAIL crashed: ' + (e.stack || e)); fails++;
