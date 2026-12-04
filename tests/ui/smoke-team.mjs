@@ -104,6 +104,20 @@ try {
   // adding with the form
   $('#ooo-add').click(); await sleep(200);
   ok($('#ooo-dlg') && !$('#ooo-who'), 'Add OOO opens a form; a member adds only their own');
+  // pop-ups opened from a dialog sit over it (#160): the date picker takes the dialog's layer, a picked day fills the
+  // field and leaves the dialog open, and Esc closes the picker before the dialog
+  const calBtn = () => $('#ooo-start').parentElement.querySelector('.datef-b[aria-label^="Choose date"]');
+  const esc = P => (P.d.activeElement ?? P.d.body).dispatchEvent(new P.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true}));
+  calBtn().click(); await sleep(200);
+  const d15 = $$('.dcal td[data-date]').find(td => td.dataset.date.endsWith('-15'))?.dataset.date;
+  ok($('.dcal')?.classList.contains('indlg') && !$('.menu:not(.indlg)'), 'the First day picker opens on the layer over the dialog');
+  $(`.dcal td[data-date="${d15}"]`).click(); await sleep(200);
+  ok($('#ooo-start').value === d15 && !$('.dcal') && $('#ooo-dlg'), 'picking a day fills First day and keeps the dialog open');
+  calBtn().click(); await sleep(200); esc(A); await sleep(200);
+  ok(!$('.dcal') && $('#ooo-dlg'), 'Esc closes the picker first, leaving the dialog open');
+  esc(A); await sleep(200);
+  ok(!$('#ooo-dlg'), 'a second Esc closes the dialog');
+  $('#ooo-add').click(); await sleep(200);
   A.commit($('#ooo-start'), mon); A.commit($('#ooo-end'), wed); A.typeTo($('#ooo-note'), 'Vacation'); await sleep(50);
   ok($('#ooo-days').textContent.startsWith('3 working days'), 'the form counts working days: ' + $('#ooo-days').textContent);
   $('#ooo-save').click(); await sleep(600);
@@ -132,6 +146,9 @@ try {
   const B = await page(PAT, html);
   B.$('#cal-btn').click(); await sleep(200); B.$('#cal-next').click(); await sleep(250); B.$('#cal-next').click(); await sleep(400);
   ok(B.block(ids[MO], 'Vacation') && B.$$('#ooo-grid tr.can').length === 4, 'the PM sees Mo\'s OOO and can change anyone\'s in the team');
+  B.$('#ooo-add').click(); await sleep(200); B.$('#ooo-who').click(); await sleep(60);
+  ok(B.$('.sel-m')?.classList.contains('indlg'), 'the Who list in Add OOO opens over the dialog too');
+  esc(B); await sleep(200); esc(B); await sleep(200);
   B.block(ids[MO], 'Vacation').click(); await sleep(200);
   B.typeTo(B.$('#ooo-note'), 'Out sick'); B.$('#ooo-save').click(); await sleep(600);
   await A.refresh();
