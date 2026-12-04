@@ -239,7 +239,7 @@ those semantics.
   month changes, and `overridesOf()` feeds the same `holidays()` and
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
-- **Sprints and capacity** (#105, decision 68; `server/sprints.ts`,
+- **Sprints and capacity** (#105, decision 67; `server/sprints.ts`,
   `web/src/state/sprints.ts`, `surfaces/Capacity.tsx`): `sprints(id,
   team_id, name, start, end, ext_id, board_id, created, updated, rev)` and
   `capacity(sprint_id, person_id, planned_sp, completed_sp, ext_id,
