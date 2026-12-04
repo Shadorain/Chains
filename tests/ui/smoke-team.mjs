@@ -66,6 +66,8 @@ try {
   const html = await (await fetch(origin)).text();
   const ids = Object.fromEntries((await api(MO, 'GET', 'people')).map(p => [p.login, p.id]));
   const today = (await api(MO, 'GET', 'health')).today;
+  // Sam's sample floating day (#149) is this year's unless the seed fell in last year.
+  const samLeft = (await api(PAT, 'GET', 'ooo')).floating.people.find(p => p.person_id === ids[SAM]).left;
   const A = await page(MO, html);
   const {$, $$} = A;
 
@@ -160,7 +162,7 @@ try {
   B.$('#cal-btn').click(); await sleep(200); B.$('#cal-next').click(); await sleep(250); B.$('#cal-next').click(); await sleep(400);
   ok(B.block(ids[MO], 'Vacation') && B.$$('#ooo-grid tr.can').length === 4, 'the PM sees Mo\'s OOO and can change anyone\'s in the team');
   ok(B.$$('#ooo-grid .ooo-fl').length === 4 && B.block(ids[MO], 'Floating'), 'the PM sees everyone\'s floating holidays left, and Mo\'s floating day');
-  ok(today.slice(5) >= '11-01' ? /Still to use by Dec 31: Ada Admin \(2\), Mo Member \(2\), Sam Member \(1\)\.$/.test(B.$('#fl-remind')?.textContent) : !B.$('#fl-remind'),
+  ok(today.slice(5) >= '11-01' ? B.$('#fl-remind')?.textContent.endsWith(`Still to use by Dec 31: Ada Admin (2), Mo Member (2)${samLeft ? `, Sam Member (${samLeft})` : ''}.`) : !B.$('#fl-remind'),
     'from 1 November the PM sees who on the team still has days: ' + B.$('#fl-remind')?.textContent);
   B.block(ids[MO], 'Vacation').click(); await sleep(200);
   B.typeTo(B.$('#ooo-note'), 'Out sick'); B.$('#ooo-save').click(); await sleep(600);

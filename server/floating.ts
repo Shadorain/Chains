@@ -95,6 +95,8 @@ export function routeFloating(method: string, p: string[], b: Dict, con: Databas
     const person = Number.isInteger(Number(p[2])) ? personById(con, Number(p[2])) : null;
     if (!person) return err(404, "Person not found");
     if (!can(me, "team", { team_id: person.team_id })) return err(403, "Only an admin or the person's PM can change their floating holidays");
+    // As for People & teams: only an admin changes an admin.
+    if (person.role === "admin" && me.role !== "admin") return err(403, "Only an admin can change an admin's floating holidays");
     if (n !== null && (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > MAX)) return bad();
     if (n !== person.floating_allowance) {
       con.query("UPDATE people SET floating_allowance=?, rev=rev+1 WHERE id=?").run(n, person.id);

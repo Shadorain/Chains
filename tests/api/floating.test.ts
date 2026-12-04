@@ -58,6 +58,8 @@ describe("FloatingTest", () => {
     async test_2_a_pm_or_admin_sets_one_persons_allowance() {
       expect(await refused(MO, "PUT", `/api/floating/people/${id[MO]}`, { allowance: 9 }, 403)).toContain("PM");
       await refused(SAM, "PUT", `/api/floating/people/${id[MO]}`, { allowance: 9 }, 403);
+      // only an admin changes an admin's
+      expect(await refused(PAT, "PUT", `/api/floating/people/${id[ADA]}`, { allowance: 9 }, 403)).toBe("Only an admin can change an admin's floating holidays");
       const b = await as(PAT, "PUT", `/api/floating/people/${id[MO]}`, { allowance: 1 });
       expect([b.allowance, b.own]).toEqual([1, true]);
       expect((await bal(PAT, 2030))[MO]).toEqual([1, 0, 1]);
@@ -95,6 +97,12 @@ describe("FloatingTest", () => {
       expect([p.kind, (await bal(MO, 2030))[MO]]).toEqual(["floating", [2, 2, 0]]);
       const log = (await as(ADA, "GET", "/api/team/history?limit=1"))[0].summary;
       expect(log).toBe("Mo Member changed their floating holiday from Feb 4 to 8, 2030 to Feb 4, 2030");
+      // With none left, a note change on a floating day still saves; it uses no more days.
+      await as(PAT, "PUT", `/api/floating/people/${id[MO]}`, { allowance: 1 });
+      const n = await as(MO, "PATCH", `/api/ooo/${p.id}`, { note: "Errands", rev: p.rev });
+      expect([n.note, n.kind]).toEqual(["Errands", "floating"]);
+      await refused(MO, "PATCH", `/api/ooo/${p.id}`, { start: "2030-02-05", end: "2030-02-05", rev: n.rev }, 400);
+      await as(PAT, "PUT", `/api/floating/people/${id[MO]}`, { allowance: 2 });
     },
 
     async test_4_the_balance_starts_again_each_year() {

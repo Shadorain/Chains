@@ -88,7 +88,7 @@ function floatingView(con: Database, me: Person, ps: Person[], year: number, day
   const left = day.slice(5) >= "11-01" ? mine.map(x => balance(con, x, thisYear)).filter(x => x.left > 0) : [];
   return {
     year, default: defaultAllowance(con), can_set_default: me.role === "admin",
-    people: mine.map(x => ({ ...balance(con, x, year), can_set: can(me, "team", { team_id: x.team_id }) })),
+    people: mine.map(x => ({ ...balance(con, x, year), can_set: can(me, "team", { team_id: x.team_id }) && (x.role !== "admin" || me.role === "admin") })),
     reminder: left.length ? { year: thisYear, by: `${thisYear}-12-31`, people: left.map(x => ({ person_id: x.person_id, name: x.name, left: x.left })) } : null,
   };
 }
@@ -165,7 +165,8 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
   if (Array.isArray(f)) return f;
   const lo = f.start < r.start ? f.start : r.start, hi = f.end > r.end ? f.end : r.end, before = availableIn(con, person, lo, hi);
   if (f.start !== r.start || f.end !== r.end || f.note !== r.note || f.kind !== r.kind) {
-    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? (f.kind === "floating" ? overAllowance(con, person, f.start, f.end, r.id) : null);
+    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? (f.kind === "floating" && (r.kind !== "floating" || f.start !== r.start || f.end !== r.end)
+      ? overAllowance(con, person, f.start, f.end, r.id) : null);
     if (clash) return clash;
     con.query('UPDATE ooo SET start=?, "end"=?, note=?, kind=?, updated=?, rev=rev+1 WHERE id=?').run(f.start, f.end, f.note, f.kind, ts, r.id);
     logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(r, person), oooRec(oooById(con, r.id)!, person), ts);

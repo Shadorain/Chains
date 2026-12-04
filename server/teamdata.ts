@@ -84,8 +84,9 @@ export function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   for (const o of list(td.ooo)) {
     const pid = personId(o.login), start = day(o.start), end = day(o.end), note = typeof o.note === "string" ? head(strip(o.note), 80) : "";
     if (pid === null || !start || !end || end < start) { skipped++; continue }
-    const kind = o.kind === "floating" ? "floating" : "ooo";
     const same = con.query('SELECT id, note, kind FROM ooo WHERE person_id=? AND start=? AND "end"=?').get(pid, start, end) as { id: number; note: string; kind: string } | null;
+    // An older file has no types: an entry here keeps its own, a new one is plain OOO.
+    const kind = o.kind === "floating" || o.kind === "ooo" ? o.kind : same?.kind ?? "ooo";
     if (same) {
       if (same.note !== note || same.kind !== kind) { con.query("UPDATE ooo SET note=?, kind=?, updated=?, rev=rev+1 WHERE id=?").run(note, kind, ts, same.id); bump("ooo", false) }
       continue;

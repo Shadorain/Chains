@@ -100,6 +100,17 @@ describe("TeamDataTest", () => {
       expect([s.summary, s.skipped]).toEqual(["Nothing new; 2 skipped", 2]);
     },
 
+    async test_3a_an_older_file_keeps_floating_days() {
+      // A file from before #149 has no `kind`: entries here keep theirs, new ones are plain OOO.
+      const old = structuredClone(file.team_data);
+      for (const o of old.ooo) delete o.kind;
+      old.ooo.push({ login: MO, start: "2027-04-05", end: "2027-04-05", note: "" });
+      const r = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { ooo: old.ooo } }));
+      expect(r.ooo.added).toBe(1);
+      const kinds = (await ok(onFresh(MO, "GET", "/api/ooo?from=2027-03-01&to=2027-04-30"))).ooo.map((o: Json) => [o.start, o.kind]);
+      expect(kinds).toEqual([["2027-03-02", "floating"], ["2027-04-05", "ooo"]]);
+    },
+
     async test_3b_kept_flags_follow_the_file() {
       // Keep anyway on a flagged row here, then a file without it takes it back; one with it sets it again
       const team = (await ok(onFresh(ROOT, "GET", "/api/teams")))[0].id;

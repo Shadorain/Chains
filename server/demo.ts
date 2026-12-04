@@ -1,7 +1,8 @@
 // Demo sign-in (--demo-users): sample people the page can switch between, and the sample data they share. Only used
 // when the setting is on; without it nothing here runs and the X-Demo-User header is ignored.
 import type { Database } from "bun:sqlite";
-import { dayNum, isoDay, today, weekday } from "../shared/dates";
+import { dayNum, isWorkday, isoDay, today, weekday } from "../shared/dates";
+import { teamHolidays } from "./holidays";
 import { CFG } from "./config";
 import { now } from "./py";
 
@@ -85,7 +86,12 @@ const STEPS: SeedStep[] = [
   } },
   // Floating holidays (#149): 2 a year for everyone, and Sam took one in Sprint 8 (when that was this year).
   { key: "floating", run: con => {
-    const ts = now(), t = dayNum(today(CFG.timezone))!, day = isoDay(t - weekday(t) - 14 + 3);
+    const ts = now(), t = dayNum(today(CFG.timezone))!;
+    // Thursday two weeks back, or the working day before it when that is a holiday.
+    let n = t - weekday(t) - 14 + 3;
+    const hol = teamHolidays(con, isoDay(n - 14), isoDay(n));
+    while (!isWorkday(isoDay(n), hol)) n--;
+    const day = isoDay(n);
     con.query("INSERT INTO team_settings(key, value) VALUES ('floating_default', '2') ON CONFLICT(key) DO NOTHING").run();
     if (day.slice(0, 4) !== isoDay(t).slice(0, 4)) return;
     con.query(`INSERT INTO ooo(person_id, start, "end", note, kind, created_by, created, updated) SELECT id, ?, ?, '', 'floating', id, ?, ? FROM people p
