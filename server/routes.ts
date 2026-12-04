@@ -83,14 +83,15 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
         return [{ rev: nrev, updated: ts, changes: n }, 200];
       }
       if (method === "PATCH") {
+        // Check everything before the first write: a refused field must not leave the others half applied.
+        const t = Object.hasOwn(b, "team") ? planTeamArg(con, b.team, me, r.team_id) : null;
+        if (Array.isArray(t)) return t;
         if (Object.hasOwn(b, "archived")) {
           if (typeof b.archived !== "boolean") return err(400, "archived must be true or false");
           con.query("UPDATE plans SET archived=? WHERE id=?").run(b.archived ? 1 : 0, pid);
           logChange(con, [pid, r.rev, now(), user, "plan", "plan", r.name, b.archived ? "Archived" : "Restored from archive", "", ""]);
         }
-        if (Object.hasOwn(b, "team")) {
-          const t = planTeamArg(con, b.team);
-          if (Array.isArray(t)) return t;
+        if (t) {
           if (t.team !== r.team_id) {
             const old = r.team_id === null ? "" : (con.query("SELECT name FROM teams WHERE id=?").get(r.team_id) as { name: string } | null)?.name ?? "";
             con.query("UPDATE plans SET team_id=? WHERE id=?").run(t.team, pid);

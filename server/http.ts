@@ -3,7 +3,7 @@
 import type { Server } from "bun";
 import { CFG, MAX_BODY, VERSION, WRITE_METHODS } from "./config";
 import { tx } from "./db";
-import { display, signIn } from "./people";
+import { display, personById, signIn } from "./people";
 import type { Person } from "./access";
 import { routeInt } from "./integrations/routes";
 import { dumps, head, isDict, loads, lower, lstripChars, parseQs, pyInt, strftime, strip, unquote, urlparse, ValueErr, type Dict } from "./py";
@@ -192,7 +192,8 @@ export function makeHandler(files: StaticFiles) {
         const ip = server.requestIP(req)?.address ?? "";
         res = await routeInt(method, parts.slice(1), b, user ?? "", ip.startsWith("::ffff:") ? ip.slice(7) : ip, req.headers.get("x-admin-token") ?? "");
       } else {
-        res = tx(con => route(method, parts.slice(1), q, b, con, user, me));
+        // The person again inside the transaction, so a role or team changed since the lookup above counts at once.
+        res = tx(con => route(method, parts.slice(1), q, b, con, user, me && personById(con, me.id)));
       }
     } catch (e) {
       // A stored blob that doesn't parse is json.loads's ValueError in the original server.

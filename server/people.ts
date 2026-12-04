@@ -3,7 +3,7 @@
 // first shared team data (#135): each row has a rev, a stale update gets 409 with the current row, and every change
 // is logged in team_changes in the request's transaction.
 import type { Database } from "bun:sqlite";
-import { can, isListedAdmin, ROLES, type Person, type Role } from "./access";
+import { can, canSetPlanTeam, isListedAdmin, ROLES, type Person, type Role } from "./access";
 import { lastChangedBy, logTeamChange, routeChanges } from "./changes";
 import { CFG } from "./config";
 import { head, lower, now, strip, type Dict } from "./py";
@@ -99,11 +99,13 @@ function teamArg(con: Database, v: unknown): number | null | Reply {
   return teamById(con, v) ? v : err(404, "Team not found");
 }
 
-/** Set a plan's optional team (PATCH /api/plans/<id> {"team": id or null}). Returns an error reply or the team's name. */
-export function planTeamArg(con: Database, v: unknown): { team: number | null; name: string } | Reply {
-  if (!CFG.user_header) return err(400, "Plan teams need a sign-in proxy (--trust-user-header)");
+/** Set a plan's optional team (PATCH /api/plans/<id> {"team": id or null}), now `from`. Returns an error reply or the
+ * team's name. */
+export function planTeamArg(con: Database, v: unknown, me: Person | null, from: number | null): { team: number | null; name: string } | Reply {
+  if (!CFG.user_header || !me) return err(400, "Plan teams need a sign-in proxy (--trust-user-header)");
   const t = teamArg(con, v);
   if (Array.isArray(t)) return t;
+  if (t !== from && !canSetPlanTeam(me, from, t)) return err(403, "Only an admin, or the PM of both teams, can move a plan to another team");
   return { team: t, name: t === null ? "" : teamById(con, t)!.name };
 }
 
@@ -142,10 +144,10 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
   if (p[0] === "teams") {
     const t = Number.isInteger(id) ? teamById(con, id) : null;
     if (!t) return err(404, "Team not found");
-    const conflict = method === "PATCH" || method === "DELETE" ? stale(con, b, "team", t.rev, t.id, () => teamJson(con, me, t)) : null;
-    if (conflict) return conflict;
     if (method === "PATCH") {
       if (!can(me, "team", { team_id: t.id })) return err(403, NOT_ALLOWED);
+      const conflict = stale(con, b, "team", t.rev, t.id, () => teamJson(con, me, t));
+      if (conflict) return conflict;
       if (Object.hasOwn(b, "name")) {
         const name = nameArg(b.name, "Team name", false);
         if (typeof name !== "string") return name;
@@ -159,6 +161,8 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
     }
     if (method === "DELETE") {
       if (!can(me, "admin", { team_id: t.id })) return err(403, "Only an admin can delete a team");
+      const conflict = stale(con, b, "team", t.rev, t.id, () => teamJson(con, me, t));
+      if (conflict) return conflict;
       // Its people are left with no team, each logged as a change of their own; its plans too (ON DELETE SET NULL).
       const ts = now();
       for (const x of con.query("SELECT * FROM people WHERE team_id=?").all(t.id) as Person[]) {
@@ -173,9 +177,9 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
   if (p[0] === "people" && method === "PATCH") {
     const x = Number.isInteger(id) ? personById(con, id) : null;
     if (!x) return err(404, "Person not found");
-    const conflict = stale(con, b, "person", x.rev, x.id, () => personJson(me, x));
-    if (conflict) return conflict;
+    // Permission first, then the revision: someone who may not change this gets 403, never someone else's record.
     const allowed = personCan(me, x);
+    if (!allowed.length) return err(403, NOT_ALLOWED);
     const set: Dict = {};
     if (Object.hasOwn(b, "name")) {
       if (!allowed.includes("name")) return err(403, "Only an admin, the team's PM or the person themselves can change a name");
@@ -199,6 +203,8 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
       }
       set.role = role;
     }
+    const conflict = stale(con, b, "person", x.rev, x.id, () => personJson(me, x));
+    if (conflict) return conflict;
     const keys = Object.keys(set).filter(k => set[k] !== x[k as keyof Person]);
     if (keys.length) {
       con.query(`UPDATE people SET ${keys.map(k => k + "=?").join(",")}, rev=rev+1 WHERE id=?`).run(...keys.map(k => set[k] as string | number | null), x.id);
