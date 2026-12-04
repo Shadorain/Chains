@@ -66,6 +66,13 @@ describe("SharedTeamDataTest", () => {
       expect([tc, tr.current.name, tr.updated_by]).toEqual([409, "Data", "Pat Manager"]);
       const [dc] = await call(ADA, "DELETE", `/api/teams/${dp}`, { rev: t.rev - 1 });
       expect(dc).toBe(409);
+      // someone who may not change the record gets 403 even with a stale rev, never the record behind a 409
+      for (const [who, method, path, body] of [[SAM, "PATCH", `/api/people/${mo.id}`, { name: "X", rev: mo.rev }],
+        [MO, "PATCH", `/api/people/${id[PAT]}`, { rev: 0 }], [SAM, "PATCH", `/api/teams/${dp}`, { name: "X", rev: t.rev - 1 }],
+        [PAT, "DELETE", `/api/teams/${dp}`, { rev: t.rev - 1 }]] as [string, string, string, Json][]) {
+        const [c, r] = await call(who, method, path, body);
+        expect([who, path, c, r.current]).toEqual([who, path, 403, undefined]);
+      }
       expect(await seq()).toBe(s); // nothing logged for refused saves
       // the current rev saves; no rev at all saves too (scripts)
       await as(ADA, "PATCH", `/api/people/${mo.id}`, { name: "Mo B", rev: mo.rev + 1 });

@@ -169,6 +169,13 @@ try {
   sw().click(); await sleep(700); await A.refresh();
   ok($(`#ooo-grid thead th[data-date="${xmas}"]`).classList.contains('hol'), 'turned back on, Christmas shows again');
   C.close();
+  // an admin's team pick doesn't stay with the next person signed in
+  await api('ada@demo.example', 'POST', 'teams', {name: 'Web'});
+  await A.pick($('#demo-as'), 'ada@demo.example'); await sleep(400);
+  await A.pick($('#cal-team'), String((await api('ada@demo.example', 'GET', 'teams')).find(t => t.name === 'Web').id));
+  ok($$('#ooo-grid tbody tr').length === 0, 'an admin can look at another team\'s calendar');
+  await A.pick($('#demo-as'), MO); await sleep(400);
+  ok($$('#ooo-grid tbody tr').length === 4 && !/Couldn't load/.test($('#toast').textContent), 'switching person goes back to their own team');
 
   // picking a plan switches back
   $('#plans [data-plan]').click(); await sleep(500);

@@ -1,7 +1,6 @@
 // The Calendar's OOO (#103), shared team data behind a sign-in only. Loaded for the month shown whenever the people
 // lists load (on sign-in, on a demo switch, and when the team change counter moves, #135), so it is live the same
 // way; null without a sign-in. What each person may change comes from the server (`can_edit`), which enforces it.
-import { todayIso } from '../model/core';
 import { api, ApiError } from './api';
 import { cell } from './cell';
 import { toast } from './store';
@@ -12,8 +11,9 @@ export interface OooEntry { id: number; person_id: number; start: string; end: s
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
 export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[] }
 
-/** The month shown (YYYY-MM) and, for an admin, the team picked; undefined: their own. */
-export const calPick = cell<{ month: string; team?: number | null }>({ month: todayIso().slice(0, 7) });
+/** The month shown (YYYY-MM; '' until the server says what today is) and, for an admin, the team picked; undefined:
+ * their own. */
+export const calPick = cell<{ month: string; team?: number | null }>({ month: '' });
 export const calendar = cell<CalData | null>(null);
 
 const monthEnd = (m: string) => `${m}-${String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
@@ -23,12 +23,24 @@ let asked = 0;
 export async function loadOoo(): Promise<void> {
   const n = ++asked, me = people.get(), { month, team } = calPick.get();
   if (!me) { calendar.set(null); return }
+  if (!month) {
+    // Start on the server's this month (its time zone decides today), which loads it.
+    const r = await api<CalData>('GET', '/api/ooo');
+    if (n === asked) calPick.set({ ...calPick.get(), month: r.today.slice(0, 7) });
+    return;
+  }
   const t = team === undefined || team === null ? '' : '&team=' + team;
   const r = await api<CalData>('GET', `/api/ooo?from=${month}-01&to=${monthEnd(month)}${t}`);
   if (n === asked) calendar.set(r);
 }
 const reload = () => { loadOoo().catch((e: Error) => toast('Couldn\'t load the calendar: ' + e.message)) };
-people.subscribe(reload);
+// Someone else signed in (a demo switch): an admin's team pick isn't theirs to keep.
+let who: number | null = null;
+people.subscribe(() => {
+  const id = people.get()?.me.id ?? null;
+  if (id !== who) { who = id; if (calPick.get().team !== undefined) { calPick.set({ month: calPick.get().month }); return } }
+  reload();
+});
 calPick.subscribe(reload);
 
 /** Show another month or (admins) team. */

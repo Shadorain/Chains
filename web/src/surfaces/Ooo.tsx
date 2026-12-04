@@ -75,7 +75,7 @@ function Grid({ data, drag, setDrag, open, meId }: { data: CalData; drag: { pers
       <thead><tr>
         <th scope="col" className="ooo-who">Person</th>
         {days.map(n => {
-          const d = isoDay(n), name = hol.get(d), lbl = `${DOW[weekday(n)]} ${+d.slice(8)}${name ? ', ' + name : ''}`;
+          const d = isoDay(n), name = hol.get(d), lbl = `${DOW[weekday(n)]} ${+d.slice(8)}${d === data.today ? ', today' : ''}${name ? ', ' + name : ''}`;
           const th = <th key={n} scope="col" className={cls(n)} data-date={d} aria-label={lbl}><span className="ooo-dw">{DOW[weekday(n)]![0]}</span><span className="ooo-dn">{+d.slice(8)}</span></th>;
           return name ? <Tip key={n} tip={name}>{th}</Tip> : th;
         })}

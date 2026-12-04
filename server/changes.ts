@@ -82,7 +82,10 @@ const latest = (con: Database) => (con.query("SELECT COALESCE(MAX(seq), 0) n FRO
 
 function visible(me: Person, r: ChangeRow): boolean {
   if (KINDS[r.kind]?.directory) return true;
-  return canSee(me, { team_id: r.team_id, person_id: r.person_id }) || (r.before !== null && canSee(me, { team_id: (loads(r.before) as Dict).team_id as number | null }));
+  const before = r.before === null ? null : loads(r.before) as Dict, after = r.after === null ? null : loads(r.after) as Dict;
+  // A record that belongs to someone (their OOO) is theirs to see changed, whoever changed it.
+  if ((after ?? before)?.person_id === me.id) return true;
+  return canSee(me, { team_id: r.team_id, person_id: r.person_id }) || (before !== null && canSee(me, { team_id: before.team_id as number | null }));
 }
 
 /** /api/team/changes and /api/team/history. null for any other path. names: person id to display name. */
