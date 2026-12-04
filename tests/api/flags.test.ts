@@ -169,6 +169,37 @@ describe("SeparateServerTest", () => {
         expect([args, r.code]).not.toEqual([args, 0]);
       }
     }),
+
+    test_timezone_decides_today: withTmp(async (tmp) => {
+      const dayIn = (tz: string) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+      // UTC+14 and UTC-11 are 25 hours apart, so their dates always differ.
+      for (const [args, env, tz] of [
+        [["--timezone", "Pacific/Kiritimati"], {}, "Pacific/Kiritimati"],
+        [[], { PLANNER_TZ: "Pacific/Pago_Pago" }, "Pacific/Pago_Pago"],
+        [["--timezone", "Pacific/Kiritimati"], { PLANNER_TZ: "Pacific/Pago_Pago" }, "Pacific/Kiritimati"],
+        [[], { PLANNER_TZ: "", TZ: "Asia/Tokyo" }, "Asia/Tokyo"], // default: the machine's zone
+        [["--timezone", "utc"], {}, "UTC"], // reported by its canonical name
+      ] as [string[], Record<string, string>, string][]) {
+        const srv = await startServer(join(tmp, tz.replace("/", "-")), args, env);
+        try {
+          const before = dayIn(tz);
+          const [code, h] = await request(srv.port, "GET", "/api/health");
+          expect([code, h.timezone]).toEqual([200, tz]);
+          expect([before, dayIn(tz)]).toContain(h.today); // a midnight may pass between the two reads
+        } finally {
+          await stopServer(srv);
+        }
+      }
+      expect(dayIn("Pacific/Kiritimati")).not.toBe(dayIn("Pacific/Pago_Pago"));
+    }),
+
+    test_unknown_timezone_refuses_to_start: withTmp(async (tmp) => {
+      for (const [args, env] of [[["--timezone", "Mars/Olympus"], {}], [[], { PLANNER_TZ: "EST5EDT-nope" }]] as [string[], Record<string, string>][]) {
+        const r = await runServer(["--port", String(freePort()), "--data", tmp, ...args], env);
+        expect(r.code).toBe(2);
+        expect(r.stderr).toContain("argument --timezone: unknown time zone");
+      }
+    }),
   }, test.concurrent);
 });
 

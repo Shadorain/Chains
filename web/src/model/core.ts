@@ -2,6 +2,7 @@
 // test/golden.test.ts runs the classic core.js beside this module and asserts both give the same results.
 import type { Item, ItemType, Link, LinkType, Nudge, Plan, Release } from './types';
 import { PAL } from '../styles/palette';
+import { isoDay, today, ymdNum } from '../../../shared/dates';
 
 let uid = Date.now() % 1e6;
 export const nid = () => 'i' + (uid++).toString(36) + Math.random().toString(36).slice(2, 5);
@@ -19,10 +20,11 @@ export const tag = (l: Link) => l.type + lagTxt(l) + (l.st === 'blocked' ? ' blo
 export const clampLag = (v: unknown) => { const n = Math.round(+(v as number)); return Number.isFinite(n) ? Math.max(-9, Math.min(9, n)) : 0 };
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
 export const okd = (v: unknown) => ISO.test(String(v ?? '')) ? String(v) : '';
-/** A YYYY-MM-DD date as a day number (days since 1970-01-01, UTC); null when it isn't one. */
-export const dn = (v: unknown): number | null => { if (!ISO.test(String(v ?? ''))) return null; const [y, m, d] = String(v).split('-').map(Number) as [number, number, number]; return Math.round(Date.UTC(y, m - 1, d) / 864e5) };
-export const iso = (n: number) => new Date(n * 864e5).toISOString().slice(0, 10);
-export const todayIso = () => { const d = new Date(); return iso(Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5)) };
+/** A YYYY-MM-DD date as a day number (days since 1970-01-01, UTC); null when it isn't one. Feb 31 rolls over, as the classic dn did. */
+export const dn = (v: unknown): number | null => { if (!ISO.test(String(v ?? ''))) return null; const [y, m, d] = String(v).split('-').map(Number) as [number, number, number]; return ymdNum(y, m, d) };
+export const iso = isoDay;
+/** Today in the browser's own time zone, as the plan's status date always used. */
+export const todayIso = () => today();
 export const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export const fd = (n: number) => { const d = new Date(n * 864e5); return MON[d.getUTCMonth()] + ' ' + d.getUTCDate() };
 export const fr = (a: number, b: number) => { const A = new Date(a * 864e5), B = new Date(b * 864e5); return a === b ? fd(a) : A.getUTCMonth() === B.getUTCMonth() ? `${fd(a)}–${B.getUTCDate()}` : `${fd(a)} – ${fd(b)}` };

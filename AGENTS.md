@@ -101,8 +101,9 @@ are gitignored.
 
 ## Check before a PR
 
-1. `bun run test`: the server's unit tests, the page's golden tests (the
-   TS model against the classic model in `web/test/classic/`) and style tests.
+1. `bun run test`: the server's and `shared/`'s unit tests, the page's golden
+   tests (the TS model against the classic model in `web/test/classic/`) and
+   style tests.
 2. `bun run typecheck`: tsc over `server/`, `scripts/` and `web/`.
 3. `bun run lint`: ESLint over `server/`, `scripts/`, `web/`, `tests/api/` and
    `tests/visual/` (`eslint.config.mjs`). It must report 0.
@@ -169,7 +170,8 @@ Closed menus and dialogs are not in the DOM (`!$('#more')`). jsdom lacks
   value in `norm()` instead.
 - **Boundaries:** `src/model` imports nothing from react, Radix, `state`,
   `surfaces` or `ui`; `server/` imports only `node:*`, `bun:*` and relative
-  paths. Lint enforces both.
+  paths (its own files and `../shared/`); `shared/` (used by the server and
+  the page) imports only its own files. Lint enforces all three.
 - **Outbound reads** are capped in bytes and bounded by the deadline, error
   replies included.
 - One TypeScript version (5.9) for the root and `web/`, pinned in both

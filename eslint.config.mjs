@@ -43,7 +43,18 @@ export default tseslint.config(
     languageOptions: { globals: { ...globals.node, Bun: 'readonly' } },
     rules: {
       'no-restricted-imports': ['error', {
-        patterns: [{ regex: '^(?!node:|bun(:|$)|\\.)', message: 'Server: Bun built-ins and node:* only (AGENTS.md hard rule 1).' }],
+        // Relative paths include ../shared/, the modules the page uses too.
+        patterns: [{ regex: '^(?!node:|bun(:|$)|\\.)', message: 'Server: Bun built-ins, node:* and shared/ only (AGENTS.md hard rule 1).' }],
+      }],
+    },
+  },
+  // shared/ runs in the server and the browser alike: pure TypeScript, importing only its own files.
+  {
+    files: ['shared/**/*.ts'],
+    ignores: ['shared/**/*.test.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{ regex: '^(?!\\./)', message: 'shared/ is used by the server and the page: no packages, node:* or bun:*, and nothing outside shared/.' }],
       }],
     },
   },

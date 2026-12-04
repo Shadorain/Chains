@@ -66,6 +66,7 @@ variable too. `--help` lists them.
 | `--integrations-admin-token-file` | `PLANNER_INTEGRATIONS_ADMIN_TOKEN_FILE` | *(none)* | Read the admin token from this file instead (keep it `chmod 600`) |
 | `--integrations-pull-timeout` | `PLANNER_INTEGRATIONS_PULL_TIMEOUT` | `120` | Seconds one sync may take in total before the server gives up on it |
 | `--integrations-sync-gap` | `PLANNER_INTEGRATIONS_SYNC_GAP` | `30` | Seconds between two *Sync now* presses for the same issues |
+| `--timezone` | `PLANNER_TZ` | *(this machine's)* | The time zone that decides what today is, for everyone, so people in other zones see the same day. An IANA name such as `America/New_York` or `UTC`; an unknown name stops the server |
 | `--trust-user-header` | `PLANNER_USER_HEADER` | *(none)* | Take each person's name from this header, set by a sign-in proxy (such as `Remote-User`), instead of *Your name*. See *Sign-in through a proxy* |
 | `--users` | `PLANNER_USERS` | *(none)* | With `--trust-user-header`: a JSON file that gives sign-in names a display name |
 
@@ -449,7 +450,7 @@ non-integer `base_rev` gets 400.
 
 | Method | Path | Purpose |
 |---|---|---|
-| GET | `/api/health` | Server check: `{ok, version}`, plus `signin: true` and `user` (the signed-in name, or `null`) with `--trust-user-header` |
+| GET | `/api/health` | Server check: `{ok, version, timezone, today}` (`today` is `YYYY-MM-DD` in the server's `--timezone`), plus `signin: true` and `user` (the signed-in name, or `null`) with `--trust-user-header` |
 | GET | `/api/plans?archived=1` | List plans (archived ones with the flag) |
 | POST | `/api/plans` | Create `{name, data}` or copy `{copy_from}` |
 | GET | `/api/plans/{id}` | Plan with data and `rev` |
