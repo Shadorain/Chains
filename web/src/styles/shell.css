@@ -197,6 +197,9 @@
 .pt-add{display:flex;gap:var(--s2);margin-top:var(--s3)}
 .pt-add input{flex:1}
 .pt-add .btn{flex:none}
+/* Recent changes (#135): one line each, what happened and when. */
+.pt-log .pt-row{grid-template-columns:minmax(0,1fr) auto;min-height:0}
+.pt-say{font-size:var(--t-sm)}
 .field>.srch{margin-top:var(--s2)}
 
 /* Toolbar: one row directly above the view (decision 16), sticky under the app bar; it scrolls sideways rather than wrap.

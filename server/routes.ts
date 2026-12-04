@@ -28,7 +28,7 @@ export function route(method: string, p: string[], q: Map<string, string>, b: Di
   }
   // Only health is answered without a name (the handler refuses the rest with 401).
   const user = who ?? "";
-  const people = routePeople(method, p, b, con, me);
+  const people = routePeople(method, p, q, b, con, me);
   if (people) return people;
   if (is("plans") && method === "GET") {
     const arch = q.get("archived") === "1";

@@ -1,7 +1,10 @@
 // People and teams (#102): who is signed in, which team they are in and their role. Only used behind a sign-in proxy
-// (--trust-user-header) or demo sign-in; without one the tables stay empty and the endpoints answer 404.
+// (--trust-user-header) or demo sign-in; without one the tables stay empty and the endpoints answer 404. They are the
+// first shared team data (#135): each row has a rev, a stale update gets 409 with the current row, and every change
+// is logged in team_changes in the request's transaction.
 import type { Database } from "bun:sqlite";
 import { can, isListedAdmin, ROLES, type Person, type Role } from "./access";
+import { lastChangedBy, logTeamChange, routeChanges } from "./changes";
 import { CFG } from "./config";
 import { head, lower, now, strip, type Dict } from "./py";
 import type { Reply } from "./routes";
@@ -16,7 +19,7 @@ CREATE TABLE IF NOT EXISTS people(
   ext_id TEXT);
 `;
 
-interface TeamRow { id: number; name: string; created: number; ext_id: string | null }
+interface TeamRow { id: number; name: string; created: number; ext_id: string | null; rev: number }
 
 const err = (code: number, msg: string): Reply => [{ error: msg }, code];
 
@@ -26,16 +29,33 @@ export const display = (p: Person) => p.name || CFG.users.get(lower(p.login)) ||
 const personById = (con: Database, id: number) => con.query("SELECT * FROM people WHERE id=?").get(id) as Person | null;
 const teamById = (con: Database, id: number) => con.query("SELECT * FROM teams WHERE id=?").get(id) as TeamRow | null;
 
+// What the change log keeps of each record: enough to say what changed, with the name as it was shown then.
+const personRec = (p: Person): Dict => ({ id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, rev: p.rev });
+const teamRec = (t: TeamRow): Dict => ({ id: t.id, name: t.name, rev: t.rev });
+
 /** The person behind a sign-in id, added with no team on their first request. --admins are made admins here. */
 export function signIn(con: Database, login: string): Person {
   const role: Role = isListedAdmin(login) ? "admin" : "member";
-  con.query("INSERT INTO people(login, role, created) VALUES (?, ?, ?) ON CONFLICT(login) DO NOTHING").run(login, role, now());
+  const ts = now();
+  const added = con.query("INSERT INTO people(login, role, created) VALUES (?, ?, ?) ON CONFLICT(login) DO NOTHING").run(login, role, ts).changes;
   const p = con.query("SELECT * FROM people WHERE login=?").get(login) as Person;
+  if (added) logTeamChange(con, p, "person", p.id, null, null, personRec(p), ts);
   if (role === "admin" && p.role !== "admin") {
-    con.query("UPDATE people SET role='admin' WHERE id=?").run(p.id);
-    p.role = "admin";
+    const before = personRec(p);
+    con.query("UPDATE people SET role='admin', rev=rev+1 WHERE id=?").run(p.id);
+    Object.assign(p, { role: "admin", rev: p.rev + 1 });
+    logTeamChange(con, null, "person", p.id, p.team_id, before, personRec(p), ts);
   }
   return p;
+}
+
+/** 409 with the record as it is now, when the body's rev is not the stored one. A body without rev is not checked. */
+function stale(con: Database, b: Dict, kind: string, rev: number, id: number, current: () => Dict): Reply | null {
+  if (!Object.hasOwn(b, "rev")) return null;
+  if (typeof b.rev !== "number" || !Number.isInteger(b.rev)) return err(400, "rev must be a whole number");
+  if (b.rev === rev) return null;
+  const by = lastChangedBy(con, kind, id, pid => { const x = personById(con, pid); return x ? display(x) : "someone"; });
+  return [{ error: "conflict", rev, updated_by: by, current: current() }, 409];
 }
 
 // What `me` may change on a person: their display name, team and role. Admins can only be changed by an admin.
@@ -51,7 +71,7 @@ function personCan(me: Person, p: Person): string[] {
 }
 
 function personJson(me: Person, p: Person): Dict {
-  return { id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, ext_id: p.ext_id, created: p.created, can: personCan(me, p) };
+  return { id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, ext_id: p.ext_id, created: p.created, rev: p.rev, can: personCan(me, p) };
 }
 
 function teamJson(con: Database, me: Person, t: TeamRow): Dict {
@@ -59,7 +79,7 @@ function teamJson(con: Database, me: Person, t: TeamRow): Dict {
   const c: string[] = [];
   if (can(me, "team", { team_id: t.id })) c.push("rename");
   if (can(me, "admin", { team_id: t.id })) c.push("delete");
-  return { id: t.id, name: t.name, size, ext_id: t.ext_id, created: t.created, can: c };
+  return { id: t.id, name: t.name, size, ext_id: t.ext_id, created: t.created, rev: t.rev, can: c };
 }
 
 /** A team or person name from the body: text, trimmed, at most 80 characters. */
@@ -87,15 +107,17 @@ export function planTeamArg(con: Database, v: unknown): { team: number | null; n
   return { team: t, name: t === null ? "" : teamById(con, t)!.name };
 }
 
-/** /api/me, /api/people and /api/teams. null for any other path. */
-export function routePeople(method: string, p: string[], b: Dict, con: Database, me: Person | null): Reply | null {
-  if (!["me", "people", "teams"].includes(p[0] ?? "")) return null;
+/** /api/me, /api/people, /api/teams and the change log under /api/team. null for any other path. */
+export function routePeople(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, me: Person | null): Reply | null {
+  if (!["me", "people", "teams", "team"].includes(p[0] ?? "")) return null;
   if (p[0] === "me" && p.length === 1 && method === "GET") {
     if (!me) return [{ signin: false, person: null, team: null }, 200];
     const t = me.team_id === null ? null : teamById(con, me.team_id);
     return [{ signin: true, person: personJson(me, me), team: t && teamJson(con, me, t), can_create_team: me.role === "admin" }, 200];
   }
   if (!me) return err(404, "People and teams need a sign-in proxy (--trust-user-header)");
+  const changes = routeChanges(method, p, q, con, me, pid => { const x = personById(con, pid); return x ? display(x) : "someone"; });
+  if (changes) return changes;
   if (p[0] === "people" && p.length === 1 && method === "GET") {
     const rows = con.query("SELECT * FROM people ORDER BY CASE WHEN name='' THEN login ELSE name END COLLATE NOCASE").all() as Person[];
     return [rows.map(x => personJson(me, x)), 200];
@@ -109,34 +131,50 @@ export function routePeople(method: string, p: string[], b: Dict, con: Database,
     const name = nameArg(b.name, "Team name", false);
     if (typeof name !== "string") return name;
     if (con.query("SELECT 1 FROM teams WHERE name=?").get(name)) return err(400, "A team with that name already exists");
-    const id = Number(con.query("INSERT INTO teams(name, created, ext_id) VALUES (?, ?, ?)").run(name, now(), null).lastInsertRowid);
-    return [teamJson(con, me, teamById(con, id)!), 201];
+    const ts = now();
+    const id = Number(con.query("INSERT INTO teams(name, created, ext_id) VALUES (?, ?, ?)").run(name, ts, null).lastInsertRowid);
+    const t = teamById(con, id)!;
+    logTeamChange(con, me, "team", id, id, null, teamRec(t), ts);
+    return [teamJson(con, me, t), 201];
   }
   if (p.length !== 2) return err(404, "Unknown endpoint");
   const id = Number(p[1]);
   if (p[0] === "teams") {
     const t = Number.isInteger(id) ? teamById(con, id) : null;
     if (!t) return err(404, "Team not found");
+    const conflict = method === "PATCH" || method === "DELETE" ? stale(con, b, "team", t.rev, t.id, () => teamJson(con, me, t)) : null;
+    if (conflict) return conflict;
     if (method === "PATCH") {
       if (!can(me, "team", { team_id: t.id })) return err(403, NOT_ALLOWED);
       if (Object.hasOwn(b, "name")) {
         const name = nameArg(b.name, "Team name", false);
         if (typeof name !== "string") return name;
         if (con.query("SELECT 1 FROM teams WHERE name=? AND id!=?").get(name, t.id)) return err(400, "A team with that name already exists");
-        con.query("UPDATE teams SET name=? WHERE id=?").run(name, t.id);
+        if (name !== t.name) {
+          con.query("UPDATE teams SET name=?, rev=rev+1 WHERE id=?").run(name, t.id);
+          logTeamChange(con, me, "team", t.id, t.id, teamRec(t), teamRec(teamById(con, t.id)!), now());
+        }
       }
       return [teamJson(con, me, teamById(con, t.id)!), 200];
     }
     if (method === "DELETE") {
       if (!can(me, "admin", { team_id: t.id })) return err(403, "Only an admin can delete a team");
-      // Its people and plans are left with no team (ON DELETE SET NULL).
+      // Its people are left with no team, each logged as a change of their own; its plans too (ON DELETE SET NULL).
+      const ts = now();
+      for (const x of con.query("SELECT * FROM people WHERE team_id=?").all(t.id) as Person[]) {
+        con.query("UPDATE people SET team_id=NULL, rev=rev+1 WHERE id=?").run(x.id);
+        logTeamChange(con, me, "person", x.id, t.id, personRec(x), personRec(personById(con, x.id)!), ts);
+      }
       con.query("DELETE FROM teams WHERE id=?").run(t.id);
+      logTeamChange(con, me, "team", t.id, t.id, teamRec(t), null, ts);
       return [{ deleted: t.id }, 200];
     }
   }
   if (p[0] === "people" && method === "PATCH") {
     const x = Number.isInteger(id) ? personById(con, id) : null;
     if (!x) return err(404, "Person not found");
+    const conflict = stale(con, b, "person", x.rev, x.id, () => personJson(me, x));
+    if (conflict) return conflict;
     const allowed = personCan(me, x);
     const set: Dict = {};
     if (Object.hasOwn(b, "name")) {
@@ -161,8 +199,12 @@ export function routePeople(method: string, p: string[], b: Dict, con: Database,
       }
       set.role = role;
     }
-    const keys = Object.keys(set);
-    if (keys.length) con.query(`UPDATE people SET ${keys.map(k => k + "=?").join(",")} WHERE id=?`).run(...(Object.values(set) as (string | number | null)[]), x.id);
+    const keys = Object.keys(set).filter(k => set[k] !== x[k as keyof Person]);
+    if (keys.length) {
+      con.query(`UPDATE people SET ${keys.map(k => k + "=?").join(",")}, rev=rev+1 WHERE id=?`).run(...keys.map(k => set[k] as string | number | null), x.id);
+      const moved = personById(con, x.id)!;
+      logTeamChange(con, me, "person", x.id, moved.team_id ?? x.team_id, personRec(x), personRec(moved), now());
+    }
     const after = personById(con, x.id)!;
     // Their own changes take effect for the rest of this request too.
     return [personJson(after.id === me.id ? after : me, after), 200];

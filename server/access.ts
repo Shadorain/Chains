@@ -1,5 +1,6 @@
-// Who may change what (#102). Every endpoint that changes shared people or team data asks can(), so the rule lives in
-// one place and the page's controls follow the same answers (the server sends them along with each record).
+// Who may see and change what (#102, #135). Every endpoint that reads or changes shared team data asks can() or
+// canSee(), so the rule lives in one place and the page's controls follow the same answers (the server sends them
+// along with each record).
 import { CFG } from "./config";
 import { lower } from "./py";
 
@@ -7,7 +8,7 @@ export type Role = "admin" | "pm" | "member";
 export const ROLES: readonly Role[] = ["admin", "pm", "member"];
 
 /** A signed-in person, as stored in people. */
-export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; ext_id: string | null; created: number }
+export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; ext_id: string | null; created: number; rev: number }
 
 /** What a change needs:
  * - "self": the person the record belongs to, their team's PM, or an admin;
@@ -24,6 +25,13 @@ export function can(me: Person, need: Need, rec: Scope): boolean {
   if (need === "admin") return false;
   if (me.role === "pm" && me.team_id !== null && rec.team_id === me.team_id) return true;
   return need === "self" && rec.person_id != null && rec.person_id === me.id;
+}
+
+/** Can `me` see a record in `rec`? Admins see everything; others their own team's records and their own. */
+export function canSee(me: Person, rec: Scope): boolean {
+  if (me.role === "admin") return true;
+  if (me.team_id !== null && rec.team_id === me.team_id) return true;
+  return rec.person_id != null && rec.person_id === me.id;
 }
 
 /** --admins: these sign-in ids are admins whatever their stored role. */

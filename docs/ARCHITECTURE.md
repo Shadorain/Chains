@@ -191,6 +191,23 @@ those semantics.
   `surfaces/People.tsx` is *Settings > People & teams*, the rail puts *My
   team's plans* first and shows the no-team note, and *Plan settings* has
   *Team*.
+- **Shared team data** (#135, decision 64; `server/changes.ts`): the way
+  people, teams and every later Calendar record are saved, checked, logged and
+  kept live. Each record has a `rev` (columns added by `initDb()`); an update
+  whose body's `rev` is stale gets 409 `{error: "conflict", rev, updated_by,
+  current}` (`stale()` in `people.ts`). Each change calls `logTeamChange()`
+  with the same `con`, inside the request's transaction, writing
+  `team_changes(seq, team_id, at, person_id, kind, record_id, before, after)`.
+  `seq` is the counter: `GET /api/team/changes?since=N` returns `{seq,
+  changes}` with only the changes this person may see (`KINDS[kind].directory`
+  or `canSee()`); without `since` just `{seq}`. `GET /api/team/history?team=`
+  is a team's log for its PM or an admin (all teams without `team`), each row
+  with a `summary` from `KINDS[kind].describe()`. A new kind (OOO, a sprint)
+  adds a `KINDS` entry, checks `can()` and `stale()`, and calls
+  `logTeamChange()`. On the page, `state/team.ts` polls the counter on the
+  plans' `POLL_MS` while the tab is visible and reloads the lists when it
+  moves (and bumps `teamSeq`, which reloads *Recent changes*); edits send each
+  record's `rev`, and a 409 becomes a toast naming who saved first.
 - **Integrations** (decision 37; README *Integrations*): off unless started
   with `--integrations` (`CFG.integrations`; `http()` in
   `integrations/http.ts` checks it on every call). `INT_KINDS`
