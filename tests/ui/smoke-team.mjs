@@ -120,7 +120,9 @@ try {
   // a click on the backdrop (#211) closes a form nothing was changed in; a changed one stays, nudging Save and Cancel
   // (Radix acts on the click that follows the press.)
   const clickBackdrop = async () => {const ov = $('#ooo-dlg').parentElement; A.ptr(ov, 'pointerdown'); A.ptr(ov, 'click'); await settle()};
-  $('#ooo-add').click(); await settle(); await clickBackdrop();
+  $('#ooo-add').click(); await settle(); calBtn().click(); await settle(); await clickBackdrop();
+  ok(!$('.dcal') && $('#ooo-dlg') && !$('#ooo-dlg.nudge'), 'a click on the backdrop with the date picker open closes only the picker');
+  await clickBackdrop();
   ok(!$('#ooo-dlg'), 'a click on the backdrop closes an unchanged Add OOO');
   $('#ooo-add').click(); await settle();
   A.commit($('#ooo-start'), mon); A.commit($('#ooo-end'), wed); A.typeTo($('#ooo-note'), 'Vacation'); await settle();
@@ -294,6 +296,8 @@ try {
   sw().click(); await settle();
   const extra = $$('#ooo-grid thead th[data-date]').find(th => !th.className && +th.dataset.date.slice(8) > 1)?.dataset.date;
   C.commit(C.$('#hol-date'), extra); C.typeTo(C.$('#hol-name'), 'Office closure'); await settle();
+  {const ov = C.$('#hol-dlg').parentElement; C.ptr(ov, 'pointerdown'); C.ptr(ov, 'click'); await settle()}
+  ok(C.$('#hol-dlg.nudge') && C.$('#hol-name').value === 'Office closure', 'a half-filled Add day off keeps Holidays open on a backdrop click');
   C.$('#hol-add-btn').click(); await settle();
   ok(sw().getAttribute('aria-checked') === 'false' && /Office closure/.test(C.$('#hol-add')?.textContent ?? ''), 'the admin turns Christmas off for the year and adds a day off');
   await A.refresh();

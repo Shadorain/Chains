@@ -6,7 +6,8 @@
 // - 'any': also any click outside (Quick find and the shortcuts list);
 // - 'none': only its buttons (the save conflict, which must be answered).
 // Only the backdrop itself counts: a click in a menu or date picker opened from the dialog, or in a dialog stacked over
-// it, lands outside the box but not on this backdrop, so it never closes the dialog under it.
+// it, lands outside the box but not on this backdrop, so it never closes the dialog under it. While such a pop-up is
+// open, a backdrop click closes only the pop-up.
 import * as Dialog from '@radix-ui/react-dialog';
 import { useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { InDialog } from './menus';
@@ -22,7 +23,7 @@ export function DialogShell({ open, onClose, ovId, top, className, id, label, la
   // The hint goes once the form is back as it was (or the dialog closes).
   if (nudge && (!dirty || !open)) setNudge(0);
   const outside = dismiss === 'any' ? undefined : (e: Outside) => {
-    if (dismiss === 'none' || e.target !== ov.current) { e.preventDefault(); return }
+    if (dismiss === 'none' || e.target !== ov.current || document.querySelector('.menu.indlg')) { e.preventDefault(); return }
     if (dismiss === 'form' && dirty) { e.preventDefault(); setNudge(n => n + 1) }
   };
   // Radix sends a pointerdown and then a focus-outside for one click; count the nudge once.
@@ -35,7 +36,8 @@ export function DialogShell({ open, onClose, ovId, top, className, id, label, la
           onEscapeKeyDown={dismiss === 'none' ? e => e.preventDefault() : undefined} onPointerDownOutside={outside} onFocusOutside={focusOut}
           onKeyDown={onKeyDown} onOpenAutoFocus={onOpenAutoFocus} onCloseAutoFocus={onCloseAutoFocus}>
           <InDialog value>{children}</InDialog>
-          {nudge ? <p className="dlg-nudge" role="status">You have unsaved changes: Save or Cancel</p> : null}
+          {/* Always present, so the status region exists before its text arrives; a new span per nudge is announced each time. */}
+          {dismiss === 'form' ? <p className="dlg-nudge" role="status">{nudge ? <span key={nudge}>You have unsaved changes: Save or Cancel</span> : null}</p> : null}
         </Dialog.Content>
       </Dialog.Overlay>
     </Dialog.Portal>
