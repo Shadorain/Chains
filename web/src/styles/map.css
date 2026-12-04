@@ -101,7 +101,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .ah.bk{fill:var(--red)}
 .ah.ok{fill:var(--ok);opacity:.65}
 .g{stroke:var(--mute);stroke-width:1.2;stroke-dasharray:2 5;opacity:.7}
-.g.reached{stroke:var(--mark);stroke-dasharray:none;opacity:.45}
+.g.reached{stroke:var(--ok);stroke-dasharray:none;opacity:.45}
 .g.chain{stroke:var(--red)}
 .e.dim,.g.dim{opacity:.1}
 /* An item selected: only its chain's links show (hid hides the rest), thicker than normal, its direct links (cl1) thickest. */
@@ -135,8 +135,8 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .b.on,.sp.on,.mk.on{outline:2px solid var(--mark);outline-offset:3px}
 .b:hover{filter:brightness(.95)}
 .mk{position:absolute;z-index:3;width:calc(15px*var(--z,1));height:calc(15px*var(--z,1));transform:rotate(45deg);border:2px solid var(--mark);background:var(--bg);cursor:pointer}
+.mk.reached{background:var(--ok);border-color:var(--ok)}
 .mk.lchain{border-color:var(--late)}
-.mk.reached{background:var(--mark)}
 .mk.chain{border-color:var(--red);background:var(--red-soft)}
 .mk.late{background:var(--late);border-color:var(--late)}
 .mk.risk{border-color:var(--late)}
@@ -219,7 +219,7 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .tmk .dia,.tmk .xq{display:block;margin:0;width:15px;height:15px}
 .tmk .dia{width:13px;height:13px;margin:1px}
 .tmk[data-tdrag]{cursor:grab;touch-action:none}
-.tlp .dia.reached,.tlp .xq.delivered{background:var(--ok);border-color:var(--ok)}
+.tlp .xq.delivered{background:var(--ok);border-color:var(--ok)}
 .tmk.od .dia,.tmk.od .xq{background:var(--late);border-color:var(--late)}
 .tln{position:absolute;height:0;border-top:2px dotted var(--mute)}
 .fcs{position:absolute;left:0;top:0;bottom:0;width:4px}

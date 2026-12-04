@@ -288,7 +288,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .dot.lchain{border-color:var(--late);border-width:2px}
 .dot.chain{border-color:var(--red)}
 .dia{width:calc(10px*var(--z,1));height:calc(10px*var(--z,1));margin:0 calc(10px*var(--z,1));transform:rotate(45deg)}
-.dia.reached{background:var(--mark)}
+.dia.reached{background:var(--ok);border-color:var(--ok)}
 .dia.chain{border-color:var(--red);background:var(--red-soft)}
 .xq{width:calc(11px*var(--z,1));height:calc(11px*var(--z,1));margin:0 calc(9px*var(--z,1));border-radius:var(--r-1)}
 /* Link tag: a link's type and lag, lettered in the link's colour (decision 4). .bk blocked. */
