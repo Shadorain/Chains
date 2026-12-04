@@ -250,8 +250,8 @@ export function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState
   const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="f-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;
   const key = <label className="field">Ticket key<F it={it} f="key" id="f-key" placeholder="e.g. UDM-1031" /></label>, kk = String(it.key || '').trim();
   const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<Select id="f-status" data-f="status" value={val} onChange={v => setStatus(id, v)} options={opts.map(([v, l]) => ({ v, l }))} /></label>;
-  const due = (label: string) => <label className="field">{label}<DateIn id="f-due" data-f="due" value={it.due} set={(S, v) => { itm(S, id)!.due = v }} /></label>;
-  const date = (f: 'startBy' | 'startedOn' | 'doneOn', label: string) => <label className="field">{label}<DateIn id={'f-' + f} data-f={f} value={it[f]} set={(S, v) => { itm(S, id)![f] = v }} /></label>;
+  const due = (label: string) => <DateIn label={label} id="f-due" data-f="due" value={it.due} set={(S, v) => { itm(S, id)!.due = v }} />;
+  const date = (f: 'startBy' | 'startedOn' | 'doneOn', label: string) => <DateIn label={label} id={'f-' + f} data-f={f} value={it[f]} set={(S, v) => { itm(S, id)![f] = v }} />;
   const crit = C.crit.has(id) ? [<br />, 'On the critical path.'] : [];
   const [body, side] = (it.type === 'task' ? taskParts : it.type === 'ms' ? msParts : ext ? extParts : it.type === 'feat' ? featParts : objParts)({ S, C, it, id, owner, key, kk, status, due, date, crit });
   const nt = String(it.notes || '').trim();

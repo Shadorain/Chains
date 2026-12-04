@@ -2,9 +2,8 @@
 // formats Import reads, a calendar popover on Radix Popover following the WAI-ARIA date picker dialog pattern, and a
 // clear button. Weeks start on Monday, as the Gantt's week columns do. Values are YYYY-MM-DD or '' (no date).
 import * as PO from '@radix-ui/react-popover';
-import { useEffect, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEvent, type KeyboardEventHandler, type Ref } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type FocusEventHandler, type KeyboardEvent, type KeyboardEventHandler, type ReactNode, type Ref } from 'react';
 import { dn, iso, todayIso } from '../model/core';
-import { pdate } from '../model/import';
 import { Ico } from './Icon';
 import { inFlow } from './menus';
 
@@ -21,26 +20,41 @@ function addMonths(n: number, k: number) {
   return Math.round(Date.UTC(y, m, Math.min(d.getUTCDate(), last)) / 864e5);
 }
 const longDate = (n: number) => { const d = day(n); return `${DOW[wd(n)]}, ${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}, ${d.getUTCFullYear()}` };
-// A whole date as typed: ISO, M/D/YYYY (D/M/YYYY when the first part can't be a month), or with a month name and a
-// four-digit year (3 Dec 2026, Dec 3 2026). While typing only these count, so "1/2/20" isn't taken as 2020 mid-year.
-const WHOLE = /^\d{4}-\d{2}-\d{2}$|^\d{1,2}\/\d{1,2}\/\d{4}$|^(?=.*[A-Za-z]{3}).*\d{4}$/;
-/** What typed text means: a date, '' when blank, or null when it isn't a date (yet) or falls outside min..max. */
-function readDate(s: string, typing: boolean, min?: string, max?: string): string | null {
-  const t = s.trim(); if (!t) return '';
-  // Import also reads spreadsheet serial numbers; typed digits alone are not a date.
-  if (/^\d+(\.\d+)?$/.test(t) || (typing && !WHOLE.test(t))) return null;
-  const v = pdate(t), y = +v.slice(0, 4);
-  return v && y >= 1900 && y <= 2200 && (!min || v >= min) && (!max || v <= max) ? v : null;
+const MON3 = MONTHS.map(m => m.slice(0, 3).toLowerCase());
+/** Year, month (1-12) and day as a date, or '' when that day doesn't exist (Feb 31, month 13) or is out of range. */
+function ymd(y: number, m: number, d: number) {
+  const t = new Date(Date.UTC(y, m - 1, d));
+  return y >= 1900 && y <= 2200 && t.getUTCFullYear() === y && t.getUTCMonth() === m - 1 && t.getUTCDate() === d ? iso(Math.round(t.getTime() / 864e5)) : '';
+}
+/**
+ * Typed text as a date: ISO (2026-12-24), M/D/YYYY (D/M/YYYY when the first part can't be a month), or a month name
+ * with the day (24 Dec 2026, Dec 24 2026). A day that doesn't exist is refused, never rolled over. Without a year
+ * (Dec 24, 12/24) it's the next time that day comes, today included. While typing only text with a four-digit year
+ * counts, so "1/2/20" or "Dec 2" isn't saved halfway through.
+ */
+export function readDate(s: string, typing: boolean, min?: string, max?: string): string | null {
+  const t = s.trim().toLowerCase(); if (!t) return '';
+  let y: number | null = null, mo = 0, d = 0, r: RegExpMatchArray | null;
+  if ((r = t.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/))) { y = +r[1]!; mo = +r[2]!; d = +r[3]! }
+  else if ((r = t.match(/^(\d{1,2})\/(\d{1,2})(?:\/(\d{2}|\d{4}))?$/))) { const a = +r[1]!, b = +r[2]!; [mo, d] = a > 12 ? [b, a] : [a, b]; if (r[3]) y = r[3].length === 2 ? 2000 + +r[3] : +r[3] }
+  else if ((r = t.match(/^(\d{1,2})[\s-]+([a-z]{3})[a-z]*\.?(?:[\s,-]+(\d{4}))?$/))) { d = +r[1]!; mo = MON3.indexOf(r[2]!) + 1; if (r[3]) y = +r[3] }
+  else if ((r = t.match(/^([a-z]{3})[a-z]*\.?[\s-]+(\d{1,2})(?:[\s,-]+(\d{4}))?$/))) { mo = MON3.indexOf(r[1]!) + 1; d = +r[2]!; if (r[3]) y = +r[3] }
+  else return null;
+  if (typing && (y === null || !/\d{4}/.test(t))) return null;
+  let v: string;
+  if (y !== null) v = ymd(y, mo, d);
+  else { const now = todayIso(), ty = +now.slice(0, 4); v = ymd(ty, mo, d); if (v && v < now) v = ymd(ty + 1, mo, d); if (!v) v = ymd(ty + 1, mo, d) }
+  return v && (!min || v >= min) && (!max || v <= max) ? v : null;
 }
 
 /**
  * onChange runs while typing whenever the text is a whole date (for soft() edits) and on a pick or clear; onCommit when
  * the field commits (blur or Enter, the native change event), a day is picked or the date cleared. A text that isn't a
  * date when the field commits goes back to the last value. onFocus also runs as the calendar opens, so a picked date
- * has its undo snapshot.
+ * has its undo snapshot. `label` names the input alone (give it an id); without one, use aria-label.
  */
-export function DateField({ value, onChange, onCommit, onFocus, min, max, clearable = true, ref, id, disabled, ...rest }: {
-  value: string; onChange?: (v: string) => void; onCommit?: (v: string) => void; onFocus?: () => void; min?: string; max?: string;
+export function DateField({ value, onChange, onCommit, onFocus, min, max, clearable = true, label, ref, id, disabled, ...rest }: {
+  label?: ReactNode; value: string; onChange?: (v: string) => void; onCommit?: (v: string) => void; onFocus?: () => void; min?: string; max?: string;
   clearable?: boolean; ref?: Ref<HTMLInputElement>; id?: string; disabled?: boolean; placeholder?: string; 'aria-label'?: string;
   'aria-describedby'?: string; onKeyDown?: KeyboardEventHandler<HTMLInputElement>; onBlur?: FocusEventHandler<HTMLInputElement>;
 } & Data) {
@@ -60,7 +74,7 @@ export function DateField({ value, onChange, onCommit, onFocus, min, max, cleara
   }, []);
   const put = (v: string) => { const el = inp.current!; el.value = v; if (v !== value) onChange?.(v); onCommit?.(v) };
   const setRef = (el: HTMLInputElement | null) => { inp.current = el; if (typeof ref === 'function') ref(el); else if (ref) ref.current = el };
-  return <PO.Root open={open} onOpenChange={o => { if (o) onFocus?.(); setOpen(o) }}>
+  const field = <PO.Root open={open} onOpenChange={o => { if (o) onFocus?.(); setOpen(o) }}>
     <PO.Anchor asChild><span className="datef">
       <input {...rest} ref={setRef} id={id} type="text" defaultValue={value} disabled={disabled} autoComplete="off" spellCheck={false}
         placeholder={rest.placeholder ?? 'YYYY-MM-DD'} onFocus={onFocus}
@@ -75,6 +89,8 @@ export function DateField({ value, onChange, onCommit, onFocus, min, max, cleara
       </PO.Content>
     </PO.Portal>
   </PO.Root>;
+  // A label of its own, pointed at the input: a wrapping one would also take in the buttons' names.
+  return label ? <div className="field"><label htmlFor={id}>{label}</label>{field}</div> : field;
 }
 
 /** The month grid: one focusable day (roving tabindex), moved by arrows, PageUp/PageDown (Shift for a year), Home/End. */
