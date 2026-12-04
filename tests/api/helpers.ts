@@ -76,13 +76,16 @@ export async function stopServer(s: Server): Promise<void> {
   await s.proc.exited;
 }
 
-/** Run the server to completion (for start-up refusals): exit code and stderr. */
-export async function runServer(args: string[], env: Record<string, string> = {}, timeout = 10_000): Promise<{ code: number | null; stderr: string }> {
+/** Run the server to completion (for start-up refusals): exit code and stderr. Throws if it is still running at timeout. */
+export async function runServer(args: string[], env: Record<string, string> = {}, timeout = 10_000): Promise<{ code: number; stderr: string }> {
   const proc = Bun.spawn([...serverCmd(), ...args], {
     cwd: ROOT, env: { ...process.env, ...env }, stdin: "ignore", stdout: "ignore", stderr: "pipe", timeout,
   });
   const stderr = await new Response(proc.stderr).text();
   await proc.exited;
+  if (proc.signalCode !== null || proc.exitCode === null) {
+    throw new Error(`server still running after ${timeout} ms (killed by ${proc.signalCode}): ${args.join(" ")}\n${stderr}`);
+  }
   return { code: proc.exitCode, stderr };
 }
 
