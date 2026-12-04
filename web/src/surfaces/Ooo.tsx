@@ -17,7 +17,7 @@ import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
 import { DOW, MONTHS, pl } from '../model/core';
-import { dayAtCells, oooDrag, pressBlock } from './oooDrag';
+import { dayAtCells, oooDrag, pressBlock, withDrag } from './oooDrag';
 
 const SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const short = (s: string) => SHORT.format(new Date(s + 'T00:00:00Z'));
@@ -133,14 +133,15 @@ function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
   const [da, db] = drag ? (drag.a < drag.b ? [drag.a, drag.b] : [drag.b, drag.a]) : ['', ''];
   // Mouse only: on a touch screen the grid scrolls, and Add OOO is the way in.
   const down = (d: string) => (e: RPointerEvent) => { if (p.can_edit && e.button === 0 && e.pointerType === 'mouse') { e.preventDefault(); setDrag({ person: p.id, a: d, b: d }) } };
-  // A block being dragged (#189) is drawn at its new days; one that would overlap stays put, marked.
-  const pv = oooDrag.use(), shown = ooo.map(x => (pv?.id === x.id && !pv.bad ? { ...x, start: pv.start, end: pv.end } : x));
+  // A block being dragged (#189) is drawn at its new days, even in a month the drag turned to; one that would
+  // overlap stays put, marked.
+  const pv = oooDrag.use(), shown = withDrag(ooo, pv, p.id);
   const whose = you ? 'your' : `${p.name}'s`;
   const cells = [];
   for (let i = 0; i < days.length; i++) {
     const n = days[i]!, d = isoDay(n), o = shown.find(x => x.start <= d && x.end >= d);
     if (o) {
-      const last = Math.min(dayNum(o.end)!, days[days.length - 1]!), span = last - n + 1, real = ooo.find(x => x.id === o.id)!;
+      const last = Math.min(dayNum(o.end)!, days[days.length - 1]!), span = last - n + 1, real = ooo.find(x => x.id === o.id) ?? pv!.o;
       const fh = o.kind === 'floating', what = fh ? 'Floating holiday' + (o.note ? ` (${o.note})` : '') : o.note || 'Out of office';
       const lbl = `${p.name}: ${what}, ${dayRange(o.start, o.end)}, ${pl(o.workdays, 'working day')}`, txt = <>{fh ? <Ico n="sun" /> : null}<span className="ooo-bt">{o.note || (fh ? 'Floating' : 'OOO')}</span></>;
       const cl = (fh ? ' fl' : '') + (fh && span === 1 ? ' one' : '') + (pv?.id === o.id ? (pv.bad ? ' dragging bad' : ' dragging') : '');
@@ -169,7 +170,7 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
   const [person, setPerson] = useState(form.person), [start, setStart] = useState(form.start), [end, setEnd] = useState(form.end);
   const [note, setNote] = useState(form.entry?.note ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const who = ps.find(p => p.id === person)?.name ?? '', ov = overridesOf(holidayYears.use());
-  const run = async (f: () => Promise<void>) => {
+  const run = async (f: () => Promise<unknown>) => {
     setBusy(true); setErr('');
     try { await f(); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   };
