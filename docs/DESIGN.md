@@ -439,7 +439,10 @@ showing `YYYY-MM-DD` with a clear button (when it has a date) and a calendar
 button inside its right edge (`--ctl-xs`, `--ctl-sm` on touch screens). It
 takes a date typed the ways Import reads one (`2026-12-24`, `12/24/2026`,
 `24 Dec 2026`, `Dec 24 2026`); while typing only a whole date counts, and a
-text that isn't one goes back to the last date when the field commits.
+text that isn't one goes back to the last date when the field commits. A day
+that doesn't exist (Feb 31) is refused, not rolled over; without a year
+(`Dec 24`, `12/24`) it's the next time that day comes. Pass `label` so the
+field's own `<label for>` names the input alone, not its buttons.
 The calendar (`.menu.dcal`, on `@radix-ui/react-popover`) follows the WAI-ARIA
 date picker dialog: a `role="grid"` month with weeks starting Monday (as the
 Gantt's weeks), one focusable day moved by the arrows, PageUp/PageDown (Shift
