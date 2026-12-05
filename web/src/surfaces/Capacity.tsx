@@ -8,6 +8,7 @@ import { useState } from 'react';
 import { dayNum, holidayDates, isoDay, weekday, workdays } from '../../../shared/dates';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { calendar } from '../state/ooo';
+import { suggestSp, suggestWhy } from '../../../shared/capacity';
 import { CADENCE_WEEKS, MAX_AHEAD, slotsFor } from '../../../shared/cadence';
 import { addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, keepAnyway, setCadence, setSp, sprints, stopCadence, type CapRow, type CapTable, type Sprint, type SprintCadence } from '../state/sprints';
 import { toast } from '../state/store';
@@ -46,31 +47,52 @@ export function Capacity() {
     {list.cadence ? <p className="hint" id="cap-cadence">{cadenceLabel(list.cadence)}</p> : null}
     {team === null ? <p className="hint" id="cap-noteam">You are not on a team yet, so there are no sprints to show. Ask your PM to add you to a team.</p>
       : !list.sprints.length ? <p className="hint" id="cap-empty">{list.can_edit ? 'Add your team\'s first sprint to plan its story points.' : 'Your PM hasn\'t added any sprints yet.'}</p>
-      : table ? <><Table t={table} first={i === 0} /><Velocity list={list} today={cal.today} /></> : null}
+      : table ? <><Table key={table.sprint.id} t={table} first={i === 0} /><Velocity list={list} today={cal.today} /></> : null}
     {!list.can_edit && team !== null ? <p className="hint" id="cap-ro">Only your team's PM or an admin can change sprints and story points.</p> : null}
     {repeat && team !== null ? <CadenceForm cadence={list.cadence} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setRepeat(false)} /> : null}
     {form && team !== null ? <SprintForm sprint={form.sprint} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setForm(null)} /> : null}
   </section>;
 }
 
+/** A row's suggested planned SP (#204) from the team's rate, or null: not on the team, or no rate to go on. */
+function suggestion(r: CapRow, rate: number | null | undefined): { sp: number; why: string } | null {
+  if (rate == null || !r.in_team) return null;
+  const pct = r.capacity_pct ?? 100;
+  return { sp: suggestSp(r.days, pct, rate), why: suggestWhy(r.days, pct, rate) };
+}
+
 function Table({ t, first }: { t: CapTable; first: boolean }) {
-  const s = t.sprint, edit = t.can_edit;
+  const s = t.sprint, edit = t.can_edit, rate = t.sp_per_day;
+  // Suggestions show only while asked for; nothing changes until the PM uses one or all.
+  const [sug, setSug] = useState(false);
+  const fail = (e: Error) => toast(e.message);
+  const pending = sug ? t.rows.flatMap(r => { const x = suggestion(r, rate); return x && x.sp !== r.planned_sp ? [{ r, sp: x.sp }] : [] }) : [];
+  const useAll = () => { setSug(false); Promise.all(pending.map(x => setSp(s, x.r, 'planned_sp', x.sp))).catch(fail) };
   return <div className="cap-box">
     <div className="cap-hd">
       <div className="cap-ttl">
         <h3 id="cap-ttl">{sprintLabel(s)}</h3>
         <p className="cap-sum" id="cap-sum">Planned {t.totals.planned_sp} SP · Available {t.totals.available_sp} SP{t.totals.flagged ? <> · <span className="cap-flagged">{pl(t.totals.flagged, 'person', 'people')} flagged</span></> : null}{t.ended ? ' · Ended' : ''}</p>
       </div>
+      {edit && !t.ended ? <Tip tip={rate == null ? 'No completed SP in recent sprints to suggest from' : 'Suggest planned SP from recent velocity, each person\'s days and capacity'} wrap={rate == null}>
+        <button className="btn sm" id="cap-suggest" disabled={rate == null} aria-pressed={sug} onClick={() => setSug(!sug)}><Ico n="info" />Suggest</button>
+      </Tip> : null}
       {edit ? <Tip tip={first ? 'No sprint before this one to copy from' : 'Copy planned SP from the previous sprint'} wrap={first}>
         <button className="btn sm" id="cap-copy" disabled={first} aria-label="Copy last sprint's plan: planned SP from the previous sprint" onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy last sprint's plan</button>
       </Tip> : null}
     </div>
+    {sug && rate != null ? <div className="cap-sug" id="cap-sug" role="status">
+      <span>Suggested from {Math.round(rate * 100) / 100} SP per available day over recent sprints, times each person's days and capacity. Hover a suggestion to see how.</span>
+      <span className="grow"></span>
+      <button className="btn sm pri" id="cap-sug-all" disabled={!pending.length} onClick={useAll}><Ico n="check" />Accept all</button>
+      <button className="btn sm quiet" id="cap-sug-x" onClick={() => setSug(false)}><Ico n="x" />Dismiss</button>
+    </div> : null}
     <div className="cap-scroll">
       <table className="cap-t" id="cap-table" aria-labelledby="cap-ttl">
         <thead><tr>
           <th scope="col" className="cap-who">Person</th><th scope="col">Planned SP</th><th scope="col">OOO days</th><th scope="col">Available SP</th><th scope="col">Completed SP</th>
         </tr></thead>
-        <tbody>{t.rows.map(r => <Row key={r.person_id} s={s} r={r} edit={edit} />)}</tbody>
+        <tbody>{t.rows.map(r => <Row key={r.person_id} s={s} r={r} edit={edit} sug={sug ? suggestion(r, rate) : null} />)}</tbody>
         <tfoot><tr>
           <th scope="row" className="cap-who">Team total</th>
           <td id="cap-total">{t.totals.planned_sp}</td><td></td><td id="cap-av-total">{t.totals.available_sp}</td><td id="cap-done-total">{t.totals.completed_sp}</td>
@@ -80,7 +102,7 @@ function Table({ t, first }: { t: CapTable; first: boolean }) {
   </div>;
 }
 
-function Row({ s, r, edit }: { s: Sprint; r: CapRow; edit: boolean }) {
+function Row({ s, r, edit, sug }: { s: Sprint; r: CapRow; edit: boolean; sug: { sp: number; why: string } | null }) {
   const fail = (e: Error) => toast(e.message);
   const field = (k: 'planned_sp' | 'completed_sp', label: string) => {
     if (!edit) return sp(r[k]);
@@ -105,7 +127,9 @@ function Row({ s, r, edit }: { s: Sprint; r: CapRow; edit: boolean }) {
     </div>;
   return <tr data-person={r.person_id} data-flag={r.flag || undefined} className={r.flag ? 'cap-' + r.flag : undefined}>
     <th scope="row" className="cap-who">{r.name}{r.in_team ? null : <span className="ooo-you"> (moved team)</span>}{r.flag === 'open' ? <span className="cap-chip"><Ico n="flag" />Short</span> : null}</th>
-    <td>{field('planned_sp', 'Planned SP')}</td>
+    <td>{sug && sug.sp !== r.planned_sp ? <div className="cap-plan">{field('planned_sp', 'Planned SP')}<Tip tip={sug.why}>
+      <button className="btn sm quiet cap-use" data-act="use" aria-label={`Use ${sug.sp} SP for ${r.name}: ${sug.why}`} onClick={() => setSp(s, r, 'planned_sp', sug.sp).catch(fail)}>Use {sug.sp}</button>
+    </Tip></div> : field('planned_sp', 'Planned SP')}</td>
     <td className="cap-ooo">{r.ooo_days || '–'}</td>
     <td className="cap-av">{av}</td>
     <td>{field('completed_sp', 'Completed SP')}</td>
