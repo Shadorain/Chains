@@ -125,7 +125,7 @@ export function Settings({ sec }: { sec: string }) {
     if (sec && !page) h.closest('section')?.scrollIntoView({ block: 'start' }); else scrollTo(0, 0);
   }, [sec, page, signin, hasPlan, psReady, intReady]);
   // Leaving hands focus back to the sidebar's Settings button. A layout cleanup runs while the page is still there.
-  useLayoutEffect(() => () => { if (document.getElementById('apd')?.contains(document.activeElement)) document.getElementById('app-set')?.focus({ preventScroll: true }) }, []);
+  useLayoutEffect(() => () => { const a = document.activeElement; if (!a || a === document.body || document.getElementById('apd')?.contains(a)) document.getElementById('app-set')?.focus({ preventScroll: true }) }, []);
 
   const list: Entry[] = [
     { k: 'gen', title: 'General', scope: 'This browser', body: <General /> },
@@ -164,7 +164,7 @@ export function Settings({ sec }: { sec: string }) {
       <div className="setp-col" hidden={!!page}>
         {list.map(e => <Section key={e.k} k={e.k} title={e.title} scope={e.scope} help={e.help}>{e.body}</Section>)}
       </div>
-      {page ? <div className="setp-col" id="ap-people"><PeopleTeams onDraft={onDraft} warn={teamWarn} /></div> : null}
+      {page ? <div className="setp-col" id="ap-ppl"><PeopleTeams onDraft={onDraft} warn={teamWarn} /></div> : null}
     </div>
   </main>;
 }
