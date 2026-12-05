@@ -39,6 +39,8 @@ async function page(who, html) {
       const i = [...this.parentElement.querySelectorAll('th[data-date]')].indexOf(this), left = 100 + i * 30;
       return {left, right: left + 30, x: left, y: 0, top: 0, bottom: 20, width: 30, height: 20};
     };
+    // ...and the Week view's hour grid is those 960 px high, so the opening scroll lands on an hour.
+    Object.defineProperty(w.HTMLElement.prototype, 'offsetHeight', {configurable: true, get() {return this.matches('#ooo-week .wk-grid') ? 960 : 0}});
     w.fetch = (u, o) => fetch(new URL(u, origin), o);
     w.localStorage.setItem('planner.demo', who);
     w.localStorage.setItem('planner.theme', 'light');
@@ -290,6 +292,17 @@ try {
     $('#cal-tab-week').click(); await settle();
     ok($('#cal-tab-week').getAttribute('aria-selected') === 'true' && $('#ooo-week') && !$('#ooo-grid') && A.w.localStorage.getItem('planner.oooview.' + ids[MO]) === 'week', 'Week is a tab, remembered for me');
     const shown = $$('#ooo-week .wk-col').map(c => c.dataset.date);
+    // it opens on the hours picked (#224): 7 AM by default, and follows a new range, a new week and coming back
+    const top = () => $('#ooo-week .wk-scroll').scrollTop;
+    ok(top() === 7 * 40, 'the hour grid opens at 7 AM, not midnight: ' + top());
+    await A.pick($('#wk-from'), '9'); await A.pick($('#wk-to'), '17');
+    ok(top() === 9 * 40, 'picking 9 AM to 5 PM scrolls to 9 AM: ' + top());
+    $('#ooo-week .wk-scroll').scrollTop = 0; $('#cal-next').click(); await settle();
+    ok(top() === 9 * 40, 'a new week lands on the hours again: ' + top());
+    $('#cal-prev').click(); await settle();
+    $('#cal-tab-month').click(); await settle(); $('#cal-tab-week').click(); await settle();
+    ok(top() === 9 * 40, 'and so does coming back to the tab, with the saved range: ' + top());
+    await A.pick($('#wk-from'), '7'); await A.pick($('#wk-to'), '19');
     ok(shown.length === 7 && new Date(shown[0] + 'T00:00:00Z').getUTCDay() === 0, 'it shows seven days from Sunday: ' + $('#cal-month').textContent);
     $('#wk-mode [data-mode="5"]').click(); await settle();
     ok($$('#ooo-week .wk-col').length === 5 && new Date($('#ooo-week .wk-col').dataset.date + 'T00:00:00Z').getUTCDay() === 1, 'Work week shows Monday to Friday');
