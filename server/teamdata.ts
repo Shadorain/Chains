@@ -8,6 +8,7 @@ import { badDays, cleanDays, workingDays, type DaySpec } from "../shared/timeoff
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { banking, BANKINGS, defaultAllowance, setBanking, setDefaultAllowance } from "./bank";
+import { halfDays, setHalfDays } from "./modules";
 import { head, now, strip, type Dict } from "./compat";
 import { dateOrNull as day, err, type Reply } from "./routes";
 
@@ -23,7 +24,7 @@ export function exportTeamData(con: Database): Dict | null {
   const teams = all<Dict>("SELECT name, ext_id, grp AS \"group\", pm_grp AS pm_group, source FROM teams ORDER BY id");
   if (!people.length && !teams.length) return null;
   return {
-    format: FORMAT, teams, people, floating_default: defaultAllowance(con), holiday_banking: banking(con),
+    format: FORMAT, teams, people, floating_default: defaultAllowance(con), holiday_banking: banking(con), half_day_pto: halfDays(con),
     ooo: all<Dict>('SELECT p.login, o.start, o."end", o.note, o.kind, o.days FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id')
       .map(o => ({ ...o, days: o.days === null ? null : JSON.parse(o.days as string) as unknown })),
     holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
@@ -72,6 +73,8 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   // Holiday banking (#222): a file from before it has none, and the rule here stays.
   const bk = BANKINGS.find(m => m === td.holiday_banking);
   if (bk && setBanking(con, me, bk, ts)) bump("floating", false);
+  // Half-day PTO (#202): likewise; restored before the entries, which may have halves.
+  if (typeof td.half_day_pto === "boolean") setHalfDays(con, me, td.half_day_pto, ts);
   for (const t of list(td.teams)) {
     const name = text(t.name, 80);
     if (!name) { skipped++; continue }

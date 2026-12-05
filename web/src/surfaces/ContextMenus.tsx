@@ -14,7 +14,7 @@ import { addHome, addItem, collapseFeatures, expandAll, openRel, zoomBy, zoomTo 
 import { usePlan } from '../state/hooks';
 import { del, go } from '../state/items';
 import { calendar, editOoo } from '../state/ooo';
-import type { DayType } from '../../../shared/timeoff';
+import type { DayType, Half } from '../../../shared/timeoff';
 import { delRel, relShow } from '../state/releases';
 import { archivePlan, duplicatePlan, editView, mutate, openPlan, setView, store, toast } from '../state/store';
 import { Ico } from '../ui/Icon';
@@ -263,16 +263,21 @@ function MapMenu() {
   </>;
 }
 
-/** A time off block (#207): set every working day to PTO or Holiday, and the form (where OOO's times are set). The
- * server refuses Holiday days past what's left; that shows as a toast. */
+/** A time off block (#207): set every working day to PTO or Holiday, a one-day PTO entry to a full day, a morning or
+ * an afternoon when half days are allowed (#202), and the form (where OOO's times are set). The server refuses Holiday
+ * days past what's left; that shows as a toast. */
 function OooMenu({ id }: { id: number }) {
   const data = calendar.use(), o = data?.ooo.find(x => x.id === id); if (!o) return null;
   const all = (t: DayType) => o.days.length > 0 && o.days.every(d => d.type === t);
   const set = (t: DayType) => { if (!all(t)) editOoo(o, { days: [], type: t }).catch((e: Error) => toast(e.message)) };
   const types: [DayType, string][] = [['pto', 'All PTO'], ['holiday', 'All Holiday']];
+  const one = o.days.length === 1 && o.days[0]!.type === 'pto' && (data!.half_days || o.days[0]!.half) ? o.days[0]! : null;
+  const halves: [Half | '', string][] = [['', 'Full day'], ['am', 'Morning'], ['pm', 'Afternoon']];
+  const setHalf = (h: Half | '') => { if (one && (one.half ?? '') !== h) editOoo(o, { days: [h ? { day: one.day, type: 'pto', half: h } : { day: one.day, type: 'pto' }] }).catch((e: Error) => toast(e.message)) };
   return <>
     <p className="cm-hd">{data!.people.find(p => p.id === o.person_id)?.name ?? 'Time off'}</p>
     {o.days.length ? <>{types.map(([t, l]) => <I key={t} data-type={t} onSelect={() => set(t)}><span className={'cm-mk tt-sw ' + t} aria-hidden="true"></span>{l}{all(t) ? <Ico n="check" c="cm-on" /> : null}</I>)}<Sep /></> : null}
+    {one ? <>{halves.map(([h, l]) => <I key={h} data-half={h} onSelect={() => setHalf(h)}>{l}{(one.half ?? '') === h ? <Ico n="check" c="cm-on" /> : null}</I>)}<Sep /></> : null}
     <I data-cm="ooo-open" onSelect={() => later(() => document.querySelector<HTMLElement>(`#ooo-grid button[data-ooo="${id}"]`)?.click())}><Ico n="pencil" />Change or delete…</I>
   </>;
 }

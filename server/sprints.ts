@@ -5,15 +5,15 @@
 // request's transaction. ext_id and board_id hold a tracker's ids (a Jira sprint and board), so a later sync can
 // update these rows instead of adding its own. Only behind a sign-in, like people and teams.
 import type { Database } from "bun:sqlite";
-import { dayNum, oooDays, today, workdays } from "../shared/dates";
+import { dayNum, today, workdays } from "../shared/dates";
 import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
 import { BY_NAME, display, personById, stale } from "./people";
 import { head, now, strip, type Dict } from "./compat";
-import { personHolidays, teamHolidays, workedDays } from "./holidays";
+import { teamHolidays, workedDays } from "./holidays";
 import { daysOf, type OooRow } from "./ooo";
-import { daysOff } from "../shared/timeoff";
+import { dayWeight } from "../shared/timeoff";
 import { dateArg, err, type Reply } from "./routes";
 
 // "end" is an SQL keyword, so it is quoted wherever it is named.
@@ -127,13 +127,14 @@ function sprintTable(con: Database, s: SprintRow): Dict {
   const ps = sprintPeople(con, s), ended = s.end < today(CFG.timezone);
   const caps = new Map((con.query("SELECT * FROM capacity WHERE sprint_id=?").all(s.id) as CapRow[]).map(c => [c.person_id, c]));
   const acks = new Map((con.query("SELECT person_id, ack_ooo_days FROM capacity_ack WHERE sprint_id=?").all(s.id) as { person_id: number; ack_ooo_days: number }[]).map(a => [a.person_id, a.ack_ooo_days]));
-  // Only whole days off count (#207): PTO and Holiday days; part-day OOO doesn't change capacity.
+  // Only days off count (#207): PTO and Holiday days, a half-day PTO as half (#202); part-day OOO doesn't change
+  // capacity. daysOf gives each person's own working days, so their holidays are already left out.
   const blocks = (con.query('SELECT * FROM ooo WHERE start<=? AND "end">=?').all(s.end, s.start) as OooRow[])
-    .flatMap(o => daysOff(daysOf(con, o)).map(d => ({ person_id: o.person_id, start: d.day, end: d.day })));
+    .flatMap(o => daysOf(con, o).filter(d => d.day >= s.start && d.day <= s.end).map(d => ({ person_id: o.person_id, w: dayWeight(d) })));
   const rows = ps.map(p => {
     const c = caps.get(p.id) ?? null;
     // A federal holiday the person worked (#208) is a working day for them: one more SP than the team's sprint.
-    const off = oooDays(blocks.filter(o => o.person_id === p.id).map(o => ({ from: o.start, to: o.end })), s.start, s.end, personHolidays(con, p.id, s.start, s.end));
+    const off = blocks.reduce((n, o) => n + (o.person_id === p.id ? o.w : 0), 0);
     const worked = workedDays(con, p.id, s.start, s.end).size, net = off - worked;
     return { person_id: p.id, name: display(p), in_team: p.team_id === s.team_id, planned_sp: c?.planned_sp ?? null, base_sp: c?.base_sp ?? null, completed_sp: c?.completed_sp ?? null,
       ext_id: c?.ext_id ?? null, rev: c?.rev ?? 0, ooo_days: off, worked_days: worked, ...capacityFlag(c?.planned_sp ?? null, c?.base_sp ?? null, net, acks.get(p.id) ?? null, ended) };

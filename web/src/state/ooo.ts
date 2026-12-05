@@ -28,7 +28,8 @@ export interface Banks {
 }
 export type Banking = 'off' | 'any' | 'after';
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
-export interface CalData { team_id: number | null; today: string; tz: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks }
+/** half_days: an admin allows half-day PTO (#202). */
+export interface CalData { team_id: number | null; today: string; tz: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks; half_days: boolean }
 
 /** The Calendar's tabs (#209): Team, a person-by-day grid; Week, hours down the side; Month, weeks as rows like Google
  * Calendar's (#191); Time off, PTO hours and Holiday banks (#210); and Capacity (#105). */

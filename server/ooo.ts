@@ -14,6 +14,7 @@ import { federal, personHolidays, workedDays } from "./holidays";
 import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
 import { bank, banking, defaultAllowance, overBank } from "./bank";
+import { halfDays } from "./modules";
 import { badDays, cleanDays, entryDays, shiftDays, workingDays, type DaySpec, type DayType } from "../shared/timeoff";
 import { head, now, strip, type Dict } from "./compat";
 import { dateArg, err, type Reply } from "./routes";
@@ -71,6 +72,9 @@ function fields(con: Database, b: Dict, was: OooRow | null, person: number): Fie
   if (Object.hasOwn(b, "days")) {
     const bad = badDays(b.days, workingDays(start, end, hol));
     if (bad) return err(400, bad);
+    // Half-day PTO (#202) only while an admin allows it; halves an entry already has stay through an edit.
+    const had = new Set(was ? daysOf(con, was).filter(d => d.half).map(d => d.day + d.half) : []);
+    if (!halfDays(con) && (b.days as DaySpec[]).some(d => d.half && !had.has(d.day + d.half))) return err(400, "Half-day PTO is turned off on this server. Book whole days, or ask an admin to allow half days.");
     const given = new Map((b.days as DaySpec[]).map(d => [d.day, d]));
     days = workingDays(start, end, hol).map(day => given.get(day) ?? { day, type });
   } else if (!was || Object.hasOwn(b, "type")) {
@@ -154,7 +158,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
       // Each entry's working days: weekends and the person's holidays (#104, #208) don't count.
       ooo: list.map(o => ({ ...oooJson(con, o), workdays: workdays(o.start, o.end, personHolidays(con, o.person_id, o.start, o.end)) })),
-      worked, bank: bankView(con, me, ps, year, day),
+      worked, bank: bankView(con, me, ps, year, day), half_days: halfDays(con),
     }, 200];
   }
   if (p.length === 1 && method === "POST") {

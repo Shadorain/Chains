@@ -62,5 +62,6 @@ export async function savePerson(person: number, year: number, s: { rate?: numbe
 }
 /** The booking check in Add time off: the balance on the first PTO day and what's left after. */
 export interface PtoCheck { on: string; hours: number; before: number; after: number; short: number }
-export const checkPto = (person: number, days: string[], id: number | null) =>
-  api<{ check: PtoCheck | null; name: string }>('POST', '/api/timeoff/check', { person_id: person, days, id: id ?? 0 });
+/** `half`: those of `days` that are half days (#202). */
+export const checkPto = (person: number, days: string[], half: string[], id: number | null) =>
+  api<{ check: PtoCheck | null; name: string }>('POST', '/api/timeoff/check', { person_id: person, days, half, id: id ?? 0 });
