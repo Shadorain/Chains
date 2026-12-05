@@ -6,7 +6,7 @@
 // them; each row shows what's left this year, and from 1 November a reminder names who still has days to use.
 import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
-import { DAY_TYPES, daysOff, fmtTime, fullDay, hoursOf, minTime, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType } from '../../../shared/timeoff';
+import { DAY_TYPES, fmtTime, fullDay, hoursOf, minTime, offCount, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType, type Half } from '../../../shared/timeoff';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, sundayOf, type Bank, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
 import { FedCell, Pips } from './HolidayBank';
@@ -167,7 +167,7 @@ function Row({ p, you, bank, days, cls, hol, fed, worked, ooo, drag, setDrag, op
   const cells = [];
   // Days off this month (#209): PTO and Holiday working days, and federal holidays they didn't work.
   const inMonth = (d: string) => d >= isoDay(days[0]!) && d <= isoDay(days[days.length - 1]!);
-  const off = daysOff(ooo.flatMap(o => o.days.filter(x => inMonth(x.day)))).length + [...fed].filter(d => inMonth(d) && !worked.has(d)).length;
+  const off = offCount(ooo.flatMap(o => o.days.filter(x => inMonth(x.day)))) + [...fed].filter(d => inMonth(d) && !worked.has(d)).length;
   // A block sits over its days' cells, which keep their own shading: weekends and holidays inside it stay as they are.
   let under = 0;
   for (let i = 0; i < days.length; i++) {
@@ -203,6 +203,8 @@ function Row({ p, you, bank, days, cls, hol, fed, worked, ooo, drag, setDrag, op
 }
 
 const TYPE_CHOICES = DAY_TYPES.map(t => ({ v: t, label: TYPE_NAME[t] }));
+// Half-day PTO (#202): '' is the whole day.
+const HALF_CHOICES: { v: Half | ''; label: string }[] = [{ v: '', label: 'Full day' }, { v: 'am', label: 'Morning' }, { v: 'pm', label: 'Afternoon' }];
 // Quarter hours for OOO's from and to (#207): from 12:00 AM to 11:45 PM.
 const TIMES = Array.from({ length: 96 }, (_, i) => minTime(i * 15)).map(t => ({ v: t, l: fmtTime(t) }));
 
@@ -244,6 +246,9 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
   const row = (d: DaySpec, label: string) => <>
     <Segmented aria-label={`${label}, type`} attr="data-type" className="ooo-type" value={d.type} onPick={t => pick(d.day, t)} choices={TYPE_CHOICES} />
     {d.type === 'ooo' ? <Away d={d} label={label} set={setDay} usePto={() => pick(d.day, 'pto')} /> : null}
+    {/* A half an entry already has stays editable after an admin turns half days off. */}
+    {d.type === 'pto' && (data.half_days || d.half) ? <Segmented aria-label={`${label}, PTO for`} attr="data-half" className="ooo-half" value={d.half ?? ''}
+      onPick={h => setDay(h ? { day: d.day, type: 'pto', half: h } : { day: d.day, type: 'pto' })} choices={HALF_CHOICES} /> : null}
   </>;
   return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h" dismiss="form" dirty={dirty}>
     <h2 id="ooo-h">{title}</h2>
@@ -308,23 +313,22 @@ function Away({ d, label, set, usePto }: { d: DaySpec; label: string; set: (d: D
 /** The PTO balance check (#210): the projected balance on the first PTO day, accrual by then included, and what's
  * left after; short is a warning only, saving still works. The server works it out, as for the Time off tab. */
 function PtoNote({ person, days, entry }: { person: number; days: readonly DaySpec[]; entry: OooEntry | null }) {
-  const pto = days.filter(d => d.type === 'pto').map(d => d.day), k = `${person}:${pto.join()}`;
+  const pto = days.filter(d => d.type === 'pto').map(d => d.day), half = days.filter(d => d.half).map(d => d.day), k = `${person}:${pto.join()}:${half.join()}`;
   const [res, setRes] = useState<{ k: string; c: PtoCheck | null; name: string } | null>(null);
   useEffect(() => {
     if (!pto.length) return;
     let live = true;
-    checkPto(person, pto, entry?.id ?? null).then(r => { if (live) setRes({ k, c: r.check, name: r.name }) }).catch(() => { /* the check is advice only */ });
+    checkPto(person, pto, half, entry?.id ?? null).then(r => { if (live) setRes({ k, c: r.check, name: r.name }) }).catch(() => { /* the check is advice only */ });
     return () => { live = false };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- k stands for person and the PTO days
   }, [k]);
   if (!pto.length || !res || res.k !== k || !res.c) return null;
   const c = res.c, first = res.name.split(' ')[0], on = `${MON[+c.on.slice(5, 7) - 1]} ${+c.on.slice(8)}`, h = (n: number) => `${Math.round(n * 10) / 10} h`;
-  const days_ = `${c.hours / 8} ${c.hours === 8 ? 'day' : 'days'}`;
-  const keep = c.before > 0 ? Math.max(0, Math.min(1, c.after / c.before)) : 0;
+  const keep = c.before > 0 ? Math.max(0, Math.min(1, c.after / c.before)) : 0, pct = Math.round(keep * 100);
   return <div className={'pto-sum' + (c.short ? ' bad' : '')} id="ooo-pto" role="status">
-    <span className="pto-uses">{`Uses ${h(c.hours)} (${days_})`}</span>{' '}
-    <span className="pto-bal"><span className="pto-who">{`${first} on ${on}:`}</span>{' '}<b>{h(c.before)}</b>{' → '}<b>{h(c.after)}</b>{' left'}</span>
-    <span className="pto-bar" aria-hidden="true"><i style={{ width: `${keep * 100}%` }}></i></span>
+    <span className="pto-bal"><span className="pto-who">{`${first} on ${on}:`}</span>{' '}<b>{h(c.before)}</b>{` − ${h(c.hours)} → `}<b>{h(c.after)}</b></span>{' '}
+    <span className="pto-meter"><span className="pto-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Balance left after this booking"><i style={{ width: `${pct}%` }}></i></span>
+      <span className="pto-pct">{`${pct}% left`}</span></span>
     {c.short ? <span className="pto-warn"><Ico n="alert" />{` Short by ${h(c.short)}. You can still save; it shows as Short in Time off.`}</span> : null}
   </div>;
 }

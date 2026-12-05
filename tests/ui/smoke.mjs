@@ -213,11 +213,25 @@ try {
     await viewItem('#col');
     const s = shown();
     ok(tags().length > 0 && tags().length < n0 && tags().every(t => s.has(t.dataset.from) && s.has(t.dataset.lk)), 'collapsed features keep only the tags of links whose ends are both on screen');
-    ok($$('#grid path.e').length > 0 && $$('#grid path.e').length < l0, 'links into collapsed features still draw to the collapsed row');
+    ok($$('#grid path.e').length > 0 && $$('#grid path.e').length === tags().length && $$('#grid .lr.feat .lhc').length > 0, 'collapsed features draw only lines whose ends are both on screen and count the rest on their rows');
     await viewItem('#exp');
-    ok(tags().length === n0, 'expanding brings every tag back');
+    ok(tags().length === n0 && $$('#grid path.e').length === l0 && !$('#grid .lhc'), 'expanding brings every line and tag back');
     await viewItem('#tags');
     ok(!tagsOn() && !tags().length && w.localStorage.getItem('planner.tags') === '', 'the Link tags button turns them off again and remembers that')}
+  // collapsing hides the lines into the collapsed row and counts them there (#240); a selected item's chain still draws to it
+  {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c), n0 = $$('#grid path.e').length;
+    const in1 = c => c.startsWith('1.'), ends = p => p.querySelector('title').textContent.split(':')[0].split(' → '), into1 = () => $$('#grid path.e').filter(p => ends(p).some(in1));
+    const x = into1().map(ends).find(e => !e.every(in1) && barOf(e.find(c => !in1(c)))), out = x?.find(c => !in1(c));
+    row('1').querySelector('[data-tog]').click(); await settle();
+    const h = row('1').querySelector('.lhc');
+    ok(x && !into1().length && $$('#grid path.e').length < n0, 'collapsing an objective hides every line with an end inside it');
+    ok(h && +h.textContent > 0 && h.dataset.tip.startsWith(`${h.textContent} dependency links hidden while collapsed: `) && h.dataset.tip.includes(out), 'the collapsed row shows how many links it hides and names their other ends');
+    barOf(out).click(); await settle();
+    ok(into1().length > 0 && into1().every(p => p.classList.contains('cl')), 'selecting a task draws its chain\'s lines into the collapsed row');
+    press('Escape'); await settle();
+    ok(!into1().length, 'clearing the selection hides them again');
+    row('1').querySelector('.lhc').click(); await settle();
+    ok(!row('1').querySelector('.lhc') && row('1.1') && $$('#grid path.e').length === n0, 'clicking the count expands the row and brings every line back')}
   {const es = () => $$('#grid path.e'), n0 = es().length, g0 = $$('#grid line.g').length, linesOn = () => w.localStorage.getItem('planner.lines') !== '0';
     const vwState = async id => {$('#vw-btn').click(); await settle(); const b = $('#vwl ' + id), r = [b.getAttribute('aria-checked'), b.getAttribute('aria-disabled')]; press('Escape'); await settle(); return r};
     ok(n0 > 0 && linesOn() && !w.localStorage.getItem('planner.lines'), 'a fresh browser opens the map with dependency lines on');
@@ -850,6 +864,24 @@ try {
     {const tk = $('#grid a[href]'); if (tk) {const e2 = cm(tk); await settle(); ok(!e2.defaultPrevented && !$('#cm'), 'right-click on a ticket link keeps the browser menu')}}
     $('#undo').click(); await settle();
     ok(barOf('2.1.3'), 'Undo brings it back');
+    // Add › Above or Below on a row (#219)
+    {const codes = () => $$('#grid .labels>.lr').map(r => r.querySelector('.cd')?.textContent);
+      P0 = await pdata();
+      cm(rowOf('1.2.2')); await settle(); await sub('ins'); await pick('#cm-ins [data-ins=below]');
+      ok(/^Below 1\.2\.2 /.test($('#cm-ins .cm-hd').textContent) && $$('#cm-ins [data-add]').length === 5, 'Add › on a row offers Above or Below and five kinds (' + $('#cm-ins .cm-hd').textContent + ')');
+      await pick('#cm-ins [data-add=ms]');
+      P = await pdata(); const nm = P.items.find(i => !P0.items.some(j => j.id === i.id)), cs = codes();
+      ok(nm?.type === 'ms' && !nm.deps.length && rowOf(cs[cs.indexOf('1.2.2') + 1])?.dataset.id === nm.id, 'Add › Below › Milestone on 1.2.2 puts a milestone with no links right under it');
+      ok($('#qe') && d.activeElement === $('#q-name'), 'and opens it in quick edit, ready to name');
+      press('Escape', $('#q-name')); await settle(); $('#undo').click(); await settle();
+      P = await pdata(); ok(P.items.length === P0.items.length && !$(`#grid [data-id="${nm?.id}"]`), 'one Undo removes it');
+      const f12 = rowOf('1.2').dataset.id;
+      cm(rowOf('1.2')); await settle(); await sub('ins'); await pick('#cm-ins [data-ins=above]');
+      ok($('#cm-ins [data-add=task]').getAttribute('aria-disabled') === 'true' && /Use Below/.test($('#cm-ins [data-add=task]').textContent), 'Task above a feature row is greyed out with the reason');
+      await pick('#cm-ins [data-add=feat]');
+      ok(rowOf('1.3')?.dataset.id === f12 && /New feature/.test(rowOf('1.2').textContent) && isOpen() && d.activeElement === $('#f-name'), 'Add › Above › Feature on 1.2 puts a new feature before it, open in the panel');
+      $('#dr [data-act=close]').click(); $('#undo').click(); await settle();
+      ok(rowOf('1.2').dataset.id === f12, 'and Undo takes it away')}
     e = cm($('#ttl')); await settle();
     ok(!e.defaultPrevented && !$('#cm'), 'right-click in a text field keeps the browser menu');
     for (const c of ['2.1.1', '2.1.2']) {barOf(c).dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, shiftKey: true})); await settle()}
@@ -1601,6 +1633,32 @@ try {
     ok(new RegExp(`${sp.items.length} already in this plan will be updated; 0 will be added`).test($('#impsum').textContent), 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
     $('#impclose').click(); await settle();
     ok(!$('#impd'), 'Cancel closes Import')}
+
+  // Import's preview (#186): tick the rows to import; a group ticks what's under it; Only new into this plan updates nothing
+  {const plan = async () => {await saved(); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data};
+    const csv = n => `Summary,Issue key,Issue Type,Parent,Status,Inward issue link (Blocks)\nAlpha,S-1,Epic,,To Do,\n${n},S-2,Story,S-1,To Do,\nA two,S-3,Story,S-1,Done,S-2\nBeta,S-4,Epic,,To Do,\nB one,S-5,Story,S-4,To Do,\n`;
+    const paste = async t => {$('#imp-file').click(); await settle(); $('#impx').value = t; $('#impparse').click(); await settle()};
+    const box = s => $(`#imprev button[aria-label^="Import ${s}"]`), on = s => box(s).getAttribute('aria-checked');
+    await paste(csv('A one'));
+    ok($$('#imprev tbody tr[data-imk]').length === 6 && /5 of 5 rows selected/.test($('#imcount').textContent) && [...$('#imprev tbody').querySelectorAll('tr[data-imk]')].every(r => r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true'), 'the preview lists every row as the item it makes, all ticked');
+    box('S-2').click(); await settle();
+    ok(/Depends on S-2 \(not selected\)/.test($('#imprev .imw').textContent), 'a ticked row waiting on an unticked one is flagged');
+    $('#imprev .imw button').click(); await settle();
+    ok(on('S-2') === 'true' && !$('#imprev .imw'), 'Also select it ticks that row again');
+    box('S-3').click(); box('S-4').click(); await settle();
+    ok(on('S-4') === 'false' && on('S-5') === 'false' && on('S-1') === 'mixed', 'unticking a feature unticks its tasks; a partly ticked feature shows a dash');
+    ok(/^Will import 1 objective, 1 feature, 1 task, 0 links .* 3 rows not selected; 1 link to or from them will be skipped\.$/.test($('#impsum').textContent), 'the summary follows the ticks: ' + $('#impsum').textContent);
+    $('#impgo').click(); await saved();
+    const p = await plan();
+    ok(p.items.filter(i => i.key).map(i => i.key).sort().join() === 'S-1,S-2' && p.items.length === 3, 'only the ticked rows (and the objective above them) are imported');
+    await paste(csv('A one renamed')); await pick($('#im-dest'), 'cur');
+    const res = s => box(s).closest('tr').lastElementChild.textContent;
+    ok(res('S-1') === 'No change' && /^Updates /.test(res('S-2')) && res('S-3') === 'New', 'into this plan each row says New, Updates or No change');
+    $('#imnew').click(); await settle();
+    ok(!box('S-2') && on('S-3') === 'true' && on('S-1') === 'mixed' && / 0 already in this plan will be updated; 3 will be added\. 2 rows not selected/.test($('#impsum').textContent), 'Only new unticks and hides the rows already in the plan: ' + $('#impsum').textContent);
+    $('#impgo').click(); await saved();
+    const p2 = await plan(), by = k => p2.items.find(i => i.key === k);
+    ok(by('S-2').name === 'A one' && by('S-3').parent === by('S-1').id && by('S-5') && p2.items.length === 6, 'importing only the new rows updates nothing and puts them under the features already there')}
 
   // Undo and the L key reach the page when no field has focus
   {const before = $('#ttl').value; const t = $('#ttl'); t.focus(); setv(t, before + ' x'); t.blur(); await settle();

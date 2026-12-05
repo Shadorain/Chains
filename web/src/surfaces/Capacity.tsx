@@ -8,7 +8,9 @@ import { useState } from 'react';
 import { dayNum, holidayDates, isoDay, weekday, workdays } from '../../../shared/dates';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { calendar } from '../state/ooo';
-import { addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, keepAnyway, setSp, sprints, type CapRow, type CapTable, type Sprint } from '../state/sprints';
+import { suggestSp, suggestWhy } from '../../../shared/capacity';
+import { CADENCE_WEEKS, MAX_AHEAD, slotsFor } from '../../../shared/cadence';
+import { addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, keepAnyway, setCadence, setSp, sprints, stopCadence, type CapRow, type CapTable, type Sprint, type SprintCadence } from '../state/sprints';
 import { toast } from '../state/store';
 import { IconButton } from '../ui/controls';
 import { DateField } from '../ui/DateField';
@@ -28,7 +30,7 @@ export const sp = (v: number | null) => (v === null ? '–' : String(v));
 
 export function Capacity() {
   const list = sprints.use(), table = capTable.use(), cal = calendar.use();
-  const [form, setForm] = useState<{ sprint: Sprint | null } | null>(null);
+  const [form, setForm] = useState<{ sprint: Sprint | null } | null>(null), [repeat, setRepeat] = useState(false);
   if (!list || !cal) return <p className="muted">Loading the sprints…</p>;
   const s = table?.sprint, i = s ? list.sprints.findIndex(x => x.id === s.id) : -1, team = list.team_id;
   const go = (k: number) => { const x = list.sprints[i + k]; if (x) capPick.set(x.id) };
@@ -40,35 +42,59 @@ export function Capacity() {
       <IconButton icon="chev-right" className="quiet" id="cap-next" label="Next sprint" disabled={i < 0 || i >= list.sprints.length - 1} onClick={() => go(1)} />
       <span className="grow"></span>
       {list.can_edit && s ? <button className="btn" id="cap-edit" onClick={() => setForm({ sprint: s })}><Ico n="pencil" />Edit sprint</button> : null}
+      {list.can_edit && team !== null ? <button className="btn" id="cap-repeat" onClick={() => setRepeat(true)}><Ico n="calendar" />{list.cadence ? 'Cadence' : 'Repeat sprints'}</button> : null}
       {list.can_edit ? <button className="btn pri" id="cap-add" onClick={() => setForm({ sprint: null })}><Ico n="plus" />Add sprint</button> : null}
     </div>
+    {list.cadence ? <p className="hint" id="cap-cadence">{cadenceLabel(list.cadence)}</p> : null}
     <WhosOut o={cal.out_soon} today={cal.today} />
     {team === null ? <p className="hint" id="cap-noteam">You are not on a team yet, so there are no sprints to show. Ask your PM to add you to a team.</p>
       : !list.sprints.length ? <p className="hint" id="cap-empty">{list.can_edit ? 'Add your team\'s first sprint to plan its story points.' : 'Your PM hasn\'t added any sprints yet.'}</p>
-      : table ? <><Table t={table} first={i === 0} /><Velocity list={list} today={cal.today} /></> : null}
+      : table ? <><Table key={table.sprint.id} t={table} first={i === 0} /><Velocity list={list} today={cal.today} /></> : null}
     {!list.can_edit && team !== null ? <p className="hint" id="cap-ro">Only your team's PM or an admin can change sprints and story points.</p> : null}
+    {repeat && team !== null ? <CadenceForm cadence={list.cadence} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setRepeat(false)} /> : null}
     {form && team !== null ? <SprintForm sprint={form.sprint} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setForm(null)} /> : null}
   </section>;
 }
 
+/** A row's suggested planned SP (#204) from the team's rate, or null: not on the team, or no rate to go on. */
+function suggestion(r: CapRow, rate: number | null | undefined): { sp: number; why: string } | null {
+  if (rate == null || !r.in_team) return null;
+  const pct = r.capacity_pct ?? 100;
+  return { sp: suggestSp(r.days, pct, rate), why: suggestWhy(r.days, pct, rate) };
+}
+
 function Table({ t, first }: { t: CapTable; first: boolean }) {
-  const s = t.sprint, edit = t.can_edit;
+  const s = t.sprint, edit = t.can_edit, rate = t.sp_per_day;
+  // Suggestions show only while asked for; nothing changes until the PM uses one or all.
+  const [sug, setSug] = useState(false);
+  const fail = (e: Error) => toast(e.message);
+  const pending = sug ? t.rows.flatMap(r => { const x = suggestion(r, rate); return x && x.sp !== r.planned_sp ? [{ r, sp: x.sp }] : [] }) : [];
+  const useAll = () => { setSug(false); Promise.all(pending.map(x => setSp(s, x.r, 'planned_sp', x.sp))).catch(fail) };
   return <div className="cap-box">
     <div className="cap-hd">
       <div className="cap-ttl">
         <h3 id="cap-ttl">{sprintLabel(s)}</h3>
         <p className="cap-sum" id="cap-sum">Planned {t.totals.planned_sp} SP · Available {t.totals.available_sp} SP{t.totals.flagged ? <> · <span className="cap-flagged">{pl(t.totals.flagged, 'person', 'people')} flagged</span></> : null}{t.ended ? ' · Ended' : ''}</p>
       </div>
+      {edit && !t.ended ? <Tip tip={rate == null ? 'No completed SP in recent sprints to suggest from' : 'Suggest planned SP from recent velocity, each person\'s days and capacity'} wrap={rate == null}>
+        <button className="btn sm" id="cap-suggest" disabled={rate == null} aria-pressed={sug} onClick={() => setSug(!sug)}><Ico n="info" />Suggest</button>
+      </Tip> : null}
       {edit ? <Tip tip={first ? 'No sprint before this one to copy from' : 'Copy planned SP from the previous sprint'} wrap={first}>
-        <button className="btn sm" id="cap-copy" disabled={first} aria-label="Copy planned SP from the previous sprint" onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy last sprint's plan</button>
+        <button className="btn sm" id="cap-copy" disabled={first} aria-label="Copy last sprint's plan: planned SP from the previous sprint" onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy last sprint's plan</button>
       </Tip> : null}
     </div>
+    {sug && rate != null ? <div className="cap-sug" id="cap-sug" role="status">
+      <span>Suggested from {Math.round(rate * 100) / 100} SP per available day over recent sprints, times each person's days and capacity. Hover a suggestion to see how.</span>
+      <span className="grow"></span>
+      <button className="btn sm pri" id="cap-sug-all" disabled={!pending.length} onClick={useAll}><Ico n="check" />Accept all</button>
+      <button className="btn sm quiet" id="cap-sug-x" onClick={() => setSug(false)}><Ico n="x" />Dismiss</button>
+    </div> : null}
     <div className="cap-scroll">
       <table className="cap-t" id="cap-table" aria-labelledby="cap-ttl">
         <thead><tr>
           <th scope="col" className="cap-who">Person</th><th scope="col">Planned SP</th><th scope="col">OOO days</th><th scope="col">Available SP</th><th scope="col">Completed SP</th>
         </tr></thead>
-        <tbody>{t.rows.map(r => <Row key={r.person_id} s={s} r={r} edit={edit} />)}</tbody>
+        <tbody>{t.rows.map(r => <Row key={r.person_id} s={s} r={r} edit={edit} sug={sug ? suggestion(r, rate) : null} />)}</tbody>
         <tfoot><tr>
           <th scope="row" className="cap-who">Team total</th>
           <td id="cap-total">{t.totals.planned_sp}</td><td></td><td id="cap-av-total">{t.totals.available_sp}</td><td id="cap-done-total">{t.totals.completed_sp}</td>
@@ -78,7 +104,7 @@ function Table({ t, first }: { t: CapTable; first: boolean }) {
   </div>;
 }
 
-function Row({ s, r, edit }: { s: Sprint; r: CapRow; edit: boolean }) {
+function Row({ s, r, edit, sug }: { s: Sprint; r: CapRow; edit: boolean; sug: { sp: number; why: string } | null }) {
   const fail = (e: Error) => toast(e.message);
   const field = (k: 'planned_sp' | 'completed_sp', label: string) => {
     if (!edit) return sp(r[k]);
@@ -90,10 +116,10 @@ function Row({ s, r, edit }: { s: Sprint; r: CapRow; edit: boolean }) {
     };
     return <NumberField className="cap-n" value={r[k] === null ? '' : String(r[k])} min={0} max={999} step={0.5} aria-label={`${label}, ${r.name}`} data-k={k} onCommit={commit} />;
   };
-  const days = `${r.ooo_days} ${r.ooo_days === 1 ? 'day' : 'days'} OOO`;
+  const days = `${r.ooo_days} ${r.ooo_days === 1 ? 'day' : 'days'} off`;
   const av = r.flag === '' ? sp(r.available_sp)
     : <div className="cap-flag">
-      <span className="cap-flag-t">{r.planned_sp} SP planned, {r.available_sp} available <span className="cap-flag-d">({days})</span></span>
+      <Tip tip={`${r.planned_sp} SP planned, ${r.available_sp} available after ${days}`}><span className="cap-flag-t" tabIndex={0}>{r.available_sp} available<span className="cap-flag-d">{days}</span></span></Tip>
       {edit ? <span className="cap-acts">
         <button className="btn sm" data-act="accept" aria-label={`Accept ${r.available_sp} SP for ${r.name}`} onClick={() => setSp(s, r, 'planned_sp', r.available_sp, true).catch(fail)}><Ico n="check" />Accept</button>
         <button className="btn sm quiet" data-act="edit" aria-label={`Edit ${r.name}'s planned SP`} onClick={e => (e.currentTarget.closest('tr')?.querySelector('input[data-k=planned_sp]') as HTMLInputElement | null)?.select()}><Ico n="pencil" />Edit</button>
@@ -103,7 +129,9 @@ function Row({ s, r, edit }: { s: Sprint; r: CapRow; edit: boolean }) {
     </div>;
   return <tr data-person={r.person_id} data-flag={r.flag || undefined} className={r.flag ? 'cap-' + r.flag : undefined}>
     <th scope="row" className="cap-who">{r.name}{r.in_team ? null : <span className="ooo-you"> (moved team)</span>}{r.flag === 'open' ? <span className="cap-chip"><Ico n="flag" />Short</span> : null}</th>
-    <td>{field('planned_sp', 'Planned SP')}</td>
+    <td>{sug && sug.sp !== r.planned_sp ? <div className="cap-plan">{field('planned_sp', 'Planned SP')}<Tip tip={sug.why}>
+      <button className="btn sm quiet cap-use" data-act="use" aria-label={`Use ${sug.sp} SP for ${r.name}: ${sug.why}`} onClick={() => setSp(s, r, 'planned_sp', sug.sp).catch(fail)}>Use {sug.sp}</button>
+    </Tip></div> : field('planned_sp', 'Planned SP')}</td>
     <td className="cap-ooo">{r.ooo_days || '–'}</td>
     <td className="cap-av">{av}</td>
     <td>{field('completed_sp', 'Completed SP')}</td>
@@ -146,6 +174,65 @@ function SprintForm({ sprint, team, last, today, onClose }: { sprint: Sprint | n
         <span className="grow"></span>
         <button type="button" className="btn" id="sp-cancel" onClick={onClose}>Cancel</button>
         <button type="submit" className="btn pri" id="sp-save" disabled={busy}>{sprint ? 'Save' : 'Add'}</button>
+      </div>
+    </form>
+  </DialogShell>;
+}
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** "Repeats every 2 weeks on Mondays, named Sprint {n}; 3 made ahead." */
+const cadenceLabel = (c: SprintCadence) =>
+  `Repeats every ${c.weeks === 1 ? 'week' : `${c.weeks} weeks`} on ${DAYS[weekday(dayNum(c.first)!)]}s, named ${c.pattern}; ${c.ahead} made ahead. Edited or deleted sprints stay as you left them.`;
+
+/** Repeating sprints (#203): length, start day, first sprint and name pattern. The server makes the sprints; a change
+ * only replaces the repeating sprints that haven't started. */
+function CadenceForm({ cadence, team, last, today, onClose }: { cadence: SprintCadence | null; team: number; last: Sprint | undefined; today: string; onClose: () => void }) {
+  // A new cadence carries on from the last sprint: its numbering, from the Monday after it.
+  const n = last && /(\d+)\s*$/.exec(last.name);
+  const init = cadence ? { weeks: cadence.weeks, first: cadence.first, pattern: cadence.pattern, first_n: cadence.first_n, ahead: cadence.ahead }
+    : { weeks: 2, first: last ? monday(addDays(last.end, 1)) : monday(today), pattern: n ? last.name.replace(/\d+\s*$/, '{n}') : 'Sprint {n}', first_n: n ? +n[1]! + 1 : 1, ahead: 3 };
+  const [f, setF] = useState(init), [num, setNum] = useState(String(init.first_n));
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const dirty = (Object.keys(init) as (keyof typeof init)[]).some(k => f[k] !== init[k]) || num !== String(init.first_n);
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const wd = f.first ? weekday(dayNum(f.first)!) : 0;
+  const firstN = Number(num), valid = f.first && f.pattern.includes('{n}') && Number.isInteger(firstN) && firstN >= 0;
+  const next = valid ? slotsFor({ ...f, first_n: firstN }, today).slice(0, 3) : [];
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true); setErr('');
+    try { await fn(); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  };
+  const save = () => {
+    if (!f.first) { setErr('Pick the first sprint\'s first day.'); return }
+    if (!f.pattern.includes('{n}')) { setErr('Put {n} in the name where the sprint number goes, like Sprint {n}.'); return }
+    if (!valid) { setErr('The first number is a whole number, 0 or more.'); return }
+    void run(() => setCadence(team, { ...f, pattern: f.pattern.trim(), first_n: firstN }, cadence));
+  };
+  return <DialogShell open onClose={onClose} className="ooo-dlg" id="cad-dlg" labelledBy="cad-h" dismiss="form" dirty={dirty}>
+    <h2 id="cad-h">Repeat sprints</h2>
+    <form onSubmit={e => { e.preventDefault(); save() }}>
+      <div className="ooo-dates">
+        <label className="field">Length<Select id="cad-weeks" value={String(f.weeks)} onChange={v => set({ weeks: +v })}
+          options={CADENCE_WEEKS.map(w => ({ v: String(w), l: w === 1 ? '1 week' : `${w} weeks` }))} /></label>
+        <label className="field">Starts on<Select id="cad-day" value={String(wd)} onChange={v => { const d = dayNum(f.first || today)!; set({ first: isoDay(d + ((+v - weekday(d) + 7) % 7)) }) }}
+          options={DAYS.map((l, i) => ({ v: String(i), l }))} /></label>
+      </div>
+      <div className="ooo-dates">
+        <DateField id="cad-first" label="First sprint starts" value={f.first} clearable={false} onChange={v => set({ first: v })} />
+        <label className="field">Keep ahead<Select id="cad-ahead" value={String(f.ahead)} onChange={v => set({ ahead: +v })}
+          options={Array.from({ length: MAX_AHEAD }, (_, i) => ({ v: String(i + 1), l: pl(i + 1, 'sprint') }))} /></label>
+      </div>
+      <div className="ooo-dates">
+        <label className="field">Name<input id="cad-pattern" maxLength={80} value={f.pattern} onChange={e => set({ pattern: e.target.value })} /></label>
+        <label className="field">First number<NumberField id="cad-n" value={num} min={0} max={99999} onInput={setNum} /></label>
+      </div>
+      <p className="hint" id="cad-next" aria-live="polite">{next.length ? `Next: ${next.map(x => `${x.name} (${dayRange(x.start, x.end)})`).join(', ')}.` : 'Put {n} in the name where the number goes.'} New sprints copy the planned SP of the one before.{cadence ? ' A change only replaces repeating sprints that haven\'t started; ones you edited stay.' : null}</p>
+      {err ? <p className="ferr" id="cad-err" role="alert">{err}</p> : null}
+      <div className="btns">
+        {cadence ? <button type="button" className="btn danger" id="cad-stop" disabled={busy} onClick={() => void run(() => stopCadence(cadence))}>Stop repeating</button> : null}
+        <span className="grow"></span>
+        <button type="button" className="btn" id="cad-cancel" onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn pri" id="cad-save" disabled={busy}>Save</button>
       </div>
     </form>
   </DialogShell>;
