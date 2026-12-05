@@ -14,6 +14,7 @@ import { head, now, strip, type Dict } from "./compat";
 import { teamHolidays, workedDays } from "./holidays";
 import { daysOf, type OooRow } from "./ooo";
 import { dayWeight } from "../shared/timeoff";
+import { CADENCE_WEEKS, MAX_AHEAD, slotsFor, type Cadence } from "../shared/cadence";
 import { dateArg, err, type Reply } from "./routes";
 
 // "end" is an SQL keyword, so it is quoted wherever it is named.
@@ -32,9 +33,16 @@ CREATE TABLE IF NOT EXISTS capacity_ack(
   sprint_id INTEGER NOT NULL REFERENCES sprints(id) ON DELETE CASCADE,
   person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE,
   ack_ooo_days INTEGER NOT NULL, PRIMARY KEY(sprint_id, person_id));
+CREATE TABLE IF NOT EXISTS sprint_cadence(
+  team_id INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE,
+  weeks INTEGER NOT NULL, first TEXT NOT NULL, pattern TEXT NOT NULL, first_n INTEGER NOT NULL, ahead INTEGER NOT NULL,
+  updated_by INTEGER, updated REAL NOT NULL, rev INTEGER NOT NULL DEFAULT 1);
+CREATE TABLE IF NOT EXISTS sprint_cadence_skip(
+  team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE, start TEXT NOT NULL, PRIMARY KEY(team_id, start));
 `;
 
-interface SprintRow { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; created: number; updated: number; rev: number }
+interface SprintRow { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; created: number; updated: number; rev: number; cadence_start: string | null }
+interface CadenceRow extends Cadence { team_id: number; updated_by: number | null; updated: number; rev: number }
 interface CapRow { sprint_id: number; person_id: number; planned_sp: number | null; base_sp: number | null; completed_sp: number | null; ext_id: string | null; updated_by: number | null; updated: number; rev: number }
 
 const NOT_ALLOWED = "Only an admin or the team's PM can change sprints and story points";
@@ -49,7 +57,7 @@ const capRow = (con: Database, s: number, p: number) => con.query("SELECT * FROM
 /** The sprint's working days: Mon–Fri minus the team's holidays. */
 const sprintDays = (con: Database, s: SprintRow) => workdays(s.start, s.end, teamHolidays(con, s.start, s.end));
 const sprintJson = (con: Database, s: SprintRow): Dict =>
-  ({ id: s.id, team_id: s.team_id, name: s.name, start: s.start, end: s.end, ext_id: s.ext_id, board_id: s.board_id, rev: s.rev, workdays: sprintDays(con, s) });
+  ({ id: s.id, team_id: s.team_id, name: s.name, start: s.start, end: s.end, ext_id: s.ext_id, board_id: s.board_id, rev: s.rev, workdays: sprintDays(con, s), repeats: s.cadence_start !== null });
 // What the change log keeps.
 const sprintRec = (s: SprintRow): Dict => ({ id: s.id, team_id: s.team_id, name: s.name, start: s.start, end: s.end, ext_id: s.ext_id, board_id: s.board_id, rev: s.rev });
 const capRec = (s: SprintRow, p: Person, c: CapRow | null): Dict =>
@@ -199,9 +207,10 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
       const team = teamArg(q.get("team"), me);
       if (Array.isArray(team)) return team;
       if (team !== null && team !== me.team_id && !canSee(me, { team_id: team })) return err(403, "You can only see your own team's sprints");
-      const list = team === null ? [] : teamSprints(con, team);
-      return [{ team_id: team, can_edit: team !== null && can(me, "team", { team_id: team }), sprints: list.map(s => withTotals(con, s)) }, 200];
+      if (team !== null) fillCadence(con, team, me);
+      return [sprintList(con, me, team), 200];
     }
+    if (p.length === 2 && p[1] === "cadence") return cadenceRoute(method, b, con, me);
     if (p.length === 1 && method === "POST") {
       const team = teamArg(b.team_id, me);
       if (Array.isArray(team)) return team;
@@ -229,6 +238,7 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
     if (conflict) return conflict;
     const ts = now();
     if (method === "DELETE") {
+      skipSlot(con, s);
       con.query("DELETE FROM sprints WHERE id=?").run(s.id);
       logTeamChange(con, me, "sprint", s.id, s.team_id, sprintRec(s), null, ts);
       return [{ deleted: s.id }, 200];
@@ -238,7 +248,9 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
     if (f.name !== s.name || f.start !== s.start || f.end !== s.end || f.ext_id !== s.ext_id || f.board_id !== s.board_id) {
       const clash = overlap(con, s.team_id, f.start, f.end, s.id);
       if (clash) return clash;
-      con.query('UPDATE sprints SET name=?, start=?, "end"=?, ext_id=?, board_id=?, updated=?, rev=rev+1 WHERE id=?').run(f.name, f.start, f.end, f.ext_id, f.board_id, ts, s.id);
+      // An edited repeating sprint is the PM's now: the cadence neither changes it nor makes its slot again.
+      skipSlot(con, s);
+      con.query('UPDATE sprints SET name=?, start=?, "end"=?, ext_id=?, board_id=?, cadence_start=NULL, updated=?, rev=rev+1 WHERE id=?').run(f.name, f.start, f.end, f.ext_id, f.board_id, ts, s.id);
       logTeamChange(con, me, "sprint", s.id, s.team_id, sprintRec(s), sprintRec(sprintById(con, s.id)!), ts);
     }
     return [sprintJson(con, sprintById(con, s.id)!), 200];
@@ -259,12 +271,10 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
   if (!edit) return err(403, NOT_ALLOWED);
   const ts = now();
   if (p[2] === "copy") {
-    const prev = con.query("SELECT * FROM sprints WHERE team_id=? AND start<? ORDER BY start DESC LIMIT 1").get(s.team_id, s.start) as SprintRow | null;
+    const prev = copyPlanned(con, me, s, ts);
+    if (prev) ownSprint(con, s, ts);
     if (!prev) return err(400, "There is no earlier sprint to copy from");
-    const from = con.query("SELECT c.person_id, COALESCE(c.base_sp, c.planned_sp) planned_sp FROM capacity c JOIN people p ON p.id=c.person_id WHERE c.sprint_id=? AND p.team_id=? AND c.planned_sp IS NOT NULL")
-      .all(prev.id, s.team_id) as { person_id: number; planned_sp: number }[];
-    for (const c of from) setCap(con, me, s, personById(con, c.person_id)!, { planned_sp: c.planned_sp, base_sp: null }, ts);
-    return [{ ...sprintTable(con, s), can_edit: edit, copied_from: prev.id }, 200];
+    return [{ ...sprintTable(con, sprintById(con, s.id)!), can_edit: edit, copied_from: prev.id }, 200];
   }
   const person = Number.isInteger(Number(p[2])) ? personById(con, Number(p[2])) : null;
   if (!person || (person.team_id !== s.team_id && !capRow(con, s.id, person.id))) return err(404, "That person is not in the sprint's team");
@@ -291,9 +301,116 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
     if (Array.isArray(v)) return v;
     f.ext_id = v;
   }
-  setCap(con, me, s, person, f, ts);
+  if (setCap(con, me, s, person, f, ts) !== was) ownSprint(con, s, ts);
   const t = sprintTable(con, s) as { rows: Dict[] };
   return [t.rows.find(r => r.person_id === person.id), 200];
+}
+
+/** Copy planned SP from the sprint before `s` (the full SP where a flag lowered it) for the team's members now. Returns
+ * that sprint, or null when there is none. */
+function copyPlanned(con: Database, me: Person, s: SprintRow, ts: number): SprintRow | null {
+  const prev = con.query("SELECT * FROM sprints WHERE team_id=? AND start<? ORDER BY start DESC LIMIT 1").get(s.team_id, s.start) as SprintRow | null;
+  if (!prev) return null;
+  const from = con.query("SELECT c.person_id, COALESCE(c.base_sp, c.planned_sp) planned_sp FROM capacity c JOIN people p ON p.id=c.person_id WHERE c.sprint_id=? AND p.team_id=? AND c.planned_sp IS NOT NULL")
+    .all(prev.id, s.team_id) as { person_id: number; planned_sp: number }[];
+  for (const c of from) setCap(con, me, s, personById(con, c.person_id)!, { planned_sp: c.planned_sp, base_sp: null }, ts);
+  return prev;
+}
+
+const cadenceRow = (con: Database, team: number) => con.query("SELECT * FROM sprint_cadence WHERE team_id=?").get(team) as CadenceRow | null;
+const cadenceRec = (c: CadenceRow): Dict => ({ team_id: c.team_id, weeks: c.weeks, first: c.first, pattern: c.pattern, first_n: c.first_n, ahead: c.ahead, rev: c.rev });
+
+/** The sprint list GET /api/sprints and the cadence endpoints reply with. */
+function sprintList(con: Database, me: Person, team: number | null): Dict {
+  const c = team === null ? null : cadenceRow(con, team);
+  return { team_id: team, can_edit: team !== null && can(me, "team", { team_id: team }), cadence: c && cadenceRec(c),
+    sprints: (team === null ? [] : teamSprints(con, team)).map(s => withTotals(con, s)) };
+}
+
+/** Remember that a repeating sprint's slot is taken (it was deleted or edited), so the cadence doesn't make it again. */
+function skipSlot(con: Database, s: SprintRow): void {
+  if (s.cadence_start !== null) con.query("INSERT OR IGNORE INTO sprint_cadence_skip(team_id, start) VALUES (?, ?)").run(s.team_id, s.cadence_start);
+}
+
+/** A PM changed a repeating sprint's SP: it is theirs now, like an edited one, so a cadence change keeps it. */
+function ownSprint(con: Database, s: SprintRow, ts: number): void {
+  if (s.cadence_start === null) return;
+  skipSlot(con, s);
+  con.query("UPDATE sprints SET cadence_start=NULL, updated=?, rev=rev+1 WHERE id=?").run(ts, s.id);
+}
+
+/** Make the sprints the team's cadence wants today and doesn't have (#203): the running one and the next few, each
+ * with the planned SP of the sprint before. A slot is left out when it was deleted or edited, or when another sprint
+ * already has one of its days. Logged as whoever set the cadence (else `me`). */
+function fillCadence(con: Database, team: number, me: Person): void {
+  const c = cadenceRow(con, team);
+  if (!c) return;
+  const by = (c.updated_by === null ? null : personById(con, c.updated_by)) ?? me, ts = now();
+  for (const slot of slotsFor(c, today(CFG.timezone))) {
+    if (con.query("SELECT 1 FROM sprints WHERE team_id=? AND cadence_start=? UNION ALL SELECT 1 FROM sprint_cadence_skip WHERE team_id=? AND start=?").get(team, slot.start, team, slot.start)) continue;
+    if (overlap(con, team, slot.start, slot.end, 0)) continue;
+    const id = Number(con.query('INSERT INTO sprints(team_id, name, start, "end", cadence_start, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)')
+      .run(team, slot.name, slot.start, slot.end, slot.start, ts, ts).lastInsertRowid);
+    const s = sprintById(con, id)!;
+    logTeamChange(con, by, "sprint", id, team, null, sprintRec(s), ts);
+    copyPlanned(con, by, s, ts);
+  }
+}
+
+/** A whole number from lo to hi, else a 400 naming it. */
+function intArg(v: unknown, what: string, lo: number, hi: number): number | Reply {
+  return typeof v === "number" && Number.isInteger(v) && v >= lo && v <= hi ? v : err(400, `${what} must be a whole number from ${lo} to ${hi}`);
+}
+
+/** PUT /api/sprints/cadence sets a team's cadence, DELETE stops it; both reply with the sprint list. A new or changed
+ * cadence replaces the repeating sprints that haven't started (edited ones are the PM's and stay), then makes the
+ * ones it wants. Stopping keeps every sprint as it is. */
+function cadenceRoute(method: string, b: Dict, con: Database, me: Person): Reply {
+  if (method !== "PUT" && method !== "DELETE") return err(404, "Unknown endpoint");
+  const team = teamArg(b.team_id, me);
+  if (Array.isArray(team)) return team;
+  if (team === null) return err(400, "You are not on a team, so there is nowhere to repeat sprints");
+  if (!con.query("SELECT 1 FROM teams WHERE id=?").get(team)) return err(404, "Team not found");
+  if (!can(me, "team", { team_id: team })) return err(403, NOT_ALLOWED);
+  const was = cadenceRow(con, team);
+  const conflict = stale(con, b, "cadence", was?.rev ?? 0, team, () => (was ? cadenceRec(was) : {}));
+  if (conflict) return conflict;
+  const ts = now(), day = today(CFG.timezone);
+  if (method === "DELETE") {
+    if (was) {
+      con.query("DELETE FROM sprint_cadence WHERE team_id=?").run(team);
+      con.query("DELETE FROM sprint_cadence_skip WHERE team_id=?").run(team);
+      con.query("UPDATE sprints SET cadence_start=NULL WHERE team_id=?").run(team);
+      logTeamChange(con, me, "cadence", team, team, cadenceRec(was), null, ts);
+    }
+    return [sprintList(con, me, team), 200];
+  }
+  const weeks = b.weeks;
+  if (!CADENCE_WEEKS.includes(weeks as 1)) return err(400, "weeks must be 1, 2, 3 or 4");
+  const first = dateArg(b.first, "first");
+  if (typeof first !== "string") return first;
+  const pattern = typeof b.pattern === "string" ? head(strip(b.pattern), 80) : "";
+  if (!pattern.includes("{n}")) return err(400, "The name pattern needs {n} where the sprint number goes, like Sprint {n}");
+  const firstN = Object.hasOwn(b, "first_n") ? intArg(b.first_n, "first_n", 0, 99999) : 1;
+  if (typeof firstN !== "number") return firstN;
+  const ahead = Object.hasOwn(b, "ahead") ? intArg(b.ahead, "ahead", 1, MAX_AHEAD) : 3;
+  if (typeof ahead !== "number") return ahead;
+  const same = was && was.weeks === weeks && was.first === first && was.pattern === pattern && was.first_n === firstN;
+  if (was && same && was.ahead === ahead) return [sprintList(con, me, team), 200];
+  if (was && !same) {
+    // Only sprints that haven't started change: the future repeating ones the PM never touched go. Deleted slots stay
+    // skipped, so a deleted sprint never comes back.
+    for (const s of con.query("SELECT * FROM sprints WHERE team_id=? AND cadence_start IS NOT NULL AND start>?").all(team, day) as SprintRow[]) {
+      con.query("DELETE FROM sprints WHERE id=?").run(s.id);
+      logTeamChange(con, me, "sprint", s.id, team, sprintRec(s), null, ts);
+    }
+  }
+  con.query(`INSERT INTO sprint_cadence(team_id, weeks, first, pattern, first_n, ahead, updated_by, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(team_id) DO UPDATE SET weeks=excluded.weeks, first=excluded.first, pattern=excluded.pattern, first_n=excluded.first_n, ahead=excluded.ahead,
+    updated_by=excluded.updated_by, updated=excluded.updated, rev=rev+1`).run(team, weeks as number, first, pattern, firstN, ahead, me.id, ts);
+  logTeamChange(con, me, "cadence", team, team, was && cadenceRec(was), cadenceRec(cadenceRow(con, team)!), ts);
+  fillCadence(con, team, me);
+  return [sprintList(con, me, team), 200];
 }
 
 /** Keep anyway (#106): acknowledge a person's flag at today's OOO days (POST), or take that back (DELETE). */

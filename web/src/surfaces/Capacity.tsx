@@ -8,7 +8,8 @@ import { useState } from 'react';
 import { dayNum, holidayDates, isoDay, weekday, workdays } from '../../../shared/dates';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { calendar } from '../state/ooo';
-import { addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, keepAnyway, setSp, sprints, type CapRow, type CapTable, type Sprint } from '../state/sprints';
+import { CADENCE_WEEKS, MAX_AHEAD, slotsFor } from '../../../shared/cadence';
+import { addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, keepAnyway, setCadence, setSp, sprints, stopCadence, type CapRow, type CapTable, type Sprint, type SprintCadence } from '../state/sprints';
 import { toast } from '../state/store';
 import { IconButton } from '../ui/controls';
 import { DateField } from '../ui/DateField';
@@ -27,7 +28,7 @@ export const sp = (v: number | null) => (v === null ? '–' : String(v));
 
 export function Capacity() {
   const list = sprints.use(), table = capTable.use(), cal = calendar.use();
-  const [form, setForm] = useState<{ sprint: Sprint | null } | null>(null);
+  const [form, setForm] = useState<{ sprint: Sprint | null } | null>(null), [repeat, setRepeat] = useState(false);
   if (!list || !cal) return <p className="muted">Loading the sprints…</p>;
   const s = table?.sprint, i = s ? list.sprints.findIndex(x => x.id === s.id) : -1, team = list.team_id;
   const go = (k: number) => { const x = list.sprints[i + k]; if (x) capPick.set(x.id) };
@@ -39,12 +40,15 @@ export function Capacity() {
       <IconButton icon="chev-right" className="quiet" id="cap-next" label="Next sprint" disabled={i < 0 || i >= list.sprints.length - 1} onClick={() => go(1)} />
       <span className="grow"></span>
       {list.can_edit && s ? <button className="btn" id="cap-edit" onClick={() => setForm({ sprint: s })}><Ico n="pencil" />Edit sprint</button> : null}
+      {list.can_edit && team !== null ? <button className="btn" id="cap-repeat" onClick={() => setRepeat(true)}><Ico n="calendar" />{list.cadence ? 'Cadence' : 'Repeat sprints'}</button> : null}
       {list.can_edit ? <button className="btn pri" id="cap-add" onClick={() => setForm({ sprint: null })}><Ico n="plus" />Add sprint</button> : null}
     </div>
+    {list.cadence ? <p className="hint" id="cap-cadence">{cadenceLabel(list.cadence)}</p> : null}
     {team === null ? <p className="hint" id="cap-noteam">You are not on a team yet, so there are no sprints to show. Ask your PM to add you to a team.</p>
       : !list.sprints.length ? <p className="hint" id="cap-empty">{list.can_edit ? 'Add your team\'s first sprint to plan its story points.' : 'Your PM hasn\'t added any sprints yet.'}</p>
       : table ? <><Table t={table} first={i === 0} /><Velocity list={list} today={cal.today} /></> : null}
     {!list.can_edit && team !== null ? <p className="hint" id="cap-ro">Only your team's PM or an admin can change sprints and story points.</p> : null}
+    {repeat && team !== null ? <CadenceForm cadence={list.cadence} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setRepeat(false)} /> : null}
     {form && team !== null ? <SprintForm sprint={form.sprint} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setForm(null)} /> : null}
   </section>;
 }
@@ -144,6 +148,65 @@ function SprintForm({ sprint, team, last, today, onClose }: { sprint: Sprint | n
         <span className="grow"></span>
         <button type="button" className="btn" id="sp-cancel" onClick={onClose}>Cancel</button>
         <button type="submit" className="btn pri" id="sp-save" disabled={busy}>{sprint ? 'Save' : 'Add'}</button>
+      </div>
+    </form>
+  </DialogShell>;
+}
+
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
+/** "Repeats every 2 weeks on Mondays, named Sprint {n}; 3 made ahead." */
+const cadenceLabel = (c: SprintCadence) =>
+  `Repeats every ${c.weeks === 1 ? 'week' : `${c.weeks} weeks`} on ${DAYS[weekday(dayNum(c.first)!)]}s, named ${c.pattern}; ${c.ahead} made ahead. Edited or deleted sprints stay as you left them.`;
+
+/** Repeating sprints (#203): length, start day, first sprint and name pattern. The server makes the sprints; a change
+ * only replaces the repeating sprints that haven't started. */
+function CadenceForm({ cadence, team, last, today, onClose }: { cadence: SprintCadence | null; team: number; last: Sprint | undefined; today: string; onClose: () => void }) {
+  // A new cadence carries on from the last sprint: its numbering, from the Monday after it.
+  const n = last && /(\d+)\s*$/.exec(last.name);
+  const init = cadence ? { weeks: cadence.weeks, first: cadence.first, pattern: cadence.pattern, first_n: cadence.first_n, ahead: cadence.ahead }
+    : { weeks: 2, first: last ? monday(addDays(last.end, 1)) : monday(today), pattern: n ? last.name.replace(/\d+\s*$/, '{n}') : 'Sprint {n}', first_n: n ? +n[1]! + 1 : 1, ahead: 3 };
+  const [f, setF] = useState(init), [num, setNum] = useState(String(init.first_n));
+  const [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const dirty = (Object.keys(init) as (keyof typeof init)[]).some(k => f[k] !== init[k]) || num !== String(init.first_n);
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  const wd = f.first ? weekday(dayNum(f.first)!) : 0;
+  const firstN = Number(num), valid = f.first && f.pattern.includes('{n}') && Number.isInteger(firstN) && firstN >= 0;
+  const next = valid ? slotsFor({ ...f, first_n: firstN }, today).slice(0, 3) : [];
+  const run = async (fn: () => Promise<void>) => {
+    setBusy(true); setErr('');
+    try { await fn(); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  };
+  const save = () => {
+    if (!f.first) { setErr('Pick the first sprint\'s first day.'); return }
+    if (!f.pattern.includes('{n}')) { setErr('Put {n} in the name where the sprint number goes, like Sprint {n}.'); return }
+    if (!valid) { setErr('The first number is a whole number, 0 or more.'); return }
+    void run(() => setCadence(team, { ...f, pattern: f.pattern.trim(), first_n: firstN }, cadence));
+  };
+  return <DialogShell open onClose={onClose} className="ooo-dlg" id="cad-dlg" labelledBy="cad-h" dismiss="form" dirty={dirty}>
+    <h2 id="cad-h">Repeat sprints</h2>
+    <form onSubmit={e => { e.preventDefault(); save() }}>
+      <div className="ooo-dates">
+        <label className="field">Length<Select id="cad-weeks" value={String(f.weeks)} onChange={v => set({ weeks: +v })}
+          options={CADENCE_WEEKS.map(w => ({ v: String(w), l: w === 1 ? '1 week' : `${w} weeks` }))} /></label>
+        <label className="field">Starts on<Select id="cad-day" value={String(wd)} onChange={v => { const d = dayNum(f.first || today)!; set({ first: isoDay(d + ((+v - weekday(d) + 7) % 7)) }) }}
+          options={DAYS.map((l, i) => ({ v: String(i), l }))} /></label>
+      </div>
+      <div className="ooo-dates">
+        <DateField id="cad-first" label="First sprint starts" value={f.first} clearable={false} onChange={v => set({ first: v })} />
+        <label className="field">Keep ahead<Select id="cad-ahead" value={String(f.ahead)} onChange={v => set({ ahead: +v })}
+          options={Array.from({ length: MAX_AHEAD }, (_, i) => ({ v: String(i + 1), l: pl(i + 1, 'sprint') }))} /></label>
+      </div>
+      <div className="ooo-dates">
+        <label className="field">Name<input id="cad-pattern" maxLength={80} value={f.pattern} onChange={e => set({ pattern: e.target.value })} /></label>
+        <label className="field">First number<NumberField id="cad-n" value={num} min={0} max={99999} onInput={setNum} /></label>
+      </div>
+      <p className="hint" id="cad-next" aria-live="polite">{next.length ? `Next: ${next.map(x => `${x.name} (${dayRange(x.start, x.end)})`).join(', ')}.` : 'Put {n} in the name where the number goes.'} New sprints copy the planned SP of the one before.{cadence ? ' A change only replaces repeating sprints that haven\'t started; ones you edited stay.' : null}</p>
+      {err ? <p className="ferr" id="cad-err" role="alert">{err}</p> : null}
+      <div className="btns">
+        {cadence ? <button type="button" className="btn danger" id="cad-stop" disabled={busy} onClick={() => void run(() => stopCadence(cadence))}>Stop repeating</button> : null}
+        <span className="grow"></span>
+        <button type="button" className="btn" id="cad-cancel" onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn pri" id="cad-save" disabled={busy}>Save</button>
       </div>
     </form>
   </DialogShell>;
