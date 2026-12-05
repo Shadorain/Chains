@@ -139,11 +139,14 @@ describe("BankTest", () => {
       expect((await as(MO, "GET", "/api/ooo?from=2030-01-01&to=2030-01-31")).bank.banking).toBe("any");
       expect(await refused(PAT, "PUT", "/api/floating/banking", { mode: "off" }, 403)).toContain("admin");
       await refused(ADA, "PUT", "/api/floating/banking", { mode: "sometimes" }, 400);
-      // Off: nothing can be marked worked, and a day worked before can still be taken back.
-      await as(MO, "POST", "/api/ooo/worked", { day: "2034-07-04" });
+      // Off: nothing can be marked worked; a mark made before stays but the day counts as booked again, and it can
+      // still be taken back (using nothing).
+      expect((await as(MO, "POST", "/api/ooo/worked", { day: "2034-07-04" })).federal_used).toBe(10);
       await as(ADA, "PUT", "/api/floating/banking", { mode: "off" });
+      const off = await mine(MO, 2034);
+      expect([off.federal_used, off.federal.find((h: Json) => h.date === "2034-07-04").worked.by]).toEqual([11, "Mo Member"]);
       expect(await refused(MO, "POST", "/api/ooo/worked", { day: "2034-12-25" }, 400)).toBe("Federal holidays can't be banked on this server, so Christmas Day can't be marked worked.");
-      expect((await as(MO, "DELETE", "/api/ooo/worked", { day: "2034-07-04" })).worked).toBe(false);
+      expect((await as(MO, "DELETE", "/api/ooo/worked", { day: "2034-07-04" })).federal_used).toBe(11);
       // Full days after the date: a day not yet past is refused, one that has passed with time off that day is
       // refused, one that has passed without any is banked.
       await as(ADA, "PUT", "/api/floating/banking", { mode: "after" });
@@ -152,6 +155,8 @@ describe("BankTest", () => {
       await as(MO, "POST", "/api/ooo", { start: "2020-07-01", end: "2020-07-06", type: "pto" });
       expect(await refused(MO, "POST", "/api/ooo/worked", { day: "2020-07-03" }, 400)).toBe("Mo Member had time off on Independence Day, so it wasn't a full day worked and can't go back in the bank.");
       expect((await as(MO, "POST", "/api/ooo/worked", { day: "2020-12-25" })).worked).toBe(true);
+      // Time off can't then cover the banked day.
+      expect(await refused(MO, "POST", "/api/ooo", { start: "2020-12-21", end: "2020-12-28" }, 400)).toBe("Day was banked as worked; unmark it first");
       expect(await history(5)).toContain("Ada Admin set Holiday banking to full days, after the date passes");
       await as(ADA, "PUT", "/api/floating/banking", { mode: "any" });
     },

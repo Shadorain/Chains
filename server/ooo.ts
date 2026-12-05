@@ -98,6 +98,12 @@ function overlap(con: Database, person: number, start: string, end: string, skip
   return r ? err(400, `That overlaps OOO already marked from ${r.start} to ${r.end}`) : null;
 }
 
+/** 400 when, under "after" banking (#222), the entry would cover a federal holiday the person banked as worked: a
+ * banked day was a full day worked, so time off on it would count twice. */
+function overBanked(con: Database, person: number, start: string, end: string): Reply | null {
+  return banking(con) === "after" && workedDays(con, person, start, end).size ? err(400, "Day was banked as worked; unmark it first") : null;
+}
+
 /** The sprints whose available SP an OOO change moved (#106), for the OOO tab's note: `before` taken with
  * availableIn() over the days the change touches, before it was made. */
 function capacityMoved(con: Database, p: Person, from: string, to: string, before: ReturnType<typeof availableIn>): Dict[] {
@@ -169,7 +175,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     if (!mayEdit(me, person)) return err(403, NOT_ALLOWED);
     const f = fields(con, b, null, person.id);
     if (Array.isArray(f)) return f;
-    const clash = overlap(con, person.id, f.start, f.end, 0) ?? overBank(con, person, f.days, 0);
+    const clash = overlap(con, person.id, f.start, f.end, 0) ?? overBanked(con, person.id, f.start, f.end) ?? overBank(con, person, f.days, 0);
     if (clash) return clash;
     const ts = now(), before = availableIn(con, person, f.start, f.end);
     const id = Number(con.query('INSERT INTO ooo(person_id, start, "end", note, days, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -203,7 +209,8 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
   if (f.start !== r.start || f.end !== r.end || f.note !== r.note || days !== JSON.stringify(was)) {
     // Only Holiday days the entry didn't have already can run out the allowance.
     const had = new Set(was.filter(d => d.type === "holiday").map(d => d.day));
-    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? (f.days.some(d => d.type === "holiday" && !had.has(d.day)) ? overBank(con, person, f.days, r.id) : null);
+    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? overBanked(con, person.id, f.start, f.end)
+      ?? (f.days.some(d => d.type === "holiday" && !had.has(d.day)) ? overBank(con, person, f.days, r.id) : null);
     if (clash) return clash;
     con.query('UPDATE ooo SET start=?, "end"=?, note=?, days=?, updated=?, rev=rev+1 WHERE id=?').run(f.start, f.end, f.note, days, ts, r.id);
     logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(con, r, person), oooRec(con, oooById(con, r.id)!, person), ts);
@@ -233,7 +240,8 @@ function worked(con: Database, me: Person, b: Dict, on: boolean): Reply {
   if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(person.id, day, day)) return err(400, `${display(person)} has time off covering ${h.name}. Change the time off first.`);
   const was = !!con.query("SELECT 1 FROM holiday_worked WHERE person_id=? AND day=?").get(person.id, day);
   if (was === on) return err(400, on ? `${display(person)} already worked ${h.name}` : `${display(person)} has ${h.name} off already`);
-  if (!on) {
+  // With banking off the day already counts as booked, so taking the mark back uses nothing.
+  if (!on && mode !== "off") {
     const bk = bank(con, person, +day.slice(0, 4));
     if (!bk.left) return err(400, `${bk.name} has no Holiday days left in ${bk.year} (${bk.federal.length} federal + ${bk.floating} floating used), so ${h.name} can't be booked again. Take a Holiday off another day first.`);
   }
