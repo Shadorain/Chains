@@ -37,7 +37,7 @@ export interface JiraPending { sprint_id: number; sprint: string; field: 'name' 
 /** The team's Jira sprint sync (#201): null when integrations are off or the team has no board. unmatched and skipped
  * are only for the PM. */
 export interface JiraSync { team_id: number; enabled: boolean; board_id: string | null; can_sync: boolean; ts: number | null; error: string | null;
-  error_ts: number | null; unmatched: { sprint: string; who: string; sp: number }[]; skipped: { sprint: string; why: string }[]; pending: JiraPending[] }
+  error_ts: number | null; unmatched: { sprint: string; who: string; sp: number }[]; skipped: { sprint: string; why: string }[]; trimmed?: { sprint: string; end: string }[]; pending: JiraPending[] }
 export const jiraSync = cell<JiraSync | null>(null);
 
 /** The sprint today falls in, else the next one, else the last. */

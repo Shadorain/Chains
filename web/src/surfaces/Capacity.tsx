@@ -82,6 +82,7 @@ function JiraLine({ j, team }: { j: JiraSync; team: number }) {
     </details> : null}
     {j.unmatched.length ? <p className="hint" id="cap-jira-unmatched">{'Not matched to anyone on the team (by email or name): '
       + unmatched(j).join(', ') + '.'}</p> : null}
+    {j.trimmed?.length ? <p className="hint" id="cap-jira-trimmed">{'Ended a day early, because the next Jira sprint starts that day: ' + j.trimmed.map(x => `${x.sprint} (now ends ${x.end})`).join(', ') + '.'}</p> : null}
     {j.skipped.length ? <p className="hint" id="cap-jira-skipped">{'Not imported: ' + j.skipped.map(x => `${x.sprint} (${x.why})`).join(', ') + '.'}</p> : null}
   </div>;
 }

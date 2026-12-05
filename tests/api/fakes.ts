@@ -61,6 +61,9 @@ export function jiraAgile(): Agile {
       { id: 102, name: "PLAT 2", state: "active", startDate: "2026-11-16T09:00:00.000Z", endDate: "2026-11-27T17:00:00.000Z" },
       { id: 103, name: "PLAT 3", state: "future", startDate: "2026-11-30T09:00:00.000Z", endDate: "2026-12-11T17:00:00.000Z" },
       { id: 104, name: "PLAT 4", state: "future" }, // no dates yet: skipped
+      // Back to back, Wednesday to Wednesday, as Jira makes them: they share Dec 23.
+      { id: 105, name: "PLAT 5", state: "future", startDate: "2026-12-16T09:00:00.000Z", endDate: "2026-12-23T09:00:00.000Z" },
+      { id: 106, name: "PLAT 6", state: "future", startDate: "2026-12-23T09:00:00.000Z", endDate: "2026-12-30T09:00:00.000Z" },
     ],
     issues: {
       101: [{ key: "PLAT-1", status: "Done", sp: 5, who: priya }, { key: "PLAT-2", status: "Done", sp: 3, who: priya },

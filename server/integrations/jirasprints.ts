@@ -14,7 +14,7 @@ import { tx } from "../db";
 import { display, personById } from "../people";
 import { capRow, MAX_DAYS, overlap, setCap, sprintById, sprintRec, type SprintRow } from "../sprints";
 import { err, type Reply } from "../routes";
-import { dayNum } from "../../shared/dates";
+import { dayNum, isoDay } from "../../shared/dates";
 import { dumps, isDict, loads, lower, now, urlencode, BadValue, type Dict } from "../compat";
 import { allow, day, INT_PAGES, needAllow } from "./common";
 import { IntError, type IntCfg } from "./http";
@@ -39,7 +39,7 @@ interface JSprint { id: string; name: string; start: string; end: string; state:
  * matched person's completed SP. */
 interface Kept { sprint_id: number; ext_id: string; name: string; start: string; end: string; sp: Record<string, number> | null }
 interface Result { created: number; updated: number; filled: number; unmatched: { sprint: string; who: string; sp: number }[];
-  skipped: { sprint: string; why: string }[]; jira: Kept[] }
+  skipped: { sprint: string; why: string }[]; trimmed: { sprint: string; end: string }[]; jira: Kept[] }
 
 const boardRow = (con: Database, team: number) => con.query("SELECT * FROM jira_boards WHERE team_id=?").get(team) as BoardRow | null;
 
@@ -116,7 +116,16 @@ async function fetchBoard(cfg: IntCfg, board: string): Promise<JSprint[]> {
 
 /** Write a sync into the team's sprints and capacity, in one transaction; `by` is who asked (null: the background poll). */
 function apply(con: Database, team: number, board: string, list: JSprint[], by: Person | null): Result {
-  const ts = now(), out: Result = { created: 0, updated: 0, filled: 0, unmatched: [], skipped: [], jira: [] };
+  const ts = now(), out: Result = { created: 0, updated: 0, filled: 0, unmatched: [], skipped: [], trimmed: [], jira: [] };
+  // Jira's back-to-back sprints share a day (one ends Wednesday, the next starts that Wednesday); Chains sprints can't
+  // overlap, so the earlier one ends the day before.
+  list.forEach((j, i) => {
+    const nx = list[i + 1];
+    if (nx && nx.start === j.end && j.start < j.end) {
+      j.end = isoDay(dayNum(j.end)! - 1);
+      out.trimmed.push({ sprint: j.name, end: j.end });
+    }
+  });
   const people = con.query("SELECT * FROM people WHERE team_id=?").all(team) as Person[];
   const match = (d: Done) => people.find(p => (d.email && lower(p.login) === lower(d.email)) || (d.name && lower(display(p)) === lower(d.name)));
   for (const j of list) {
@@ -247,7 +256,7 @@ function state(con: Database, team: number, me: Person): Dict {
   }
   return { team_id: team, enabled: !!r?.enabled, board_id: b?.board_id ?? null, can_sync: edit, ts: b?.ts ?? null,
     error: b?.error ?? null, error_ts: b?.error_ts ?? null, created: res?.created ?? 0, updated: res?.updated ?? 0, filled: res?.filled ?? 0,
-    unmatched: edit ? res?.unmatched ?? [] : [], skipped: edit ? res?.skipped ?? [] : [], pending };
+    unmatched: edit ? res?.unmatched ?? [] : [], skipped: edit ? res?.skipped ?? [] : [], trimmed: edit ? res?.trimmed ?? [] : [], pending };
 }
 
 /** Accept one pending Jira value: a sprint's name, start or end, or a person's completed SP. */

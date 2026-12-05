@@ -39,21 +39,27 @@ describe("JiraSprintsTest", () => {
       // Only with the admin token, and only numbers.
       let [code] = await b.call("PUT", "/api/integrations/jira", { boards: { [team]: "7" } }, { "Remote-User": "admin", "X-Admin-Token": "nope" });
       expect(code).toBe(403);
-      [code] = await b.call("PUT", "/api/integrations/jira", { boards: { [team]: "7; DROP" } }, { "Remote-User": "admin" });
+      // A bad board refuses the whole save: a new token in it isn't kept either.
+      [code] = await b.call("PUT", "/api/integrations/jira", { token: "other-token", boards: { [team]: "7; DROP" } }, { "Remote-User": "admin" });
       expect(code).toBe(400);
+      expect((await b.call("POST", "/api/integrations/jira/test", {}))[1].ok).toBe(true);
       const j = await b.setupJira({ boards: { [team]: "7", [other]: 9 } });
       expect(j.boards).toEqual([{ team_id: other, team: "Mobile", board_id: "9" }, { team_id: team, team: "Platform", board_id: "7" }]);
-      expect(b.fake.reqs).toEqual([]);
+      // Only the connection test above called Jira.
+      expect(b.fake.reqs.map((r) => r.path)).toEqual(["/rest/api/2/myself"]);
     },
 
     async test_2_sync_fills_sprints_and_completed_sp() {
       const [code, r] = await as("priya@example.mil", "POST", "/api/integrations/jira/sprints", { team_id: team });
       expect([code, r.error]).toEqual([403, "Only an admin or the team's PM can sync sprints from Jira"]);
       const st = await sync();
-      expect([st.board_id, st.error, st.created, st.ts > 0]).toEqual(["7", null, 3, true]);
+      expect([st.board_id, st.error, st.created, st.ts > 0]).toEqual(["7", null, 5, true]);
       expect((await sprints()).map((s) => [s.name, s.start, s.end, s.ext_id, s.board_id]))
         .toEqual([["PLAT 1", "2026-11-02", "2026-11-13", "101", "7"], ["PLAT 2", "2026-11-16", "2026-11-27", "102", "7"],
-          ["PLAT 3", "2026-11-30", "2026-12-11", "103", "7"]]);
+          ["PLAT 3", "2026-11-30", "2026-12-11", "103", "7"], ["PLAT 5", "2026-12-16", "2026-12-22", "105", "7"],
+          ["PLAT 6", "2026-12-23", "2026-12-30", "106", "7"]]);
+      // Jira's Wednesday-to-Wednesday sprints share a day: the earlier one ends the day before, and the report says so.
+      expect(st.trimmed).toEqual([{ sprint: "PLAT 5", end: "2026-12-22" }]);
       // Done issues only, by email (Priya) or display name (Sam); another project's issue doesn't count.
       expect(await cap("PLAT 1")).toEqual({ pat: 0, Priya: 8, "Sam Lee": 2 });
       expect(await cap("PLAT 2")).toEqual({ pat: 0, Priya: 0, "Sam Lee": 1.5 });
@@ -117,7 +123,7 @@ describe("JiraSprintsTest", () => {
       await b.setupJira({ boards: { [other]: "7" } });
       const st = await ok("admin", "POST", "/api/integrations/jira/sprints", { team_id: other });
       const list = (await ok("admin", "GET", `/api/sprints?team=${other}`)).sprints;
-      expect(list.map((s: Json) => [s.id === typed.id, s.name, s.ext_id])).toEqual([[true, "M1", "101"], [false, "PLAT 2", "102"], [false, "PLAT 3", "103"]]);
+      expect(list.map((s: Json) => [s.id === typed.id, s.name, s.ext_id])).toEqual([[true, "M1", "101"], [false, "PLAT 2", "102"], [false, "PLAT 3", "103"], [false, "PLAT 5", "105"], [false, "PLAT 6", "106"]]);
       expect(st.pending.filter((p: Json) => p.field === "name")).toEqual([{ sprint_id: typed.id, sprint: "M1", field: "name", have: "M1", jira: "PLAT 1" }]);
       // No board: nothing to sync.
       await b.setupJira({ boards: { [other]: "" } });

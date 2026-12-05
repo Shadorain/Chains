@@ -70,8 +70,9 @@ export async function routeInt(method: string, p: string[], b: Dict, user: strin
           + "VALUES(?,?,?,?,?,?,?,?,?,?)")
           .run(kind, on ? 1 : 0, canW ? 1 : 0, canC ? 1 : 0, Number(iv), dumps(cfg), "", now(), user, r ? r.tested : null);
         // After the row, so a failed save rolls it back; the token column stays empty (see the secrets file).
-        setSecretToken(kind, token);
+        // Boards first: a bad one throws, rolling back the row, before the token is written outside the transaction.
         if (kind === "jira" && Object.hasOwn(b, "boards")) setJiraBoards(con, b.boards);
+        setSecretToken(kind, token);
         return withBoards(con, kind, intPublic(kind, intRow(con, kind)));
       }), 200];
     }
