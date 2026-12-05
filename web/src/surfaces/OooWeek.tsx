@@ -92,7 +92,9 @@ export function OooWeek({ data, days, meId, adder, open }: { data: CalData; days
   const fedOff = new Set(ov.off ?? []), fed = new Set([...new Set(days.map(d => d.slice(0, 4)))].flatMap(y => observed(+y)).map(h => h.date).filter(d => !fedOff.has(d)));
   const workedOn = (d: string) => data.worked.filter(w => w.day === d && people.some(p => p.id === w.person_id)).map(w => byId.get(w.person_id)!);
   const col = (d: string) => ({ gridColumn: days.indexOf(d) + 2 });
-  const nowMin = now.getHours() * 60 + now.getMinutes();
+  // The current time in the server's time zone, which decides what today is.
+  const hm = new Intl.DateTimeFormat('en-GB', { timeZone: data.tz, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(now).split(':');
+  const nowMin = +hm[0]! * 60 + +hm[1]!;
 
   // All-day lanes: whole days of each entry in the days shown.
   const bars = shown.map(o => ({ o, whole: daysOff(o.days) })).filter(x => x.whole.length)
@@ -151,7 +153,7 @@ export function OooWeek({ data, days, meId, adder, open }: { data: CalData; days
       window.addEventListener('click', eat, { capture: true, once: true });
       setTimeout(() => window.removeEventListener('click', eat, true));
       if (cur.day === bl.d.day && cur.a === bl.a && cur.b === bl.b) { setMv(null); return }
-      void saveMove(bl, cur, p.id === meId ? 'your' : `${p.name}'s`).finally(() => setMv(null));
+      void saveMove(data.ooo.find(o => o.id === bl.o.id) ?? bl.o, bl, cur, p.id === meId ? 'your' : `${p.name}'s`).finally(() => setMv(null));
     };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up, true);
   };
@@ -186,7 +188,7 @@ export function OooWeek({ data, days, meId, adder, open }: { data: CalData; days
             : <span key={x.o.id} className="om-bar wk-bar ro" style={style} data-ooo={x.o.id} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>;
         })}
       </div>
-      <div className="wk-scroll" ref={scroll}>
+      <div className="wk-scroll" ref={scroll} tabIndex={0} aria-label="Hours; scroll for the rest of the day">
         <div className="wk-grid">
           <div className="wk-gut" aria-hidden="true">{Array.from({ length: 23 }, (_, i) => <span key={i} style={{ top: `calc(${i + 1} * var(--wk-hour))` }}>{ampm(minTime((i + 1) * 60))}</span>)}</div>
           {days.map(d => {
@@ -250,9 +252,10 @@ export function OooWeek({ data, days, meId, adder, open }: { data: CalData; days
 }
 
 /** Save a moved or resized OOO block: its day's new times (and, for a one-day entry, its new day), keeping every other
- * day as it was; on success offer Undo. */
-async function saveMove(bl: Block, to: Move, whose: string) {
-  const o = bl.o, f = minTime(to.a), t = minTime(to.b), day = to.day;
+ * day as it was; on success offer Undo. `o` is the whole entry as loaded: the view's copy holds only the days shown, and
+ * a day left out of what's sent would become PTO. */
+async function saveMove(o: OooEntry, bl: Block, to: Move, whose: string) {
+  const f = minTime(to.a), t = minTime(to.b), day = to.day;
   const days = (day !== bl.d.day ? [{ ...bl.d, day }] : o.days.map(d => (d.day === bl.d.day ? { ...d } : d))).map(d => (d.day === day && d.type === 'ooo' ? { ...d, from: f, to: t } : d));
   const fields = day !== bl.d.day ? { start: day, end: day, days } : { days };
   try {

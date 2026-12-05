@@ -76,9 +76,13 @@ function fields(con: Database, b: Dict, was: OooRow | null, person: number): Fie
   } else if (!was || Object.hasOwn(b, "type")) {
     days = entryDays(start, end, null, type, hol);
   } else {
-    const prev = daysOf(con, was), k = dayNum(start)! - dayNum(was.start)!;
+    // An entry parked on days with no working day keeps its types as stored (see below).
+    const own = daysOf(con, was), prev = own.length || was.days === null ? own : JSON.parse(was.days) as DaySpec[], k = dayNum(start)! - dayNum(was.start)!;
     const moved = k !== 0 && dayNum(end)! - dayNum(was.end)! === k;
     days = entryDays(start, end, prev.length ? (moved ? shiftDays(prev, k) : prev) : null, legacy(was), hol);
+    // Moved onto days with no working day (a weekend, a holiday): keep the shifted days as they are, so the next move
+    // still has their types.
+    if (moved && !days.length && prev.length) days = shiftDays(prev, k);
   }
   return { start, end, note, days: cleanDays(days) };
 }
@@ -140,11 +144,13 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     const list = con.query(`SELECT * FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=? ORDER BY start, id`).all(...ids, to, from) as OooRow[];
     // "Out today" is about your own team, whichever team an admin is looking at.
     const own = team === me.team_id ? ids : rows(con, me, me.team_id).map(x => x.id), ownMarks = own.map(() => "?").join(",");
-    const out = (con.query(`SELECT COUNT(DISTINCT person_id) n FROM ooo WHERE person_id IN (${ownMarks}) AND start<=? AND "end">=?`).get(...own, day, day) as { n: number }).n;
+    // Out means a PTO or Holiday day today (#207): someone away for part of the day is still in.
+    const out = new Set((con.query(`SELECT * FROM ooo WHERE person_id IN (${ownMarks}) AND start<=? AND "end">=?`).all(...own, day, day) as OooRow[])
+      .filter(o => daysOf(con, o).some(d => d.day === day && d.type !== "ooo")).map(o => o.person_id)).size;
     // Who worked which federal holidays in the range (#208): working days for them, a plain cell on their row.
     const worked = ps.flatMap(x => [...workedDays(con, x.id, from, to)].map(d => ({ person_id: x.id, day: d })));
     return [{
-      team_id: team, today: day, from, to, out_today: out,
+      team_id: team, today: day, tz: CFG.timezone, from, to, out_today: out,
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
       // Each entry's working days: weekends and the person's holidays (#104, #208) don't count.
       ooo: list.map(o => ({ ...oooJson(con, o), workdays: workdays(o.start, o.end, personHolidays(con, o.person_id, o.start, o.end)) })),
@@ -212,6 +218,8 @@ function worked(con: Database, me: Person, b: Dict, on: boolean): Reply {
   if (typeof day !== "string") return day;
   const h = federal(con, +day.slice(0, 4)).find(x => x.date === day);
   if (!h) return err(400, "That day isn't a federal holiday");
+  // Inside an entry the day takes the entry's types; marking it either way would quietly change them.
+  if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(person.id, day, day)) return err(400, `${display(person)} has time off covering ${h.name}. Change the time off first.`);
   const was = !!con.query("SELECT 1 FROM holiday_worked WHERE person_id=? AND day=?").get(person.id, day);
   if (was === on) return err(400, on ? `${display(person)} already worked ${h.name}` : `${display(person)} has ${h.name} off already`);
   if (!on) {

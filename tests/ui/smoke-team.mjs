@@ -92,9 +92,12 @@ try {
   // the Calendar button (#103)
   const kids = [...$('.rail-ft').children], cal = $('#cal-btn');
   ok(cal && kids.indexOf(cal) + 1 === kids.findIndex(k => k.contains($('#acct-btn'))), 'the Calendar button sits directly above your name');
-  ok(cal.getAttribute('aria-label') === 'Calendar, 1 out today', 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
+  // Sam's sample Training starts today; on a weekend or holiday it has no working day today, so nobody is out.
+  const workToday = new Date(today + 'T00:00:00Z').getUTCDay() % 6 !== 0 && !(await api(MO, 'GET', 'holidays?year=' + today.slice(0, 4))).holidays.some(h => h.date === today);
+  const outN = workToday ? 1 : 0;
+  ok(cal.getAttribute('aria-label') === `Calendar, ${outN} out today`, 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
   cal.focus(); await settle();
-  ok($('.tip')?.textContent === '1 out today', 'its tooltip says "1 out today"');
+  ok($('.tip')?.textContent === `${outN} out today`, `its tooltip says "${outN} out today"`);
   cal.blur(); cal.click(); await settle();
   ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
   ok($('#cal-tab-team').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the Team tab shows this month');
@@ -179,12 +182,15 @@ try {
     A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(2))}); A.block(ids[MO], 'Vacation').click(); await settle();
     let v = await mine();
     ok(v.start === at(2) && v.end === at(4) && !$('#ooo-dlg') && /^Moved your time off to /.test($('#toast').textContent), 'letting go moves it two days, keeping its length, without opening the form');
+    // Its last day is a Holiday and the middle one part-day OOO, so Undo has types to put back.
+    await api(MO, 'PATCH', 'ooo/' + v.id, {rev: v.rev, days: [{day: at(2), type: 'pto'}, {day: at(3), type: 'ooo', from: '09:00', to: '10:00'}, {day: at(4), type: 'holiday'}]}); await A.refresh();
     await drag(A.block(ids[MO], 'Vacation').querySelector('.ooo-h.r'), at(4), at(3));
     v = await mine();
     ok(v.start === at(2) && v.end === at(3), 'dragging its right end shortens it by a day');
     $('#toast-act').click(); await settle();
     v = await mine();
-    ok(v.end === at(4), 'Undo in the toast puts the last day back');
+    ok(v.end === at(4) && v.days.map(d => d.type).join() === 'pto,ooo,holiday' && v.days[1].from === '09:00', 'Undo in the toast puts the last day back with every day\'s type: ' + v.days.map(d => d.type).join());
+    await api(MO, 'PATCH', 'ooo/' + v.id, {rev: v.rev, type: 'pto'}); await A.refresh(); v = await mine();
     const gap = await api(MO, 'POST', 'ooo', {start: at(7), end: at(7), note: 'Gap'}); await A.refresh();
     await drag(A.block(ids[MO], 'Vacation'), at(2), at(6), false);
     ok($('#ooo-hint.bad')?.textContent.startsWith('Overlaps') && A.block(ids[MO], 'Vacation').classList.contains('bad'), 'over another block of mine the hint turns red: ' + $('#ooo-hint')?.textContent);
@@ -280,6 +286,20 @@ try {
     e = await st();
     ok(e.days[0].from === '12:00' && e.days[0].to === '15:15', 'and its bottom edge changes the end');
     await api(MO, 'DELETE', 'ooo/' + e.id, {rev: e.rev}); await A.refresh();
+    // With Holiday hidden, resizing the OOO half of an OOO + Holiday entry keeps the Holiday day (the view's copy of
+    // the entry lacks it).
+    const thu = days[days.indexOf(wed) + 1];
+    let mix = await api(MO, 'POST', 'ooo', {start: wed, end: thu, note: 'Mixed', days: [{day: wed, type: 'ooo', from: '10:00', to: '12:00'}, {day: thu, type: 'holiday'}]}); await A.refresh();
+    $('#wk-holiday').click(); await settle();
+    A.ptr($(`#ooo-week .wk-b[data-ooo="${mix.id}"] .wk-edge`), 'pointerdown', {clientX: cx(), clientY: y(12)}); wptr('pointermove', {clientX: cx(), clientY: y(13)}); await settle();
+    wptr('pointerup', {clientX: cx(), clientY: y(13)}); await settle();
+    mix = (await api(MO, 'GET', `ooo?from=${wed}&to=${thu}`)).ooo.find(o => o.id === mix.id);
+    ok(mix.days.map(d => `${d.type}${d.to ?? ''}`).join() === 'ooo13:00,holiday', 'a resize keeps the entry\'s days the view hides: ' + mix.days.map(d => d.type).join());
+    $('#toast-act').click(); await settle();
+    mix = (await api(MO, 'GET', `ooo?from=${wed}&to=${thu}`)).ooo.find(o => o.id === mix.id);
+    ok(mix.days.map(d => `${d.type}${d.to ?? ''}`).join() === 'ooo12:00,holiday', 'and Undo puts back the whole entry');
+    $('#wk-holiday').click(); await settle();
+    await api(MO, 'DELETE', 'ooo/' + mix.id, {rev: mix.rev}); await A.refresh();
     $('#cal-tab-team').click(); await settle();
     ok($('#ooo-grid') && $('#ooo-grid thead .ooo-off')?.getAttribute('aria-label') === 'Days off this month', 'Team is back, with a days-off column')}
 
@@ -317,7 +337,7 @@ try {
     const offBefore = +A.row(ids[MO]).querySelector('td.ooo-off').dataset.off;
     $('#hb-act').click(); await settle();
     ok(+A.row(ids[MO]).querySelector('td.ooo-off').dataset.off === offBefore - 1, 'a worked federal day is one day off less this month');
-    ok(fc()?.dataset.fed === 'worked' && fc().textContent === 'Worked' && !fc().classList.contains('hol') && flText(A.row(ids[MO])) === '2 left', 'Worked makes it a plain working day for me, back in my bank');
+    ok(fc()?.dataset.fed === 'worked' && fc().querySelector('.hb-c.worked') && !fc().classList.contains('hol') && flText(A.row(ids[MO])) === '2 left', 'Worked makes it a plain working day for me, back in my bank');
     $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), fd); A.commit($('#ooo-end'), fd); await settle();
     ok($('#ooo-one'), 'a worked federal day can be booked like any working day'); $('#ooo-cancel').click(); await settle();
     fc().querySelector('button').click(); await settle();
@@ -428,7 +448,7 @@ try {
   // Month and Week say how many have a federal holiday as Holiday and who works it (#209).
   await api(SAM, 'POST', 'ooo/worked', {day: xmas});
   $('#cal-tab-month').click(); await settle();
-  const xn = () => $(`#ooo-month .om-day[data-date="${xmas}"] .om-hn`)?.textContent, np = $$('#om-people li').length;
+  const xn = () => $(`#ooo-month .om-day[data-date="${xmas}"]`)?.querySelector('.om-hn')?.textContent + ' · ' + $(`#ooo-month .om-day[data-date="${xmas}"] .om-hc`)?.textContent, np = $$('#om-people li').length;
   ok(xn() === `Christmas Day · Holiday for ${np - 1} of ${np}` && $(`#ooo-month .om-day[data-date="${xmas}"] .om-wk`)?.textContent === 'Sam working', 'Month: Christmas is Holiday for all but Sam, who works it: ' + xn());
   $('#cal-tab-week').click(); await settle();
   for (let i = 0; i < 6 && !$(`#ooo-week [data-fed="${xmas}"]`); i++) {$('#cal-next').click(); await settle()}

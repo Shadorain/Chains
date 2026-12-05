@@ -27,7 +27,7 @@ export function exportTeamData(con: Database): Dict | null {
     ooo: all<Dict>('SELECT p.login, o.start, o."end", o.note, o.kind, o.days FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id')
       .map(o => ({ ...o, days: o.days === null ? null : JSON.parse(o.days as string) as unknown })),
     holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
-    holiday_worked: all("SELECT p.login, w.day FROM holiday_worked w JOIN people p ON p.id=w.person_id ORDER BY w.day, p.id"),
+    holiday_worked: all("SELECT p.login, w.day, b.login by_login, w.ts FROM holiday_worked w JOIN people p ON p.id=w.person_id LEFT JOIN people b ON b.id=w.by ORDER BY w.day, p.id"),
     // PTO (#210): each team's settings (by team name; "" for people without a team), people's rates and start dates,
     // and the ledger.
     pto_settings: all<{ k: string; value: string; team: string | null }>("SELECT s.key k, s.value, t.name team FROM team_settings s LEFT JOIN teams t ON s.key='pto.' || t.id WHERE s.key LIKE 'pto.%'")
@@ -65,7 +65,10 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   const personId = (login: unknown) => (typeof login === "string" ? (con.query("SELECT id FROM people WHERE login=?").get(login) as { id: number } | null)?.id ?? null : null);
 
   const allowance = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 50 ? v : null);
-  if (allowance(td.floating_default) !== null && setDefaultAllowance(con, me, allowance(td.floating_default)!, ts)) bump("floating", false);
+  // A file from before the Holiday bank (#208; it has no holiday_worked) wrote 0 for "never set", which meant the
+  // feature was off; the bank's default is 1 then, so only a number someone set (above 0) is taken from it.
+  const fd = allowance(td.floating_default), bankFile = Array.isArray(td.holiday_worked);
+  if (fd !== null && (bankFile || fd > 0) && setDefaultAllowance(con, me, fd, ts)) bump("floating", false);
   for (const t of list(td.teams)) {
     const name = text(t.name, 80);
     if (!name) { skipped++; continue }
@@ -116,7 +119,9 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   for (const w of list(td.holiday_worked)) {
     const pid = personId(w.login), d = day(w.day);
     if (pid === null || !d) { skipped++; continue }
-    if (con.query("INSERT INTO holiday_worked(person_id, day, by, ts) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(pid, d, me.id, ts).changes) bump("worked", true);
+    // Who marked it and when travel too; a file without them (or someone not here) records the restorer, now.
+    const by = personId(w.by_login) ?? me.id, at = typeof w.ts === "number" && Number.isFinite(w.ts) ? w.ts : ts;
+    if (con.query("INSERT INTO holiday_worked(person_id, day, by, ts) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(pid, d, by, at).changes) bump("worked", true);
   }
   // PTO (#210): settings by team name, rates and start dates by person, ledger entries matched on what they are.
   const hrs = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 10_000 ? v : null);
