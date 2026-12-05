@@ -9,6 +9,7 @@ import { DEMO_PEOPLE } from "./demo";
 import type { Person } from "./access";
 import { routeInt } from "./integrations/routes";
 import { dumps, head, isDict, loads, lower, lstripChars, parseQs, toInt, strftime, strip, unquote, urlparse, BadValue, type Dict } from "./compat";
+import { feedFor } from "./feed";
 import { route, type Reply } from "./routes";
 import { blocked, refreshCsp } from "./security";
 import { contentType, type StaticFiles } from "./static";
@@ -171,6 +172,12 @@ export function makeHandler(files: StaticFiles) {
     const parts = url.path.split("/").filter(p => p);
     const stop = blocked(method, req.headers);
     if (stop) return fail(stop[0], stop[1], true);
+    // The calendar feed (#205) signs in by the token in its address, not the proxy's header.
+    if (parts.length === 2 && parts[0] === "feed" && method === "GET") {
+      const text = tx(con => feedFor(con, parts[1]!));
+      if (text === null) return fail(404, "Not found");
+      return sendBytes(200, text, "text/calendar; charset=utf-8", "no-store", clientClose);
+    }
     if (!parts.length || parts[0] !== "api") {
       if (method !== "GET") return fail(405, "Method not allowed", true);
       const got = files.resolve(lstripChars(url.path, "/") || "index.html");

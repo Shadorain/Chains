@@ -381,3 +381,6 @@
 .om-hc{flex-basis:100%;color:var(--cal-holink);font-size:var(--t-xs)}
 .om-day:has(.om-hc){flex-wrap:wrap;align-content:flex-start}
 .wk-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.dlg.feed-dlg{width:min(560px,100%)}
+.feed-row{display:flex;gap:var(--s2)}
+.feed-row input{flex:1;min-width:0}

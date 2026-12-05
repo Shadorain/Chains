@@ -12,6 +12,7 @@ import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, sun
 import { FedCell, Pips } from './HolidayBank';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
+import { SubscribeDialog } from './Subscribe';
 import { checkPto, type PtoCheck } from '../state/timeoff';
 import { IconButton, Segmented } from '../ui/controls';
 import { DateField } from '../ui/DateField';
@@ -52,7 +53,7 @@ export function Ooo() {
   const data = calendar.use(), pick = calPick.use(), ps = people.use();
   // The week's first day picked, else today in this month (a phone starts there), else the 1st.
   const start = pick.view === 'week' && pick.month ? pick.week || (data?.today.startsWith(pick.month) ? data.today : pick.month + '-01') : '', wk = useWeekDays(ps?.me.id ?? 0, start);
-  const [form, setForm] = useState<Form | null>(null), [holOpen, setHolOpen] = useState(false);
+  const [form, setForm] = useState<Form | null>(null), [holOpen, setHolOpen] = useState(false), [subOpen, setSubOpen] = useState(false);
   const [drag, setDrag] = useState<{ person: number; a: string; b: string } | null>(null);
   // A drag ends wherever the button is let go, so the form opens from a window listener.
   useEffect(() => {
@@ -78,6 +79,7 @@ export function Ooo() {
       {teams.length > 1 ? <Select id="cal-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
       <span className="grow"></span>
+      <button className="btn" id="feed-btn" onClick={() => setSubOpen(true)}><Ico n="link" />Subscribe</button>
       <button className="btn" id="hol-btn" onClick={() => setHolOpen(true)}><Ico n="flag" />Holidays</button>
       <button className="btn pri" id="ooo-add" disabled={!mine.length} onClick={add}><Ico n="plus" />Add time off</button>
     </div>
@@ -90,6 +92,7 @@ export function Ooo() {
       : <Grid data={data} month={pick.month} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />}</div>
     <TypeLegend extra={pick.view === 'team' ? <span><span className="hb-pips" aria-hidden="true"><i className="hb-p fed"></i><i className="hb-p other"></i><i className="hb-p left"></i></span>Holiday bank: federal booked, Holiday on other days, left</span> : null} />
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
+    {subOpen ? <SubscribeDialog onClose={() => setSubOpen(false)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
   </section>;
 }

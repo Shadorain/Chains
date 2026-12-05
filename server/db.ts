@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { CFG } from "./config";
 import { CHANGES_SCHEMA } from "./changes";
 import { HOLIDAYS_SCHEMA } from "./holidays";
+import { FEED_SCHEMA } from "./feed";
 import { OOO_SCHEMA } from "./ooo";
 import { TIMEOFF_SCHEMA } from "./timeoff";
 import { PEOPLE_SCHEMA } from "./people";
@@ -149,6 +150,7 @@ export function initDb(): boolean {
     c.run(TIMEOFF_SCHEMA);
     c.run(SPRINTS_SCHEMA);
     c.run(SETTINGS_SCHEMA);
+    c.run(FEED_SCHEMA);
     // When a version row was first made, so autosave merging can't slide forever.
     addColumn(c, "versions", "created", "REAL");
     // A plan's optional team (#102): a column, not a plan field, so restoring an old version keeps the plan's team.

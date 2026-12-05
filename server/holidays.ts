@@ -24,7 +24,7 @@ interface OverrideRow { id: number; date: string; name: string; kind: "off" | "a
 const overrideJson = (r: OverrideRow): Dict => ({ id: r.id, date: r.date, name: r.name, kind: r.kind, rev: r.rev });
 
 /** The admins' changes touching `from` to `to`, in the shape shared/dates.ts takes. */
-function overrides(con: Database, from: string, to: string): HolidayOverrides {
+export function overrides(con: Database, from: string, to: string): HolidayOverrides {
   const rows = con.query("SELECT * FROM holiday_overrides WHERE date>=? AND date<=? ORDER BY date").all(from, to) as OverrideRow[];
   return { off: rows.filter(r => r.kind === "off").map(r => r.date), add: rows.filter(r => r.kind === "add").map(r => ({ date: r.date, name: r.name })) };
 }
