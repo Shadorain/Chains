@@ -72,9 +72,10 @@ function fields(con: Database, b: Dict, was: OooRow | null, person: number): Fie
   if (Object.hasOwn(b, "days")) {
     const bad = badDays(b.days, workingDays(start, end, hol));
     if (bad) return err(400, bad);
-    // Half-day PTO (#202) only while an admin allows it; halves an entry already has stay through an edit.
-    const had = new Set(was ? daysOf(con, was).filter(d => d.half).map(d => d.day + d.half) : []);
-    if (!halfDays(con) && (b.days as DaySpec[]).some(d => d.half && !had.has(d.day + d.half))) return err(400, "Half-day PTO is turned off on this server. Book whole days, or ask an admin to allow half days.");
+    // Half-day PTO (#202) only while an admin allows it. Then a change may keep or drop halves (Undo puts an entry
+    // back as it was) but not add more.
+    const had = was ? daysOf(con, was).filter(d => d.half).length : 0;
+    if (!halfDays(con) && (b.days as DaySpec[]).filter(d => d.half).length > had) return err(400, "Half-day PTO is turned off on this server. Book whole days, or ask an admin to allow half days.");
     const given = new Map((b.days as DaySpec[]).map(d => [d.day, d]));
     days = workingDays(start, end, hol).map(day => given.get(day) ?? { day, type });
   } else if (!was || Object.hasOwn(b, "type")) {

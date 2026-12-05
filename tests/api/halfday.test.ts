@@ -62,6 +62,21 @@ describe("HalfDayTest", () => {
       expect(r.days[0]).toEqual({ day: "2027-01-12", type: "pto", half: "pm" });
       expect((await call(MO, "PATCH", `/api/ooo/${entry.id}`, { days: [{ ...entry.days[0] }, { day: "2027-01-13", type: "pto", half: "am" }, entry.days[2]], rev: r.rev }))[0]).toBe(400);
       expect((await cap()).ooo_days).toBe(1.5);
+      // A move and its Undo keep the same number of halves, so both go through.
+      const shift = (ds: Json[], to: string[]) => ds.map((d, i) => ({ ...d, day: to[i] }));
+      const m = await as(MO, "PATCH", `/api/ooo/${entry.id}`, { start: "2027-01-19", end: "2027-01-21", days: shift(r.days, ["2027-01-19", "2027-01-20", "2027-01-21"]), rev: r.rev });
+      expect(m.days[0]).toEqual({ day: "2027-01-19", type: "pto", half: "pm" });
+      const u = await as(MO, "PATCH", `/api/ooo/${entry.id}`, { start: "2027-01-12", end: "2027-01-14", days: r.days, rev: m.rev });
+      expect(u.days).toEqual(r.days);
+    },
+
+    async test_5_restore_keeps_a_half_day_keep_anyway() {
+      // Mo's sprint is flagged at 1.5 days off; a file that kept it anyway at 1.5 restores as kept.
+      const td = (await as(ADA, "GET", "/api/export")).team_data;
+      for (const c of td.capacity) if (c.login === MO && c.start === "2032-03-01") c.ack_ooo_days = 1.5;
+      expect((await cap()).flag).toBe("open");
+      await as(ADA, "POST", "/api/team/restore", { team_data: td });
+      expect((await cap()).flag).toBe("ack");
     },
   }, test);
 });

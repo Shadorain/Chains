@@ -207,7 +207,8 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
       bump("capacity", false);
     }
     // Keep anyway (#106) as the file has it: set, changed, or (none in the file) taken back.
-    const ack = typeof c.ack_ooo_days === "number" && Number.isInteger(c.ack_ooo_days) ? c.ack_ooo_days : null;
+    // Half days (#202) make it a multiple of 0.5.
+    const ack = typeof c.ack_ooo_days === "number" && Number.isInteger(c.ack_ooo_days * 2) ? c.ack_ooo_days : null;
     const had = (con.query("SELECT ack_ooo_days FROM capacity_ack WHERE sprint_id=? AND person_id=?").get(sid, pid) as { ack_ooo_days: number } | null)?.ack_ooo_days ?? null;
     if (ack !== had) {
       if (ack === null) con.query("DELETE FROM capacity_ack WHERE sprint_id=? AND person_id=?").run(sid, pid);
