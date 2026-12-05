@@ -316,12 +316,11 @@ function PtoNote({ person, days, entry }: { person: number; days: readonly DaySp
   }, [k]);
   if (!pto.length || !res || res.k !== k || !res.c) return null;
   const c = res.c, first = res.name.split(' ')[0], on = `${MON[+c.on.slice(5, 7) - 1]} ${+c.on.slice(8)}`, h = (n: number) => `${Math.round(n * 10) / 10} h`;
-  const days_ = `${c.hours / 8} ${c.hours === 8 ? 'day' : 'days'}`;
-  const keep = c.before > 0 ? Math.max(0, Math.min(1, c.after / c.before)) : 0;
+  const keep = c.before > 0 ? Math.max(0, Math.min(1, c.after / c.before)) : 0, pct = Math.round(keep * 100);
   return <div className={'pto-sum' + (c.short ? ' bad' : '')} id="ooo-pto" role="status">
-    <span className="pto-uses">{`Uses ${h(c.hours)} (${days_})`}</span>{' '}
-    <span className="pto-bal"><span className="pto-who">{`${first} on ${on}:`}</span>{' '}<b>{h(c.before)}</b>{' → '}<b>{h(c.after)}</b>{' left'}</span>
-    <span className="pto-bar" aria-hidden="true"><i style={{ width: `${keep * 100}%` }}></i></span>
+    <span className="pto-bal"><span className="pto-who">{`${first} on ${on}:`}</span>{' '}<b>{h(c.before)}</b>{` − ${h(c.hours)} → `}<b>{h(c.after)}</b></span>{' '}
+    <span className="pto-meter"><span className="pto-bar" role="meter" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Balance left after this booking"><i style={{ width: `${pct}%` }}></i></span>
+      <span className="pto-pct">{`${pct}% left`}</span></span>
     {c.short ? <span className="pto-warn"><Ico n="alert" />{` Short by ${h(c.short)}. You can still save; it shows as Short in Time off.`}</span> : null}
   </div>;
 }
