@@ -273,7 +273,7 @@ try {
     fc().querySelector('button').click(); await settle();
     ok($('.hb-pop')?.textContent.includes('Booked as Holiday automatically (federal). Uses 1 of Mo\'s ') && $('#hb-act')?.textContent === 'Worked this day', 'its pop-up says it uses a bank day and offers Worked this day');
     $('#hb-act').click(); await settle();
-    ok(fc()?.dataset.fed === 'worked' && fc().textContent === 'Worked' && !fc().classList.contains('hol') && flText(A.row(ids[MO])) === '2 left', 'Worked makes it a plain working day for me, back in my bank');
+    ok(fc()?.dataset.fed === 'worked' && fc().querySelector('.hb-c.worked') && !fc().classList.contains('hol') && flText(A.row(ids[MO])) === '2 left', 'Worked makes it a plain working day for me, back in my bank');
     $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), fd); A.commit($('#ooo-end'), fd); await settle();
     ok($('#ooo-one'), 'a worked federal day can be booked like any working day'); $('#ooo-cancel').click(); await settle();
     fc().querySelector('button').click(); await settle();

@@ -212,6 +212,8 @@ function worked(con: Database, me: Person, b: Dict, on: boolean): Reply {
   if (typeof day !== "string") return day;
   const h = federal(con, +day.slice(0, 4)).find(x => x.date === day);
   if (!h) return err(400, "That day isn't a federal holiday");
+  // Inside an entry the day takes the entry's types; marking it either way would quietly change them.
+  if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(person.id, day, day)) return err(400, `${display(person)} has time off covering ${h.name}. Change the time off first.`);
   const was = !!con.query("SELECT 1 FROM holiday_worked WHERE person_id=? AND day=?").get(person.id, day);
   if (was === on) return err(400, on ? `${display(person)} already worked ${h.name}` : `${display(person)} has ${h.name} off already`);
   if (!on) {

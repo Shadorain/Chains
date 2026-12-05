@@ -116,6 +116,24 @@ describe("TeamDataTest", () => {
       expect(types).toEqual([["2027-03-02", "holiday,holiday"], ["2027-04-05", "pto"], ["2027-04-07", "holiday,holiday"]]);
     },
 
+    async test_3a2_an_older_file_keeps_the_floating_default_and_worked_days_keep_who() {
+      // Before the Holiday bank (#208) a file said 0 for "never set"; restoring it must not empty everyone's bank.
+      const fd = async () => (await ok(onFresh(ROOT, "GET", "/api/ooo?from=2030-01-01&to=2030-01-01"))).bank.default;
+      const was = await fd();
+      expect(was).toBeGreaterThan(0);
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { floating_default: 0 } }));
+      expect(await fd()).toBe(was);
+      // A bank-era file (it has holiday_worked) means what it says, 0 included.
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { floating_default: 0, holiday_worked: [] } }));
+      expect(await fd()).toBe(0);
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { floating_default: was, holiday_worked: [] } }));
+      // Who marked a federal day worked, and when, come back as they were.
+      const w = file.team_data.holiday_worked[0];
+      expect(w).toMatchObject({ login: MO, by_login: expect.any(String), ts: expect.any(Number) });
+      const mine = (await ok(onFresh(MO, "GET", `/api/ooo?from=${w.day.slice(0, 4)}-01-01&to=${w.day.slice(0, 4)}-01-01&year=${w.day.slice(0, 4)}`))).bank.people[0].federal.find((h: Json) => h.date === w.day);
+      expect(mine.worked.at).toBe(w.ts);
+    },
+
     async test_3b_kept_flags_follow_the_file() {
       // Keep anyway on a flagged row here, then a file without it takes it back; one with it sets it again
       const team = (await ok(onFresh(ROOT, "GET", "/api/teams")))[0].id;

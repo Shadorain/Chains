@@ -5,6 +5,7 @@
 import * as PO from '@radix-ui/react-popover';
 import { useState } from 'react';
 import { type Bank, type CalPerson, markWorked } from '../state/ooo';
+import { Ico } from '../ui/Icon';
 import { inFlow, usePopClass } from '../ui/menus';
 import { dayRange } from './Ooo';
 
@@ -34,7 +35,7 @@ export function FedCell({ p, day, name, worked, bank, cls }: { p: CalPerson; day
   const lbl = `${name}, ${p.name}: ${worked ? 'worked, a working day' : 'booked as Holiday'}`;
   return <td className={'fed ' + (c ?? '')} data-date={day} data-tip={name} data-fed={worked ? 'worked' : 'booked'}>
     <PO.Root open={open} onOpenChange={o => { setOpen(o); setErr('') }}>
-      <PO.Trigger asChild><button className={'hb-c' + (worked ? ' worked' : '')} aria-label={lbl + '. Details'}>{worked ? 'Worked' : 'HOL'}</button></PO.Trigger>
+      <PO.Trigger asChild><button className={'hb-c' + (worked ? ' worked' : '')} aria-label={lbl + '. Details'}>{worked ? <Ico n="check" /> : 'HOL'}</button></PO.Trigger>
       <PO.Portal><PO.Content className={popCls} role="dialog" aria-label={`${name} · ${p.name}`} side="bottom" align="center" sideOffset={4} collisionPadding={8} style={inFlow('popover')}>
         <p className="hb-h">{`${name} · ${p.name}`}</p>
         {worked
