@@ -544,6 +544,9 @@ order. A row is a standalone `Checkbox` (dash when partly ticked), a `.gcar`
 button to fold a group, the name indented `--imp-ind` per level, and the type
 as the Quick find marks (status glyph or sprite icon). A ticked row waiting on
 an unticked one gets an `.imw` line under it in `--late` with *Also select it*.
+A task or feature row's *Goes under* cell (`.imun`) is a `Select` of the
+parents it may have; a row that can't be placed shows *Pick a feature* there
+and a disabled box.
 
 ### Integration card `.icard` / lock bar `.ilock`
 *Settings* > *Modules & Integrations* (`surfaces/Integrations.tsx`, decision 41). The admin lock is one

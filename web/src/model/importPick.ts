@@ -6,25 +6,26 @@ import type { ItemType } from './types';
 /**
  * A line of the preview, in plan order (objective → feature → task, then milestones and externals, then rows that make
  * nothing): an item of the import, made by `rows` (none for a group the import makes up, or a row without a name, whose
- * type is null). `par` is its parent's index (-1 at the top), `end` one past its last descendant; `k` stays the same
- * while the column mapping changes, as far as the rows allow. key to ftype are what the table shows; ftype is the
- * file's own type, done whether its status maps to done.
+ * type is null). `par` is its parent's index (-1 at the top, or under an item already in the plan: `pid`, the item's
+ * parent id, '' for none), `end` one past its last descendant; `k` stays the same while the column mapping changes, as
+ * far as the rows allow. key to ftype are what the table shows; ftype is the file's own type, done whether its status
+ * maps to done.
  */
 export interface PNode {
-  k: string; id: string; rows: number[]; type: ItemType | null; status: string; par: number; end: number; depth: number;
-  key: string; name: string; under: string; fstatus: string; owner: string; due: string; ftype: string; done: boolean;
+  k: string; id: string; rows: number[]; type: ItemType | null; status: string; par: number; pid: string; end: number; depth: number;
+  key: string; name: string; fstatus: string; owner: string; due: string; ftype: string; done: boolean;
 }
 
 export function impTree(b: Built, { rows, m }: ImportSrc): PNode[] {
   const byId = new Map(b.items.map(i => [i.id, i])), rowsOf = new Map<string, number[]>(), kids = new Map<string, ImpItem[]>();
   b.rowItem.forEach((id, ri) => { if (id) { const l = rowsOf.get(id); if (l) l.push(ri); else rowsOf.set(id, [ri]) } });
-  for (const it of b.items) { const p = it.parent ?? '', l = kids.get(p); if (l) l.push(it); else kids.set(p, [it]) }
+  for (const it of b.items) { const p = it.parent && byId.has(it.parent) ? it.parent : '', l = kids.get(p); if (l) l.push(it); else kids.set(p, [it]) }
   const out: PNode[] = [];
   const walk = (it: ImpItem, par: number, depth: number, pk: string) => {
     const rs = rowsOf.get(it.id) ?? [], r = rs.length ? rows[rs[0]!]! : null, i = out.length, k = r ? 'r' + rs[0] : pk + '/' + it.name.toLowerCase();
     out.push({
-      k, id: it.id, rows: rs, type: it.type, status: it.status, par, end: 0, depth, key: it.key || '', name: it.name,
-      under: (it.parent && byId.get(it.parent)?.name) || '', fstatus: r ? cell(r, m, 'status') || cell(r, m, 'cat') : '',
+      k, id: it.id, rows: rs, type: it.type, status: it.status, par, pid: it.parent || '', end: 0, depth, key: it.key || '', name: it.name,
+      fstatus: r ? cell(r, m, 'status') || cell(r, m, 'cat') : '',
       owner: it.owner || '', due: r ? pdate(cell(r, m, 'due')) : '', ftype: r ? cell(r, m, 'type') : '', done: !!r && rowDone(r, m),
     });
     for (const c of kids.get(it.id) ?? []) walk(c, i, depth + 1, k);
@@ -33,7 +34,7 @@ export function impTree(b: Built, { rows, m }: ImportSrc): PNode[] {
   for (const it of kids.get('') ?? []) walk(it, -1, 0, '');
   rows.forEach((r, ri) => {
     if (b.rowItem[ri]) return;
-    out.push({ k: 'r' + ri, id: '', rows: [], type: null, status: '', par: -1, end: out.length + 1, depth: 0, key: cell(r, m, 'key'), name: '', under: '', fstatus: cell(r, m, 'status'), owner: cell(r, m, 'owner'), due: pdate(cell(r, m, 'due')), ftype: cell(r, m, 'type'), done: false });
+    out.push({ k: 'r' + ri, id: '', rows: [], type: null, status: '', par: -1, pid: '', end: out.length + 1, depth: 0, key: cell(r, m, 'key'), name: '', fstatus: cell(r, m, 'status'), owner: cell(r, m, 'owner'), due: pdate(cell(r, m, 'due')), ftype: cell(r, m, 'type'), done: false });
   });
   return out;
 }

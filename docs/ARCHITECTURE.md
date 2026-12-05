@@ -839,6 +839,17 @@ selectors) and rewrites every reference to it.
   others are `ctx` and never updated, and links with one end unpicked are cut
   (`cut`). With every row ticked the dialog passes no `pick`, so the import is
   the same as before.
+- Placing imported rows (#239): `ImportSrc.place` says where a task with no
+  feature and a feature with no objective go: an item already in the plan
+  (`{id}`) or a group made up by name (`{name}`, `auto`); `Built.loose` says
+  whether any row needed it, so the dialog shows those choices only then.
+  `ImportSrc.under` holds the parents picked per row in the preview (a plan
+  item `{id, type}` or another row's item `{row}`), applied only when the type
+  fits. An imported item's parent may therefore be a plan id; `impTree()` puts
+  such items at the top. `impMatch()` also matches an objective or feature by
+  name anywhere in the plan when exactly one has it (live sync too), and
+  reports a name on several as `amb`; the dialog keeps the rows under such a
+  group unticked (`Pick a feature`) until a parent is picked for them.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
   `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
   (map Rows: `prio` or Breakdown), `planner.mapzoom`,
