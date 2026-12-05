@@ -177,8 +177,6 @@
 .ck.tgl[data-state=checked]::before{background:var(--onfill);transform:translateX(14px)}
 .chip>.ico{margin-right:var(--s1);vertical-align:-2px}
 .ckf .vkb{margin-left:var(--s2)}
-/* A heading a section body brings (People & teams has one) repeats the page's section heading, so it is hidden. */
-.apsec>h3{display:none;position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 /* Settings > People & teams (#102): one list of teams and one of people, a row each with its controls. */
 .pt-h{margin:var(--s5) 0 var(--s2);font-size:var(--t-sm);font-weight:var(--w-bold)}
 .pt-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--r-2)}
