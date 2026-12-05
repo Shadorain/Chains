@@ -28,6 +28,9 @@ export const CFG = {
   sign_out: "",
   /** --name-header: the sign-in proxy's header with the person's display name; "" leaves names alone. */
   name_header: "",
+  /** --groups-header: the sign-in proxy's header with the person's groups (#212); "" turns teams from groups off. With
+   * --demo-users it is X-Demo-Groups, and a request without it gets the sample person's groups. */
+  groups_header: "",
   /** --users: lower-cased sign-in name -> display name. */
   users: new Map<string, string>(),
   /** --demo-users: user_header is the page's X-Demo-User, and only the sample people's ids are accepted. */
@@ -56,6 +59,7 @@ interface Args {
   trust_user_header: string;
   sign_out_url: string;
   name_header: string;
+  groups_header: string;
   users: string;
   demo_users: boolean;
   admins: string;
@@ -103,6 +107,10 @@ function options(root: string): Opt[] {
     { flag: "--sign-out-url", key: "sign_out_url", kind: "str", def: env("PLANNER_SIGN_OUT_URL", ""),
       help: "With --trust-user-header: the sign-in proxy's sign-out address, e.g. /oauth2/sign_out. The menu under "
         + "your name then has Sign out, which goes there" },
+    { flag: "--groups-header", key: "groups_header", kind: "str", def: env("PLANNER_GROUPS_HEADER", ""),
+      help: "With --trust-user-header: take each person's groups from this header, set by the same proxy "
+        + "(e.g. X-Forwarded-Groups), so an admin can map a group to a team in People & teams. The proxy must "
+        + "replace any copy a browser sends" },
     { flag: "--name-header", key: "name_header", kind: "str", def: env("PLANNER_NAME_HEADER", ""),
       help: "With --trust-user-header: take each person's display name from this header, set by the same proxy "
         + "(e.g. X-Forwarded-Name), on every sign-in, unless someone set their name in People & teams" },

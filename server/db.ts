@@ -6,8 +6,9 @@ import { CFG } from "./config";
 import { CHANGES_SCHEMA } from "./changes";
 import { HOLIDAYS_SCHEMA } from "./holidays";
 import { OOO_SCHEMA } from "./ooo";
+import { TIMEOFF_SCHEMA } from "./timeoff";
 import { PEOPLE_SCHEMA } from "./people";
-import { SETTINGS_SCHEMA } from "./floating";
+import { SETTINGS_SCHEMA } from "./bank";
 import { SPRINTS_SCHEMA } from "./sprints";
 import { dumps, truthy, type Dict } from "./compat";
 
@@ -145,6 +146,7 @@ export function initDb(): boolean {
     c.run(CHANGES_SCHEMA);
     c.run(OOO_SCHEMA);
     c.run(HOLIDAYS_SCHEMA);
+    c.run(TIMEOFF_SCHEMA);
     c.run(SPRINTS_SCHEMA);
     c.run(SETTINGS_SCHEMA);
     // When a version row was first made, so autosave merging can't slide forever.
@@ -161,6 +163,15 @@ export function initDb(): boolean {
     // Floating holidays (#149): an OOO entry's type, and a person's own allowance (null: everyone's).
     addColumn(c, "ooo", "kind", "TEXT NOT NULL DEFAULT 'ooo'");
     addColumn(c, "people", "floating_allowance", "INTEGER");
+    // Time off types per day (#207): each working day's type and OOO times, as JSON; null on an entry saved before.
+    addColumn(c, "ooo", "days", "TEXT");
+    // Teams from sign-in groups (#212): a team's group, its PM group and whether it follows them; each person's last
+    // sign-in and the groups it sent.
+    addColumn(c, "teams", "grp", "TEXT");
+    addColumn(c, "teams", "pm_grp", "TEXT");
+    addColumn(c, "teams", "source", "TEXT NOT NULL DEFAULT 'chains'");
+    addColumn(c, "people", "last_seen", "REAL");
+    addColumn(c, "people", "groups", "TEXT");
     old = {};
     for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
       old[r.id] = r.token;

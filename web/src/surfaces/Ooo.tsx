@@ -1,24 +1,29 @@
 // The Calendar's OOO tab (#103): the month as a grid, one row per person in the team and one column per day, weekends
 // shaded and the team's holidays (#104) marked on every row. Drag across your own row (or, as a PM or admin, anyone's
-// in your team) or use Add OOO to mark days out; click a block to change or delete it. The server decides who may
-// change what (`can_edit`). On a phone the grid scrolls sideways under the names. Floating holidays (#149): an entry's
-// type is Out of office or Floating holiday (the form, or right-click a block); each row shows what's left this year,
-// and from 1 November a reminder names who still has days to use.
-import { useEffect, useState, type PointerEvent as RPointerEvent } from 'react';
-import { dayNum, holidayDates, holidays, isoDay, weekday, workdays } from '../../../shared/dates';
+// in your team) or use Add time off to mark days out, each working day OOO (part of the day), PTO or Holiday (#207);
+// click a block to change or delete it. The server decides who may
+// change what (`can_edit`). On a phone the grid scrolls sideways under the names. Floating holidays (#149): Holiday days use
+// them; each row shows what's left this year, and from 1 November a reminder names who still has days to use.
+import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
+import { DAY_TYPES, daysOff, fmtTime, fullDay, hoursOf, minTime, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType } from '../../../shared/timeoff';
 import { holidayYears, overridesOf } from '../state/holidays';
-import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, showView, type CalData, type CalPerson, type FloatBalance, type OooEntry, type OooKind } from '../state/ooo';
+import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, sundayOf, type Bank, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
+import { FedCell, Pips } from './HolidayBank';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
+import { checkPto, type PtoCheck } from '../state/timeoff';
 import { IconButton, Segmented } from '../ui/controls';
 import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
 import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
-import { DOW, MONTHS, pl } from '../model/core';
+import { DOW, MON, MONTHS, pl } from '../model/core';
 import { dayAtCells, oooDrag, pressBlock, withDrag } from './oooDrag';
 import { OooMonth, whoColor } from './OooMonth';
+import { OooWeek, useWeekDays } from './OooWeek';
+import { dayName, daysFrom, daysLabel, hours, TypeLegend, TypeSegs, TYPE_NAME, usesText } from './oooTypes';
 
 const SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 const short = (s: string) => SHORT.format(new Date(s + 'T00:00:00Z'));
@@ -27,6 +32,9 @@ export const dayRange = (a: string, b: string) => (a === b ? short(a) : `${short
 /** YYYY-MM moved by k months. */
 export const addMonth = (m: string, k: number) => { const [y, n] = m.split('-').map(Number); return new Date(Date.UTC(y!, n! - 1 + k, 1)).toISOString().slice(0, 7) };
 const monthLabel = (m: string) => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+const md = (d: string) => `${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}`;
+/** "Nov 29 – Dec 5, 2026"; "Dec 4, 2026" for one day. */
+const weekLabel = (ds: string[]) => { const a = ds[0], b = ds[ds.length - 1]; return !a || !b ? '' : a === b ? `${md(a)}, ${a.slice(0, 4)}` : `${md(a)}${a.slice(0, 4) !== b.slice(0, 4) ? ', ' + a.slice(0, 4) : ''} – ${md(b)}, ${b.slice(0, 4)}` };
 /** The Team grid's day under the pointer: its header cells span the columns. */
 const teamDayAt = dayAtCells(() => [...document.querySelectorAll<HTMLElement>('#ooo-grid thead th[data-date]')]);
 
@@ -36,11 +44,14 @@ export function DragHint() {
   return pv ? <p className={'ooo-hint' + (pv.bad ? ' bad' : '')} id="ooo-hint" role="status">{pv.hint}</p> : null;
 }
 
-/** What the form edits: a new entry for a person, or an existing one. */
-export interface Form { person: number; start: string; end: string; entry: OooEntry | null }
+/** What the form edits: a new entry for a person, or an existing one; `days`: types to start a new one with (the Week
+ * view's drag in the hour grid gives OOO with its times). */
+export interface Form { person: number; start: string; end: string; entry: OooEntry | null; days?: DaySpec[] }
 
 export function Ooo() {
   const data = calendar.use(), pick = calPick.use(), ps = people.use();
+  // The week's first day picked, else today in this month (a phone starts there), else the 1st.
+  const start = pick.view === 'week' && pick.month ? pick.week || (data?.today.startsWith(pick.month) ? data.today : pick.month + '-01') : '', wk = useWeekDays(ps?.me.id ?? 0, start);
   const [form, setForm] = useState<Form | null>(null), [holOpen, setHolOpen] = useState(false);
   const [drag, setDrag] = useState<{ person: number; a: string; b: string } | null>(null);
   // A drag ends wherever the button is let go, so the form opens from a window listener.
@@ -55,25 +66,29 @@ export function Ooo() {
   const teams = me.role === 'admin' ? ps.teams : [];
   const add = () => { const own = mine.find(p => p.id === me.id) ?? mine[0]!; const d = pick.month === data.today.slice(0, 7) ? data.today : pick.month + '-01'; setForm({ person: own.id, start: d, end: d, entry: null }) };
   const adder = (mine.find(p => p.id === me.id) ?? mine[0])?.id ?? null;
+  const isWeek = pick.view === 'week', step = (n: number) => isoDay(dayNum(wk.days[0] ?? start)! + n);
+  const todayWk = wk.step === 7 ? sundayOf(data.today) : data.today;
   return <section className="ooo" aria-label="Out of office">
-    <div className="cal-bar" role="toolbar" aria-label="Month">
-      <IconButton icon="chev-left" className="quiet" id="cal-prev" label="Previous month" onClick={() => showCal({ month: addMonth(pick.month, -1) })} />
-      <h3 className="cal-month" id="cal-month" aria-live="polite">{monthLabel(pick.month)}</h3>
-      <IconButton icon="chev-right" className="quiet" id="cal-next" label="Next month" onClick={() => showCal({ month: addMonth(pick.month, 1) })} />
-      <button className="btn sm" id="cal-today" disabled={pick.month === data.today.slice(0, 7)} onClick={() => showCal({ month: data.today.slice(0, 7) })}>Today</button>
-      <Segmented id="cal-view" aria-label="View" attr="data-view" value={pick.view} onPick={showView} choices={[{ v: 'team', label: 'Team', tip: 'Everyone in rows, a column a day' }, { v: 'month', label: 'Month', tip: 'Weeks as rows, OOO as bars' }]} />
+    <div className="cal-bar" role="toolbar" aria-label={isWeek ? 'Week' : 'Month'}>
+      <IconButton icon="chev-left" className="quiet" id="cal-prev" label={isWeek ? 'Previous week' : 'Previous month'} onClick={() => showCal(isWeek ? { week: step(-wk.step) } : { month: addMonth(pick.month, -1) })} />
+      <h3 className="cal-month" id="cal-month" aria-live="polite">{isWeek ? weekLabel(wk.days) : monthLabel(pick.month)}</h3>
+      <IconButton icon="chev-right" className="quiet" id="cal-next" label={isWeek ? 'Next week' : 'Next month'} onClick={() => showCal(isWeek ? { week: step(wk.step) } : { month: addMonth(pick.month, 1) })} />
+      <button className="btn sm" id="cal-today" disabled={isWeek ? (wk.step === 7 ? sundayOf(wk.days[0] ?? data.today) === sundayOf(data.today) : wk.days.includes(data.today)) : pick.month === data.today.slice(0, 7)} onClick={() => showCal(isWeek ? { week: todayWk } : { month: data.today.slice(0, 7) })}>Today</button>
+      {isWeek && wk.step === 7 ? <Segmented id="wk-mode" aria-label="Days" attr="data-mode" value={wk.mode} onPick={wk.setMode} choices={[{ v: '7', label: '7 days', tip: 'Sunday to Saturday' }, { v: '5', label: 'Work week', tip: 'Monday to Friday' }]} /> : null}
       {teams.length > 1 ? <Select id="cal-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
       <span className="grow"></span>
       <button className="btn" id="hol-btn" onClick={() => setHolOpen(true)}><Ico n="flag" />Holidays</button>
-      <button className="btn pri" id="ooo-add" disabled={!mine.length} onClick={add}><Ico n="plus" />Add OOO</button>
+      <button className="btn pri" id="ooo-add" disabled={!mine.length} onClick={add}><Ico n="plus" />Add time off</button>
     </div>
     {me.team_id === null && data.team_id === null ? <p className="hint" id="ooo-noteam">You are not on a team yet, so only your own days show. Ask your PM to add you to a team.</p> : null}
     <CapNote data={data} meId={me.id} />
     <Remind data={data} meId={me.id} />
-    <div className="ooo-wrap"><DragHint />{pick.view === 'month'
-      ? <OooMonth data={data} month={pick.month} meId={me.id} adder={adder} drag={drag} setDrag={setDrag} open={setForm} />
+    <div className="ooo-wrap">{isWeek ? null : <DragHint />}{isWeek
+      ? <OooWeek data={data} days={wk.days} meId={me.id} adder={adder} open={setForm} />
+      : pick.view === 'month' ? <OooMonth data={data} month={pick.month} meId={me.id} adder={adder} drag={drag} setDrag={setDrag} open={setForm} />
       : <Grid data={data} month={pick.month} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />}</div>
+    <TypeLegend extra={pick.view === 'team' ? <span><span className="hb-pips" aria-hidden="true"><i className="hb-p fed"></i><i className="hb-p other"></i><i className="hb-p left"></i></span>Holiday bank: federal booked, Holiday on other days, left</span> : null} />
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
   </section>;
@@ -91,19 +106,19 @@ function CapNote({ data, meId }: { data: CalData; meId: number }) {
   </div>;
 }
 
-/** "1 floating holiday" / "2 floating holidays". */
-export const floatDays = (n: number) => `${n} floating ${n === 1 ? 'holiday' : 'holidays'}`;
+/** "1 Holiday day" / "2 Holiday days". */
+export const holDays = (n: number) => `${n} Holiday ${n === 1 ? 'day' : 'days'}`;
 const byDay = (d: string) => short(d).replace(/^(\w+) 0?/, '$1 ');
 
-/** From 1 November (#149): "1 floating holiday left, use by Dec 31", and for a PM or admin, who on the team still has
+/** From 1 November (#149, #208): "1 Holiday day left, use by Dec 31", and for a PM or admin, who on the team still has
  * days. Nothing carries into next year. */
 function Remind({ data, meId }: { data: CalData; meId: number }) {
-  const r = data.floating?.reminder;
+  const r = data.bank.reminder;
   if (!r) return null;
   const own = r.people.find(p => p.person_id === meId), others = r.people.filter(p => p.person_id !== meId), by = byDay(r.by);
   return <div className="ooo-capnote fl-remind" role="status" id="fl-remind">
     <Ico n="sun" /><p>
-      {own ? <>{`${floatDays(own.left)} left, use by ${by}. They don't carry over to ${r.year + 1}.`}</> : null}
+      {own ? <>{`${holDays(own.left)} left, use by ${by}. They don't carry over to ${r.year + 1}.`}</> : null}
       {own && others.length ? ' ' : null}
       {others.length ? `Still to use by ${by}: ${others.map(p => `${p.name} (${p.left})`).join(', ')}.` : null}
     </p>
@@ -115,7 +130,9 @@ function Grid({ data, month, drag, setDrag, open, meId }: { data: CalData; month
   const lo = dayNum(month + '-01')!, days: number[] = [];
   for (let n = lo; isoDay(n).startsWith(month); n++) days.push(n);
   // The same rule as the server's (shared/dates.ts), with the admins' changes for the years loaded.
-  const hol = new Map(holidays(+month.slice(0, 4), overridesOf(holidayYears.use())).map(h => [h.date, h.name]));
+  const ov = overridesOf(holidayYears.use()), hol = new Map(holidays(+month.slice(0, 4), ov).map(h => [h.date, h.name]));
+  // Federal holidays (#208) are booked as Holiday on each row and can be marked worked; closure days can't.
+  const fedOff = new Set(ov.off ?? []), fed = new Set(observed(+month.slice(0, 4)).map(h => h.date).filter(d => !fedOff.has(d)));
   const cls = (n: number) => [weekday(n) > 4 && 'wk', hol.has(isoDay(n)) && 'hol', isoDay(n) === data.today && 'tdy'].filter(Boolean).join(' ') || undefined;
   return <div className="ooo-scroll">
     <table className="ooo-g" id="ooo-grid" aria-label={`Out of office, ${monthLabel(month)}`}>
@@ -126,14 +143,15 @@ function Grid({ data, month, drag, setDrag, open, meId }: { data: CalData; month
           const th = <th key={n} scope="col" className={cls(n)} data-date={d} aria-label={lbl}><span className="ooo-dw">{DOW[weekday(n)]![0]}</span><span className="ooo-dn">{+d.slice(8)}</span></th>;
           return name ? <Tip key={n} tip={name}>{th}</Tip> : th;
         })}
+        <Tip tip="Days off this month: PTO, Holiday, and federal holidays not worked"><th scope="col" className="ooo-off" aria-label="Days off this month">Off</th></Tip>
       </tr></thead>
-      <tbody>{data.people.map(p => <Row key={p.id} p={p} you={p.id === meId} fl={data.floating?.people.find(b => b.person_id === p.id)} year={data.floating?.year ?? 0} days={days} cls={cls} hol={hol} ooo={data.ooo.filter(o => o.person_id === p.id)} drag={drag?.person === p.id ? drag : null} setDrag={setDrag} open={open} />)}</tbody>
+      <tbody>{data.people.map(p => <Row key={p.id} p={p} you={p.id === meId} bank={data.bank.people.find(b => b.person_id === p.id)} days={days} cls={cls} hol={hol} fed={fed} worked={new Set(data.worked.filter(w => w.person_id === p.id).map(w => w.day))} ooo={data.ooo.filter(o => o.person_id === p.id)} drag={drag?.person === p.id ? drag : null} setDrag={setDrag} open={open} />)}</tbody>
     </table>
   </div>;
 }
 
-function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
-  p: CalPerson; you: boolean; fl: FloatBalance | undefined; year: number; days: number[]; cls: (n: number) => string | undefined; hol: ReadonlyMap<string, string>; ooo: OooEntry[]; drag: { a: string; b: string } | null;
+function Row({ p, you, bank, days, cls, hol, fed, worked, ooo, drag, setDrag, open }: {
+  p: CalPerson; you: boolean; bank: Bank | undefined; days: number[]; cls: (n: number) => string | undefined; hol: ReadonlyMap<string, string>; fed: ReadonlySet<string>; worked: ReadonlySet<string>; ooo: OooEntry[]; drag: { a: string; b: string } | null;
   setDrag: (d: { person: number; a: string; b: string } | null) => void; open: (f: Form) => void;
 }) {
   const [da, db] = drag ? (drag.a < drag.b ? [drag.a, drag.b] : [drag.b, drag.a]) : ['', ''];
@@ -144,59 +162,109 @@ function Row({ p, you, fl, year, days, cls, hol, ooo, drag, setDrag, open }: {
   const pv = oooDrag.use(), shown = withDrag(ooo, pv, p.id);
   const whose = you ? 'your' : `${p.name}'s`;
   const cells = [];
+  // Days off this month (#209): PTO and Holiday working days, and federal holidays they didn't work.
+  const inMonth = (d: string) => d >= isoDay(days[0]!) && d <= isoDay(days[days.length - 1]!);
+  const off = daysOff(ooo.flatMap(o => o.days.filter(x => inMonth(x.day)))).length + [...fed].filter(d => inMonth(d) && !worked.has(d)).length;
+  // A block sits over its days' cells, which keep their own shading: weekends and holidays inside it stay as they are.
+  let under = 0;
   for (let i = 0; i < days.length; i++) {
     const n = days[i]!, d = isoDay(n), o = shown.find(x => x.start <= d && x.end >= d);
+    if (n <= under) { cells.push(<td key={n} className={cls(n)} data-date={d} data-tip={hol.get(d)}></td>); continue }
     if (o) {
       const last = Math.min(dayNum(o.end)!, days[days.length - 1]!), span = last - n + 1, real = ooo.find(x => x.id === o.id) ?? pv!.o;
-      const fh = o.kind === 'floating', what = fh ? 'Floating holiday' + (o.note ? ` (${o.note})` : '') : o.note || 'Out of office';
-      const lbl = `${p.name}: ${what}, ${dayRange(o.start, o.end)}, ${pl(o.workdays, 'working day')}`, txt = <>{fh ? <Ico n="sun" /> : null}<span className="ooo-bt">{o.note || (fh ? 'Floating' : 'OOO')}</span></>;
-      const cl = (fh ? ' fl' : '') + (fh && span === 1 ? ' one' : '') + (pv?.id === o.id ? (pv.bad ? ' dragging bad' : ' dragging') : '');
-      cells.push(<td key={n} colSpan={span} className="ooo-c">
+      const lbl = `${p.name}: ${o.note ? o.note + ', ' : ''}${dayRange(o.start, o.end)}. ${daysLabel(o.days)}`;
+      // PTO and Holiday days are solid blocks, OOO a clock pill (#207); the note shows on the first block.
+      const txt = <TypeSegs days={o.days} lo={n} hi={last} label={o.note} time={false} />;
+      const cl = (o.days.length ? '' : ' none') + (pv?.id === o.id ? (pv.bad ? ' dragging bad' : ' dragging') : '');
+      const style = { gridTemplateColumns: `repeat(${span}, 1fr)`, '--span': span } as CSSProperties;
+      cells.push(<td key={n} className={'ooo-c' + (cls(n) ? ' ' + cls(n) : '')} data-date={d}>
         <Tip tip={pv ? undefined : lbl}>{p.can_edit
-          ? <button className={'ooo-b mv' + cl} data-ooo={o.id} data-kind={o.kind} aria-label={lbl + '. Change or delete'} onPointerDown={e => pressBlock(e, real, whose, teamDayAt)} onClick={() => open({ person: p.id, start: real.start, end: real.end, entry: real })}>
+          ? <button className={'ooo-b tt mv' + cl} style={style} data-ooo={o.id} aria-label={lbl + '. Change or delete'} onPointerDown={e => pressBlock(e, real, whose, teamDayAt)} onClick={() => open({ person: p.id, start: real.start, end: real.end, entry: real })}>
             <span className="ooo-h l" data-edge="start" aria-hidden="true"></span>{txt}<span className="ooo-h r" data-edge="end" aria-hidden="true"></span></button>
-          : <span className={'ooo-b ro' + cl} data-ooo={o.id} data-kind={o.kind} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>}</Tip>
+          : <span className={'ooo-b tt ro' + cl} style={style} data-ooo={o.id} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>}</Tip>
       </td>);
-      i += span - 1;
+      under = last;
       continue;
     }
+    if (fed.has(d)) { cells.push(<FedCell key={n} p={p} day={d} name={hol.get(d)!} worked={worked.has(d)} bank={bank} cls={cls(n)} />); continue }
     const c = [cls(n), drag && d >= da && d <= db && 'drag'].filter(Boolean).join(' ') || undefined;
     // A holiday names itself on hover in every row (the shared data-tip layer: a month has a hundred or more cells).
     cells.push(<td key={n} className={c} data-date={d} data-tip={hol.get(d)} onPointerDown={down(d)} onPointerEnter={() => { if (drag) setDrag({ person: p.id, a: drag.a, b: d }) }}></td>);
   }
   return <tr data-person={p.id} className={p.can_edit ? 'can' : undefined}>
     <th scope="row" className="ooo-who"><span className="ooo-nm"><span className="who-dot" style={{ background: whoColor(p.id) }}></span>{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</span>
-      {fl && (fl.allowance || fl.used) ? <span className="ooo-fl" data-fl={fl.left}><Ico n="sun" /><span className="ooo-lg">Floating: </span><span className="ooo-fln">{`${fl.left} of ${fl.allowance}`}</span> left<span className="ooo-lg">{` (${year})`}</span></span> : null}</th>
+      {bank ? <Pips b={bank} /> : null}</th>
     {cells}
+    <td className="ooo-off" data-off={off}>{off ? `${off}d` : <span className="muted">0</span>}</td>
   </tr>;
 }
 
+const TYPE_CHOICES = DAY_TYPES.map(t => ({ v: t, label: TYPE_NAME[t] }));
+// Quarter hours for OOO's from and to (#207): from 12:00 AM to 11:45 PM.
+const TIMES = Array.from({ length: 96 }, (_, i) => minTime(i * 15)).map(t => ({ v: t, l: fmtTime(t) }));
+
+/** Add time off, or change an entry (#207): who, the first and last day, a type for each working day in between (OOO
+ * with a from and a to time, PTO or Holiday), set one by one or all at once, the live total, and a note. Weekends and
+ * the team's holidays are listed but not counted. One working day shows just its type and, for OOO, the times. */
 function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalPerson[]; data: CalData; onClose: () => void }) {
-  const [kind, setKind] = useState<OooKind>(form.entry?.kind ?? 'ooo');
   const [person, setPerson] = useState(form.person), [start, setStart] = useState(form.start), [end, setEnd] = useState(form.end);
+  const [specs, setSpecs] = useState<Record<string, DaySpec>>(() => Object.fromEntries((form.entry?.days ?? form.days ?? []).map(d => [d.day, d])));
+  const [all, setAll] = useState<DayType>(() => { const t = form.entry?.days[0]?.type; return t && form.entry!.days.every(d => d.type === t) ? t : 'pto' });
   const [note, setNote] = useState(form.entry?.note ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const dirty = Object.keys(specs).length !== (form.entry?.days.length ?? 0) || (form.entry ? false : all !== 'pto') || person !== form.person || start !== form.start || end !== form.end || note !== (form.entry?.note ?? '');
   const who = ps.find(p => p.id === person)?.name ?? '', ov = overridesOf(holidayYears.use());
+  const ok = !!start && !!end && end >= start && dayNum(end)! - dayNum(start)! < 366;
+  // The person's own holidays (#208): a federal holiday they worked is a working day for them.
+  const mineWorked = new Set([...data.worked.filter(w => w.person_id === person).map(w => w.day),
+    ...(data.bank.people.find(b => b.person_id === person)?.federal.filter(h => h.worked).map(h => h.date) ?? [])]);
+  const hol = new Map(ok ? [...new Set([start.slice(0, 4), end.slice(0, 4)])].flatMap(y => holidays(+y, ov)).filter(h => h.date >= start && h.date <= end && !mineWorked.has(h.date)).map(h => [h.date, h.name]) : []);
+  const fed = new Set(ok ? [...new Set([start.slice(0, 4), end.slice(0, 4)])].flatMap(y => observed(+y)).map(h => h.date) : []);
+  const work = ok ? workingDays(start, end, new Set(hol.keys())) : [];
+  const days: DaySpec[] = work.map(day => specs[day] ?? (all === 'ooo' ? { day, type: 'ooo', from: OOO_FROM, to: OOO_TO } : { day, type: all }));
+  const setDay = (d: DaySpec) => setSpecs({ ...specs, [d.day]: d });
+  const pick = (day: string, t: DayType) => { const was = specs[day]; setDay(t === 'ooo' ? { day, type: t, from: was?.from ?? OOO_FROM, to: was?.to ?? OOO_TO } : { day, type: t }) };
+  const setAllTo = (t: DayType) => { setAll(t); setSpecs(Object.fromEntries(work.map(day => [day, t === 'ooo' ? { day, type: t, from: specs[day]?.from ?? OOO_FROM, to: specs[day]?.to ?? OOO_TO } : { day, type: t }]))) };
   const run = async (f: () => Promise<unknown>) => {
     setBusy(true); setErr('');
     try { await f(); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   };
   const save = () => {
     if (!start || !end) { setErr('Pick the first and the last day.'); return }
-    void run(() => (form.entry ? editOoo(form.entry, { start, end, note, kind }) : addOoo(person, { start, end, note, kind })));
+    if (!ok) { setErr('The last day must be on or after the first, at most a year later.'); return }
+    const bad = days.find(d => d.type === 'ooo' && timeMin(d.from)! >= timeMin(d.to)!);
+    if (bad) { setErr(`${dayName(bad.day)}: the OOO's from must be before its to.`); return }
+    const f = { start, end, note, days, type: 'pto' as const };
+    void run(() => (form.entry ? editOoo(form.entry, f) : addOoo(person, f)));
   };
-  const title = form.entry ? `Change ${who}'s OOO` : 'Add OOO';
-  return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h">
+  const one = work.length === 1 && start === end, uses = usesText(days);
+  const title = form.entry ? `Change ${who}'s time off` : 'Add time off';
+  const row = (d: DaySpec, label: string) => <>
+    <Segmented aria-label={`${label}, type`} attr="data-type" className="ooo-type" value={d.type} onPick={t => pick(d.day, t)} choices={TYPE_CHOICES} />
+    {d.type === 'ooo' ? <Away d={d} label={label} set={setDay} usePto={() => pick(d.day, 'pto')} /> : null}
+  </>;
+  return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h" dismiss="form" dirty={dirty}>
     <h2 id="ooo-h">{title}</h2>
     <form onSubmit={e => { e.preventDefault(); save() }}>
       {!form.entry && ps.length > 1 ? <label className="field">Who<Select id="ooo-who" value={String(person)} onChange={v => setPerson(+v)} options={ps.map(p => ({ v: String(p.id), l: p.name }))} /></label> : null}
       <div className="ooo-dates">
-        <DateField id="ooo-start" label="First day" value={start} clearable={false} onChange={v => { setStart(v); if (v && end && end < v) setEnd(v) }} />
+        <DateField id="ooo-start" label={start === end ? 'Day' : 'First day'} value={start} clearable={false} onChange={v => { setStart(v); if (v && end && end < v) setEnd(v) }} />
         <DateField id="ooo-end" label="Last day" value={end} min={start || undefined} clearable={false} onChange={setEnd} />
       </div>
-      {data.floating || kind === 'floating' ? <label className="field">Type<Select id="ooo-kind" value={kind} onChange={v => setKind(v as OooKind)}
-        options={[{ v: 'ooo', l: 'Out of office' }, { v: 'floating', l: 'Floating holiday' }]} /></label> : null}
-      {kind === 'floating' ? <FloatLeft data={data} person={person} start={start} /> : null}
-      <p className="hint" id="ooo-days" aria-live="polite">{start && end && end >= start ? `${pl(workdays(start, end, holidayDates(start, end, ov)), 'working day')}. Full days only; weekends and holidays don't count.` : 'Full days only; weekends and holidays don\'t count.'}</p>
+      {one ? <div className="ooo-one" id="ooo-one" data-day={work[0]}>{row(days[0]!, dayName(work[0]!))}</div>
+        : ok && dayNum(end)! > dayNum(start)! ? <div className="ooo-days" id="ooo-daylist" role="group" aria-label="Each day">
+          {work.length ? <div className="ooo-all"><span id="ooo-all-l">Set all working days to</span>
+            <Segmented id="ooo-setall" aria-labelledby="ooo-all-l" attr="data-type" value={days.every(d => d.type === days[0]!.type) ? days[0]!.type : ('' as DayType)} onPick={setAllTo} choices={TYPE_CHOICES} /></div> : null}
+          <ul>{daysFrom(start, end).map(day => {
+            const spec = days.find(d => d.day === day), name = hol.get(day), label = dayName(day);
+            if (spec) return <li key={day} data-day={day}><span className="ooo-dl">{label}</span><div className="ooo-dr">{row(spec, label)}</div></li>;
+            const why = name ? `${name} · ${fed.has(day) ? 'federal, booked as Holiday automatically' : 'day off for everyone, not counted'}` : 'Weekend · not counted';
+            return <li key={day} data-day={day} className={name ? 'hol' : 'wk'}><span className="ooo-dl">{label}</span><span className="ooo-why">{why}</span></li>;
+          })}</ul>
+        </div> : null}
+      <p className="hint ooo-uses" id="ooo-uses" aria-live="polite">{!ok ? 'Pick the first and the last day.'
+        : uses ? <>This uses {days.length ? usesChips(days) : null}</> : 'No working days: weekends and holidays don\'t count.'}</p>
+      <BankNote data={data} person={person} days={days} entry={form.entry} />
+      <PtoNote person={person} days={days} entry={form.entry} />
       <label className="field">Note (optional)<input id="ooo-note" maxLength={80} placeholder="Vacation, Training…" value={note} onChange={e => setNote(e.target.value)} /></label>
       {err ? <p className="ferr" id="ooo-err" role="alert">{err}</p> : null}
       <div className="btns">
@@ -209,9 +277,58 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
   </DialogShell>;
 }
 
-/** In the form, for a floating holiday: what the person has left in the year the month shows. */
-function FloatLeft({ data, person, start }: { data: CalData; person: number; start: string }) {
-  const b = data.floating?.people.find(x => x.person_id === person);
-  if (!b || (start && +start.slice(0, 4) !== data.floating!.year)) return null;
-  return <p className="hint" id="ooo-fl-left">{`${b.name} has ${b.left} of ${floatDays(b.allowance)} left in ${data.floating!.year}. Unused days don't carry over.`}</p>;
+/** The chips after "This uses": PTO days, Holiday days and OOO hours. */
+function usesChips(days: readonly DaySpec[]) {
+  const t = tally(days);
+  return <>
+    {t.pto ? <span className="tt-chip pto" data-type="pto">{pl(t.pto, 'PTO day')}</span> : null}
+    {t.holiday ? <span className="tt-chip holiday" data-type="holiday">{`${t.holiday} Holiday`}</span> : null}
+    {t.oooHours ? <span className="tt-chip ooo" data-type="ooo"><Ico n="clock" />{`${hours(t.oooHours)} OOO`}</span> : null}
+  </>;
+}
+
+/** An OOO day's from and to, its hours, and a nudge to PTO when it covers the whole working day. */
+function Away({ d, label, set, usePto }: { d: DaySpec; label: string; set: (d: DaySpec) => void; usePto: () => void }) {
+  const h = hoursOf(d.from!, d.to!);
+  return <div className="ooo-away" data-away={d.day}>
+    <Ico n="clock" />
+    <Select className="ooo-time" data-t="from" aria-label={`${label}, away from`} value={d.from} onChange={v => set({ ...d, from: v })} options={TIMES} />
+    <span>to</span>
+    <Select className="ooo-time" data-t="to" aria-label={`${label}, away to`} value={d.to} onChange={v => set({ ...d, to: v })} options={TIMES} />
+    <span className="ooo-hrs">{h > 0 ? hours(h) : 'from must be before to'}</span>
+    {h > 0 && fullDay(d.from!, d.to!) ? <p className="hint ooo-full" role="status">That's a full day; use PTO instead? <button type="button" className="lnk" onClick={usePto}>Use PTO</button></p> : null}
+  </div>;
+}
+
+/** In the form, when it books Holiday days (#208): what that does to the person's bank in the year the month shows,
+ * or that it's empty. The server refuses a booking past what's left. */
+/** The PTO balance check (#210): the projected balance on the first PTO day, accrual by then included, and what's
+ * left after; short is a warning only, saving still works. The server works it out, as for the Time off tab. */
+function PtoNote({ person, days, entry }: { person: number; days: readonly DaySpec[]; entry: OooEntry | null }) {
+  const pto = days.filter(d => d.type === 'pto').map(d => d.day), k = `${person}:${pto.join()}`;
+  const [res, setRes] = useState<{ k: string; c: PtoCheck | null; name: string } | null>(null);
+  useEffect(() => {
+    if (!pto.length) return;
+    let live = true;
+    checkPto(person, pto, entry?.id ?? null).then(r => { if (live) setRes({ k, c: r.check, name: r.name }) }).catch(() => { /* the check is advice only */ });
+    return () => { live = false };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- k stands for person and the PTO days
+  }, [k]);
+  if (!pto.length || !res || res.k !== k || !res.c) return null;
+  const c = res.c, first = res.name.split(' ')[0], on = `${MON[+c.on.slice(5, 7) - 1]} ${+c.on.slice(8)}`, h = (n: number) => `${Math.round(n * 10) / 10} h`;
+  const days_ = `${c.hours / 8} ${c.hours === 8 ? 'day' : 'days'}`;
+  if (c.short) return <p className="ooo-bank bad" id="ooo-pto" role="status">{`Uses ${h(c.hours)} (${days_}), but ${first} will have only `}<b>{h(c.before)}</b>{` by ${on}: `}<b>{`short by ${h(c.short)}`}</b>{'. You can still save; it shows as Short in Time off.'}</p>;
+  return <p className="ooo-bank" id="ooo-pto" role="status">{`Uses ${h(c.hours)} (${days_}). ${first} will have `}<b>{h(c.before)}</b>{` on ${on} → `}<b>{h(c.after)}</b>{' left after.'}</p>;
+}
+
+function BankNote({ data, person, days, entry }: { data: CalData; person: number; days: readonly DaySpec[]; entry: OooEntry | null }) {
+  const b = data.bank.people.find(x => x.person_id === person), y = data.bank.year;
+  const inYear = (ds: readonly DaySpec[]) => ds.filter(d => d.type === 'holiday' && d.day.startsWith(`${y}-`)).length;
+  // A change gives its own Holiday days back first.
+  const n = inYear(days), had = entry ? inYear(entry.days) : 0, left = b ? b.left + had : 0;
+  if (!b || !n) return null;
+  const first = b.name.split(' ')[0];
+  if (!left) return <p className="ooo-bank bad" id="ooo-bank" role="alert">{`${b.name} has no Holiday days left in ${y} (${b.federal.length} federal + ${b.floating} floating used). Pick PTO instead, or a PM can free one by marking a federal day as worked.`}</p>;
+  if (n > left) return <p className="ooo-bank bad" id="ooo-bank" role="alert">{`This needs ${holDays(n)} but ${first} has ${left} left in ${y}. Pick PTO for the rest.`}</p>;
+  return <p className="ooo-bank" id="ooo-bank">{`Uses ${n} of ${first}'s Holiday days: `}<b>{`${left} left → ${left - n} left`}</b>{` in ${y}.`}</p>;
 }

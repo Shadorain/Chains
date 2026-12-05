@@ -10,6 +10,7 @@ adding checks); `docs/DESIGN.md` the look.
 ```
 server/                The server in TypeScript on Bun (below)
 shared/dates.ts        Plain days and working days (holidays, OOO, today in a zone), imported by server/ and web/
+shared/timeoff.ts      Time off types per day (OOO times, PTO, Holiday): an entry's days, checks, tallies (#207)
 web/                   The page: React 19 + TypeScript, Radix primitives (web/ARCHITECTURE.md)
   src/model/           Pure TypeScript: the plan model, compute, link routing, import, export, live sync
   src/state/           The store, hooks, actions, sizes, sideways scrolling, the HTTP API, preferences
@@ -220,13 +221,17 @@ those semantics.
   record's `rev`, and a 409 becomes a toast naming who saved first.
 - **OOO** (#103, decision 65; `server/ooo.ts`, `web/src/state/ooo.ts`,
   `surfaces/Calendar.tsx`, `surfaces/Ooo.tsx`): `ooo(id, person_id, start,
-  "end", note, created_by, created, updated, rev)`, both ends included,
-  `YYYY-MM-DD` in the server's time zone. `GET /api/ooo?from=&to=[&team=]`
+  "end", note, kind, days, created_by, created, updated, rev)`, both ends
+  included, `YYYY-MM-DD` in the server's time zone. `days` (#207, decision
+  76) is JSON, each working day's type (`ooo` with `from`/`to`, `pto`,
+  `holiday`); `daysOf()` reads it through `entryDays()` in
+  `shared/timeoff.ts`, which maps a row without it from `kind` (`ooo` → PTO,
+  `floating` → Holiday) and fills a day it lacks from the nearest one. `GET /api/ooo?from=&to=[&team=]`
   returns `{team_id, today, from, to, out_today, people, ooo}`: the rows of
   the asker's team (an admin may name any; someone with no team gets only
   themselves), each person with `can_edit` (`can(me, "self", …)`), and the
   entries overlapping the range. `POST /api/ooo {person_id, start, end,
-  note}`, `PATCH`/`DELETE /api/ooo/{id}` with `rev`; an entry may not overlap
+  note, days, type}`, `PATCH`/`DELETE /api/ooo/{id}` with `rev`; an entry may not overlap
   another of the same person's. Each is a `KINDS.ooo` change in the team's
   log. On the page, the rail's *Calendar* button (above your name, behind a
   sign-in) sets view state `calendar`, and `App` shows `Calendar` instead of
@@ -242,6 +247,13 @@ those semantics.
   `loadOoo()` then asks for `monthWeeks()` (Sunday before the 1st to the
   Saturday after the last) with `&year=`; it uses `pressBlock()` with its own
   `dayAt` over the day boxes.
+  Since #209 (decision 78) `calPick.view` is the Calendar tab (`team`,
+  `week`, `month`, `cap`; a stored `ooo` reads as `team`). The Week view is
+  `surfaces/OooWeek.tsx`: `useWeekDays()` gives the days shown (7, the work
+  week, or 3 or 1 on narrow windows) from `calPick.week`; `loadOoo()` asks
+  for two weeks from that Sunday. Its blocks move and resize with their own
+  pointer handlers (15-minute steps, a one-day entry may change day) and
+  save through `editOoo()`.
 - **Holidays** (#104, decision 66; `server/holidays.ts`, `web/src/state/holidays.ts`,
   `surfaces/Holidays.tsx`): the federal holidays are never stored. Both
   sides compute them with `shared/dates.ts` (`observed()`, `holidays()`),
@@ -256,17 +268,29 @@ those semantics.
   month changes, and `overridesOf()` feeds the same `holidays()` and
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
-- **Floating holidays** (#149, decision 73; `server/floating.ts`): an OOO
-  entry's `kind` (`ooo`, the default, or `floating`), everyone's yearly
-  allowance in `team_settings` (key `floating_default`) and a person's own in
-  `people.floating_allowance` (null: everyone's). Used days are the working
-  days (`teamHolidays()`) of floating entries in a calendar year, so the
-  balance starts again on 1 January. `overAllowance()` runs on every POST or
-  PATCH that is or becomes floating. `/api/ooo` returns `floating` (balances
-  and the November reminder) built by `floatingView()`; the grid, the form,
-  the right-click menu (`OooMenu` in `surfaces/ContextMenus.tsx`) and the
-  Holidays dialog's allowance section read it. Changes log a
-  `KINDS.floating` change.
+- **Time off** (#210, decision 79; `shared/pto.ts`, `server/timeoff.ts`,
+  `surfaces/TimeOff.tsx`, `state/timeoff.ts`): `ptoYear()` runs a person's
+  year in day order (pay days from `payDays()` in `shared/dates.ts` add the
+  rate on that day, PTO days take 8 h, ledger entries add or set the balance)
+  and gives the row and the ledger lines; `ptoCheck()` the booking check.
+  The server feeds both from `inputFor()` (settings in `team_settings`
+  `pto.<team id>`, `pto_rates`, `pto_people`, `pto_ledger`, and the person's
+  PTO days from `daysOf()`), and `closeYears()` records each finished year's
+  payout and carryover once (a unique index guards it). The page's CSV is
+  built from the same reply.
+- **Holiday bank** (#149, #208, decisions 73 and 77; `server/bank.ts`,
+  `surfaces/HolidayBank.tsx`): `bank(con, person, year)` is the federal
+  holidays that year (`federal()` in `holidays.ts`: observed, less admin
+  `off` overrides) plus the floating count (`team_settings` key
+  `floating_default`, 1 until set, or `people.floating_allowance`); used =
+  federal dates not in `holiday_worked(person_id, day, by, ts)` + Holiday
+  days (`daysOf()`) that year. `overBank()` refuses POSTs and PATCHes that
+  add Holiday days past it. `personHolidays()` (team holidays less the
+  person's worked days) gives each person's working days to `daysOf()`,
+  `fields()` and capacity (`worked_days`). `POST`/`DELETE /api/ooo/worked`
+  logs a `KINDS.holiday_worked` change. `/api/ooo` returns `bank` (built by
+  `bankView()`) and `worked`; the grid's pips and federal cells, the form
+  and the Holidays dialog read them.
 - **Modules** (#181, decision 74; `server/modules.ts`, `surfaces/Modules.tsx`):
   `MODULES` lists each team tool with the `/api` paths and change kinds it
   owns. `route()` answers an off module's paths with 404 before any handler,
@@ -283,7 +307,8 @@ those semantics.
   updated_by, updated, rev)`, keyed on the pair. A team's sprints never
   share a day. `sprintTable(con, sprint)` builds the Capacity tab's table:
   the team's members (and anyone else with SP in the sprint), each with
-  `oooDays()` of their OOO over the sprint and `teamHolidays()`, and the
+  `oooDays()` of their days off (PTO and Holiday days, `daysOff()`) over
+  the sprint and `teamHolidays()`, and the
   totals; the sprint's `workdays` come from `workdays()` the same way.
   Changes need `can(me, "team", …)` and log `KINDS.sprint` and
   `KINDS.capacity` (record id `sprint:person`). On the page,
@@ -291,7 +316,7 @@ those semantics.
   `people` loads, so it is live like OOO; `calTab` picks the Calendar tab.
 - **Capacity flags** (#106, decision 68): `capacityFlag()` in
   `server/sprints.ts` is the one rule: available = full SP (`base_sp`, else
-  `planned_sp`) − OOO working days, never below 0; `open` when planned is
+  `planned_sp`) − days off (PTO and Holiday working days), never below 0; `open` when planned is
   above it, `ack` while `capacity_ack(sprint_id, person_id, ack_ooo_days)`
   matches today's OOO days; never on an ended sprint. `sprintTable()` puts
   it on every row and totals; `/api/sprints` adds each sprint's totals (the

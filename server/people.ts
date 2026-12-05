@@ -7,7 +7,8 @@ import { can, canSetPlanTeam, isListedAdmin, ROLES, type Person, type Role } fro
 import { lastChangedBy, logTeamChange, routeChanges } from "./changes";
 import { modulesJson } from "./modules";
 import { CFG } from "./config";
-import { head, lower, now, strip, type Dict } from "./compat";
+import { dumps, head, lower, now, strip, toInt, type Dict } from "./compat";
+import { groupArg, groupsOn, listedFilter, routeListSettings, type Source } from "./groups";
 import { err, type Reply } from "./routes";
 
 // ids are AUTOINCREMENT so a deleted team's id is never reused; ext_id matches a tracker's user or team later.
@@ -20,8 +21,7 @@ CREATE TABLE IF NOT EXISTS people(
   ext_id TEXT);
 `;
 
-interface TeamRow { id: number; name: string; created: number; ext_id: string | null; rev: number }
-
+interface TeamRow { id: number; name: string; created: number; ext_id: string | null; rev: number; grp: string | null; pm_grp: string | null; source: Source }
 
 /** The name shown for a person: the one set in People & teams, else --users', else the proxy's (--name-header), else
  * the sign-in id. */
@@ -34,11 +34,36 @@ const teamById = (con: Database, id: number) => con.query("SELECT * FROM teams W
 
 // What the change log keeps of each record: enough to say what changed, with the name as it was shown then.
 const personRec = (p: Person): Dict => ({ id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, rev: p.rev });
-const teamRec = (t: TeamRow): Dict => ({ id: t.id, name: t.name, rev: t.rev });
+const teamRec = (t: TeamRow): Dict => ({ id: t.id, name: t.name, rev: t.rev, group: t.grp, pm_group: t.pm_grp, source: t.source });
+
+/** The teams whose members follow their group right now (#212): none while the server reads no groups header. */
+function followingTeams(con: Database): Set<number> {
+  if (!groupsOn()) return new Set();
+  return new Set((con.query("SELECT id FROM teams WHERE source='group'").all() as { id: number }[]).map(r => r.id));
+}
+
+/** Put someone on the team their groups say (#212): the first following team (by id) whose PM group they are in, as
+ * its PM, else the first whose group they are in, else no team. People on a team managed in Chains are left alone, and
+ * admins stay admins. Logged as the server's change. */
+function followGroups(con: Database, p: Person, groups: string[], ts: number): void {
+  const cur = p.team_id === null ? null : teamById(con, p.team_id);
+  if (cur && cur.source !== "group") return;
+  const has = new Set(groups);
+  const teams = con.query("SELECT * FROM teams WHERE source='group' AND grp IS NOT NULL ORDER BY id").all() as TeamRow[];
+  const hit = teams.find(t => t.pm_grp !== null && has.has(t.pm_grp)) ?? teams.find(t => has.has(t.grp!));
+  const team = hit?.id ?? null, pm = hit?.pm_grp != null && has.has(hit.pm_grp);
+  // The PM role on a following team comes from its PM group, so it goes when they leave that group.
+  const role: Role = p.role === "admin" ? "admin" : pm ? "pm" : p.role === "pm" && (cur || hit) ? "member" : p.role;
+  if (team === p.team_id && role === p.role) return;
+  const before = personRec(p);
+  con.query("UPDATE people SET team_id=?, role=?, rev=rev+1 WHERE id=?").run(team, role, p.id);
+  Object.assign(p, { team_id: team, role, rev: p.rev + 1 });
+  logTeamChange(con, null, "person", p.id, team ?? cur?.id ?? null, before, personRec(p), ts);
+}
 
 /** The person behind a sign-in id, added with no team on their first request. --admins are made admins here, and the
  * name from --name-header is kept when it changed; it shows while nobody has set one in People & teams. */
-export function signIn(con: Database, login: string, proxyName = ""): Person {
+export function signIn(con: Database, login: string, proxyName = "", groups: string[] | null = null): Person {
   const role: Role = isListedAdmin(login) ? "admin" : "member";
   const ts = now();
   const added = con.query("INSERT INTO people(login, role, created, proxy_name) VALUES (?, ?, ?, ?) ON CONFLICT(login) DO NOTHING")
@@ -58,6 +83,14 @@ export function signIn(con: Database, login: string, proxyName = ""): Person {
     Object.assign(p, { role: "admin", rev: p.rev + 1 });
     logTeamChange(con, null, "person", p.id, p.team_id, before, personRec(p), ts);
   }
+  // When they last signed in, for the inactive filter, at most once an hour so reads don't each write; and the groups
+  // sent, for "only people in a mapped group". Neither is an edit: no rev, no change logged.
+  const g = groups === null ? p.groups : dumps([...groups].sort(), { compact: true });
+  if (p.last_seen === null || ts - p.last_seen > 3600 || g !== p.groups) {
+    con.query("UPDATE people SET last_seen=?, groups=? WHERE id=?").run(ts, g, p.id);
+    Object.assign(p, { last_seen: ts, groups: g });
+  }
+  if (groups !== null) followGroups(con, p, groups, ts);
   return p;
 }
 
@@ -70,28 +103,34 @@ export function stale(con: Database, b: Dict, kind: string, rev: number, id: num
   return [{ error: "conflict", rev, updated_by: by, current: current() }, 409];
 }
 
-// What `me` may change on a person: their display name, team and role. Admins can only be changed by an admin.
-function personCan(me: Person, p: Person): string[] {
+// What `me` may change on a person: their display name, team and role. Admins can only be changed by an admin. On a
+// team that follows its group (#212), the team and role come from the groups, so neither can be changed here.
+function personCan(me: Person, p: Person, follow: Set<number>): string[] {
   if (p.role === "admin" && me.role !== "admin") return [];
   const out: string[] = [];
+  const followed = p.team_id !== null && follow.has(p.team_id);
   // Someone with no team can be added by any PM, to the PM's own team (and named while at it).
   const teamOk = p.team_id === null ? me.role === "admin" || (me.role === "pm" && me.team_id !== null) : can(me, "team", { team_id: p.team_id });
   if (teamOk || can(me, "self", { team_id: p.team_id, person_id: p.id })) out.push("name");
-  if (teamOk) out.push("team");
-  if (!isListedAdmin(p.login) && (me.role === "admin" || (p.team_id !== null && can(me, "team", { team_id: p.team_id })))) out.push("role");
+  const into = p.team_id !== null || me.role === "admin" || !follow.has(me.team_id ?? -1);
+  if (teamOk && !followed && into) out.push("team");
+  if ((!followed || me.role === "admin") && !isListedAdmin(p.login) && (me.role === "admin" || (p.team_id !== null && can(me, "team", { team_id: p.team_id })))) out.push("role");
   return out;
 }
 
-function personJson(me: Person, p: Person): Dict {
-  return { id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, ext_id: p.ext_id, created: p.created, rev: p.rev, can: personCan(me, p) };
+function personJson(me: Person, p: Person, follow: Set<number>): Dict {
+  return { id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, ext_id: p.ext_id, created: p.created, rev: p.rev,
+    last_seen: p.last_seen, can: personCan(me, p, follow) };
 }
 
 function teamJson(con: Database, me: Person, t: TeamRow): Dict {
   const size = (con.query("SELECT COUNT(*) n FROM people WHERE team_id=?").get(t.id) as { n: number }).n;
   const c: string[] = [];
   if (can(me, "team", { team_id: t.id })) c.push("rename");
-  if (can(me, "admin", { team_id: t.id })) c.push("delete");
-  return { id: t.id, name: t.name, size, ext_id: t.ext_id, created: t.created, rev: t.rev, can: c };
+  if (can(me, "admin", { team_id: t.id })) c.push("delete", "map");
+  // follows: the team's members come from its group now (its mode is "group" and the server reads groups).
+  return { id: t.id, name: t.name, size, ext_id: t.ext_id, created: t.created, rev: t.rev, group: t.grp, pm_group: t.pm_grp, source: t.source,
+    follows: t.source === "group" && groupsOn(), can: c };
 }
 
 /** A team or person name from the body: text, trimmed, at most 80 characters. */
@@ -127,14 +166,17 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
   if (p[0] === "me" && p.length === 1 && method === "GET") {
     if (!me) return [{ signin: false, person: null, team: null }, 200];
     const t = me.team_id === null ? null : teamById(con, me.team_id);
-    return [{ signin: true, person: personJson(me, me), team: t && teamJson(con, me, t), can_create_team: me.role === "admin", modules: modulesJson(con) }, 200];
+    return [{ signin: true, person: personJson(me, me, followingTeams(con)), team: t && teamJson(con, me, t), can_create_team: me.role === "admin", modules: modulesJson(con) }, 200];
   }
   if (!me) return err(404, "People and teams need a sign-in proxy (--trust-user-header)");
   const changes = routeChanges(method, p, q, con, me, pid => { const x = personById(con, pid); return x ? display(x) : "someone"; });
   if (changes) return changes;
   if (p[0] === "people" && p.length === 1 && method === "GET") {
-    const rows = con.query(`SELECT * FROM people ORDER BY ${BY_NAME}`).all() as Person[];
-    return [rows.map(x => personJson(me, x)), 200];
+    const follow = followingTeams(con);
+    const rows = (con.query(`SELECT * FROM people ORDER BY ${BY_NAME}`).all() as Person[]).filter(listedFilter(con, me));
+    // With limit, one page of a search (#212); without, everyone listed, as before.
+    if (!q.has("limit")) return [rows.map(x => personJson(me, x, follow)), 200];
+    return pagePeople(q, rows, me, follow);
   }
   if (p[0] === "teams" && p.length === 1 && method === "GET") {
     const rows = con.query("SELECT * FROM teams ORDER BY name COLLATE NOCASE").all() as TeamRow[];
@@ -151,6 +193,7 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
     logTeamChange(con, me, "team", id, id, null, teamRec(t), ts);
     return [teamJson(con, me, t), 201];
   }
+  if (p[0] === "teams" && p[1] === "settings" && p.length === 2) return routeListSettings(method, b, con, me);
   if (p.length !== 2) return err(404, "Unknown endpoint");
   const id = Number(p[1]);
   if (p[0] === "teams") {
@@ -158,16 +201,21 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
     if (!t) return err(404, "Team not found");
     if (method === "PATCH") {
       if (!can(me, "team", { team_id: t.id })) return err(403, NOT_ALLOWED);
+      if (["group", "pm_group", "source"].some(k => Object.hasOwn(b, k)) && me.role !== "admin") return err(403, "Only an admin can map a team to sign-in groups");
       const conflict = stale(con, b, "team", t.rev, t.id, () => teamJson(con, me, t));
       if (conflict) return conflict;
+      const next = { name: t.name, grp: t.grp, pm_grp: t.pm_grp, source: t.source };
       if (Object.hasOwn(b, "name")) {
         const name = nameArg(b.name, "Team name", false);
         if (typeof name !== "string") return name;
         if (con.query("SELECT 1 FROM teams WHERE name=? AND id!=?").get(name, t.id)) return err(400, "A team with that name already exists");
-        if (name !== t.name) {
-          con.query("UPDATE teams SET name=?, rev=rev+1 WHERE id=?").run(name, t.id);
-          logTeamChange(con, me, "team", t.id, t.id, teamRec(t), teamRec(teamById(con, t.id)!), now());
-        }
+        next.name = name;
+      }
+      const bad = mapArgs(con, b, t.id, next);
+      if (bad) return bad;
+      if (next.name !== t.name || next.grp !== t.grp || next.pm_grp !== t.pm_grp || next.source !== t.source) {
+        con.query("UPDATE teams SET name=?, grp=?, pm_grp=?, source=?, rev=rev+1 WHERE id=?").run(next.name, next.grp, next.pm_grp, next.source, t.id);
+        logTeamChange(con, me, "team", t.id, t.id, teamRec(t), teamRec(teamById(con, t.id)!), now());
       }
       return [teamJson(con, me, teamById(con, t.id)!), 200];
     }
@@ -190,7 +238,8 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
     const x = Number.isInteger(id) ? personById(con, id) : null;
     if (!x) return err(404, "Person not found");
     // Permission first, then the revision: someone who may not change this gets 403, never someone else's record.
-    const allowed = personCan(me, x);
+    const follow = followingTeams(con);
+    const allowed = personCan(me, x, follow);
     if (!allowed.length) return err(403, NOT_ALLOWED);
     const set: Dict = {};
     if (Object.hasOwn(b, "name")) {
@@ -202,6 +251,9 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
     if (Object.hasOwn(b, "team_id")) {
       const team = teamArg(con, b.team_id);
       if (Array.isArray(team)) return team;
+      // A team that follows its group gets its people from the group alone (#212).
+      const fixed = team === x.team_id ? undefined : [x.team_id, team].find(id => id !== null && follow.has(id));
+      if (fixed != null) return err(403, `${teamById(con, fixed)!.name} follows its sign-in group: change the group instead`);
       // Moving someone needs the say of both teams: the one they leave and the one they join.
       if (team !== x.team_id && (!allowed.includes("team") || (team !== null && !can(me, "team", { team_id: team })))) return err(403, NOT_ALLOWED);
       set.team_id = team;
@@ -210,12 +262,14 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
       const role = b.role as Role;
       if (!ROLES.includes(role)) return err(400, "role must be admin, pm or member");
       if (isListedAdmin(x.login) && role !== "admin") return err(400, "This person is an admin from --admins; take them off that list first");
+      // An admin may still make someone on it an admin, or take that away; PM and member come from the groups.
+      if (role !== x.role && role !== "admin" && x.role !== "admin" && x.team_id !== null && follow.has(x.team_id)) return err(403, `${teamById(con, x.team_id)!.name} follows its sign-in group: its PMs come from its PM group`);
       if (role !== x.role && (!allowed.includes("role") || (role === "admin" && me.role !== "admin"))) {
         return err(403, role === "admin" ? "Only an admin can make someone an admin" : NOT_ALLOWED);
       }
       set.role = role;
     }
-    const conflict = stale(con, b, "person", x.rev, x.id, () => personJson(me, x));
+    const conflict = stale(con, b, "person", x.rev, x.id, () => personJson(me, x, follow));
     if (conflict) return conflict;
     const keys = Object.keys(set).filter(k => set[k] !== x[k as keyof Person]);
     if (keys.length) {
@@ -225,7 +279,46 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
     }
     const after = personById(con, x.id)!;
     // Their own changes take effect for the rest of this request too.
-    return [personJson(after.id === me.id ? after : me, after), 200];
+    return [personJson(after.id === me.id ? after : me, after, follow), 200];
   }
   return err(404, "Unknown endpoint");
+}
+
+/** One page of the people list (#212): ?filter=team|none|all (team: ?team=<id>, else your own), ?q= matching a name
+ * or sign-in id, ?limit= and ?offset=. counts are before the search, for the filter's labels. */
+function pagePeople(q: Map<string, string>, rows: Person[], me: Person, follow: Set<number>): Reply {
+  const f = q.get("filter") ?? "all";
+  if (!["team", "none", "all"].includes(f)) return err(400, "filter must be team, none or all");
+  const t = q.get("team");
+  const team = t ? toInt(t) : me.team_id;
+  const inTeam = (x: Person) => team !== null && x.team_id === team;
+  const counts = { team: rows.filter(inTeam).length, none: rows.filter(x => x.team_id === null).length, all: rows.length };
+  let out = f === "team" ? rows.filter(inTeam) : f === "none" ? rows.filter(x => x.team_id === null) : rows;
+  const s = lower(strip(q.get("q") ?? ""));
+  if (s) out = out.filter(x => lower(display(x)).includes(s) || lower(x.login).includes(s));
+  const limit = Math.max(1, Math.min(toInt(q.get("limit")), 200)), offset = Math.max(0, toInt(q.get("offset") ?? 0));
+  return [{ people: out.slice(offset, offset + limit).map(x => personJson(me, x, follow)), total: out.length, offset, limit, team, counts }, 200];
+}
+
+/** A team's group fields from a PATCH body (#212), into next; an error reply when they don't fit together. */
+function mapArgs(con: Database, b: Dict, id: number, next: { grp: string | null; pm_grp: string | null; source: Source }): Reply | null {
+  for (const [k, key, what] of [["group", "grp", "The group"], ["pm_group", "pm_grp", "The PM group"]] as const) {
+    if (!Object.hasOwn(b, k)) continue;
+    const g = groupArg(b[k], what);
+    if (Array.isArray(g)) return g;
+    next[key] = g;
+  }
+  if (Object.hasOwn(b, "source")) {
+    if (b.source !== "chains" && b.source !== "group") return err(400, "source must be chains or group");
+    next.source = b.source;
+  }
+  // Only turning group mode on needs the header: a team left in it on a server without one stays renameable.
+  if (b.source === "group" && !groupsOn()) return err(400, "Teams from sign-in groups need the server's --groups-header setting");
+  if (next.source === "group" && !next.grp) return err(400, "Name the team's group before it can follow it");
+  if (next.grp && next.grp === next.pm_grp) return err(400, "The PM group must be another group than the team's");
+  for (const g of [next.grp, next.pm_grp]) {
+    const other = g && con.query("SELECT name FROM teams WHERE id!=? AND (grp=? OR pm_grp=?)").get(id, g, g) as { name: string } | null;
+    if (other) return err(400, `${g} is already mapped to ${other.name}`);
+  }
+  return null;
 }

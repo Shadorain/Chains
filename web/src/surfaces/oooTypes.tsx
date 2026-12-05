@@ -1,0 +1,90 @@
+// Time off types per day (#207) as every calendar view draws them: PTO and Holiday days as solid blocks in their type
+// colour (--tt-pto, --tt-hol), runs of the same type joined across consecutive days, and part-day OOO as a small
+// dashed pill with its time (--tt-ooo), so the person still reads as in that day. Weekends and holidays inside an
+// entry stay as they are.
+import type { ReactNode } from 'react';
+import { dayNum, isoDay, weekday } from '../../../shared/dates';
+import { longSpan, shortSpan, tally, type DaySpec, type DayType } from '../../../shared/timeoff';
+import { DOW, MON } from '../model/core';
+import { Ico } from '../ui/Icon';
+
+export const TYPE_NAME: Record<DayType, string> = { ooo: 'OOO', pto: 'PTO', holiday: 'Holiday' };
+/** The tag on a block: short, upper case like the mockups. */
+export const TYPE_TAG: Record<DayType, string> = { ooo: 'OOO', pto: 'PTO', holiday: 'HOL' };
+
+/** "2 PTO days · 1 Holiday · 2.5 h OOO" (the parts there are), or '' for none. */
+export function usesText(days: readonly DaySpec[], sep = ' · '): string {
+  const t = tally(days), out: string[] = [];
+  if (t.pto) out.push(`${t.pto} PTO ${t.pto === 1 ? 'day' : 'days'}`);
+  if (t.holiday) out.push(`${t.holiday} Holiday`);
+  if (t.oooHours) out.push(`${hours(t.oooHours)} OOO`);
+  return out.join(sep);
+}
+/** "2.5 h". */
+export const hours = (h: number) => `${Math.round(h * 100) / 100} h`;
+
+/** "Thu Jan 14". */
+export const dayName = (d: string) => `${DOW[weekday(dayNum(d)!)]!.slice(0, 3)} ${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}`;
+
+/** Each OOO day as "Thu Jan 14, 1:00 PM to 3:30 PM", for labels and tips. */
+export const oooTimes = (days: readonly DaySpec[]) => days.filter(d => d.type === 'ooo').map(d => `${dayName(d.day)}, ${longSpan(d.from!, d.to!)}`);
+
+/** What a block says on hover and to a screen reader, after whose and when: its days by type and any OOO times. */
+export function daysLabel(days: readonly DaySpec[]): string {
+  const t = oooTimes(days), u = usesText(days, ', ');
+  return [u || 'no working days', ...(t.length ? [`OOO ${t.join('; ')}`] : [])].join('. ');
+}
+
+/** A run drawn as one piece: whole days of one type over consecutive days, or one OOO day. */
+export interface Run { s: number; e: number; type: DayType; from?: string; to?: string }
+
+/** The runs of `days` from day number `lo` to `hi`. */
+export function runs(days: readonly DaySpec[], lo: number, hi: number): Run[] {
+  const out: Run[] = [];
+  for (const d of days) {
+    const n = dayNum(d.day)!;
+    if (n < lo || n > hi) continue;
+    const last = out[out.length - 1];
+    if (d.type !== 'ooo' && last && last.type === d.type && last.e === n - 1) last.e = n;
+    else out.push(d.type === 'ooo' ? { s: n, e: n, type: 'ooo', from: d.from, to: d.to } : { s: n, e: n, type: d.type });
+  }
+  return out;
+}
+
+/** The pieces of one block from day number `lo` (its first visible day, column 1) to `hi`. `label`: what the first
+ * whole-day run says after its tag (a note); `lead`: what every piece shows first (a person's dot and name); `time`:
+ * OOO pills show their time ("1–3:30"), else only a clock. */
+export function TypeSegs({ days, lo, hi, label, time, lead }: { days: readonly DaySpec[]; lo: number; hi: number; label?: string; time: boolean; lead?: ReactNode }) {
+  const rs = runs(days, lo, hi), first = rs.findIndex(r => r.type !== 'ooo');
+  // An entry with no working days here (a weekend, a holiday) still names itself.
+  if (!rs.length) return <span className="tt-seg none" style={{ gridColumn: '1 / -1' }}>{lead}{label ? <span className="tt-l">{'· ' + label}</span> : null}</span>;
+  return <>{rs.map((r, i) => {
+    const col = { gridColumn: `${r.s - lo + 1} / ${r.e - lo + 2}` };
+    if (r.type === 'ooo') {
+      return <span key={r.s} className={'tt-seg ooo' + (time ? '' : ' dot')} style={col} data-type="ooo">
+        <Ico n="clock" />{time ? <span className="tt-t">{lead}{shortSpan(r.from!, r.to!)}</span> : null}</span>;
+    }
+    return <span key={r.s} className={'tt-seg ' + r.type} style={col} data-type={r.type}>
+      <b className="tt-tag">{TYPE_TAG[r.type]}</b>{lead}{i === first && label ? <span className="tt-l">{'· ' + label}</span> : null}
+    </span>;
+  })}</>;
+}
+
+/** The key to the type colours, under a view. */
+export function TypeLegend({ extra }: { extra?: ReactNode }) {
+  return <p className="tt-legend" id="tt-legend">
+    <span><i className="tt-sw pto" aria-hidden="true"></i>PTO (whole day)</span>
+    <span><i className="tt-sw holiday" aria-hidden="true"></i>Holiday (whole day)</span>
+    <span><i className="tt-sw ooo" aria-hidden="true"></i>OOO (part of a day; hover for the time)</span>
+    <span><i className="tt-sw fed" aria-hidden="true"></i>Federal holiday, booked as Holiday (or a closure day, off for everyone)</span>
+    <span><i className="tt-sw worked" aria-hidden="true"></i>Federal holiday worked (back in the bank)</span>
+    {extra}
+  </p>;
+}
+
+/** Days from `a` to `b` (YYYY-MM-DD, both included), as YYYY-MM-DD. */
+export function daysFrom(a: string, b: string): string[] {
+  const out: string[] = [];
+  for (let n = dayNum(a)!, z = dayNum(b)!; n <= z; n++) out.push(isoDay(n));
+  return out;
+}

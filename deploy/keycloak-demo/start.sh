@@ -14,7 +14,7 @@ HERE=$(cd "$(dirname "$0")" && pwd)
 REPO=$(cd "$HERE/../.." && pwd)
 STATE=${TMPDIR:-/tmp}
 STATE=${STATE%/}/chains-keycloak-demo
-KC_IMAGE=${KC_IMAGE:-quay.io/keycloak/keycloak:26.4}
+KC_IMAGE=${KC_IMAGE:-quay.io/keycloak/keycloak:26.4.7}
 O2P_VERSION=${O2P_VERSION:-v7.15.6}
 KC_PORT=${KC_PORT:-8180} PROXY_PORT=${PROXY_PORT:-4180} CHAINS_PORT=${CHAINS_PORT:-8091}
 CONTAINER="chains-keycloak-demo"
@@ -88,7 +88,8 @@ fi
 
 # 3. Chains, only on 127.0.0.1, taking the person from the header oauth2-proxy sets.
 chains_args=(--host 127.0.0.1 --port "$CHAINS_PORT" --data "$STATE/data"
-  --trust-user-header X-Forwarded-Email --name-header X-Forwarded-Name --admins admin@chains.test
+  --trust-user-header X-Forwarded-Email --name-header X-Forwarded-Name --groups-header X-Forwarded-Groups
+  --admins admin@chains.test
   --sign-out-url /oauth2/sign_out)
 # oauth2-proxy passes the browser's Host on, so Chains must answer to that name too.
 [ "$host" = localhost ] || chains_args+=(--allowed-hosts "$host")

@@ -2,32 +2,40 @@
 // lists load (on sign-in, on a demo switch, and when the team change counter moves, #135), so it is live the same
 // way; null without a sign-in. What each person may change comes from the server (`can_edit`), which enforces it.
 import { dayNum, isoDay, weekday } from '../../../shared/dates';
+import type { DaySpec, DayType } from '../../../shared/timeoff';
 import { api, ApiError } from './api';
 import { K, LS } from './prefs';
 import { cell } from './cell';
 import { toast } from './store';
 import { moduleOn, people } from './team';
 
-/** workdays: the server's count of working days in it (weekends and the team's holidays don't count). */
-export type OooKind = 'ooo' | 'floating';
-export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; kind: OooKind; rev: number; workdays: number }
-/** Floating holidays (#149) in a year: allowance, used and left; own: the person's own allowance is set, not
- * everyone's; can_set: `me` may change it (their PM or an admin). */
-export interface FloatBalance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean; can_set: boolean }
-/** The balances `me` may see for the month's year, and from 1 November who still has days to use by `by`. null while
- * no allowance is set anywhere, which hides the feature. */
-export interface Floating {
-  year: number; default: number; can_set_default: boolean; people: FloatBalance[];
+/** workdays: the server's count of working days in it (weekends and the team's holidays don't count); days: each of
+ * them with its type (#207). */
+export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; days: DaySpec[]; rev: number; workdays: number }
+/** A federal holiday in someone's Holiday bank (#208): booked, or worked (who marked it, and when, in seconds). */
+export interface FedDay { date: string; name: string; worked: { by: string; at: number } | null }
+/** A person's Holiday bank in a year: the federal holidays plus `floating` (`own`: their own count, not everyone's);
+ * used = federal booked + Holiday on other days; can_set: `me` may change their floating count. */
+export interface Bank {
+  person_id: number; name: string; year: number; federal: FedDay[]; floating: number; own: boolean; size: number;
+  federal_used: number; other_used: number; used: number; left: number; can_set: boolean;
+}
+/** The banks `me` may see for the month's year, and from 1 November who still has days to use by `by`. */
+export interface Banks {
+  year: number; default: number; can_set_default: boolean; people: Bank[];
   reminder: { year: number; by: string; people: { person_id: number; name: string; left: number }[] } | null;
 }
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
-export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; floating: Floating | null }
+export interface CalData { team_id: number | null; today: string; tz: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks }
 
-/** The OOO tab's views (#191): Team, a person-by-day grid, and Month, weeks as rows like Google Calendar's. */
-export type CalView = 'team' | 'month';
-/** The month shown (YYYY-MM; '' until the server says what today is), the view, and, for an admin, the team picked;
+/** The Calendar's tabs (#209): Team, a person-by-day grid; Week, hours down the side; Month, weeks as rows like Google
+ * Calendar's (#191); Time off, PTO hours and Holiday banks (#210); and Capacity (#105). */
+export type CalView = 'team' | 'week' | 'month' | 'timeoff' | 'cap';
+export const CAL_VIEWS: readonly CalView[] = ['team', 'week', 'month', 'timeoff', 'cap'];
+/** The month shown (YYYY-MM; '' until the server says what today is), the Week view's first day shown (YYYY-MM-DD;
+ * '' for the week of the month's first day, or today's in this month), the tab, and, for an admin, the team picked;
  * undefined: their own. */
-export const calPick = cell<{ month: string; view: CalView; team?: number | null }>({ month: '', view: 'team' });
+export const calPick = cell<{ month: string; week: string; view: CalView; team?: number | null }>({ month: '', week: '', view: 'team' });
 export const calendar = cell<CalData | null>(null);
 
 const monthEnd = (m: string) => `${m}-${String(new Date(Date.UTC(+m.slice(0, 4), +m.slice(5, 7), 0)).getUTCDate()).padStart(2, '0')}`;
@@ -37,40 +45,57 @@ export function monthWeeks(m: string): [string, string] {
   return [isoDay(a - (weekday(a) + 1) % 7), isoDay(b + (12 - weekday(b)) % 7)];
 }
 
-let asked = 0;
+// The server's today from the first load, before any calendar is loaded: the Week view's first week needs it.
+let asked = 0, serverToday = '';
+/** The Sunday on or before day `d`. */
+export const sundayOf = (d: string) => { const n = dayNum(d)!; return isoDay(n - (weekday(n) + 1) % 7) };
+/** The Week view's first day: the one picked, else the Sunday of today's week in this month, else of the 1st. */
+export function weekStart(p: { month: string; week: string }, today: string): string {
+  return p.week || sundayOf(today && today.startsWith(p.month) ? today : p.month + '-01');
+}
+
 /** Load the month picked; a reply to an older request is dropped. */
 export async function loadOoo(): Promise<void> {
-  const n = ++asked, me = people.get(), { month, team } = calPick.get();
+  const n = ++asked, me = people.get(), pick = calPick.get(), { month, team } = pick;
   if (!moduleOn(me, 'calendar')) { calendar.set(null); return }
   if (!month) {
     // Start on the server's this month (its time zone decides today), which loads it.
     const r = await api<CalData>('GET', '/api/ooo');
+    serverToday = r.today;
     if (n === asked) calPick.set({ ...calPick.get(), month: r.today.slice(0, 7) });
     return;
   }
   const t = team === undefined || team === null ? '' : '&team=' + team;
-  // The Month view loads its first and last weeks too; the floating balances stay the month's year.
-  const [from, to] = calPick.get().view === 'month' ? monthWeeks(month) : [`${month}-01`, monthEnd(month)];
-  const r = await api<CalData>('GET', `/api/ooo?from=${from}&to=${to}&year=${month.slice(0, 4)}${t}`);
+  // The Month view loads its first and last weeks too; the Week view two weeks from the Sunday, as a phone's three
+  // days may run past Saturday. The banks are the year shown.
+  const wk = pick.view === 'week' ? weekStart(pick, calendar.get()?.today ?? serverToday) : '';
+  const [from, to] = pick.view === 'month' ? monthWeeks(month) : wk ? [sundayOf(wk), isoDay(dayNum(sundayOf(wk))! + 13)] : [`${month}-01`, monthEnd(month)];
+  const r = await api<CalData>('GET', `/api/ooo?from=${from}&to=${to}&year=${(wk || month).slice(0, 4)}${t}`);
   if (n === asked) calendar.set(r);
 }
 const reload = () => { loadOoo().catch((e: Error) => toast('Couldn\'t load the calendar: ' + e.message)) };
 // Someone else signed in (a demo switch): an admin's team pick isn't theirs to keep, and the view is theirs.
 let who: number | null = null;
-const viewOf = (id: number | null): CalView => (id !== null && LS.get(K.oooView(id)) === 'month' ? 'month' : 'team');
+// The tab is remembered per person; 'ooo' (the single OOO tab before #209) is Team.
+const viewOf = (id: number | null): CalView => { const v = id === null ? null : LS.get(K.oooView(id)); return CAL_VIEWS.find(x => x === v) ?? 'team' };
 people.subscribe(() => {
   const id = people.get()?.me.id ?? null;
   if (id !== who) {
     who = id;
-    const { month, team, view } = calPick.get(), mine = viewOf(id);
-    if (team !== undefined || view !== mine) { calPick.set({ month, view: mine }); return }
+    const { month, week, team, view } = calPick.get(), mine = viewOf(id);
+    if (team !== undefined || view !== mine) { calPick.set({ month, week, view: mine }); return }
   }
   reload();
 });
 calPick.subscribe(reload);
 
-/** Show another month or (admins) team. */
-export const showCal = (p: { month?: string; team?: number | null }) => calPick.set({ ...calPick.get(), ...p });
+/** Show another month, week or (admins) team. A week keeps the month in step, so Team and Month follow it. */
+export function showCal(p: { month?: string; week?: string; team?: number | null }) {
+  const next = { ...calPick.get(), ...p };
+  if (p.week) next.month = isoDay(dayNum(p.week)! + 3).slice(0, 7);
+  else if (p.month) next.week = '';
+  calPick.set(next);
+}
 /** Switch view; remembered per person in this browser. */
 export function showView(view: CalView) { if (who !== null) LS.set(K.oooView(who), view); calPick.set({ ...calPick.get(), view }) }
 
@@ -97,12 +122,18 @@ async function change<T>(method: string, url: string, body: unknown, person: num
   await loadOoo();
   return r;
 }
-interface OooFields { start: string; end: string; note: string; kind: OooKind }
+/** days: each working day's type; type: the type of any it leaves out (all of them when there is no days). */
+interface OooFields { start: string; end: string; note: string; days: DaySpec[]; type: DayType }
 export const addOoo = (person_id: number, f: OooFields) => change<OooEntry>('POST', '/api/ooo', { person_id, ...f }, person_id);
 export const editOoo = (o: OooEntry, f: Partial<OooFields>) => change<OooEntry>('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
 export const deleteOoo = (o: OooEntry) => change<unknown>('DELETE', '/api/ooo/' + o.id, { rev: o.rev }, o.person_id);
 
-/** Floating holidays (#149): everyone's yearly allowance (admins), or one person's (their PM or an admin; null goes
- * back to everyone's). */
+/** Floating holidays per year in the Holiday bank (#149, #208): everyone's (admins), or one person's (their PM or an
+ * admin; null goes back to everyone's). */
 export async function setFloatDefault(allowance: number) { await api('PUT', '/api/floating/default', { allowance }); await loadOoo() }
 export async function setFloatOwn(person: number, allowance: number | null) { await api('PUT', '/api/floating/people/' + person, { allowance }); await loadOoo() }
+
+/** Mark a federal holiday worked for `person` (#208), or take that back (it's booked as Holiday again). Errors reach
+ * the caller; the calendar and capacity reload. */
+export const markWorked = (person: number, day: string, worked: boolean) =>
+  change<unknown>(worked ? 'POST' : 'DELETE', '/api/ooo/worked', { person_id: person, day }, person);

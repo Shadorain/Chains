@@ -21,8 +21,6 @@ export interface CapRow { person_id: number; name: string; in_team: boolean; pla
 /** ended: the sprint is over, so it shows the numbers but no flags. */
 export interface CapTable { sprint: Sprint; ended: boolean; can_edit: boolean; rows: CapRow[]; totals: Totals }
 
-/** Which Calendar tab shows. View state, never saved. */
-export const calTab = cell<'ooo' | 'cap'>('ooo');
 export const sprints = cell<Sprints | null>(null);
 /** The sprint picked on the Capacity tab; null: the current one. */
 export const capPick = cell<number | null>(null);

@@ -3,7 +3,20 @@
   "enabled": true,
   "sslRequired": "none",
   "registrationAllowed": false,
-  "groups": [{ "name": "chains-users", "path": "/chains-users" }],
+  "groups": [
+    { "name": "chains-users", "path": "/chains-users" },
+    {
+      "name": "teams",
+      "path": "/teams",
+      "subGroups": [
+        {
+          "name": "data-platform",
+          "path": "/teams/data-platform",
+          "subGroups": [{ "name": "pms", "path": "/teams/data-platform/pms" }]
+        }
+      ]
+    }
+  ],
   "clients": [
     {
       "clientId": "chains",
@@ -35,7 +48,7 @@
           "protocolMapper": "oidc-group-membership-mapper",
           "config": {
             "claim.name": "groups",
-            "full.path": "false",
+            "full.path": "true",
             "id.token.claim": "true",
             "access.token.claim": "true",
             "userinfo.token.claim": "true"
@@ -62,7 +75,7 @@
       "firstName": "Pat",
       "lastName": "Nguyen",
       "enabled": true,
-      "groups": ["/chains-users"],
+      "groups": ["/chains-users", "/teams/data-platform", "/teams/data-platform/pms"],
       "credentials": [{ "type": "password", "value": "pm-pass", "temporary": false }]
     },
     {
@@ -72,7 +85,7 @@
       "firstName": "Ana",
       "lastName": "López",
       "enabled": true,
-      "groups": ["/chains-users"],
+      "groups": ["/chains-users", "/teams/data-platform"],
       "credentials": [{ "type": "password", "value": "ana-pass", "temporary": false }]
     },
     {

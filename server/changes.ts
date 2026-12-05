@@ -7,6 +7,7 @@ import { can, canSee, type Person } from "./access";
 import { dumps, loads, toInt, type Dict } from "./compat";
 import { offKinds } from "./modules";
 import type { Reply } from "./routes";
+import { tally, type DaySpec } from "../shared/timeoff";
 
 // No foreign keys: the history of a deleted team or person stays readable.
 export const CHANGES_SCHEMA = `
@@ -23,6 +24,15 @@ const ROLE_AS: Record<string, string> = { admin: "an admin", pm: "a PM", member:
  * by the record's team (canSee). describe() words one change for History. */
 interface Kind { directory: boolean; describe: (who: string, before: Dict | null, after: Dict | null, team: (id: unknown) => string, self: boolean) => string }
 
+// ": 2 PTO days, 1 Holiday, 2.5 h OOO", or '' for a record without days.
+function types(x: Dict): string {
+  if (!Array.isArray(x.days)) return "";
+  const t = tally(x.days as DaySpec[]), parts: string[] = [];
+  if (t.pto) parts.push(`${t.pto} PTO ${t.pto === 1 ? "day" : "days"}`);
+  if (t.holiday) parts.push(`${t.holiday} Holiday`);
+  if (t.oooHours) parts.push(`${t.oooHours} h OOO`);
+  return parts.length ? ": " + parts.join(", ") : "";
+}
 const KINDS: Record<string, Kind> = {
   person: { directory: true, describe: (who, b, a, team, self) => {
     if (!b) return self ? `${String(a!.name)} signed in for the first time` : `${who} added ${String(a!.name)}`;
@@ -38,16 +48,65 @@ const KINDS: Record<string, Kind> = {
     const parts = out.map((f, i) => f(i === 0 ? String(a.name) : "them"));
     return `${who} ${parts.join(" and ") || `changed ${String(a.name)}`}`;
   } },
-  team: { directory: true, describe: (who, b, a) => (!b ? `${who} added team ${String(a!.name)}` : !a ? `${who} deleted team ${String(b.name)}`
-    : `${who} renamed team ${String(b.name)} to ${String(a.name)}`) },
+  team: { directory: true, describe: (who, b, a) => {
+    if (!b) return `${who} added team ${String(a!.name)}`;
+    if (!a) return `${who} deleted team ${String(b.name)}`;
+    // Groups (#212): older rows have no group fields, so only a real change of them is worded.
+    const parts: string[] = [];
+    if (a.name !== b.name) parts.push(`renamed team ${String(b.name)} to ${String(a.name)}`);
+    if ((a.group ?? null) !== (b.group ?? null) || (a.pm_group ?? null) !== (b.pm_group ?? null)) {
+      const g = (v: unknown) => (typeof v === "string" ? v : "");
+      parts.push(`mapped ${String(a.name)} to ${g(a.group) ? `group ${g(a.group)}` : "no group"}${g(a.pm_group) ? ` (PMs: ${g(a.pm_group)})` : ""}`);
+    }
+    if ((a.source ?? "chains") !== (b.source ?? "chains")) parts.push(a.source === "group" ? `made ${String(a.name)} follow its group` : `made ${String(a.name)} managed in Chains`);
+    return `${who} ${parts.join(" and ") || `changed team ${String(a.name)}`}`;
+  } },
+  // Who People & teams lists (#212): "Ada hid people who haven't signed in for 90 days".
+  people_list: { directory: true, describe: (who, b, a) => {
+    const parts: string[] = [];
+    if (a?.inactive_days !== b?.inactive_days) parts.push(a?.inactive_days ? `hid people who haven't signed in for ${Number(a.inactive_days)} days` : "showed inactive people again");
+    if (a?.mapped_only !== b?.mapped_only) parts.push(a?.mapped_only ? "listed only people in a mapped group" : "listed everyone who signs in");
+    return `${who} ${parts.join(" and ") || "changed who People & teams lists"}`;
+  } },
   // "Pat marked Mo out Dec 1 to Dec 5, 2026 (Vacation)"; your own OOO reads "their".
   ooo: { directory: false, describe: (who, b, a, _team, self) => {
     const r = (a ?? b)!, whose = (x: Dict) => (self ? "their" : `${String(x.name)}'s`);
-    const fl = (x: Dict) => (x.kind === "floating" ? "floating holiday" : "OOO");
-    if (!b) return `${who} marked ${self ? "themselves" : String(r.name)} out ${span(r)}` + (r.kind === "floating" ? " on a floating holiday" : "");
+    // Records from before types per day (#207) have a kind instead of days.
+    const fl = (x: Dict) => (x.kind === "floating" ? "floating holiday" : x.days ? "time off" : "OOO");
+    if (!b) return `${who} marked ${self ? "themselves" : String(r.name)} out ${span(r)}` + (r.kind === "floating" ? " on a floating holiday" : types(r));
     if (!a) return `${who} removed ${whose(b)} ${fl(b)} ${span(b)}`;
     if (span(a) === span(b) && a.kind !== b.kind) return `${who} marked ${whose(a)} OOO ${span(a)} as ${a.kind === "floating" ? "a floating holiday" : "out of office"}`;
+    if (span(a) === span(b) && types(a) !== types(b)) return `${who} changed ${whose(a)} time off ${span(a)} to${types(a).slice(1)}`;
     return `${who} changed ${whose(a)} ${fl(a)} from ${span(b)} to ${span(a)}`;
+  } },
+  // "Pat marked Sam as working Thanksgiving Day (Nov 26, 2026)"; "Sam took Thanksgiving Day off after all (…)" (#208)
+  holiday_worked: { directory: false, describe: (who, b, a, _team, self) => {
+    const r = (a ?? b)!, when = span({ start: r.day, end: r.day }), whom = self ? "themselves" : String(r.name);
+    return a ? `${who} marked ${whom} as working ${String(r.holiday)} (${when})` : `${who} booked ${String(r.holiday)} (${when}) for ${whom} again`;
+  } },
+  // PTO (#210): "Pat adjusted Mo's PTO by -4 h (payroll fix)"; "Pat set Mo's PTO balance to 40 h as of Mar 15, 2026";
+  // "Pat changed Mo's PTO: 8 h per pay day from Dec 5, 2026"
+  pto: { directory: false, describe: (who, _b, a, _team, self) => {
+    const r = a!, whose = self ? "their" : `${String(r.name)}'s`, h = (v: unknown) => `${Math.round(Number(v) * 100) / 100} h`;
+    const on = (d: unknown) => span({ start: d, end: d });
+    if (r.kind === "adjust") return `${who} adjusted ${whose} PTO by ${Number(r.hours) > 0 ? "+" : ""}${h(r.hours)}${typeof r.note === "string" && r.note ? ` (${r.note})` : ""}`;
+    if (r.kind === "set") return `${who} set ${whose} PTO balance to ${h(r.hours)} as of ${on(r.day)}`;
+    if (r.kind === "redo") return `${who} redid ${whose} ${String(r.year)} year end: ${h(r.payout)} paid out, ${h(r.carries)} carried over`;
+    const parts = [
+      r.rate === undefined ? "" : r.rate === null ? `the team's rate from ${on(r.from)}` : `${h(r.rate)} per pay day from ${on(r.from)}`,
+      r.joined === undefined ? "" : r.joined === null ? "no start date" : `start date ${on(r.joined)}`,
+      r.start_balance === undefined ? "" : `starting balance ${h(r.start_balance)} on ${on(r.day)}`,
+    ].filter(Boolean);
+    return `${who} changed ${whose} PTO: ${parts.join(", ")}`;
+  } },
+  // "Pat changed the team's PTO settings: 7 h per pay day from Dec 5, 2026, carryover limit 80 h, starting balances on Jan 1, 2026"
+  pto_settings: { directory: false, describe: (who, b, a) => {
+    const parts = [
+      b?.rate !== a?.rate ? `${String(a?.rate)} h per pay day from ${span({ start: a?.from, end: a?.from })}` : "",
+      b?.carry !== a?.carry ? `carryover limit ${String(a?.carry)} h` : "",
+      b?.start !== a?.start ? `starting balances on ${span({ start: a?.start, end: a?.start })}` : "",
+    ].filter(Boolean);
+    return `${who} changed the team's PTO settings${parts.length ? ": " + parts.join(", ") : ""}`;
   } },
   // "Ada set everyone's floating holidays to 2 a year"; "Pat gave Mo 3 floating holidays a year"
   floating: { directory: true, describe: (who, _b, a) => {

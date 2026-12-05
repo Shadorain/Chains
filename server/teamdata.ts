@@ -4,9 +4,10 @@
 // never by row ids. Restoring matches on those and updates instead of adding a second copy. Admins only: anyone else's
 // export is as before, and older readers ignore the key.
 import type { Database } from "bun:sqlite";
+import { badDays, cleanDays, workingDays, type DaySpec } from "../shared/timeoff";
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
-import { defaultAllowance, setDefaultAllowance } from "./floating";
+import { defaultAllowance, setDefaultAllowance } from "./bank";
 import { head, now, strip, type Dict } from "./compat";
 import { dateOrNull as day, err, type Reply } from "./routes";
 
@@ -18,12 +19,22 @@ const FORMAT = 1;
 export function exportTeamData(con: Database): Dict | null {
   const all = <T>(sql: string) => con.query(sql).all() as T[];
   const people = all<Dict>("SELECT p.login, p.name, t.name team, p.role, p.ext_id, p.floating_allowance FROM people p LEFT JOIN teams t ON t.id=p.team_id ORDER BY p.id");
-  const teams = all<Dict>("SELECT name, ext_id FROM teams ORDER BY id");
+  // group, pm_group and source (#212): an older reader ignores them, an older file has none.
+  const teams = all<Dict>("SELECT name, ext_id, grp AS \"group\", pm_grp AS pm_group, source FROM teams ORDER BY id");
   if (!people.length && !teams.length) return null;
   return {
     format: FORMAT, teams, people, floating_default: defaultAllowance(con),
-    ooo: all('SELECT p.login, o.start, o."end", o.note, o.kind FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id'),
+    ooo: all<Dict>('SELECT p.login, o.start, o."end", o.note, o.kind, o.days FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id')
+      .map(o => ({ ...o, days: o.days === null ? null : JSON.parse(o.days as string) as unknown })),
     holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
+    holiday_worked: all("SELECT p.login, w.day, b.login by_login, w.ts FROM holiday_worked w JOIN people p ON p.id=w.person_id LEFT JOIN people b ON b.id=w.by ORDER BY w.day, p.id"),
+    // PTO (#210): each team's settings (by team name; "" for people without a team), people's rates and start dates,
+    // and the ledger.
+    pto_settings: all<{ k: string; value: string; team: string | null }>("SELECT s.key k, s.value, t.name team FROM team_settings s LEFT JOIN teams t ON s.key='pto.' || t.id WHERE s.key LIKE 'pto.%'")
+      .filter(s => s.team !== null || s.k === "pto.none").map(s => ({ team: s.team ?? "", ...JSON.parse(s.value) as Dict })),
+    pto_rates: all("SELECT p.login, r.from_day AS 'from', r.rate FROM pto_rates r JOIN people p ON p.id=r.person_id ORDER BY p.id, r.from_day"),
+    pto_people: all("SELECT p.login, x.joined FROM pto_people x JOIN people p ON p.id=x.person_id ORDER BY p.id"),
+    pto_ledger: all("SELECT p.login, l.day, l.kind, l.hours, l.note FROM pto_ledger l JOIN people p ON p.id=l.person_id ORDER BY p.id, l.day, l.id"),
     sprints: all('SELECT t.name team, s.name, s.start, s."end", s.ext_id, s.board_id FROM sprints s JOIN teams t ON t.id=s.team_id ORDER BY s.team_id, s.start'),
     capacity: all(`SELECT t.name team, s.start, s."end", p.login, c.planned_sp, c.base_sp, c.completed_sp, c.ext_id, a.ack_ooo_days
       FROM capacity c JOIN sprints s ON s.id=c.sprint_id JOIN teams t ON t.id=s.team_id JOIN people p ON p.id=c.person_id
@@ -31,11 +42,12 @@ export function exportTeamData(con: Database): Dict | null {
   };
 }
 
-type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks" | "floating", { added: number; updated: number }>;
+type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks" | "floating" | "worked" | "pto", { added: number; updated: number }>;
 const LABELS: [keyof Count, string, string][] = [
   ["people", "person", "people"], ["teams", "team", "teams"], ["ooo", "OOO entry", "OOO entries"], ["holidays", "holiday change", "holiday changes"],
   ["sprints", "sprint", "sprints"], ["capacity", "capacity row", "capacity rows"], ["acks", "kept flag", "kept flags"],
-  ["floating", "floating holiday allowance", "floating holiday allowances"],
+  ["floating", "floating holiday allowance", "floating holiday allowances"], ["worked", "federal holiday worked", "federal holidays worked"],
+  ["pto", "PTO record", "PTO records"],
 ];
 
 const list = (v: unknown): Dict[] => (Array.isArray(v) ? v.filter((x): x is Dict => !!x && typeof x === "object" && !Array.isArray(x)) : []);
@@ -53,13 +65,22 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   const personId = (login: unknown) => (typeof login === "string" ? (con.query("SELECT id FROM people WHERE login=?").get(login) as { id: number } | null)?.id ?? null : null);
 
   const allowance = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 50 ? v : null);
-  if (allowance(td.floating_default) !== null && setDefaultAllowance(con, me, allowance(td.floating_default)!, ts)) bump("floating", false);
+  // A file from before the Holiday bank (#208; it has no holiday_worked) wrote 0 for "never set", which meant the
+  // feature was off; the bank's default is 1 then, so only a number someone set (above 0) is taken from it.
+  const fd = allowance(td.floating_default), bankFile = Array.isArray(td.holiday_worked);
+  if (fd !== null && (bankFile || fd > 0) && setDefaultAllowance(con, me, fd, ts)) bump("floating", false);
   for (const t of list(td.teams)) {
     const name = text(t.name, 80);
     if (!name) { skipped++; continue }
     const id = teamId(name);
     if (id === null) { con.query("INSERT INTO teams(name, created, ext_id) VALUES (?, ?, ?)").run(name, ts, opt(t.ext_id)); bump("teams", true) }
     else if (con.query("UPDATE teams SET ext_id=?, rev=rev+1 WHERE id=? AND ext_id IS NOT ?").run(opt(t.ext_id), id, opt(t.ext_id)).changes) bump("teams", false);
+    // A file from before #212 has no groups: the team keeps the ones it has here.
+    if (Object.hasOwn(t, "source")) {
+      const g = text(t.group), pg = text(t.pm_group), src = t.source === "group" && g ? "group" : "chains";
+      if (con.query("UPDATE teams SET grp=?, pm_grp=?, source=?, rev=rev+1 WHERE name=? AND (grp IS NOT ? OR pm_grp IS NOT ? OR source IS NOT ?)")
+        .run(g, pg, src, name, g, pg, src).changes && id !== null) bump("teams", false);
+    }
   }
   for (const p of list(td.people)) {
     const login = text(p.login, 200), role = ROLES.includes(p.role as never) ? p.role as string : "member";
@@ -81,16 +102,69 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   for (const o of list(td.ooo)) {
     const pid = personId(o.login), start = day(o.start), end = day(o.end), note = typeof o.note === "string" ? head(strip(o.note), 80) : "";
     if (pid === null || !start || !end || end < start) { skipped++; continue }
-    const same = con.query('SELECT id, note, kind FROM ooo WHERE person_id=? AND start=? AND "end"=?').get(pid, start, end) as { id: number; note: string; kind: string } | null;
-    // An older file has no types: an entry here keeps its own, a new one is plain OOO.
+    const same = con.query('SELECT id, note, kind, days FROM ooo WHERE person_id=? AND start=? AND "end"=?').get(pid, start, end) as { id: number; note: string; kind: string; days: string | null } | null;
+    // An older file has no kind or no days: an entry here keeps its own, a new one is plain OOO (PTO days, #207).
     const kind = o.kind === "floating" || o.kind === "ooo" ? o.kind : same?.kind ?? "ooo";
+    const days = Array.isArray(o.days) ? fileDays(o.days, start, end) : o.days === null ? null : same?.days ?? null;
+    if (days === undefined) { skipped++; continue }
     if (same) {
-      if (same.note !== note || same.kind !== kind) { con.query("UPDATE ooo SET note=?, kind=?, updated=?, rev=rev+1 WHERE id=?").run(note, kind, ts, same.id); bump("ooo", false) }
+      if (same.note !== note || same.kind !== kind || same.days !== days) { con.query("UPDATE ooo SET note=?, kind=?, days=?, updated=?, rev=rev+1 WHERE id=?").run(note, kind, days, ts, same.id); bump("ooo", false) }
       continue;
     }
     if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(pid, end, start)) { skipped++; continue }
-    con.query('INSERT INTO ooo(person_id, start, "end", note, kind, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(pid, start, end, note, kind, me.id, ts, ts);
+    con.query('INSERT INTO ooo(person_id, start, "end", note, kind, days, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(pid, start, end, note, kind, days, me.id, ts, ts);
     bump("ooo", true);
+  }
+  // Federal holidays people worked (#208): added when missing; one only here stays.
+  for (const w of list(td.holiday_worked)) {
+    const pid = personId(w.login), d = day(w.day);
+    if (pid === null || !d) { skipped++; continue }
+    // Who marked it and when travel too; a file without them (or someone not here) records the restorer, now.
+    const by = personId(w.by_login) ?? me.id, at = typeof w.ts === "number" && Number.isFinite(w.ts) ? w.ts : ts;
+    if (con.query("INSERT INTO holiday_worked(person_id, day, by, ts) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(pid, d, by, at).changes) bump("worked", true);
+  }
+  // PTO (#210): settings by team name, rates and start dates by person, ledger entries matched on what they are.
+  const hrs = (v: unknown) => (typeof v === "number" && Number.isFinite(v) && Math.abs(v) <= 10_000 ? v : null);
+  for (const s of list(td.pto_settings)) {
+    const team = s.team === "" ? null : teamId(s.team);
+    if (team === null && s.team !== "") { skipped++; continue }
+    const rates = list(s.rates).flatMap(r => (day(r.from) && hrs(r.rate) !== null ? [{ from: day(r.from)!, rate: hrs(r.rate)! }] : []));
+    const value = JSON.stringify({ rates, carry: hrs(s.carry) ?? 80, start: day(s.start) ?? `${new Date().getUTCFullYear()}-01-01` });
+    const k = `pto.${team ?? "none"}`, was = con.query("SELECT value FROM team_settings WHERE key=?").get(k) as { value: string } | null;
+    if (was?.value === value) continue;
+    con.query("INSERT INTO team_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, rev=rev+1").run(k, value);
+    bump("pto", !was);
+  }
+  for (const r of list(td.pto_rates)) {
+    const pid = personId(r.login), from = day(r.from), rate = r.rate === null ? null : hrs(r.rate);
+    if (pid === null || !from || (r.rate !== null && rate === null)) { skipped++; continue }
+    const was = con.query("SELECT rate FROM pto_rates WHERE person_id=? AND from_day=?").get(pid, from) as { rate: number | null } | null;
+    if (was && was.rate === rate) continue;
+    con.query("INSERT INTO pto_rates(person_id, from_day, rate, by, ts) VALUES (?, ?, ?, ?, ?) ON CONFLICT(person_id, from_day) DO UPDATE SET rate=excluded.rate").run(pid, from, rate, me.id, ts);
+    bump("pto", !was);
+  }
+  for (const x of list(td.pto_people)) {
+    const pid = personId(x.login), joined = x.joined === null ? null : day(x.joined);
+    if (pid === null || (x.joined !== null && !joined)) { skipped++; continue }
+    const was = con.query("SELECT joined FROM pto_people WHERE person_id=?").get(pid) as { joined: string | null } | null;
+    if (was && was.joined === joined) continue;
+    con.query("INSERT INTO pto_people(person_id, joined) VALUES (?, ?) ON CONFLICT(person_id) DO UPDATE SET joined=excluded.joined").run(pid, joined);
+    bump("pto", !was);
+  }
+  for (const l of list(td.pto_ledger)) {
+    const pid = personId(l.login), d = day(l.day), h = hrs(l.hours), note = typeof l.note === "string" ? head(strip(l.note), 120) : "", kind = String(l.kind);
+    if (pid === null || !d || h === null || !["start", "set", "carry", "adjust", "payout"].includes(kind)) { skipped++; continue }
+    if (kind === "adjust") {
+      if (con.query("SELECT 1 FROM pto_ledger WHERE person_id=? AND day=? AND kind='adjust' AND hours=? AND note=?").get(pid, d, h, note)) continue;
+      con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, 'adjust', ?, ?, ?, ?)").run(pid, d, h, note, me.id, ts);
+      bump("pto", true);
+      continue;
+    }
+    const was = con.query("SELECT hours, note FROM pto_ledger WHERE person_id=? AND day=? AND kind=?").get(pid, d, kind) as { hours: number; note: string } | null;
+    if (was && was.hours === h && was.note === note) continue;
+    con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, ?, ?, ?, ?, ?) ON CONFLICT(person_id, day, kind) WHERE kind IN ('start', 'set', 'carry', 'payout') DO UPDATE SET hours=excluded.hours, note=excluded.note")
+      .run(pid, d, kind, h, note, me.id, ts);
+    bump("pto", !was);
   }
   for (const h of list(td.holidays)) {
     const date = day(h.date), name = text(h.name, 80) ?? "";
@@ -151,4 +225,10 @@ export function routeTeamRestore(method: string, p: string[], b: Dict, con: Data
   const td = b.team_data;
   if (!td || typeof td !== "object" || Array.isArray(td)) return err(400, "team_data must be the team_data from an export");
   return [restoreTeamData(con, me, td as Dict), 200];
+}
+
+/** An entry's days from a file (#207), as stored; undefined when they aren't valid for `start` to `end` (checked
+ * against weekdays only: the holidays in the file being restored may not be here yet). */
+function fileDays(days: unknown[], start: string, end: string): string | undefined {
+  return badDays(days, workingDays(start, end, new Set())) ? undefined : JSON.stringify(cleanDays(days as DaySpec[]));
 }

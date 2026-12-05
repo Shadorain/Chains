@@ -14,7 +14,8 @@ import { download, fileSafe } from '../state/api';
 import { addAt, addHome, addItem, collapseFeatures, expandAll, openRel, zoomBy, zoomTo } from '../state/actions';
 import { usePlan, useStore, useView } from '../state/hooks';
 import { del, go, reveal } from '../state/items';
-import { calendar, editOoo, type OooKind } from '../state/ooo';
+import { calendar, editOoo } from '../state/ooo';
+import type { DayType } from '../../../shared/timeoff';
 import { delRel, relShow } from '../state/releases';
 import { archivePlan, duplicatePlan, editView, mutate, openPlan, setView, store, toast } from '../state/store';
 import { Ico } from '../ui/Icon';
@@ -296,15 +297,16 @@ function MapMenu() {
   </>;
 }
 
-/** An OOO block (#149): its type, Out of office or Floating holiday (offered once floating holidays are set up), and
- * the form. The server refuses a floating holiday past what's left; that shows as a toast. */
+/** A time off block (#207): set every working day to PTO or Holiday, and the form (where OOO's times are set). The
+ * server refuses Holiday days past what's left; that shows as a toast. */
 function OooMenu({ id }: { id: number }) {
   const data = calendar.use(), o = data?.ooo.find(x => x.id === id); if (!o) return null;
-  const set = (k: OooKind) => { if (k !== o.kind) editOoo(o, { kind: k }).catch((e: Error) => toast(e.message)) };
-  const kinds: [OooKind, string][] = [['ooo', 'Out of office'], ['floating', 'Floating holiday']];
+  const all = (t: DayType) => o.days.length > 0 && o.days.every(d => d.type === t);
+  const set = (t: DayType) => { if (!all(t)) editOoo(o, { days: [], type: t }).catch((e: Error) => toast(e.message)) };
+  const types: [DayType, string][] = [['pto', 'All PTO'], ['holiday', 'All Holiday']];
   return <>
-    <p className="cm-hd">{data!.people.find(p => p.id === o.person_id)?.name ?? 'OOO'}</p>
-    {data!.floating || o.kind === 'floating' ? <>{kinds.map(([k, l]) => <I key={k} data-kind={k} onSelect={() => set(k)}><Ico n={k === 'floating' ? 'sun' : 'calendar'} />{l}{k === o.kind ? <Ico n="check" c="cm-on" /> : null}</I>)}<Sep /></> : null}
+    <p className="cm-hd">{data!.people.find(p => p.id === o.person_id)?.name ?? 'Time off'}</p>
+    {o.days.length ? <>{types.map(([t, l]) => <I key={t} data-type={t} onSelect={() => set(t)}><span className={'cm-mk tt-sw ' + t} aria-hidden="true"></span>{l}{all(t) ? <Ico n="check" c="cm-on" /> : null}</I>)}<Sep /></> : null}
     <I data-cm="ooo-open" onSelect={() => later(() => document.querySelector<HTMLElement>(`#ooo-grid button[data-ooo="${id}"]`)?.click())}><Ico n="pencil" />Change or delete…</I>
   </>;
 }

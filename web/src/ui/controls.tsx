@@ -27,7 +27,7 @@ export function Segmented<K extends string>({ choices, value, onPick, attr, data
   id?: string; hidden?: boolean; 'aria-label'?: string; 'aria-labelledby'?: string;
 }) {
   return <div {...group} className={'seg' + (className ? ' ' + className : '')} role="group">
-    {choices.map(c => <Tip key={c.v} tip={c.tip}><button {...{ [attr]: data ? data(c.v) : c.v }} aria-pressed={c.v === value} onClick={onPick && (() => onPick(c.v))}>{c.label}</button></Tip>)}
+    {choices.map(c => <Tip key={c.v} tip={c.tip}><button type="button" {...{ [attr]: data ? data(c.v) : c.v }} aria-pressed={c.v === value} onClick={onPick && (() => onPick(c.v))}>{c.label}</button></Tip>)}
   </div>;
 }
 

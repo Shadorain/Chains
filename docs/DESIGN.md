@@ -64,7 +64,9 @@ them.
 | Links | `--FS` ink, `--SS` teal, `--FF` violet, `--SF` plum | link type colours; none is blue, so a line never reads as in-progress work |
 | Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour, `--logo` the mark's ground | |
 | Feature colours | `--pal-1` … `--pal-10` | `PAL` as CSS, for the legend and the custom-colour wheel |
-| Person colours | `--who-1` … `--who-9`, `--on-who-N`, `--who-x-N` | A person's OOO bars and dot in the Calendar, by person id (`whoColor`); feature palette hues without Slate, the same in both themes; the label white or dark text, whichever reaches 4.5:1; floating stripes mix away from the label |
+| Person colours | `--who-1` … `--who-9` | A person's dot in the Calendar, by person id (`whoColor`); feature palette hues without Slate, the same in both themes |
+| Time off types | `--tt-pto`, `--tt-hol`, `--tt-ooo`, `--on-tt`; `--tt-*-soft` and `--tt-*-ink` | PTO (blue) and Holiday (pink) day blocks with white labels, part-day OOO a dashed violet pill; the soft ground and ink for chips; the same in every calendar view |
+| Holiday bank | `--hb-fed`, `--hb-left` | The bank's pips (#208): a federal date booked (amber) and a day left; Holiday on another day uses `--tt-hol` |
 | Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar: Indigo grounds under Slate borders and text, taken from the dark steps because `.rail` is `color-scheme:dark` in both themes |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px, `--s7` 32px | padding, margin, gap |
@@ -159,9 +161,9 @@ a brown flood), an at-risk chip is solid on that tint instead of dashed
 `--pick` ground with accent text, the demo banner's text is yellow
 (`--demo-ink`), the sample note is a plain band (`--note`), and the rail turns
 neutral Slate 1 with a hairline edge instead of navy. Solid fills stay on step 9
-for the main action only. In the Calendar, OOO blocks take `--ooo` (Indigo 5)
-with an Indigo 9 border and floating holidays `--ooo-fl` (Grass 5), so they sit
-on the grid; weekends are Slate 5, and the balance's numbers are `--fl-num` ink.
+for the main action only. In the Calendar, time off types keep their colours in both themes (white
+labels reach 4.5:1 on each), the OOO pill's ground and holidays take a stronger
+step; weekends are Slate 5, and the balance's numbers are `--fl-num` ink.
 
 Menus, the legend, dialogs and side panels redefine `--bg`, `--pane` and
 `--chrome` to `--raised` and `--raised2`, so in dark mode they sit a step
@@ -366,10 +368,24 @@ Arrow keys resize it (Shift for bigger steps), double-click resets it.
 the box (`.wide`, `.flush` for no padding). Heading `h2`, text `p`, buttons in
 a `.btns` row. Build it with `<DialogShell open onClose ovId labelledBy>`
 from `ui/Dialog.tsx` (Radix Dialog; `web/ARCHITECTURE.md`), with `useBack()`
-for focus return; Tab stays inside the open dialog. `dismiss` says what closes
-it: `esc` (default; Esc and its buttons), `backdrop` (also a click on the
-backdrop: Import), `any` (any click outside: Quick find) or `none` (only its
-buttons: the save conflict, which needs an answer).
+for focus return; Tab stays inside the open dialog. Every dialog sets
+`dismiss`, what closes it besides Esc and its own buttons:
+- `backdrop`: a click or tap on the backdrop. Settings (all sections, People &
+  teams among them; like Done, it holds once for unsaved integration edits or
+  a New team name not yet added), Send changes.
+- `form` with `dirty`: the same while nothing was changed. Once `dirty`, a
+  backdrop click is refused: Save and Cancel get the focus ring and a short
+  shake, and `.dlg-nudge` says "You have unsaved changes: Save or Cancel".
+  Add/Change OOO, Add/Change sprint, Save a named version, Holidays (while Add
+  day off has a date or a name), Import (while a file is read or the paste box
+  has text).
+- `any`: any click outside. Quick find and Keyboard shortcuts.
+- `none`: only its buttons, not even Esc. The save conflict, which needs an
+  answer.
+
+Only the backdrop itself counts: a click in a menu or date picker opened from a
+dialog, or in a dialog stacked over it, never closes the dialog under it; while
+such a pop-up is open, a backdrop click closes only the pop-up.
 
 ### Button rows `.btns` and `.acts`
 `.btns`: buttons (and a short `.muted` note) in a wrapping row. `.acts`: the
