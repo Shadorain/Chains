@@ -146,6 +146,8 @@ const KINDS: Record<string, Kind> = {
     return `${who} restored ${typeof a?.summary === "string" ? a.summary : "team data"} from an export file`;
   } },
   // A module turned on or off (#181): "Ada turned off the Calendar".
+  // A module's option switched (#200): 'Ada turned off "Flag tasks whose owner is out" in the Calendar'.
+  module_option: { directory: true, describe: (who, _b, a) => `${who} ${a?.on ? "turned on" : "turned off"} "${String(a?.name)}" in the ${String(a?.module)}` },
   module: { directory: true, describe: (who, _b, a) => `${who} ${a?.on ? "turned on" : "turned off"} the ${String(a?.name)}` },
   // Holidays apply to everyone, so everyone signed in sees their changes. "Ada turned off Columbus Day (Oct 12, 2026)"
   holiday: { directory: true, describe: (who, b, a) => {

@@ -22,7 +22,7 @@ function syncRows(st: SyncState & { records: SyncRec[] }): ImportSrc {
 export function syncApply(P: Plan, st: SyncState & { records: SyncRec[] }): Matched {
   const x = impApply(P, buildImport(syncRows(st))), by = new Map(st.records.map(r => [r.key.toLowerCase(), r])), own = new Set(st.owns || []);
   const rec = (it: Item) => by.get(String(it.key || '').trim().toLowerCase());
-  for (const [e, it] of x.upd) { if (!rec(e)) continue; if (own.has('owner')) e.owner = it.owner || ''; if (own.has('due')) e.due = it.due || ''; if (own.has('startBy')) e.startBy = it.startBy || '' }
+  for (const [e, it] of x.upd) { if (!rec(e)) continue; if (own.has('owner')) { e.owner = it.owner || ''; delete e.ownerId } if (own.has('due')) e.due = it.due || ''; if (own.has('startBy')) e.startBy = it.startBy || '' }
   for (const it of [...x.upd.map(u => u[0]), ...x.add]) { const r = rec(it); if (r && okUrl(r.url) && !it.url && tkUrl(P, it) !== r.url) it.url = r.url! }
   return x;
 }

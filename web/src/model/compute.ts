@@ -145,13 +145,15 @@ export function recalc(S: Plan, v: ViewCtx): Recalced {
 }
 
 export const FST: [string, string][] = [['ready', 'Ready to start'], ['waiting', 'To do, waiting on a link'], ['doing', 'In progress'], ['blocked', 'Blocked'], ['done', 'Done']];
-export const fltOn = (flt: Flt) => flt.hide.length > 0;
+export const fltOn = (flt: Flt) => flt.hide.length > 0 || !!flt.owner;
 /** The ids the status filter shows, or null with it off. The open item and the open release's work always show. */
-function fltSet(S: Plan, C: Computed, v: Pick<ViewCtx, 'flt' | 'sel' | 'selRel'>): Set<string> | null {
+function fltSet(S: Plan, C: Computed, v: Pick<ViewCtx, 'flt' | 'sel' | 'selRel' | 'oo'>): Set<string> | null {
  if (!fltOn(v.flt)) return null;
  const s = new Set<string>(), h = new Set(v.flt.hide), hd = h.has('done'), sel = v.sel;
  const rx = v.selRel ? C.rel.find(x => x.r.id === v.selRel) : undefined;
- for (const t of C.order) if (!h.has(C.eff[t.id]!) || t.id === sel || rx?.ids.has(t.id) || rx?.need.has(t.id)) s.add(t.id);
+ // "Owner out" (#200) keeps only the tasks whose owner is out.
+ const oo = v.flt.owner ? v.oo ?? new Map<string, string>() : null;
+ for (const t of C.order) if (!h.has(C.eff[t.id]!) && (!oo || oo.has(t.id)) || t.id === sel || rx?.ids.has(t.id) || rx?.need.has(t.id)) s.add(t.id);
  for (const n of [...C.mss, ...C.exts]) if (!(hd && C.done(n.id)) || n.id === sel) s.add(n.id);
  // A group stays visible while any task or placed milestone/external under it is.
  const anyIn = (it: Item) => placedIn(C, it).some(n => s.has(n.id));

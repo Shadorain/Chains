@@ -299,7 +299,18 @@ those semantics.
   `/api/me` carries `modules`; the page's loaders, the Calendar button and
   the Calendar view check `moduleOn()` from `state/team.ts`, and
   `loadPeople()` leaves an open Calendar once it is off. `PATCH
-  /api/modules/<id>` (admins) logs a `KINDS.module` change.
+  /api/modules/<id>` (admins) logs a `KINDS.module` change. A module's
+  `options` (on unless switched off, `module.<id>.<option>` in
+  `team_settings`) are switched with `PATCH /api/modules/<id> {"options":
+  {...}}`, logged as `KINDS.module_option`.
+- **Owner out** (#200, decision 87; `shared/ownerout.ts`, `GET
+  /api/ooo/out` in `server/ooo.ts`, `model/ownerout.ts`,
+  `state/ownerOut.ts`): the page loads who is out with the people lists;
+  `computeAll()` in the store turns it into `plan.oo` (task id → tip) with
+  `ownerOutTips()`, and the status filter's `flt.owner` reads it through
+  `ViewCtx.oo`. A task's owner is its `ownerId` (picked in the editor) or a
+  person whose name or sign-in id is the owner text exactly; the plan's
+  `ownerOut: false` turns the flags off.
 - **Sprints and capacity** (#105, decision 67; `server/sprints.ts`,
   `web/src/state/sprints.ts`, `surfaces/Capacity.tsx`): `sprints(id,
   team_id, name, start, end, ext_id, board_id, created, updated, rev)` and

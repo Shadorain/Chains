@@ -14,7 +14,8 @@ export interface Team { id: number; name: string; size: number; rev: number; gro
 /** Who People & teams lists (#212); groups: the server reads sign-in groups, so teams can follow them. */
 export interface ListSettings { inactive_days: number; mapped_only: boolean; groups: boolean }
 /** A module (#181) and whether it is in use; locked: the server turned it off, so Settings can't turn it on. */
-export interface Module { id: string; name: string; description: string; on: boolean; locked: boolean }
+/** options: settings within the module an admin switches (#200). */
+export interface Module { id: string; name: string; description: string; on: boolean; locked: boolean; options: { id: string; name: string; on: boolean }[] }
 export interface People { me: Person; team: Team | null; canCreateTeam: boolean; teams: Team[]; modules: Module[]; settings: ListSettings }
 /** One page of GET /api/people?limit= (#212). counts are before the search. */
 export interface PeoplePage { people: Person[]; total: number; offset: number; limit: number; counts: { team: number; none: number; all: number } }
@@ -72,6 +73,11 @@ export function peoplePage(filter: PeopleFilter, q: string, offset: number, limi
 /** An admin turns a module on or off; everyone's page follows on its next poll. */
 export async function setModule(id: string, on: boolean): Promise<void> {
   await api('PATCH', '/api/modules/' + id, { on });
+  await loadPeople();
+}
+/** An admin switches one of a module's options (#200). */
+export async function setModuleOption(id: string, opt: string, on: boolean): Promise<void> {
+  await api('PATCH', '/api/modules/' + id, { options: { [opt]: on } });
   await loadPeople();
 }
 export const teamHistory = (team: number | null) => api<Change[]>('GET', '/api/team/history?limit=30' + (team === null ? '' : '&team=' + team));

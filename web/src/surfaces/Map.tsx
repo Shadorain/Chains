@@ -10,14 +10,14 @@ import { keyW, layoutMap, type Geo } from './mapLayout';
 import { tl } from './Timeline';
 
 export function MapView({ hidden }: { hidden: boolean }) {
-  const { S, C } = usePlan(), v = useView(), sz = useSizes();
+  const { S, C, oo } = usePlan(), v = useView(), sz = useSizes();
   const board = useRef<HTMLDivElement>(null), grid = useRef<HTMLDivElement>(null), geo = useRef<Geo | null>(null);
   const [W, setW] = useState(0), [nonce, redraw] = useReducer((n: number) => n + 1, 0);
   const posts = useRef<(() => void)[]>([]);
   // Where things were at the last draw, for keeping the timeline's scroll and the zoom's anchor point.
   const last = useRef<{ z: number; tsl: number | null; tst: number; chartTop: number; chartLeft: number; LW: number; hdr: number } | null>(null);
   const taskLabel = S.taskLabel, kw = useMemo(() => hidden ? 0 : keyW(taskLabel, C), [hidden, C, taskLabel]);
-  const lay = hidden ? null : layoutMap(S, C, v, sz, W || 960, kw);
+  const lay = hidden ? null : layoutMap(S, C, v, sz, W || 960, kw, oo);
 
   useHScroll('map');
   // The first width comes from the board once it is laid out, before paint; the ResizeObserver below keeps it current.

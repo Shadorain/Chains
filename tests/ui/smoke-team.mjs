@@ -605,6 +605,30 @@ try {
   $('#cal-btn').click(); await settle();
   ok(blocks > 0 && $$('#ooo-grid .ooo-b').length === blocks, 'turning it on again brings back Mo\'s Calendar with his OOO');
 
+  // owner out (#200): Mo's PTO week flags his task (its owner is his sign-in id; he was renamed Mo M above) on the map, the grid and the Gantt; the filter and the plan's switch
+  {const n = Date.parse(today + 'T00:00:00Z') / 864e5 + 200, m = n - (new Date(n * 864e5).getUTCDay() + 6) % 7, iso = k => new Date(k * 864e5).toISOString().slice(0, 10);
+    await api(MO, 'POST', 'ooo', {start: iso(m), end: iso(m + 4), note: 'Away'});
+    const T = (id, name, owner) => ({id, type: 'task', parent: 'f', name, owner, startBy: iso(m - 3), due: iso(m + 1)});
+    const pl = await api(MO, 'POST', 'plans', {name: 'Owner out', data: {title: 'Owner out', items: [{id: 'o', type: 'obj', name: 'Obj'}, {id: 'f', type: 'feat', parent: 'o', name: 'Feat'}, T('t1', 'Mine', MO), T('t2', 'Sams', 'Sam Member')]}});
+    const G = await page(MO, html);
+    G.$(`#plans [data-plan="${pl.id}"]`).click(); await settle();
+    await until(() => G.$('.lr [data-oo]'), 'the owner-out flag');
+    ok(G.$$('.lr [data-oo]').length === 1 && G.$('.lr[data-id=t1] [data-oo]')?.textContent === 'Owner out' && G.$('.b[data-id=t1]').dataset.tip.includes('Owner out: Mo M is out '), 'the map flags the task whose owner is out, with when in the tip');
+    G.$('[data-view=grid]').click(); await settle();
+    ok(G.$$('#gridv [data-oo]').length === 1, 'the grid flags it');
+    G.$('.tabs [data-view=gantt]').click(); await settle();
+    ok(G.$$('#ganttv [data-oo]').length === 1, 'the Gantt flags it');
+    G.$('[data-view=map]').click(); await settle();
+    G.$('#flt-btn').click(); await settle();
+    G.$('#flt [data-fs=owner]').click(); await settle();
+    ok(!G.$('.lr[data-id=t2]:not(.dim)') && G.$('.lr[data-id=t1]:not(.dim)'), 'the filter\'s Owner out leaves only that task');
+    G.$('#flt [data-fs=owner]').click(); await settle();
+    G.d.dispatchEvent(new G.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await settle();
+    G.$('#more-btn').click(); await settle(); G.$('#more [data-m=plan]').click(); await settle();
+    G.$('#c-oo').click(); await saved();
+    ok(!G.$('.lr [data-oo]') && (await api(MO, 'GET', 'plans/' + pl.id)).data.ownerOut === false, 'Plan settings turns it off for the plan');
+    G.close()}
+
   // picking a plan switches back
   $('#plans [data-plan]').click(); await settle();
   ok(!$('#calendar') && $('#views') && !$('#cal-btn').hasAttribute('aria-current'), 'picking a plan in the sidebar switches back to it');
