@@ -385,7 +385,7 @@ try {
     {const hd = days[days.indexOf(mon) + 15], offOf = () => +A.row(ids[MO]).querySelector('td.ooo-off').dataset.off;
       $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), hd); A.commit($('#ooo-end'), hd); await settle();
       ok($('#ooo-one') && !$('#ooo-one [data-half]'), 'with half days off, a PTO day has no Morning or Afternoon'); $('#ooo-cancel').click(); await settle();
-      await api('ada@demo.example', 'PATCH', 'modules/calendar', {half_day_pto: true}); await A.refresh();
+      await api('ada@demo.example', 'PATCH', 'modules/calendar', {options: {half_day_pto: true}}); await A.refresh();
       const was = offOf();
       $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), hd); A.commit($('#ooo-end'), hd); await settle();
       $('#ooo-one [data-half=am]').click(); await settle();
@@ -397,7 +397,7 @@ try {
         ok(yd?.dataset.tip.includes('Mo Member (half-day PTO)') && /\bl1\b/.test(yd.className) && $(`#om-people [data-person="${ids[MO]}"] .om-pd`).textContent.endsWith('.5d'), 'Year: the morning is half-day PTO, the lightest tint, and half a day in the year: ' + yd?.dataset.tip)}
       $('#cal-tab-team').click(); await settle();
       A.blockOn(ids[MO], hd).click(); await settle(); $('#ooo-del').click(); await settle();
-      await api('ada@demo.example', 'PATCH', 'modules/calendar', {half_day_pto: false}); await A.refresh()}
+      await api('ada@demo.example', 'PATCH', 'modules/calendar', {options: {half_day_pto: false}}); await A.refresh()}
     // An empty bank: the form says so before saving.
     await api(PAT, 'PUT', 'floating/people/' + ids[MO], {allowance: 0}); await A.refresh();
     $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), days[days.indexOf(mon) + 15]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 15]); await settle();
@@ -667,10 +667,11 @@ try {
   const openMods = async P => {P.$('#app-set').click(); await settle(); P.$('#ap-tab-int').dispatchEvent(new P.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle()};
   const blocks = $$('#ooo-grid .ooo-b').length;
   await openMods(A);
-  ok($('#ap-tab-int').textContent === 'Modules & Integrations' && $('[data-mod=calendar] [data-mon]').disabled, 'Settings has Modules & Integrations, read only for a member');
+  ok($('#ap-tab-int').textContent === 'Modules & Integrations' && $('[data-mod=calendar] [data-mon]').disabled && $('[data-mod=calendar] [data-mopt=owner_out]')?.disabled, 'Settings has Modules & Integrations, read only for a member');
   $('#ap-x').click(); await settle();
   const F = await page('ada@demo.example', html);
   await openMods(F);
+  ok(F.$('[data-mod=calendar] [data-mopt=owner_out]')?.getAttribute('aria-checked') === 'true' && !F.$('[data-mopt=owner_out]').disabled, 'an admin can switch the Calendar\'s "Flag tasks whose owner is out", on by default');
   F.$('[data-mod=calendar] [data-mon]').click(); await settle();
   ok(F.$('[data-mod=calendar] [data-mon]').getAttribute('aria-checked') === 'false' && !F.$('#cal-btn'), 'an admin turns the Calendar off in Settings');
   await A.refresh();
@@ -680,6 +681,30 @@ try {
   await A.refresh();
   $('#cal-btn').click(); await settle();
   ok(blocks > 0 && $$('#ooo-grid .ooo-b').length === blocks, 'turning it on again brings back Mo\'s Calendar with his OOO');
+
+  // owner out (#200): Mo's PTO week flags his task (its owner is his sign-in id; he was renamed Mo M above) on the map, the grid and the Gantt; the filter and the plan's switch
+  {const n = Date.parse(today + 'T00:00:00Z') / 864e5 + 200, m = n - (new Date(n * 864e5).getUTCDay() + 6) % 7, iso = k => new Date(k * 864e5).toISOString().slice(0, 10);
+    await api(MO, 'POST', 'ooo', {start: iso(m), end: iso(m + 4), note: 'Away'});
+    const T = (id, name, owner) => ({id, type: 'task', parent: 'f', name, owner, startBy: iso(m - 3), due: iso(m + 1)});
+    const pl = await api(MO, 'POST', 'plans', {name: 'Owner out', data: {title: 'Owner out', items: [{id: 'o', type: 'obj', name: 'Obj'}, {id: 'f', type: 'feat', parent: 'o', name: 'Feat'}, T('t1', 'Mine', MO), T('t2', 'Sams', 'Sam Member')]}});
+    const G = await page(MO, html);
+    G.$(`#plans [data-plan="${pl.id}"]`).click(); await settle();
+    await until(() => G.$('.lr [data-oo]'), 'the owner-out flag');
+    ok(G.$$('.lr [data-oo]').length === 1 && G.$('.lr[data-id=t1] [data-oo]')?.textContent === 'Owner out' && G.$('.b[data-id=t1]').dataset.tip.includes('Owner out: Mo M is out '), 'the map flags the task whose owner is out, with when in the tip');
+    G.$('[data-view=grid]').click(); await settle();
+    ok(G.$$('#gridv [data-oo]').length === 1, 'the grid flags it');
+    G.$('.tabs [data-view=gantt]').click(); await settle();
+    ok(G.$$('#ganttv [data-oo]').length === 1, 'the Gantt flags it');
+    G.$('[data-view=map]').click(); await settle();
+    G.$('#flt-btn').click(); await settle();
+    G.$('#flt [data-fs=owner]').click(); await settle();
+    ok(!G.$('.lr[data-id=t2]:not(.dim)') && G.$('.lr[data-id=t1]:not(.dim)'), 'the filter\'s Owner out leaves only that task');
+    G.$('#flt [data-fs=owner]').click(); await settle();
+    G.d.dispatchEvent(new G.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true})); await settle();
+    G.$('#more-btn').click(); await settle(); G.$('#more [data-m=plan]').click(); await settle();
+    G.$('#c-oo').click(); await saved();
+    ok(!G.$('.lr [data-oo]') && (await api(MO, 'GET', 'plans/' + pl.id)).data.ownerOut === false, 'Plan settings turns it off for the plan');
+    G.close()}
 
   // picking a plan switches back
   $('#plans [data-plan]').click(); await settle();

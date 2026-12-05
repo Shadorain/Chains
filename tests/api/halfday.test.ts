@@ -17,16 +17,16 @@ describe("HalfDayTest", () => {
     async test_1_off_by_default_and_refused() {
       for (const p of await as(ADA, "GET", "/api/people")) id[p.login] = p.id;
       expect((await as(MO, "GET", "/api/ooo?from=2027-01-01&to=2027-01-31")).half_days).toBe(false);
-      expect((await as(MO, "GET", "/api/modules"))[0].options).toEqual({ half_day_pto: false });
+      expect((await as(MO, "GET", "/api/modules"))[0].options.find((o: Json) => o.id === "half_day_pto").on).toBe(false);
       expect(await call(MO, "POST", "/api/ooo", half("2027-01-12", "am")))
         .toEqual([400, { error: "Half-day PTO is turned off on this server. Book whole days, or ask an admin to allow half days." }]);
-      expect(await call(PAT, "PATCH", "/api/modules/calendar", { half_day_pto: true })).toEqual([403, { error: "Only an admin can change modules" }]);
-      expect((await call(ADA, "PATCH", "/api/modules/calendar", { half_day_pto: "yes" }))[0]).toBe(400);
+      expect(await call(PAT, "PATCH", "/api/modules/calendar", { options: { half_day_pto: true } })).toEqual([403, { error: "Only an admin can change modules" }]);
+      expect((await call(ADA, "PATCH", "/api/modules/calendar", { options: { half_day_pto: "yes" } }))[0]).toBe(400);
     },
 
     async test_2_a_half_day_counts_as_half() {
-      expect((await as(ADA, "PATCH", "/api/modules/calendar", { half_day_pto: true })).options).toEqual({ half_day_pto: true });
-      expect((await as(ADA, "GET", "/api/team/history?limit=1"))[0].summary).toBe("Ada Admin turned on half-day PTO");
+      expect((await as(ADA, "PATCH", "/api/modules/calendar", { options: { half_day_pto: true } })).options.find((o: Json) => o.id === "half_day_pto").on).toBe(true);
+      expect((await as(ADA, "GET", "/api/team/history?limit=1"))[0].summary).toBe('Ada Admin turned on "Allow half-day PTO" in the Calendar');
       // Only PTO halves, as a morning or an afternoon.
       expect((await call(MO, "POST", "/api/ooo", { start: "2027-01-12", end: "2027-01-12", days: [{ day: "2027-01-12", type: "holiday", half: "am" }] }))[1]).toEqual({ error: "Only PTO can be a half day" });
       expect((await call(MO, "POST", "/api/ooo", half("2027-01-12", "noon")))[1]).toEqual({ error: 'half must be "am" or "pm"' });
@@ -56,7 +56,7 @@ describe("HalfDayTest", () => {
     },
 
     async test_4_turned_off_existing_halves_stay() {
-      await as(ADA, "PATCH", "/api/modules/calendar", { half_day_pto: false });
+      await as(ADA, "PATCH", "/api/modules/calendar", { options: { half_day_pto: false } });
       // Editing the note of an entry with a half keeps it; a new half is refused.
       const r = await as(MO, "PATCH", `/api/ooo/${entry.id}`, { note: "Dentist", days: entry.days, rev: entry.rev });
       expect(r.days[0]).toEqual({ day: "2027-01-12", type: "pto", half: "pm" });

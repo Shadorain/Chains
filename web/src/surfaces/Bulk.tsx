@@ -85,7 +85,7 @@ export function BulkBar() {
       {STATUS.map(([v, l]) => <MItem key={v} data-st={v} onSelect={() => bulkStatus(ids, v)}>{l}</MItem>)}
     </Menu>
     <Pop id="bulk-ow" label="Set owner" trigger={<button className="btn sm" id="bulk-ow-btn">Owner<Ico n="chev-down" /></button>}>
-      <form className="bulk-f" onSubmit={e => { e.preventDefault(); const o = owner.trim(); each(ids, it => { it.owner = o }) }}>
+      <form className="bulk-f" onSubmit={e => { e.preventDefault(); const o = owner.trim(); each(ids, it => { it.owner = o; delete it.ownerId }) }}>
         <label className="field">Owner<input id="bulk-ow-in" value={owner} placeholder="Leave blank to clear the owner" onChange={e => setOwner(e.target.value)} /></label>
         <button className="btn sm pri" id="bulk-ow-go">{`Set for ${n}`}</button></form>
     </Pop>

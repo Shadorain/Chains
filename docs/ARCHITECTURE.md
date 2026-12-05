@@ -306,7 +306,18 @@ those semantics.
   `/api/me` carries `modules`; the page's loaders, the Calendar button and
   the Calendar view check `moduleOn()` from `state/team.ts`, and
   `loadPeople()` leaves an open Calendar once it is off. `PATCH
-  /api/modules/<id>` (admins) logs a `KINDS.module` change.
+  /api/modules/<id>` (admins) logs a `KINDS.module` change. A module's
+  `options` (on unless switched off, `module.<id>.<option>` in
+  `team_settings`) are switched with `PATCH /api/modules/<id> {"options":
+  {...}}`, logged as `KINDS.module_option`.
+- **Owner out** (#200, decision 87; `shared/ownerout.ts`, `GET
+  /api/ooo/out` in `server/ooo.ts`, `model/ownerout.ts`,
+  `state/ownerOut.ts`): the page loads who is out with the people lists;
+  `computeAll()` in the store turns it into `plan.oo` (task id → tip) with
+  `ownerOutTips()`, and the status filter's `flt.owner` reads it through
+  `ViewCtx.oo`. A task's owner is its `ownerId` (picked in the editor) or a
+  person whose name or sign-in id is the owner text exactly; the plan's
+  `ownerOut: false` turns the flags off.
 - **Sprints and capacity** (#105, decision 67; `server/sprints.ts`,
   `web/src/state/sprints.ts`, `surfaces/Capacity.tsx`): `sprints(id,
   team_id, name, start, end, ext_id, board_id, created, updated, rev)` and
@@ -385,7 +396,13 @@ those semantics.
   `intCfg()`) gives calls only the chosen deployment's, so a cloud never gets
   a CA bundle, self-signed or http option. Nothing calls out for a disabled
   row. `pollLoop()` pulls each scope an open plan links to every `interval`
-  minutes. Redirects to another host are refused so the token can't leak; an
+  minutes, and on Jira's interval syncs each team's sprints too.
+  `integrations/jirasprints.ts` (#201): `jira_boards(team_id, board_id, ts,
+  result, error, error_ts)` holds each team's board and last sync; a sync
+  reads the agile API (board, its sprints, each sprint's issues), then writes
+  sprints and completed SP in one transaction, following Jira only where a
+  value still equals what Jira sent last (`sprints.synced`,
+  `capacity.synced_sp`). Redirects to another host are refused so the token can't leak; an
   admin token (16+ characters, from the environment,
   `--integrations-admin-token-file` or the flag) is required with
   `--integrations` and guards the settings PUT (`X-Admin-Token`, compared with
