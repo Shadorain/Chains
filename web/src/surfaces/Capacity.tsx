@@ -56,6 +56,13 @@ function pendingText(p: JiraPending) {
   return `${what}: ${p.have ?? 'none'} here, ${p.jira} in Jira`;
 }
 
+/** Jira people who match nobody, once each: "Zoe Park (8 SP in 4 sprints)". */
+function unmatched(j: JiraSync) {
+  const by = new Map<string, { sp: number; n: number }>();
+  for (const u of j.unmatched) { const t = by.get(u.who) ?? { sp: 0, n: 0 }; t.sp += u.sp; t.n++; by.set(u.who, t) }
+  return [...by].map(([who, t]) => `${who} (${t.sp} SP in ${pl(t.n, 'sprint')})`);
+}
+
 /** The Jira sprint sync (#201): when it last ran or why it failed, Sync now for the PM, and the values the PM decides
  * on (Jira's differs from one typed here) and the Jira people who match nobody on the team. */
 function JiraLine({ j, team }: { j: JiraSync; team: number }) {
@@ -68,13 +75,13 @@ function JiraLine({ j, team }: { j: JiraSync; team: number }) {
       {j.can_sync ? <button className="btn sm" id="cap-jira-sync" disabled={busy || !j.enabled} onClick={() => run(() => syncJira(team))}><Ico n="reset" />Sync now</button> : null}
     </div>
     {failed ? <p className="ferr" id="cap-jira-err" role="alert"><Ico n="alert" />{j.error}</p> : !j.enabled ? <p className="hint">Jira is turned off in Settings &gt; Modules &amp; Integrations.</p> : null}
-    {j.pending.length ? <div className="cap-jira-list" id="cap-jira-pending">
-      <p className="cap-jira-h">Jira differs from what was typed here. Hand-typed values stay until you use Jira's.</p>
+    {j.pending.length ? <details className="cap-jira-list" id="cap-jira-pending">
+      <summary className="cap-jira-h"><Ico n="chev-right" c="cv" />{`${pl(j.pending.length, 'value differs', 'values differ')} from Jira. Hand-typed values stay until you use Jira's.`}</summary>
       <ul>{j.pending.map(p => <li key={`${p.sprint_id}:${p.field}:${p.person_id ?? ''}`}><span>{pendingText(p)}</span>
         <button className="btn sm" disabled={busy} aria-label={`Use Jira's value for ${pendingText(p)}`} onClick={() => run(() => acceptJira(team, p))}>Use Jira's</button></li>)}</ul>
-    </div> : null}
+    </details> : null}
     {j.unmatched.length ? <p className="hint" id="cap-jira-unmatched">{'Not matched to anyone on the team (by email or name): '
-      + j.unmatched.map(u => `${u.who} (${u.sp} SP in ${u.sprint})`).join(', ') + '.'}</p> : null}
+      + unmatched(j).join(', ') + '.'}</p> : null}
     {j.skipped.length ? <p className="hint" id="cap-jira-skipped">{'Not imported: ' + j.skipped.map(x => `${x.sprint} (${x.why})`).join(', ') + '.'}</p> : null}
   </div>;
 }

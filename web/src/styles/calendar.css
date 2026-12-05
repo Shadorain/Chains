@@ -141,7 +141,10 @@
 .cap-jira .ferr{display:flex;align-items:center;gap:var(--s1);margin:var(--s1) 0 0}
 .cap-jira .hint{margin:var(--s1) 0 0}
 .cap-jira-list{margin-top:var(--s2);padding:var(--s2) var(--s3);border:1px solid var(--line);border-left:3px solid var(--late);border-radius:var(--r-2);background:var(--raised)}
-.cap-jira-h{margin:0 0 var(--s1);font-weight:var(--w-medium)}
+.cap-jira-h{display:flex;align-items:center;gap:var(--s1);font-weight:var(--w-medium);cursor:pointer;list-style:none}
+.cap-jira-h::-webkit-details-marker{display:none}
+.cap-jira-list[open] .cap-jira-h{margin-bottom:var(--s1)}
+.cap-jira-list[open] .cv{transform:rotate(90deg)}
 .cap-jira-list ul{margin:0;padding:0;list-style:none}
 .cap-jira-list li{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:var(--s2);padding:var(--s1) 0;border-top:1px solid var(--hair)}
 .cap-jira-list li:first-child{border-top:0}
