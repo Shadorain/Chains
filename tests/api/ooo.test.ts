@@ -1,6 +1,7 @@
 // OooTest: the shared OOO calendar (#103) with demo sign-in's sample people: who sees and changes whose OOO, the
 // change log and revisions (#135), and the sample OOO.
 import { describe, expect, test } from "bun:test";
+import { holidays, isWorkday } from "../../shared/dates";
 import { ADA, demoServer, inOrder, MO, NIA, PAT, removeDir, request, SAM, startServer, stopServer, tempDir, type Json } from "./helpers";
 
 describe("OooTest", () => {
@@ -16,7 +17,9 @@ describe("OooTest", () => {
       dp = (await as(ADA, "GET", "/api/me")).team.id;
       const h = await as(MO, "GET", "/api/health");
       const r = await as(MO, "GET", `/api/ooo?from=${h.today}&to=${h.today}`);
-      expect([r.team_id, r.today, r.out_today]).toEqual([dp, h.today, 1]);
+      // Sam's sample starts today: out only when today is a working day (#207: a PTO or Holiday day today).
+      const out = isWorkday(h.today, holidays(+h.today.slice(0, 4)).map(x => x.date)) ? 1 : 0;
+      expect([r.team_id, r.today, r.out_today]).toEqual([dp, h.today, out]);
       expect(r.ooo.map((o: Json) => [o.person_id, o.start, o.note])).toEqual([[id[SAM], h.today, "Training"]]);
       // a row per member of the team; a member may edit only their own
       expect(r.people.map((p: Json) => [p.name, p.can_edit])).toEqual([["Ada Admin", false], ["Mo Member", true], ["Pat Manager", false], ["Sam Member", false]]);
@@ -84,7 +87,7 @@ describe("OooTest", () => {
       // "out today" counts the asker's own team, whichever team an admin is looking at: Sam (out today) is in Web now
       const day = (await as(ADA, "GET", "/api/health")).today;
       expect((await as(ADA, "GET", `/api/ooo?team=${web}&from=${day}&to=${day}`)).out_today).toBe(0);
-      expect((await as(SAM, "GET", `/api/ooo?from=${day}&to=${day}`)).out_today).toBe(1);
+      expect((await as(SAM, "GET", `/api/ooo?from=${day}&to=${day}`)).out_today).toBe(isWorkday(day, holidays(+day.slice(0, 4)).map(x => x.date)) ? 1 : 0);
     },
 
     async test_6_a_stale_rev_gets_409_with_the_current_record() {

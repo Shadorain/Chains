@@ -76,9 +76,13 @@ function fields(con: Database, b: Dict, was: OooRow | null): Fields | Reply {
   } else if (!was || Object.hasOwn(b, "type")) {
     days = entryDays(start, end, null, type, hol);
   } else {
-    const prev = daysOf(con, was), k = dayNum(start)! - dayNum(was.start)!;
+    // An entry parked on days with no working day keeps its types as stored (see below).
+    const own = daysOf(con, was), prev = own.length || was.days === null ? own : JSON.parse(was.days) as DaySpec[], k = dayNum(start)! - dayNum(was.start)!;
     const moved = k !== 0 && dayNum(end)! - dayNum(was.end)! === k;
     days = entryDays(start, end, prev.length ? (moved ? shiftDays(prev, k) : prev) : null, legacy(was), hol);
+    // Moved onto days with no working day (a weekend, a holiday): keep the shifted days as they are, so the next move
+    // still has their types.
+    if (moved && !days.length && prev.length) days = shiftDays(prev, k);
   }
   return { start, end, note, days: cleanDays(days) };
 }
@@ -142,7 +146,9 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     const list = con.query(`SELECT * FROM ooo WHERE person_id IN (${marks}) AND start<=? AND "end">=? ORDER BY start, id`).all(...ids, to, from) as OooRow[];
     // "Out today" is about your own team, whichever team an admin is looking at.
     const own = team === me.team_id ? ids : rows(con, me, me.team_id).map(x => x.id), ownMarks = own.map(() => "?").join(",");
-    const out = (con.query(`SELECT COUNT(DISTINCT person_id) n FROM ooo WHERE person_id IN (${ownMarks}) AND start<=? AND "end">=?`).get(...own, day, day) as { n: number }).n;
+    // Out means a PTO or Holiday day today (#207): someone away for part of the day is still in.
+    const out = new Set((con.query(`SELECT * FROM ooo WHERE person_id IN (${ownMarks}) AND start<=? AND "end">=?`).all(...own, day, day) as OooRow[])
+      .filter(o => daysOf(con, o).some(d => d.day === day && d.type !== "ooo")).map(o => o.person_id)).size;
     // Each entry's working days: weekends and the team's holidays (#104) don't count.
     const hol = list.length ? teamHolidays(con, list[0]!.start, list.reduce((m, o) => (o.end > m ? o.end : m), list[0]!.end)) : new Set<string>();
     return [{

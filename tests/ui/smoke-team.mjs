@@ -87,9 +87,12 @@ try {
   // the Calendar button (#103)
   const kids = [...$('.rail-ft').children], cal = $('#cal-btn');
   ok(cal && kids.indexOf(cal) + 1 === kids.findIndex(k => k.contains($('#acct-btn'))), 'the Calendar button sits directly above your name');
-  ok(cal.getAttribute('aria-label') === 'Calendar, 1 out today', 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
+  // Sam's sample Training starts today; on a weekend or holiday it has no working day today, so nobody is out.
+  const workToday = new Date(today + 'T00:00:00Z').getUTCDay() % 6 !== 0 && !(await api(MO, 'GET', 'holidays?year=' + today.slice(0, 4))).holidays.some(h => h.date === today);
+  const outN = workToday ? 1 : 0;
+  ok(cal.getAttribute('aria-label') === `Calendar, ${outN} out today`, 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
   cal.focus(); await settle();
-  ok($('.tip')?.textContent === '1 out today', 'its tooltip says "1 out today"');
+  ok($('.tip')?.textContent === `${outN} out today`, `its tooltip says "${outN} out today"`);
   cal.blur(); cal.click(); await settle();
   ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
   ok($('#cal-tab-ooo').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the OOO tab shows this month');
@@ -174,12 +177,15 @@ try {
     A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(2))}); A.block(ids[MO], 'Vacation').click(); await settle();
     let v = await mine();
     ok(v.start === at(2) && v.end === at(4) && !$('#ooo-dlg') && /^Moved your time off to /.test($('#toast').textContent), 'letting go moves it two days, keeping its length, without opening the form');
+    // Its last day is a Holiday and the middle one part-day OOO, so Undo has types to put back.
+    await api(MO, 'PATCH', 'ooo/' + v.id, {rev: v.rev, days: [{day: at(2), type: 'pto'}, {day: at(3), type: 'ooo', from: '09:00', to: '10:00'}, {day: at(4), type: 'holiday'}]}); await A.refresh();
     await drag(A.block(ids[MO], 'Vacation').querySelector('.ooo-h.r'), at(4), at(3));
     v = await mine();
     ok(v.start === at(2) && v.end === at(3), 'dragging its right end shortens it by a day');
     $('#toast-act').click(); await settle();
     v = await mine();
-    ok(v.end === at(4), 'Undo in the toast puts the last day back');
+    ok(v.end === at(4) && v.days.map(d => d.type).join() === 'pto,ooo,holiday' && v.days[1].from === '09:00', 'Undo in the toast puts the last day back with every day\'s type: ' + v.days.map(d => d.type).join());
+    await api(MO, 'PATCH', 'ooo/' + v.id, {rev: v.rev, type: 'pto'}); await A.refresh(); v = await mine();
     const gap = await api(MO, 'POST', 'ooo', {start: at(7), end: at(7), note: 'Gap'}); await A.refresh();
     await drag(A.block(ids[MO], 'Vacation'), at(2), at(6), false);
     ok($('#ooo-hint.bad')?.textContent.startsWith('Overlaps') && A.block(ids[MO], 'Vacation').classList.contains('bad'), 'over another block of mine the hint turns red: ' + $('#ooo-hint')?.textContent);
