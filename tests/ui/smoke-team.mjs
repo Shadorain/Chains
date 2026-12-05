@@ -4,7 +4,7 @@
 //   cd tests/ui && npm ci --ignore-scripts && node smoke-team.mjs
 // Server: as smoke.mjs (bun run server/main.ts after building web/dist, or PLANNER_SERVER_CMD).
 import {JSDOM} from 'jsdom';
-import {startServer, fields, instrument, settle, saved} from './lib.mjs';
+import {startServer, fields, instrument, settle, saved, until} from './lib.mjs';
 
 let server, origin;
 const MO = 'mo@demo.example', PAT = 'pat@demo.example', SAM = 'sam@demo.example', NIA = 'new@demo.example';
@@ -370,17 +370,23 @@ try {
   // the OOO tab's note: Mo adds a free working day in this sprint
   const spr = cur.sprint, busy = (await api(MO, 'GET', `ooo?from=${spr.start}&to=${spr.end}`)).ooo.filter(o => o.person_id === ids[MO]);
   const hols = new Set((await api(MO, 'GET', 'holidays?year=' + spr.start.slice(0, 4))).holidays.map(h => h.date));
-  const free = [...Array(14).keys()].map(k => new Date(Date.parse(spr.start + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10))
-    .find(x => x <= spr.end && x >= today && new Date(x + 'T00:00:00Z').getUTCDay() % 6 && !hols.has(x) && !busy.some(o => o.start <= x && o.end >= x));
+  // A free working day in the next sprint, which earlier steps leave alone, so its capacity has room to move whatever
+  // day of the week this runs.
+  const later = (await api(MO, 'GET', 'sprints')).sprints.filter(x => x.start > today), lastEnd = later.at(-1)?.end ?? spr.end;
+  const taken = (await api(MO, 'GET', `ooo?from=${today}&to=${lastEnd}`)).ooo.filter(o => o.person_id === ids[MO]);
+  for (const y of new Set([today.slice(0, 4), lastEnd.slice(0, 4)])) for (const h of (await api(MO, 'GET', 'holidays?year=' + y)).holidays) hols.add(h.date);
+  const free = [...Array(60).keys()].map(k => new Date(Date.parse(today + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10))
+    .find(x => later.some(z => z.start <= x && z.end >= x) && new Date(x + 'T00:00:00Z').getUTCDay() % 6 && !hols.has(x) && !taken.some(o => o.start <= x && o.end >= x) && !busy.some(o => o.start <= x && o.end >= x));
+  const inSpr = later.find(z => z.start <= free && z.end >= free);
   $('#cal-tab-ooo').click(); await settle();
-  $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), free); A.commit($('#ooo-end'), free); $('#ooo-save').click(); await saved();
+  $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), free); A.commit($('#ooo-end'), free); await settle(); $('#ooo-save').click(); await until(() => !$('#ooo-dlg') && $('#ooo-capnote'), 'the capacity note');
   const note = $('#ooo-capnote')?.textContent ?? '';
-  ok(note.startsWith(`This reduces your ${spr.name} capacity from `) && note.endsWith(' SP.'), 'adding OOO in a planned sprint says what it does to capacity: ' + note);
+  ok(note.startsWith(`This reduces your ${inSpr.name} capacity from `) && note.endsWith(' SP.'), 'adding OOO in a planned sprint says what it does to capacity: ' + note);
   // Part-day OOO isn't a day off (#207): turning that day into OOO for an hour gives the SP back.
   {const [, from, to] = note.match(/from ([\d.]+) to ([\d.]+) SP/);
     $('#cal-today').click(); await settle(); if (!$(`#ooo-grid thead th[data-date="${free}"]`)) {$('#cal-next').click(); await settle()}
     A.blockOn(ids[MO], free).click(); await settle(); $('#ooo-one [data-type=ooo]').click(); await settle(); $('#ooo-save').click(); await saved();
-    ok($('#ooo-capnote')?.textContent === `This raises your ${spr.name} capacity from ${to} to ${from} SP.` && A.blockOn(ids[MO], free)?.querySelector('.tt-seg.ooo'), 'turning it into part-day OOO raises capacity back: ' + $('#ooo-capnote')?.textContent);
+    ok($('#ooo-capnote')?.textContent === `This raises your ${inSpr.name} capacity from ${to} to ${from} SP.` && A.blockOn(ids[MO], free)?.querySelector('.tt-seg.ooo'), 'turning it into part-day OOO raises capacity back: ' + $('#ooo-capnote')?.textContent);
     A.blockOn(ids[MO], free).click(); await settle(); $('#ooo-one [data-type=pto]').click(); await settle(); $('#ooo-save').click(); await saved()}
   $('#cal-tab-cap').click(); await settle();
   await D.refresh();

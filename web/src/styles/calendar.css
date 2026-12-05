@@ -268,3 +268,4 @@
   .om-dows span{padding:var(--s2) var(--s1)}
   .om-bar .tt-seg{padding:0 var(--s1)}
 }
+.tt-seg.none{border:1px dashed var(--line);color:var(--mute)}
