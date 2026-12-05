@@ -1254,7 +1254,7 @@ try {
     ok(w.localStorage.getItem('planner.tags') === (t0 ? '' : '1') && $('#tags').getAttribute('aria-checked') === String(!t0), 'Settings > Show link tags is the same preference as View > Link tags');
     key('Escape'); await settle(); $('#app-set').click(); await settle(); $('#ap-tags').click(); await settle()}
   {const pn = k => $('#ap-' + k), secs = () => $$('#apd section[data-apsec]').map(s => s.dataset.apsec).join();
-    ok(secs() === 'gen,map,cur,plans,int' && $$('#apd .apsec-sc').map(e => e.textContent).join() === 'This browser,This browser,Everyone on this plan,This server,This server', 'Settings is one column of sections, each saying whose settings they are');
+    ok(secs() === 'gen,map,plans,int' && $$('#apd .apsec-sc').map(e => e.textContent).join() === 'This browser,This browser,This server,This server' && $$('#apd .setp-idx [data-api]').map(b => b.dataset.api).join() === 'gen,map,plans,int', 'Settings is one column of sections, each saying whose settings they are');
     ok(!pn('people') && !pn('mod') && !$('#no-team') && !$('#plans-mine') && !$('#c-team'), 'without a sign-in there is no Modules or People & teams section, team note or plan team');
     ok(!$('#cal-btn') && !$('#calendar'), 'without a sign-in there is no Calendar button or Calendar');
     ok(pn('map').contains($('#ap-tags')) && pn('map').contains($('#ap-lay')) && pn('plans').contains($('#ap-backup')) && pn('plans').contains($('#ap-sample')), 'Map holds link tags and Reset sizes; Plans and storage holds backup and the sample plan');
@@ -1267,8 +1267,8 @@ try {
     ok(!$('#apd') && $('#views') && w.location.hash === '', 'Back leaves Settings for the plan');
     w.location.hash = '#settings/plans'; await until(() => $('#apd'), 'a #settings/plans link to open Settings');
     ok(d.activeElement === $('#ap-h-plans'), 'a link to #settings/plans opens Settings at that section');
-    $('#ap-plan').click(); await until(() => !$('#apd') && isOpen(), 'This plan > Open to show Plan settings');
-    ok($('#dr #c-ids') && w.location.hash === '', 'This plan > Open leaves Settings for Plan settings in the side panel');
+    $('#ap-plan').click(); await until(() => !$('#apd') && isOpen(), 'General > Plan settings > Open to show Plan settings');
+    ok($('#dr #c-ids') && w.location.hash === '', 'Plan settings > Open leaves Settings for Plan settings in the side panel');
     $('#dr [data-act=close]').click(); await settle(); $('#app-set').click(); await settle()}
   {const f = $('#ap-me');
     setv(f, 'Smoke tester'); await settle();
@@ -1283,6 +1283,7 @@ try {
   pclick($('#tal')); await settle(); $('#app-set').click(); await settle();
   $('#apd [data-thm=system]').click(); key('Escape'); await settle();
   ok(!$('#apd') && !$('#dr').classList.contains('open'), 'Esc leaves the Settings page and opens no side panel');
+  ok(d.activeElement === $('#app-set'), 'leaving Settings hands focus back to the sidebar\'s Settings button');
   $('#acct-btn').click(); await settle(); pclick($('#grid .b')); await settle();
   ok(!$('#acct') && isOpen(), 'opening an item closes the account menu');
   $('#dr [data-act=close]').click(); await settle();
@@ -1341,6 +1342,12 @@ try {
     ok(!$('#apd'), 'Back again leaves Settings and drops the edits');
     $('#app-set').click(); await settle();
     ok(card().querySelector('[data-ik=allow]').value === '' && !card().hasAttribute('data-dirty'), 'opening Settings again starts from the server\'s values');
+    {const f = card().querySelector('[data-ik=allow]'); f.value = 'AGAIN'; f.dispatchEvent(new w.Event('input', {bubbles: true})); await settle()}
+    $('#plans [data-plan]').click(); await settle();
+    ok($('#apd') && /Not saved/.test(card().textContent) && w.location.hash === '#settings', 'picking a plan in the sidebar with unsaved card edits holds Settings too');
+    w.history.back(); await until(() => !$('#apd'), 'Back to leave Settings after the hold');
+    ok(!$('#apd') && $('#views'), 'the browser\'s Back after the hold leaves and drops the edits');
+    $('#app-set').click(); await settle();
     $('#ap-x').click(); await settle()}
   // Plan settings > Live sync links a plan (smoke.mjs 960-968)
   {await planSet(); await settle();

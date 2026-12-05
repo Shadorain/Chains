@@ -127,11 +127,27 @@
 .setp-ttl{margin:0;font-size:var(--t-lg);font-weight:var(--w-bold)}
 .setp-ttl:focus{outline:0}
 .setp-col{width:min(var(--set-col),100%);margin:0 auto;padding:var(--s6) var(--s6) var(--s7)}
+.setp-col[hidden]{display:none}
+/* The section index sits in the left margin from 1200px, sticky under the app bar; narrower screens leave it out. */
+.setp-idx{display:none}
+@media (min-width:1200px){
+ .setp-wrap{display:grid;grid-template-columns:minmax(0,1fr) var(--set-col) minmax(0,1fr)}
+ .setp-wrap>.setp-col{grid-column:2;width:auto}
+ .setp-idx{display:flex;flex-direction:column;gap:1px;position:sticky;top:calc(var(--ab,0px) + var(--s6));align-self:start;justify-self:end;width:var(--set-idx);margin-top:var(--s6);padding-right:var(--s5)}
+ .setp-idx>.rli{grid-template-columns:minmax(0,1fr) auto;color:var(--mute);background:none;border:0;text-align:left;cursor:pointer}
+ .setp-idx>.rli:hover{background:var(--hover);color:var(--ink)}
+ .setp-idx>.rli.on{background:var(--accent-soft);color:var(--accent);box-shadow:var(--sel-bar)}
+}
+.apsec-help{margin:0 0 var(--s3)}
+.apsec-hd .aphelp-b{width:var(--ctl-xs);min-height:var(--ctl-xs);font-size:var(--ico-sm)}
+.apsec-hd h3{flex:0 1 auto}
+.apsec-hd .apsec-sc{margin-left:auto}
+.apmod .aprow{grid-template-columns:minmax(0,1fr) auto}
 .apsec{padding:var(--s6) 0;scroll-margin-top:calc(var(--ab,0px) + var(--s4))}
 .apsec+.apsec{border-top:1px solid var(--line)}
 .apsec:first-child{padding-top:0}
-.apsec-hd{display:flex;align-items:baseline;gap:var(--s4);margin-bottom:var(--s3)}
-.apsec-hd h3{flex:1;margin:0;font-size:var(--t-lg)}
+.apsec-hd{display:flex;align-items:center;gap:var(--s2);margin-bottom:var(--s3)}
+.apsec-hd h3{margin:0;font-size:var(--t-lg)}
 .apsec-hd h3:focus{outline:0}
 .apsec-sc{font-size:var(--t-xs);color:var(--mute)}
 .apsec h4.pt-h:first-child{margin-top:0}

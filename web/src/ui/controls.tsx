@@ -36,13 +36,14 @@ export function CheckRow({ cls, inner, ...box }: { cls: string; inner: ReactNode
   return <label className={cls}><Checkbox {...box} />{inner}</label>;
 }
 
-/** A Settings row (#250): a short label, its control, and any longer help behind an info toggle under them. */
-export function SetRow({ label, htmlFor, labelId, help, children, ...data }: { label: string; htmlFor?: string; labelId?: string; help?: ReactNode; children: ReactNode } & Data) {
-  const [open, setOpen] = useState(false), hid = useId();
+/** A Settings row (#250): a short label, its control, and any longer help behind an info toggle under them. children
+ *  may be a function of the label's id, for a control whose own words need the label to make sense ("Reset"). */
+export function SetRow({ label, htmlFor, labelId, help, children, ...data }: { label: string; htmlFor?: string; labelId?: string; help?: ReactNode; children: ReactNode | ((labelId: string) => ReactNode) } & Data) {
+  const [open, setOpen] = useState(false), hid = useId(), own = useId(), lid = labelId ?? own;
   return <div className="aprow" {...data}>
-    <div className="aprow-l">{htmlFor ? <label htmlFor={htmlFor} id={labelId}>{label}</label> : <span id={labelId}>{label}</span>}
+    <div className="aprow-l">{htmlFor ? <label htmlFor={htmlFor} id={lid}>{label}</label> : <span id={lid}>{label}</span>}
       {help ? <IconButton icon="info" className="sm aphelp-b" label={'About ' + label.toLowerCase()} tip="What this does" aria-expanded={open} aria-controls={hid} onClick={() => setOpen(o => !o)} /> : null}</div>
-    <div className="aprow-c">{children}</div>
+    <div className="aprow-c">{typeof children === 'function' ? children(lid) : children}</div>
     {help ? <p className="hint aphelp" id={hid} hidden={!open}>{help}</p> : null}
   </div>;
 }

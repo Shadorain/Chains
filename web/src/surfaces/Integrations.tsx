@@ -180,7 +180,6 @@ export function Integrations({ api: a }: { api: IntApi }) {
   else {
     const locked = g.admin && !g.admin_ok;
     body = <>{g.admin ? <Lock locked={locked} a={a} /> : null}
-      <p className="hint">The server makes every call to the trackers and keeps the tokens. Each tracker starts as read only, and one that is turned off is never contacted.</p>
       {g.items.map(p => <Card key={p.kind + ':' + (a.gen[p.kind] || 0)} p={p} locked={locked} a={a} />)}</>;
   }
   return <div id="ap-intb">{body}</div>;

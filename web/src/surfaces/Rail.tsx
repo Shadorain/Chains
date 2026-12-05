@@ -14,14 +14,14 @@ import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
 import { Conn, MeHint, NameInput, ThemeSeg } from './shared';
 import { Tip } from '../ui/Tip';
-import { closeSettings, useSettingsRoute } from '../state/route';
+import { leaveSettings, useSettingsRoute } from '../state/route';
 import { moduleOn, people } from '../state/team';
 import { NO_TEAM } from './People';
 import { CalendarButton } from './Calendar';
 
 /** The Calendar button, behind a sign-in only (#103) and while its module is on (#181). */
 function CalendarEntry() {
-  const calOn = moduleOn(people.use(), 'calendar'), on = useStore(s => s.v.calendar);
+  const calOn = moduleOn(people.use(), 'calendar'), cal = useStore(s => s.v.calendar), setOn = useSettingsRoute() !== null, on = cal && !setOn;
   return calOn ? <CalendarButton on={on} /> : null;
 }
 
@@ -53,10 +53,10 @@ function Plans() {
   const qv = q.trim().toLowerCase(), all = showArch ? arch : plans, list = all.filter(p => !qv || String(p.name).toLowerCase().includes(qv));
   // Behind a sign-in, the plans of your own team come first, under their own heading (#102).
   const mine = myTeam === null || showArch ? [] : list.filter(p => p.team === myTeam), rest = mine.length ? list.filter(p => p.team !== myTeam) : list;
-  const pick = (id: string) => { closeSettings(); if (!cur || id !== cur.id) void openPlan(id); else setView({ railOpen: false, calendar: false }) };
+  const pick = (id: string) => { if (!leaveSettings()) return; if (!cur || id !== cur.id) void openPlan(id); else setView({ railOpen: false, calendar: false }) };
   const archL = showArch ? 'Back to plans' : 'Show archived plans';
   const row = (p: PlanMeta) => <RailRow key={p.id} on={!!cur && p.id === cur.id && !calOn && !setOn} data-plan={p.id} role="button" tabIndex={0} tip={p.name} dot="pdot" name={p.name || 'Untitled plan'} trail={ago(p.updated)}
-    onClick={() => pick(p.id)} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openPlan(p.id) } }}
+    onClick={() => pick(p.id)} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); pick(p.id) } }}
     extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); void restorePlan(p.id) }}>Restore</button> : null} />;
   return <>
     <label className="rqw"><Ico n="search" /><input id="plan-q" className="rq" type="search" placeholder="Search plans" aria-label="Search plans" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} /></label>
@@ -72,11 +72,11 @@ function Plans() {
 
 function Releases() {
   const { C } = useStore(s => s.plan), view = useStore(s => s.v.view), relPage = useStore(s => s.v.relPage);
-  const on = (id: string | null) => view === 'rel' && relPage === id;
+  const setOn = useSettingsRoute() !== null, on = (id: string | null) => !setOn && view === 'rel' && relPage === id;
   return <RailSec id="rail-rel" ls={K.relRail} summary={<><span>Releases</span><span id="rail-rel-n">{C.rel.length}</span></>}>
     <nav className="rail-rel-l" id="rail-rel-l" aria-label="Releases in this plan">
-      <RailButton on={on(null)} data-rp="" name="All releases" onClick={() => openRel(null)} />
-      {C.rel.map(x => <RailButton key={x.r.id} on={on(x.r.id)} data-rp={x.r.id} tip={x.r.name + (x.od ? ', overdue' : x.rk ? ', at risk' : '')} dot={`rail-rel-d ${x.r.status}${x.od || x.rk ? ' bad' : ''}`} name={x.r.name || 'Untitled release'} trail={`${x.done}/${x.ts.length}`} onClick={() => openRel(x.r.id)} />)}
+      <RailButton on={on(null)} data-rp="" name="All releases" onClick={() => { if (leaveSettings()) openRel(null) }} />
+      {C.rel.map(x => <RailButton key={x.r.id} on={on(x.r.id)} data-rp={x.r.id} tip={x.r.name + (x.od ? ', overdue' : x.rk ? ', at risk' : '')} dot={`rail-rel-d ${x.r.status}${x.od || x.rk ? ' bad' : ''}`} name={x.r.name || 'Untitled release'} trail={`${x.done}/${x.ts.length}`} onClick={() => { if (leaveSettings()) openRel(x.r.id) }} />)}
     </nav>
   </RailSec>;
 }
@@ -116,15 +116,15 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
   return <aside className="rail" id="rail" aria-label="Plans, releases and settings">
     <div className="brand"><svg className="logo" viewBox="0 0 48 48" aria-hidden="true"><rect width="48" height="48" rx="12" style={{ fill: 'var(--logo)' }} /><g style={{ fill: 'var(--on-solid)' }}><rect x="10" y="10" width="7" height="7" rx="1" /><rect x="10" y="31" width="7" height="7" rx="1" /><rect x="29" y="10" width="6" height="28" rx="1" /></g><path d="M13.5 13.5L30 24L13.5 34.5" fill="none" style={{ stroke: 'var(--on-solid)' }} strokeWidth="3.5" /><path d="M32 18.5L37.5 24L32 29.5L26.5 24Z" style={{ fill: 'var(--on-solid)', stroke: 'var(--logo)' }} strokeWidth="2" /></svg><h1>Relyk Chains</h1></div>
     <div className="rail-acts">
-      <button className="btn pri" id="new-plan" onClick={async () => { await newPlan(blank(), 'Untitled plan'); const t = document.getElementById('ttl') as HTMLInputElement | null; t?.focus(); t?.select() }}><Ico n="plus" />New plan</button>
-      <Tip tip="Import a CSV, Excel or plan file"><button className="btn" id="imp-file" onClick={() => { setView({ railOpen: false }); openImport() }}><Ico n="upload" />Import</button></Tip>
+      <button className="btn pri" id="new-plan" onClick={async () => { if (!leaveSettings()) return; await newPlan(blank(), 'Untitled plan'); const t = document.getElementById('ttl') as HTMLInputElement | null; t?.focus(); t?.select() }}><Ico n="plus" />New plan</button>
+      <Tip tip="Import a CSV, Excel or plan file"><button className="btn" id="imp-file" onClick={() => { if (!leaveSettings()) return; setView({ railOpen: false }); openImport() }}><Ico n="upload" />Import</button></Tip>
     </div>
     <Plans />
     <Releases />
     {/* Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. */}
     <NoTeam />
     {/* The Calendar button leaves Settings, even when the Calendar is what Settings was opened from. */}
-    <div className="rail-ft" onClickCapture={e => { if ((e.target as Element).closest('#cal-btn')) closeSettings() }}>
+    <div className="rail-ft" onClickCapture={e => { if ((e.target as Element).closest('#cal-btn') && !leaveSettings()) { e.stopPropagation(); e.preventDefault() } }}>
       <DemoSwitch />
       <CalendarEntry />
       <Account openSettings={openSettings} />
