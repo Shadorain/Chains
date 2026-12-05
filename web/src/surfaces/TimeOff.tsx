@@ -15,6 +15,7 @@ import { DialogShell } from '../ui/Dialog';
 import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { MON, pl } from '../model/core';
+import { Tip } from '../ui/Tip';
 
 const h1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 const d1 = (n: number, hpd: number) => `${(Math.round(n / hpd * 10) / 10).toFixed(1)} d`;
@@ -45,14 +46,15 @@ export function TimeOff() {
       <IconButton icon="chev-right" className="quiet" id="to-next" label="Next year" onClick={() => toYear.set(data.year + 1)} />
       <span className="to-pays" id="to-pays">{`${data.paydays.done} of ${data.paydays.total} pay days so far${data.paydays.next ? ' · next ' + md(data.paydays.next) : ''}`}</span>
       <span className="grow"></span>
-      {data.can_edit ? <button className="btn" id="to-settings" onClick={() => setDlg({ k: 'settings' })}><Ico n="gear" />PTO settings…</button> : null}
-      <button className="btn" id="to-csv" onClick={() => download(data)}><Ico n="download" />Download CSV</button>
+      {data.can_edit ? <Tip tip="PTO settings: rates, starting balances, carryover"><button className="btn to-hbtn" id="to-settings" aria-label="PTO settings" onClick={() => setDlg({ k: 'settings' })}><Ico n="settings" /><span className="bl">Settings</span></button></Tip> : null}
+      <Tip tip="Download the table and ledgers as CSV"><button className="btn to-hbtn" id="to-csv" aria-label="Download CSV" onClick={() => download(data)}><Ico n="download" /><span className="bl">CSV</span></button></Tip>
       {teams.length > 1 ? <Select id="to-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
     </div>
     {data.banner ? <div className="ooo-capnote to-banner" role="status" id="to-banner"><Ico n="info" />
       <span>{`Year end in ${pl(data.banner.days_left, 'day')}: `}<b>{pl(data.banner.people, 'person', 'people')}</b>{` ${data.banner.people === 1 ? 'is' : 'are'} projected over ${data.settings.carry} h and will have `}<b>{`${h1(data.banner.payout)} h`}</b>{' paid out on Dec 31. Booking PTO before then lowers the payout.'}</span>
     </div> : null}
+    <Summary data={data} />
     <div className="to-scroll">
       <table className="to-t" id="to-table" aria-label={`Time off ${data.year}`}>
         <thead>
@@ -91,13 +93,39 @@ export function TimeOff() {
       </table>
     </div>
     <div className="to-panels">
-      {row ? <Ledger row={row} data={data} onAdjust={k => setDlg({ k, row })} /> : <p className="hint" id="to-hint">Click a person to see their ledger.</p>}
+      {row ? <Ledger row={row} data={data} onAdjust={k => setDlg({ k, row })} /> : <div className="to-empty" id="to-hint"><Ico n="user" /><p><b>Pick a person</b><span>Click a name in the table to see their PTO ledger and year end.</span></p></div>}
       {row ? <YearEnd row={row} data={data} /> : null}
     </div>
     <p className="hint to-legend"><b>Accrued</b>: pay days so far this year × the person&apos;s rate. <b>Taken</b>: PTO days up to today × {hpd} h. <b>Booked</b>: PTO on the calendar after today. <b>Projected Dec 31</b>: balance now + pay days still to come − booked. <b>Paid out</b>: anything over {data.settings.carry} h on Dec 31; <b>Carries to {data.year + 1}</b> is the rest. Orange: below zero (a warning only).{data.year < thisYear ? ' A past year reads at Dec 31.' : ''}</p>
     {dlg?.k === 'settings' ? <Settings data={data} team={pick.team === undefined ? data.team_id : pick.team} onClose={() => setDlg(null)} />
       : dlg ? <LedgerDialog kind={dlg.k} row={dlg.row} today={data.today} year={data.year} onClose={() => setDlg(null)} /> : null}
   </section>;
+}
+
+/** The cards above the table: PTO balance now and on Dec 31, the payout coming at year end, and Holiday bank use. */
+function Summary({ data }: { data: Data }) {
+  const rs = data.rows.filter(r => r.tracked), one = data.rows.length === 1;
+  const sum = (f: (r: TimeOffRow) => number, xs: readonly TimeOffRow[] = rs) => xs.reduce((a, r) => a + f(r), 0);
+  const paid = rs.filter(r => r.payout > 0), short = rs.filter(r => r.balance < 0 || r.projected < 0).length, out = data.rows.filter(r => r.holiday.left <= 0).length;
+  const used = sum(r => r.holiday.used, data.rows), size = sum(r => r.holiday.size, data.rows);
+  return <div className="to-cards" id="to-cards">
+    <div className="to-card" data-card="balance"><Ico n="clock" /><div>
+      <span className="to-ck">{one ? 'PTO balance' : 'Team PTO balance'}</span>
+      <b>{rs.length ? `${h1(sum(r => r.balance))} h` : '—'}</b>
+      <span className="to-cs">{rs.length ? `${h1(sum(r => r.projected))} h projected Dec 31` : 'Not tracked this year'}{short ? <span className="to-short">{`${short} short`}</span> : null}</span>
+    </div></div>
+    <div className={'to-card' + (paid.length ? ' pay' : '')} data-card="payout"><Ico n="download" /><div>
+      <span className="to-ck">Year-end payout</span>
+      <b>{paid.length ? `${h1(sum(r => r.payout))} h` : 'None'}</b>
+      <span className="to-cs">{paid.length ? `${pl(paid.length, 'person', 'people')} over ${data.settings.carry} h · Dec 31` : `Nobody over ${data.settings.carry} h`}</span>
+    </div></div>
+    <div className="to-card" data-card="holiday"><Ico n="calendar" /><div>
+      <span className="to-ck">Holiday bank</span>
+      <b>{`${used} / ${size}`}</b>
+      <span className="to-cs">{`days used${out ? ` · ${pl(out, 'person', 'people')} with none left` : ''}`}</span>
+      <span className="to-meter" aria-hidden="true"><i style={{ width: `${size ? Math.min(100, used / size * 100) : 0}%` }}></i></span>
+    </div></div>
+  </div>;
 }
 
 function Ledger({ row, data, onAdjust }: { row: TimeOffRow; data: Data; onAdjust: (k: 'adjust' | 'set') => void }) {
@@ -117,9 +145,12 @@ function Ledger({ row, data, onAdjust }: { row: TimeOffRow; data: Data; onAdjust
       })}</tbody>
     </table>
     <div className="to-hbline" id="to-hb">
-      <p>{`Holiday bank: ${hb.used} of ${hb.size} used, ${hb.left} left (${hb.federal_used} federal, ${hb.other_used} Holiday on other days).`}</p>
-      <p data-hb="taken">{`Federal taken: ${hb.federal.filter(f => !f.worked).map(f => `${md(f.date)} ${f.name}`).join(', ') || 'none'}.`}</p>
-      <p data-hb="worked">{`Federal worked: ${hb.federal.filter(f => f.worked).map(f => `${md(f.date)} ${f.name}`).join(', ') || 'none'}.`}</p>
+      <p className="to-hbsum"><b>Holiday bank</b><span className="to-chip">{`${hb.used} of ${hb.size} used`}</span><span className={'to-chip' + (hb.left <= 0 ? ' neg' : '')}>{`${hb.left} left`}</span>
+        <span className="muted">{`${hb.federal_used} federal · ${hb.other_used} on other days`}</span></p>
+      {(['taken', 'worked'] as const).map(k => { const fs = hb.federal.filter(f => !!f.worked === (k === 'worked')); return <div key={k} className="to-hbrow" data-hb={k}>
+        <span className="to-hbk">{k === 'taken' ? 'Federal taken' : 'Federal worked'}</span>
+        {fs.length ? <ul className="to-chips">{fs.map(f => <li key={f.date} className="to-chip">{k === 'worked' ? <Ico n="check" /> : null}{`${md(f.date)} ${f.name}`}</li>)}</ul> : <span className="muted">none</span>}
+      </div> })}
     </div>
     {row.can_edit ? <div className="btns">
       <button className="btn sm" id="to-adjust" onClick={() => onAdjust('adjust')}><Ico n="plus" />Adjustment</button>
