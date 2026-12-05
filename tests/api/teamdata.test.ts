@@ -65,7 +65,7 @@ describe("TeamDataTest", () => {
       expect(td.floating_default).toBe(2);
       expect(td.ooo.filter((o: Json) => o.login === MO && o.days?.[0]?.type === "holiday").map((o: Json) => [o.start, o.days])).toEqual([["2027-03-02", [{ day: "2027-03-02", type: "holiday" }, { day: "2027-03-03", type: "holiday" }]]]);
       expect([td.sprints.length, td.capacity.length, td.holidays.length]).toEqual([10, 40, 1]);
-      expect(td.holiday_worked).toEqual([{ login: MO, day: "2027-07-05", by_login: MO, ts: expect.any(Number) }]);
+      expect([td.holiday_worked, td.holiday_banking]).toEqual([[{ login: MO, day: "2027-07-05", by_login: MO, ts: expect.any(Number) }], "any"]);
       expect(td.ooo.length).toBeGreaterThan(3);
     },
 
@@ -133,6 +133,13 @@ describe("TeamDataTest", () => {
       const mine = (await ok(onFresh(MO, "GET", `/api/ooo?from=${w.day.slice(0, 4)}-01-01&to=${w.day.slice(0, 4)}-01-01&year=${w.day.slice(0, 4)}`))).bank.people[0].federal.find((h: Json) => h.date === w.day);
       expect(mine.worked.at).toBeCloseTo(w.ts, 3);
       expect(mine.worked.by.startsWith("Mo")).toBe(true);
+      // Holiday banking (#222) comes back; a file from before it leaves the rule here as it is.
+      const bk = async () => (await ok(onFresh(ROOT, "GET", "/api/ooo?from=2030-01-01&to=2030-01-01"))).bank.banking;
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { holiday_banking: "after" } }));
+      expect(await bk()).toBe("after");
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { floating_default: was } }));
+      expect(await bk()).toBe("after");
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { holiday_banking: "any" } }));
     },
 
     async test_3b_kept_flags_follow_the_file() {

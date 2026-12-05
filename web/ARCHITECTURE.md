@@ -21,7 +21,8 @@ web/
       links.ts          poly, route, fanOut, laneOut, xings, tagAt (shapes frozen: decision 9)
       export.ts         exportText, csv, jiraCsv, csvQ
       items.ts          item actions as plan edits: move, gates, delete, place (actions.js)
-      import.ts         CSV/xlsx/Jira parsing, column mapping, re-import matching (import.js)
+      import.ts         CSV/xlsx/Jira parsing, column mapping, re-import matching (import.js), picked rows (#186)
+      importPick.ts     Import's preview: the file's rows as a tree of the items they make, and the tick rules
       sync.ts           Live sync's pull apply and gone list (sync.js syncApply)
       velocity.ts       the velocity section's numbers from sprint totals: last-3 average, the chart's scale
     state/

@@ -90,6 +90,8 @@
  --fl-num:light-dark(var(--mute),var(--ink));
  --cal-who:180px;--cal-who-sm:120px;--cal-day:30px;
  --cap-num:136px;--cap-min:720px;--cap-flag:300px;
+ /* Import's preview (#186): the most its table grows before it scrolls, and the indent of each level of the tree. */
+ --imp-h:440px;--imp-ind:20px;
  /* Velocity bars are chart marks: step 9 (Grass 10 in light) for 3:1 on the page in both themes (#158). */
  --vel-w:720px;--vel-min:520px;--vel-planned:var(--slate-9);--vel-avail:var(--indigo-9);--vel-done:light-dark(var(--grass-10),var(--grass-9));
  --shade:light-dark(rgb(0 0 0/.5),#000);--scrim:light-dark(rgb(0 0 0/.4),rgb(0 0 0/.6));
@@ -136,9 +138,11 @@
     Inside a view (.board, .ganttv, .gridv isolate their own stack) and inside one component, plain 1-8 order the
     layers locally and never meet this scale. */
  --z-toolbar:15;--z-appbar:16;--z-panel:22;--z-panel-aux:23;--z-rail:30;--z-scrim:44;--z-drawer:45;--z-menu:47;--z-dlg:50;--z-menu-dlg:52;--z-tip:55;--z-toast:60;
- /* Glyphs CSS draws: --chk, the sprite's check as a mask (painted in any colour); --chev, the sprite's chev-down as a
-    select's background in the --mute of the theme in use (a background image can't take currentColor). */
+ /* Glyphs CSS draws: --chk, the sprite's check as a mask (painted in any colour), --dash the same for a partly ticked
+    box; --chev, the sprite's chev-down as a select's background in the --mute of the theme in use (a background image
+    can't take currentColor). */
  --chk:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E");
+ --dash:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round'%3E%3Cpath d='M6 12h12'/%3E%3C/svg%3E");
  --chev-l:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%2360646c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
  --chev-d:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23b0b4ba' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
  --chev:var(--chev-l)}

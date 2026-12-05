@@ -5,7 +5,7 @@
 // panel is the Month view's, with the same hide/show and type choices, and counts days off in the year.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { dayNum, holidays, isoDay, weekday } from '../../../shared/dates';
-import { daysOff } from '../../../shared/timeoff';
+import { dayWeight, offCount } from '../../../shared/timeoff';
 import { DOW, MON, MONTHS } from '../model/core';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { calPick, type CalData } from '../state/ooo';
@@ -19,14 +19,14 @@ export function OooYear({ data, year, meId }: { data: CalData; year: number; meI
   const hol = new Map(show.hol ? holidays(year, ov).map(h => [h.date, h.name]) : []);
   const byId = new Map(data.people.map(p => [p.id, p])), seen = data.people.filter(p => !hidden.includes(p.id)).length;
   // Who is out each day, with that day's type, for the people and types shown.
-  const out = new Map<string, { name: string; type: keyof typeof TYPE_NAME }[]>();
+  const out = new Map<string, { name: string; type: keyof typeof TYPE_NAME; w: number }[]>();
   for (const o of data.ooo) {
     const p = byId.get(o.person_id);
     if (!p || hidden.includes(p.id)) continue;
-    for (const d of o.days) if (show[d.type] && d.day.startsWith(String(year))) (out.get(d.day) ?? out.set(d.day, []).get(d.day)!).push({ name: p.name, type: d.type });
+    for (const d of o.days) if (show[d.type] && d.day.startsWith(String(year))) (out.get(d.day) ?? out.set(d.day, []).get(d.day)!).push({ name: p.name, type: d.type, w: dayWeight(d) });
   }
   const y0 = `${year}-01-01`, y1 = `${year}-12-31`;
-  const daysOut = (pid: number) => data.ooo.filter(o => o.person_id === pid).reduce((n, o) => n + daysOff(o.days).filter(d => d.day >= y0 && d.day <= y1).length, 0);
+  const daysOut = (pid: number) => data.ooo.filter(o => o.person_id === pid).reduce((n, o) => n + offCount(o.days.filter(d => d.day >= y0 && d.day <= y1)), 0);
   // One change, so the calendar loads once, for Month.
   const go = (d: string) => { focusDay.d = d; calPick.set({ ...calPick.get(), month: d.slice(0, 7), week: '', view: 'month' }) };
   // Roving focus: one day is in the tab order (today, else Jan 1); arrows move by day and week, Home and End to the
@@ -71,12 +71,13 @@ export function OooYear({ data, year, meId }: { data: CalData; year: number; meI
 
   function day(n: number, col?: number) {
     const d = isoDay(n), name = hol.get(d), who = out.get(d) ?? [];
-    const full = who.filter(w => w.type !== 'ooo').length, part = who.length - full, score = seen ? (full + part / 2) / seen : 0;
-    // Four steps of the tint; any day with someone off fully gets at least the first.
+    // Weighted (#202): a half-day PTO counts half; part-day OOO counts half too, for the tint only.
+    const full = who.reduce((k, w) => k + w.w, 0), part = who.filter(w => w.type === 'ooo').length, score = seen ? (full + part / 2) / seen : 0;
+    // Four steps of the tint; any day with time off (a half day too) gets at least the first.
     const lvl = full ? Math.min(4, Math.max(1, Math.ceil(score * 4))) : 0;
     const cls = ['oy-d', weekday(n) > 4 && 'wk', name && 'hol', d === data.today && 'tdy', lvl ? 'l' + lvl : part ? 'part' : ''].filter(Boolean).join(' ');
     const date = `${DOW[weekday(n)]}, ${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}`;
-    const list = who.map(w => `${w.name} (${w.type === 'ooo' ? 'OOO, part day' : TYPE_NAME[w.type]})`).join(', ');
+    const list = who.map(w => `${w.name} (${w.type === 'ooo' ? 'OOO, part day' : w.w < 1 ? 'half-day PTO' : TYPE_NAME[w.type]})`).join(', ');
     const tip = [name, who.length ? `Out: ${list}` : ''].filter(Boolean).join('. ');
     return <button key={d} className={cls} data-date={d} data-out={who.length || undefined} style={col ? { gridColumnStart: col } : undefined} data-tip={tip || undefined} tabIndex={d === at ? 0 : -1}
       aria-label={`${date}${d === data.today ? ', today' : ''}${name ? ', ' + name : ''}${who.length ? `, out: ${list}` : ', nobody out'}. Open the month`}

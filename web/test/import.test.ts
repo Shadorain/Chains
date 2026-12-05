@@ -8,6 +8,7 @@ import * as core from '../src/model/core';
 import * as cm from '../src/model/compute';
 import * as ex from '../src/model/export';
 import * as im from '../src/model/import';
+import * as ip from '../src/model/importPick';
 import * as sy from '../src/model/sync';
 import type { Plan } from '../src/model/types';
 
@@ -29,8 +30,11 @@ function canon(v: unknown, ...lists: { id: string }[][]) {
   const m = new Map<string, string>(); lists.forEach((l, k) => l.forEach((x, n) => { if (!m.has(x.id)) m.set(x.id, `#${k}.${n}`) }));
   return JSON.parse(JSON.stringify(v, (_k, x) => typeof x === 'string' && m.has(x) ? m.get(x) : x));
 }
-const src = (rows: string[][], objName: string, m?: im.FieldMap) => ({ head: rows[0]!.map(h => String(h).trim()), rows: rows.slice(1), m: m || im.guessMap(rows[0]!.map(h => String(h).trim())), objName });
-const builtOut = (b: any) => canon(b, b.items, b.rels);
+// objName is the classic import.js's; the port takes place.
+const src = (rows: string[][], objName: string, m?: im.FieldMap) => ({ head: rows[0]!.map(h => String(h).trim()), rows: rows.slice(1), m: m || im.guessMap(rows[0]!.map(h => String(h).trim())), objName, place: { feat: { name: 'Ungrouped' }, obj: { name: objName } } });
+// What the classic import.js has no counterpart for (the preview's row map, links cut by picking rows, rows placed by
+// place) is left out.
+const builtOut = (b: any) => canon({ ...b, cut: undefined, rowItem: undefined, rowDeps: undefined, loose: undefined }, b.items, b.rels);
 
 const jira = readFileSync(join(ROOT, 'tests', 'jira-export.csv'), 'utf8');
 const smp = () => core.norm(core.sample())!;
@@ -69,7 +73,7 @@ describe('import matches import.js', () => {
     expect([x.upd.length, x.add.length]).toEqual([y.upd.length, y.add.length]);
     expect(x.add.length).toBe(0);
     expect(canon(P, P.items, P.releases)).toEqual(canon(clone(Q), Q.items, Q.releases));
-    expect(im.impSummary(im.buildImport(src(rows, 'X')), S)).toMatch(new RegExp(`${S.items.length} already in this plan will be updated; 0 will be added`));
+    expect(im.impSummary(im.buildImport(src(rows, 'X')), S)).toBe(`Nothing new to add. ${S.items.length} already in this plan will be updated.`);
   });
 });
 
@@ -112,5 +116,106 @@ describe('names from a file or a tracker never touch Object.prototype', () => {
     sy.syncApply(P, { label: 'Jira', records: [r('__proto__', '__proto__', 'Epic', { assignee: 'Ann' }), r('P-2', 'Story', 'Story', { parent_key: '__proto__', release: '__proto__' })] }); clean();
     expect(P.items.length).toBe(n + 3); // the epic, the story and the "From Jira" objective holding the epic
     expect(P.items.find(i => i.name === 'Story')!.parent).toBe(P.items.find(i => i.key === '__proto__')!.id);
+  });
+});
+
+// Picking rows in Import's preview (#186): beyond classic import.js, which always imported every row.
+describe('picking rows', () => {
+  const J = () => src(im.parseCSV(jira), 'X'), all = (s: im.ImportSrc) => new Set(s.rows.map((_, i) => i));
+  const ri = (s: im.ImportSrc, key: string) => s.rows.findIndex(r => r[1] === key);
+  test('every row picked makes the same items, links and releases as no pick', () => {
+    // Under a pick the groups the import makes up only place rows (ctx), so they aren't counted as updated.
+    const noCtx = (b: im.Built) => builtOut(JSON.parse(JSON.stringify(b, (k, v: unknown) => k === 'ctx' ? undefined : v)));
+    for (const [, t] of CSVS) { const s = src(im.parseCSV(t), 'X'); expect(noCtx(im.buildImport({ ...s, pick: all(s) }))).toEqual(noCtx(im.buildImport(s))) }
+  });
+  test('a row not picked makes nothing; its links are cut once each, not counted as missing', () => {
+    const s = J(), pick = all(s); pick.delete(ri(s, 'PLAT-11'));
+    const b = im.buildImport({ ...s, pick }), whole = im.buildImport(s);
+    expect(b.items.some(i => i.key === 'PLAT-11')).toBe(false);
+    // PLAT-11 blocks PLAT-12 and PLAT-21 (the second named on both rows); PLAT-21 still blocks PLAT-30.
+    expect([whole.nl, b.nl, b.cut, b.miss]).toEqual([3, 1, 2, whole.miss]);
+    expect(im.impSummary(b, null, 1)).toMatch(/^Will import .* 1 row not selected; 2 links to or from them will be skipped\.$/);
+  });
+  test('into a new plan, the groups above a picked row are made too', () => {
+    const s = J(), P: Plan = { ...core.blank(), items: [] };
+    im.impApply(P, im.buildImport({ ...s, pick: new Set([ri(s, 'PLAT-12')]) }));
+    expect(P.items.map(i => i.key).sort()).toEqual(['INI-1', 'PLAT-10', 'PLAT-12']);
+  });
+  test('into this plan, a group not picked places a picked row without being updated', () => {
+    const s = J(), P: Plan = { ...core.blank(), items: [] }; im.impApply(P, im.buildImport(s));
+    const epic = P.items.find(i => i.key === 'PLAT-10')!; epic.owner = 'Someone else';
+    const b = im.buildImport({ ...s, pick: new Set([ri(s, 'PLAT-12')]) });
+    expect(b.counts).toEqual({ obj: 0, feat: 0, task: 1, ms: 0, ext: 0 });
+    const x = im.impApply(P, b);
+    expect([x.upd.map(([e]) => e.key), x.add.length, epic.owner]).toEqual([['PLAT-12'], 0, 'Someone else']);
+  });
+  test('impResults() says what each item would do, and changes nothing', () => {
+    const s = J(), P: Plan = { ...core.blank(), items: [] }; im.impApply(P, im.buildImport(s));
+    P.items.find(i => i.key === 'PLAT-12')!.owner = 'Someone else'; P.items.splice(P.items.findIndex(i => i.key === 'PLAT-30'), 1);
+    const before = JSON.stringify(P), b = im.buildImport(s), r = im.impResults(P, b), of = (k: string) => r.get(b.items.find(i => i.key === k)!.id)!;
+    expect([!!of('PLAT-11').e && of('PLAT-11').same, !!of('PLAT-12').e && !of('PLAT-12').same, of('PLAT-30').e]).toEqual([true, true, '']);
+    expect(JSON.stringify(P)).toBe(before);
+  });
+  test('the tree, and how ticks spread to what is under and above a row', () => {
+    const s = J(), b = im.buildImport(s), nodes = ip.impTree(b, s), at = (k: string) => nodes.findIndex(n => (n.key || n.name) === k), yes = () => true;
+    expect(nodes.map(n => `${n.depth}${n.key || n.name}`)).toEqual(['0INI-1', '1PLAT-10', '2PLAT-11', '2PLAT-12', '2PLAT-13', '0X', '1PLAT-20', '2PLAT-21', '1Ungrouped', '2PLAT-30']);
+    expect([nodes[nodes[at('PLAT-13')]!.par]!.name, nodes[at('PLAT-11')]!.done, nodes[at('PLAT-12')]!.done]).toEqual(['Account portal', true, false]);
+    let T: ip.Ticks = { on: all(s), own: new Set() };
+    const st = (k: string) => ip.tickState(nodes, T.on)[at(k)];
+    // Unticking the only task of a feature unticks the feature, unless it was ticked on purpose.
+    T = ip.setTicks(nodes, T, [at('PLAT-21')], false, yes); expect(st('PLAT-20')).toBe(0);
+    T = ip.setTicks(nodes, T, [at('PLAT-20')], true, yes, true); expect(st('PLAT-21')).toBe(2);
+    T = ip.setTicks(nodes, T, [at('PLAT-21')], false, yes); expect(st('PLAT-20')).toBe(1);
+    // A group unticks what's under it; ticking a row ticks the groups above it that need, and only them.
+    T = ip.setTicks(nodes, T, [at('PLAT-10')], false, yes); expect([st('INI-1'), st('PLAT-12')]).toEqual([0, 0]);
+    T = ip.setTicks(nodes, T, [at('PLAT-12')], true, j => j !== at('INI-1'));
+    expect([st('INI-1'), st('PLAT-10'), st('PLAT-11')]).toEqual([1, 1, 0]);
+    expect(ip.tickParents(nodes, T).on.has(ri(s, 'INI-1'))).toBe(true);
+  });
+});
+
+// Into this plan (#239): rows go under the features and objectives already there, or where the dialog says.
+describe('placing rows', () => {
+  const S0 = () => smp(), id = (S: Plan, name: string) => S.items.find(i => i.name === name)!.id, groups = (S: Plan) => S.items.filter(i => i.type === 'obj' || i.type === 'feat').length;
+  const csv = (t: string, place: im.Place, under?: Map<number, im.Under>) => { const r = im.parseCSV(t); return { head: r[0]!, rows: r.slice(1), m: im.guessMap(r[0]!), place, under } };
+  const made = { feat: { name: 'Ungrouped' }, obj: { name: 'Imported work' } };
+  test('a feature named in the file goes under the plan\'s feature of that name, whatever objective it sits in', () => {
+    const S = S0(), n = groups(S), b = im.buildImport(csv('Summary,Status,Feature\nPoller,To Do,Source connectors\nRetry,Done,source connectors\n', made));
+    expect(b.loose).toEqual({ feat: false, obj: true });
+    const x = im.impApply(S, b);
+    expect([x.add.map(i => i.name), groups(S)]).toEqual([['Poller', 'Retry'], n]);
+    expect(S.items.filter(i => i.name === 'Poller' || i.name === 'Retry').every(i => i.parent === id(S, 'Source connectors'))).toBe(true);
+  });
+  test('so does an objective named in the file, and a feature row under it', () => {
+    const S = S0(), n = groups(S), x = im.impApply(S, im.buildImport(csv('Summary,Issue Type,Objective\nNew area,Epic,Operational readiness\n', made)));
+    expect([x.add.map(i => [i.type, i.name, i.parent]), groups(S)]).toEqual([[['feat', 'New area', id(S, 'Operational readiness')]], n + 1]);
+  });
+  test('tasks with no feature go in the feature place names, or a new one in the objective it names', () => {
+    const t = 'Summary,Status\nA,To Do\nB,Done\n';
+    let S = S0(); const n = groups(S), f = id(S, 'Source connectors'), lbl = cm.recalc(S, { sel: null, selRel: null, focus: null, flt: { hide: [], compact: true }, view: 'map', relHide: null, relPage: null }).C.lbl;
+    let b = im.buildImport(csv(t, { feat: { id: f }, obj: { name: 'Unused' } }));
+    expect([b.loose, b.counts.obj, b.counts.feat]).toEqual([{ feat: true, obj: false }, 0, 0]);
+    expect(im.impSummary(b, S, 0, lbl)).toBe('Will add 2 tasks to 1.2 Source connectors. No objectives or features created.');
+    im.impApply(S, b); expect([groups(S), S.items.filter(i => i.parent === f).map(i => i.name).slice(-2)]).toEqual([n, ['A', 'B']]);
+    // Importing it again updates them.
+    expect(im.impApply(S, im.buildImport(csv(t, { feat: { id: f }, obj: { name: 'Unused' } }))).add).toEqual([]);
+    S = S0(); b = im.buildImport(csv(t, { feat: { name: 'Inbox' }, obj: { id: id(S, 'Operational readiness') } }));
+    expect(b.loose).toEqual({ feat: true, obj: true });
+    const x = im.impApply(S, b);
+    expect(x.add.map(i => [i.type, i.name])).toEqual([['feat', 'Inbox'], ['task', 'A'], ['task', 'B']]);
+    expect(S.items.find(i => i.name === 'Inbox')!.parent).toBe(id(S, 'Operational readiness'));
+  });
+  test('a row\'s picked parent wins, when it fits the row', () => {
+    const S = S0(), t = 'Summary,Issue key,Issue Type,Parent,Feature\nE,K-1,Epic,,\nA,K-2,Story,,Source connectors\nB,K-3,Story,,Source connectors\nC,K-4,Story,K-1,\n';
+    const under = new Map<number, im.Under>([[1, { id: id(S, 'Monitoring'), type: 'feat' }], [2, { row: 0 }], [3, { id: id(S, 'Monitoring'), type: 'obj' }], [0, { id: id(S, 'Operational readiness'), type: 'obj' }]]);
+    im.impApply(S, im.buildImport(csv(t, made, under)));
+    const par = (k: string) => S.items.find(i => i.id === S.items.find(i => i.key === k)!.parent)!.name;
+    // C's pick is an objective, which doesn't fit a task: it stays under its epic.
+    expect(['K-1', 'K-2', 'K-3', 'K-4'].map(par)).toEqual(['Operational readiness', 'Monitoring', 'E', 'E']);
+  });
+  test('a name on two of the plan\'s features matches neither, and says so', () => {
+    const S = S0(); S.items.push(core.mk('dup', 'feat', id(S, 'Operational readiness'), 'Source connectors'));
+    const b = im.buildImport(csv('Summary,Feature\nA,Source connectors\n', made)), r = im.impResults(S, b), g = b.items.find(i => i.type === 'feat')!;
+    expect([r.get(g.id)!.amb, r.get(g.id)!.e]).toEqual([true, '']);
   });
 });

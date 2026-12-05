@@ -121,9 +121,9 @@ describe("GroupsTest", () => {
       expect((await as(ROOT, "PATCH", `/api/people/${ids[0]}`, { role: "member" })).role).toBe("member");
       const someone = (await as(ROOT, "GET", "/api/people?filter=none&q=user2&limit=1")).people[0];
       await refused(ROOT, "PATCH", `/api/people/${someone.id}`, { team_id: teams.dp });
-      // The PM of a following team can't add anyone by hand either; names still change.
+      // The PM of a following team can't add anyone by hand either; names and capacity still change.
       const page = await as(user(8), "GET", "/api/people?filter=team&limit=50");
-      expect(page.people.find((x: Json) => x.id === ids[0]).can).toEqual(["name"]);
+      expect(page.people.find((x: Json) => x.id === ids[0]).can).toEqual(["name", "capacity"]);
       expect((await as(user(8), "GET", `/api/people?filter=none&q=${encodeURIComponent(someone.login)}&limit=5`)).people[0].can).toEqual(["name"]);
       await as(user(8), "PATCH", `/api/people/${ids[0]}`, { name: "Zero" });
     },

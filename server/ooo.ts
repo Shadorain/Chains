@@ -6,14 +6,16 @@
 // the row as it is now, and every change is logged in team_changes in the request's transaction. Only behind a
 // sign-in, like people and teams.
 import type { Database } from "bun:sqlite";
-import { dayNum, today, workdays } from "../shared/dates";
+import { dayNum, holidays, isoDay, today, workdays } from "../shared/dates";
+import { spans, workWindow } from "../shared/whosout";
 import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
-import { federal, personHolidays, workedDays } from "./holidays";
+import { federal, overrides, personHolidays, teamHolidays, workedDays } from "./holidays";
 import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
-import { bank, defaultAllowance, overBank } from "./bank";
+import { bank, banking, defaultAllowance, overBank } from "./bank";
+import { halfDays } from "./modules";
 import { badDays, cleanDays, entryDays, shiftDays, workingDays, type DaySpec, type DayType } from "../shared/timeoff";
 import { head, now, strip, type Dict } from "./compat";
 import { dateArg, err, type Reply } from "./routes";
@@ -71,6 +73,10 @@ function fields(con: Database, b: Dict, was: OooRow | null, person: number): Fie
   if (Object.hasOwn(b, "days")) {
     const bad = badDays(b.days, workingDays(start, end, hol));
     if (bad) return err(400, bad);
+    // Half-day PTO (#202) only while an admin allows it. Then a change may keep or drop halves (Undo puts an entry
+    // back as it was) but not add more.
+    const had = was ? daysOf(con, was).filter(d => d.half).length : 0;
+    if (!halfDays(con) && (b.days as DaySpec[]).filter(d => d.half).length > had) return err(400, "Half-day PTO is turned off on this server. Book whole days, or ask an admin to allow half days.");
     const given = new Map((b.days as DaySpec[]).map(d => [d.day, d]));
     days = workingDays(start, end, hol).map(day => given.get(day) ?? { day, type });
   } else if (!was || Object.hasOwn(b, "type")) {
@@ -93,6 +99,12 @@ function overlap(con: Database, person: number, start: string, end: string, skip
   return r ? err(400, `That overlaps OOO already marked from ${r.start} to ${r.end}`) : null;
 }
 
+/** 400 when, under "after" banking (#222), the entry would cover a federal holiday the person banked as worked: a
+ * banked day was a full day worked, so time off on it would count twice. */
+function overBanked(con: Database, person: number, start: string, end: string): Reply | null {
+  return banking(con) === "after" && workedDays(con, person, start, end).size ? err(400, "Day was banked as worked; unmark it first") : null;
+}
+
 /** The sprints whose available SP an OOO change moved (#106), for the OOO tab's note: `before` taken with
  * availableIn() over the days the change touches, before it was made. */
 function capacityMoved(con: Database, p: Person, from: string, to: string, before: ReturnType<typeof availableIn>): Dict[] {
@@ -109,7 +121,7 @@ function bankView(con: Database, me: Person, ps: Person[], year: number, day: st
   const thisYear = +day.slice(0, 4);
   const left = day.slice(5) >= "11-01" ? mine.map(x => bank(con, x, thisYear)).filter(x => x.left > 0) : [];
   return {
-    year, default: defaultAllowance(con), can_set_default: me.role === "admin",
+    year, default: defaultAllowance(con), banking: banking(con), can_set_default: me.role === "admin",
     people: mine.map(x => ({ ...bank(con, x, year), can_set: can(me, "team", { team_id: x.team_id }) && (x.role !== "admin" || me.role === "admin") })),
     reminder: left.length ? { year: thisYear, by: `${thisYear}-12-31`, people: left.map(x => ({ person_id: x.person_id, name: x.name, left: x.left })) } : null,
   };
@@ -119,6 +131,21 @@ function bankView(con: Database, me: Person, ps: Person[], year: number, day: st
 function rows(con: Database, me: Person, team: number | null): Person[] {
   if (team === null) return [me];
   return con.query(`SELECT * FROM people WHERE team_id=? ORDER BY ${BY_NAME}`).all(team) as Person[];
+}
+
+/** Who's out (#206) in `ps` over the next ten working days from `day`: each person with whole days off (PTO and Holiday)
+ * as stretches, today's absentees first, and the team's holidays in the window. Working days are the team's: a
+ * federal holiday someone works isn't in the window. */
+function outSoon(con: Database, ps: Person[], day: string): Dict {
+  const work = workWindow(day, teamHolidays(con, day, isoDay(dayNum(day)! + 30))), to = work[work.length - 1]!;
+  const ids = ps.map(x => x.id), rows = con.query(`SELECT * FROM ooo WHERE person_id IN (${ids.map(() => "?").join(",")}) AND start<=? AND "end">=?`).all(...ids, to, day) as OooRow[];
+  const off = new Map<number, string[]>();
+  for (const o of rows) for (const d of daysOf(con, o)) if (d.type !== "ooo") off.set(o.person_id, [...off.get(o.person_id) ?? [], d.day]);
+  const people = ps.flatMap(x => { const s = spans(off.get(x.id) ?? [], work); return s.length ? [{ person_id: x.id, name: display(x), spans: s }] : [] });
+  // Out today first, then by when they're next out, then by name (the order ps came in).
+  people.sort((a, b) => Number(b.spans[0]!.start === day) - Number(a.spans[0]!.start === day) || a.spans[0]!.start.localeCompare(b.spans[0]!.start));
+  const hol = [...new Set([day.slice(0, 4), to.slice(0, 4)])].flatMap(y => holidays(+y, overrides(con, `${y}-01-01`, `${y}-12-31`))).filter(h => h.date >= day && h.date <= to);
+  return { from: work[0], to, people, holidays: hol };
 }
 
 /** /api/ooo. null for any other path. */
@@ -150,11 +177,11 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     // Who worked which federal holidays in the range (#208): working days for them, a plain cell on their row.
     const worked = ps.flatMap(x => [...workedDays(con, x.id, from, to)].map(d => ({ person_id: x.id, day: d })));
     return [{
-      team_id: team, today: day, tz: CFG.timezone, from, to, out_today: out,
+      team_id: team, today: day, tz: CFG.timezone, from, to, out_today: out, out_soon: outSoon(con, own === ids ? ps : rows(con, me, me.team_id), day),
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
       // Each entry's working days: weekends and the person's holidays (#104, #208) don't count.
       ooo: list.map(o => ({ ...oooJson(con, o), workdays: workdays(o.start, o.end, personHolidays(con, o.person_id, o.start, o.end)) })),
-      worked, bank: bankView(con, me, ps, year, day),
+      worked, bank: bankView(con, me, ps, year, day), half_days: halfDays(con),
     }, 200];
   }
   if (p.length === 1 && method === "POST") {
@@ -164,7 +191,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     if (!mayEdit(me, person)) return err(403, NOT_ALLOWED);
     const f = fields(con, b, null, person.id);
     if (Array.isArray(f)) return f;
-    const clash = overlap(con, person.id, f.start, f.end, 0) ?? overBank(con, person, f.days, 0);
+    const clash = overlap(con, person.id, f.start, f.end, 0) ?? overBanked(con, person.id, f.start, f.end) ?? overBank(con, person, f.days, 0);
     if (clash) return clash;
     const ts = now(), before = availableIn(con, person, f.start, f.end);
     const id = Number(con.query('INSERT INTO ooo(person_id, start, "end", note, days, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -198,7 +225,8 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
   if (f.start !== r.start || f.end !== r.end || f.note !== r.note || days !== JSON.stringify(was)) {
     // Only Holiday days the entry didn't have already can run out the allowance.
     const had = new Set(was.filter(d => d.type === "holiday").map(d => d.day));
-    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? (f.days.some(d => d.type === "holiday" && !had.has(d.day)) ? overBank(con, person, f.days, r.id) : null);
+    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? overBanked(con, person.id, f.start, f.end)
+      ?? (f.days.some(d => d.type === "holiday" && !had.has(d.day)) ? overBank(con, person, f.days, r.id) : null);
     if (clash) return clash;
     con.query('UPDATE ooo SET start=?, "end"=?, note=?, days=?, updated=?, rev=rev+1 WHERE id=?').run(f.start, f.end, f.note, days, ts, r.id);
     logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(con, r, person), oooRec(con, oooById(con, r.id)!, person), ts);
@@ -218,11 +246,18 @@ function worked(con: Database, me: Person, b: Dict, on: boolean): Reply {
   if (typeof day !== "string") return day;
   const h = federal(con, +day.slice(0, 4)).find(x => x.date === day);
   if (!h) return err(400, "That day isn't a federal holiday");
+  // The banking rule (#222) limits marking a day worked; taking one back is always allowed.
+  const mode = banking(con);
+  if (on && mode === "off") return err(400, `Federal holidays can't be banked on this server, so ${h.name} can't be marked worked.`);
+  if (on && mode === "after" && day >= today(CFG.timezone)) return err(400, `${h.name} can be marked worked once it has passed: only a full day worked goes back in the bank.`);
+  if (on && mode === "after" && con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(person.id, day, day))
+    return err(400, `${display(person)} had time off on ${h.name}, so it wasn't a full day worked and can't go back in the bank.`);
   // Inside an entry the day takes the entry's types; marking it either way would quietly change them.
   if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(person.id, day, day)) return err(400, `${display(person)} has time off covering ${h.name}. Change the time off first.`);
   const was = !!con.query("SELECT 1 FROM holiday_worked WHERE person_id=? AND day=?").get(person.id, day);
   if (was === on) return err(400, on ? `${display(person)} already worked ${h.name}` : `${display(person)} has ${h.name} off already`);
-  if (!on) {
+  // With banking off the day already counts as booked, so taking the mark back uses nothing.
+  if (!on && mode !== "off") {
     const bk = bank(con, person, +day.slice(0, 4));
     if (!bk.left) return err(400, `${bk.name} has no Holiday days left in ${bk.year} (${bk.federal.length} federal + ${bk.floating} floating used), so ${h.name} can't be booked again. Take a Holiday off another day first.`);
   }
