@@ -8,7 +8,7 @@
 // manage their team, admins any team; a member sees only their own row.
 import type { Database } from "bun:sqlite";
 import { dayNum, isoDay, payDays, today } from "../shared/dates";
-import { DEFAULT_CARRY, DEFAULT_RATE, ptoCheck, ptoYear, type LedgerEntry, type LedgerKind, type PtoInput, type RateFrom } from "../shared/pto";
+import { DEFAULT_CARRY, DEFAULT_RATE, fmtH, ptoCheck, ptoYear, type LedgerEntry, type LedgerKind, type PtoInput, type RateFrom } from "../shared/pto";
 import { can, canSee, type Person } from "./access";
 import { bank } from "./bank";
 import { logTeamChange } from "./changes";
@@ -64,35 +64,61 @@ export function inputFor(con: Database, p: Person, year: number, day = today(CFG
   };
 }
 
-/** Record each finished year's end for `p` once, oldest first: the payout over the carryover limit on Dec 31 and the
- * rest (negative too) as the next year's starting balance on Jan 1. A starting balance already entered for that Jan 1
- * (from HR) wins, and nothing is recorded. Years before tracking began, or before the person joined, are skipped. */
+/** The first year tracked for `p`: the year of the team's "starting balances on" day. */
+const firstYear = (con: Database, p: Person) => +settingsOf(con, p.team_id).start.slice(0, 4);
+const ledgerHas = (con: Database, pid: number, day: string, kinds: string) =>
+  !!con.query(`SELECT 1 FROM pto_ledger WHERE person_id=? AND day=? AND kind IN (${kinds})`).get(pid, day);
+
+/** Record year `y`'s end for `p`: the payout over the carryover limit on Dec 31 and the rest (negative too) as the next
+ * year's starting balance on Jan 1. */
+function closeYear(con: Database, p: Person, y: number, day: string, ts: number) {
+  const r = ptoYear(inputFor(con, p, y, day));
+  if (r.payout > 0) con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, 'payout', ?, '', NULL, ?) ON CONFLICT DO NOTHING").run(p.id, `${y}-12-31`, r.payout, ts);
+  con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, 'carry', ?, '', NULL, ?) ON CONFLICT DO NOTHING").run(p.id, `${y + 1}-01-01`, r.carries, ts);
+}
+
+/** Record each finished year's end for `p` once, oldest first, from the first tracked year. A year closes only when it
+ * has a starting entry (a starting balance or a carryover) or the person joined that year, so a year nobody entered
+ * isn't fixed from accrual alone; a later year waits for it. A starting balance HR entered for the next Jan 1 wins,
+ * and nothing is recorded for that year. */
 export function closeYears(con: Database, p: Person, day = today(CFG.timezone)): void {
-  const s = settingsOf(con, p.team_id), joined = joinedOf(con, p.id);
-  const first = Math.max(+s.start.slice(0, 4), joined ? +joined.slice(0, 4) : 0), ts = now();
-  for (let y = first; y < +day.slice(0, 4); y++) {
-    const next = `${y + 1}-01-01`;
-    if (con.query("SELECT 1 FROM pto_ledger WHERE person_id=? AND day=? AND kind IN ('carry', 'start')").get(p.id, next)) continue;
-    const r = ptoYear(inputFor(con, p, y, day));
-    if (r.payout > 0) con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, 'payout', ?, '', NULL, ?) ON CONFLICT DO NOTHING").run(p.id, `${y}-12-31`, r.payout, ts);
-    con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, 'carry', ?, '', NULL, ?) ON CONFLICT DO NOTHING").run(p.id, next, r.carries, ts);
+  const joined = joinedOf(con, p.id), ts = now();
+  for (let y = firstYear(con, p); y < +day.slice(0, 4); y++) {
+    if (ledgerHas(con, p.id, `${y + 1}-01-01`, "'carry', 'start'")) continue;
+    const started = !!con.query("SELECT 1 FROM pto_ledger WHERE person_id=? AND day BETWEEN ? AND ? AND kind IN ('start', 'carry')").get(p.id, `${y}-01-01`, `${y}-12-31`);
+    if (!started && joined?.slice(0, 4) !== String(y)) return;
+    closeYear(con, p, y, day, ts);
   }
 }
 
 /** May `me` manage `p`'s PTO (adjust, set, rates)? Their team's PM or an admin; a PM can't touch an admin's. */
 const mayManage = (me: Person, p: Person) => can(me, "team", { team_id: p.team_id }) && (p.role !== "admin" || me.role === "admin");
 
-/** One person's Time off row. Reading records finished years' ends (`close`); a change's reply doesn't, so entering
- * past data (a starting balance, then an adjustment) doesn't fix a year end halfway through. */
+/** One person's Time off row. Reading this year or a later one records finished years' ends (`close`); a past year's
+ * view and a change's reply don't, so past data can be entered before its year end is fixed. A closed year shows what
+ * was recorded; when its data changed since, `changed` says so and `can_redo` whether its end may be recorded again
+ * (while the next year has no starting balance from HR). A year before tracking began is `tracked: false`. */
 function rowOf(con: Database, me: Person, p: Person, year: number, day: string, close = true): Dict {
-  if (close) closeYears(con, p, day);
-  const r = ptoYear(inputFor(con, p, year, day)), b = bank(con, p, year);
+  if (close && year >= +day.slice(0, 4)) closeYears(con, p, day);
+  const r = ptoYear(inputFor(con, p, year, day)), b = bank(con, p, year), next = `${year + 1}-01-01`;
+  const carry = con.query("SELECT hours FROM pto_ledger WHERE person_id=? AND day=? AND kind='carry'").get(p.id, next) as { hours: number } | null;
+  let closed: Dict = { closed: false, changed: false, can_redo: false };
+  if (carry) {
+    const paid = (con.query("SELECT hours FROM pto_ledger WHERE person_id=? AND day=? AND kind='payout'").get(p.id, `${year}-12-31`) as { hours: number } | null)?.hours ?? 0;
+    const changed = Math.abs(paid - r.payout) > 0.005 || Math.abs(carry.hours - r.carries) > 0.005;
+    r.lines = r.lines.filter(l => !(l.kind === "payout" && l.day === `${year}-12-31`) && !(l.kind === "carry" && l.day === next));
+    if (paid > 0) r.lines.push({ day: `${year}-12-31`, kind: "payout", label: `Paid out: over the ${fmtH(inputCarry(con, p))} carryover limit`, hours: -paid });
+    r.lines.push({ day: next, kind: "carry", label: `Starting balance ${year + 1} (carried over)`, hours: carry.hours });
+    r.payout = paid; r.carries = carry.hours;
+    closed = { closed: true, changed, can_redo: changed && mayManage(me, p) && !ledgerHas(con, p.id, next, "'start'") };
+  }
   return {
-    person_id: p.id, name: display(p), joined: joinedOf(con, p.id), can_edit: mayManage(me, p), ...r,
+    person_id: p.id, name: display(p), joined: joinedOf(con, p.id), can_edit: mayManage(me, p), tracked: year >= firstYear(con, p), ...closed, ...r,
     holiday: { size: b.size, used: b.used, left: b.left, federal: b.federal, floating: b.floating, federal_used: b.federal_used, other_used: b.other_used },
   };
 }
 
+const inputCarry = (con: Database, p: Person) => settingsOf(con, p.team_id).carry;
 const sum = (rows: Dict[], k: string) => Math.round(rows.reduce((n, r) => n + (r[k] as number), 0) * 100) / 100;
 
 /** /api/timeoff. null for any other path. */
@@ -107,24 +133,26 @@ export function routeTimeoff(method: string, p: string[], q: Map<string, string>
     if (team !== me.team_id && !(team !== null && canSee(me, { team_id: team }) && me.role === "admin")) return err(403, "You can only see your own team's time off");
     const y = q.get("year") ?? day.slice(0, 4);
     if (!/^\d{4}$/.test(y)) return err(400, "year must be a four-digit year");
+    if (Number(y) > +day.slice(0, 4) + 1) return err(400, `Time off goes up to ${+day.slice(0, 4) + 1}`);
     const year = Number(y), manage = can(me, "team", { team_id: team });
     // A member sees their own row only; the PM their team; an admin any team.
     const people = team === null || !manage ? [me] : con.query(`SELECT * FROM people WHERE team_id=? ORDER BY ${BY_NAME}`).all(team) as Person[];
-    const s = settingsOf(con, team), rows = people.map(x => rowOf(con, me, x, year, day));
+    const s = settingsOf(con, team), rows = people.map(x => rowOf(con, me, x, year, day)), tracked = rows.filter(r => r.tracked);
     const pays = payDays(year), done = pays.filter(x => x <= day).length;
-    const over = rows.filter(r => (r.payout as number) > 0);
+    const over = tracked.filter(r => (r.payout as number) > 0);
     const dec = day.slice(0, 4) === y && day.slice(5, 7) === "12";
     return [{
       year, today: day, team_id: team, can_edit: manage,
       settings: { rate: rateNow(s, day), rates: s.rates, carry: s.carry, start: s.start, day_hours: 8 },
       paydays: { done, total: pays.length, next: pays.find(x => x > day) ?? null },
       rows,
-      totals: manage ? Object.fromEntries(["start", "accrued", "taken", "balance", "booked", "projected", "payout", "carries"].map(k => [k, sum(rows, k)])) : null,
+      totals: manage ? Object.fromEntries(["start", "accrued", "taken", "balance", "booked", "projected", "payout", "carries"].map(k => [k, sum(tracked, k)])) : null,
       banner: dec && manage && over.length ? { days_left: dayNum(`${y}-12-31`)! - dayNum(day)!, people: over.length, payout: sum(over, "payout") } : null,
     }, 200];
   }
   if (p.length === 2 && p[1] === "check" && method === "POST") return check(con, me, b);
   if (p.length === 2 && p[1] === "ledger" && method === "POST") return ledger(con, me, b);
+  if (p.length === 2 && p[1] === "redo" && method === "POST") return redo(con, me, b, day);
   if (p.length === 2 && p[1] === "settings" && method === "PUT") return settings(con, me, b, day);
   if (p.length === 3 && p[1] === "people" && method === "PUT") return personSettings(con, me, Number(p[2]), b, day);
   return err(404, "Unknown endpoint");
@@ -222,5 +250,21 @@ function personSettings(con: Database, me: Person, id: number, b: Dict, day: str
   }
   if (!Object.keys(changes).length) return err(400, "Nothing to change: send rate, joined or start_balance");
   logTeamChange(con, me, "pto", `person:${person.id}`, person.team_id, null, { person_id: person.id, name: display(person), kind: "person", ...changes }, ts);
+  return [rowOf(con, me, person, year, day, false), 200];
+}
+
+/** POST /api/timeoff/redo {person_id, year}: record a closed year's end again after its data changed, while the next
+ * year has no starting balance from HR (that one would win anyway). The person's PM or an admin; logged. */
+function redo(con: Database, me: Person, b: Dict, day: string): Reply {
+  const person = personById(con, Number(b.person_id));
+  if (!person || !canSee(me, { team_id: person.team_id, person_id: person.id })) return err(404, "Person not found");
+  if (!mayManage(me, person)) return err(403, "Only the team's PM or an admin can change someone's PTO");
+  const year = Number(b.year), next = `${year + 1}-01-01`;
+  if (!Number.isInteger(year) || !ledgerHas(con, person.id, next, "'carry'")) return err(400, "That year's end isn't recorded yet");
+  if (ledgerHas(con, person.id, next, "'start'")) return err(400, `${display(person)}'s ${year + 1} starting balance came from HR, so ${year}'s end can't be redone`);
+  const ts = now(), was = ptoYear(inputFor(con, person, year, day));
+  con.query("DELETE FROM pto_ledger WHERE person_id=? AND ((day=? AND kind='payout') OR (day=? AND kind='carry'))").run(person.id, `${year}-12-31`, next);
+  closeYear(con, person, year, day, ts);
+  logTeamChange(con, me, "pto", `person:${person.id}`, person.team_id, null, { person_id: person.id, name: display(person), kind: "redo", year, payout: was.payout, carries: was.carries }, ts);
   return [rowOf(con, me, person, year, day, false), 200];
 }

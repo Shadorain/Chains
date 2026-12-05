@@ -402,6 +402,12 @@ try {
     B.typeTo(rateIn, '8'); B.$('#to-set-save').click(); await settle(); await settle();
     ok(!B.$('#to-set-dlg') && cellOf(ids[MO], 2).textContent === '6.67', 'a new rate applies from the next pay day, so today\'s rate stays');
     await api(PAT, 'PUT', 'timeoff/people/' + ids[MO], {rate: null});
+    // The year picked stays through the page's own reloads (a name change reloads people); last year isn't tracked.
+    B.$('#to-prev').click(); await settle();
+    await api(PAT, 'PATCH', 'people/' + ids[SAM], {name: 'Sam S'}); await B.refresh();
+    ok(B.$('#to-year').textContent === String(+today.slice(0, 4) - 1) && B.$('#to-table tbody .to-nt')?.textContent.startsWith('Not tracked'), 'the year stays put when people reload, and a year before tracking says Not tracked');
+    await api(PAT, 'PATCH', 'people/' + ids[SAM], {name: 'Sam Member'});
+    B.$('#to-next').click(); await settle();
     B.$('#cal-tab-team').click(); await settle()}
   // a member sees only their own row, and booking PTO shows the balance on that day
   {$('#cal-tab-timeoff').click(); await settle();

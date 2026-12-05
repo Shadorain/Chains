@@ -49,21 +49,49 @@ describe("TimeOffTest", () => {
 
     async test_3_year_end_pays_out_over_80_and_carries_the_rest_once() {
       const nia = async (year: number) => (await as(NIA, "GET", `/api/timeoff?year=${year}`)).rows[0];
+      // Viewing a past year never closes it.
+      expect((await nia(P - 1)).closed).toBe(false);
+      expect((await nia(P)).closed).toBe(false);
+      // This year's view closes the finished years in order.
+      const now = await nia(Y);
       const first = await nia(P - 1);
       // 24 h + 24 pay days × 6.67 h − 40 h taken = 144.08 h: 64.08 h paid out on Dec 31, 80 h carried.
-      expect([first.start, first.accrued, first.taken, first.projected, first.payout, first.carries]).toEqual([24, 160.08, 40, 144.08, 64.08, 80]);
+      expect([first.closed, first.changed, first.start, first.accrued, first.taken, first.projected, first.payout, first.carries]).toEqual([true, false, 24, 160.08, 40, 144.08, 64.08, 80]);
       expect(first.lines.find((l: Json) => l.kind === "pto")).toMatchObject({ label: "PTO · 5 days", hours: -40, note: "Ski week" });
       const second = await nia(P);
       // 80 h carried + 160.08 h − 300 h = −59.92 h: nothing paid out, carried as is.
       expect([second.start, second.neg_carry, second.lines[0].label, second.projected, second.payout, second.carries]).toEqual([80, false, `Starting balance (carried over from ${P - 1})`, -59.92, 0, -59.92]);
-      const now = await nia(Y);
       expect([now.start, now.neg_carry]).toEqual([-59.92, true]);
       // Read again: nothing is recorded twice.
       await nia(Y);
       expect((await nia(P - 1)).lines.filter((l: Json) => l.kind === "payout").length).toBe(1);
-      // HR can still correct the start of a year.
-      await as(ADA, "PUT", `/api/timeoff/people/${id[NIA]}`, { start_balance: 0, year: Y });
-      expect((await nia(Y)).start).toBe(0);
+      // Before tracking began a year isn't tracked; years past next one are refused.
+      expect((await nia(P - 2)).tracked).toBe(false);
+      expect(await refused(NIA, "GET", `/api/timeoff?year=${Y + 2}`, undefined, 400)).toContain(`up to ${Y + 1}`);
+    },
+
+    async test_3a_a_year_without_a_starting_entry_stays_open() {
+      // The team tracks from last year, but nobody entered Mo's starting balance for it: it isn't closed from accrual.
+      await as(PAT, "PUT", "/api/timeoff/settings", { start: `${P}-01-01` });
+      await as(PAT, "GET", `/api/timeoff?year=${Y}`);
+      expect((await row(PAT, MO, P)).closed).toBe(false);
+    },
+
+    async test_3b_a_closed_year_keeps_its_figures_until_its_end_is_redone() {
+      const nia = async (year: number) => (await as(ADA, "PUT", `/api/timeoff/people/${id[NIA]}`, { joined: null, year })); // a no-op change that returns the row
+      // A late PTO day in a closed year: the recorded figures stay, flagged as changed.
+      await as(ADA, "POST", "/api/timeoff/ledger", { person_id: id[NIA], kind: "adjust", day: `${P - 1}-11-02`, hours: -8, note: "late day" });
+      let r = await nia(P - 1);
+      expect([r.closed, r.changed, r.can_redo, r.payout, r.carries]).toEqual([true, true, true, 64.08, 80]);
+      expect((await call(NIA, "POST", "/api/timeoff/redo", { person_id: id[NIA], year: P - 1 }))[0]).toBe(403);
+      r = await as(ADA, "POST", "/api/timeoff/redo", { person_id: id[NIA], year: P - 1 });
+      expect([r.changed, r.payout, r.carries]).toEqual([false, 56.08, 80]);
+      // Once HR set the next year's start, a redo is refused.
+      await as(ADA, "PUT", `/api/timeoff/people/${id[NIA]}`, { start_balance: 10, year: P });
+      await as(ADA, "POST", "/api/timeoff/ledger", { person_id: id[NIA], kind: "adjust", day: `${P - 1}-11-03`, hours: -8, note: "another" });
+      r = await nia(P - 1);
+      expect([r.changed, r.can_redo]).toEqual([true, false]);
+      expect(await refused(ADA, "POST", "/api/timeoff/redo", { person_id: id[NIA], year: P - 1 }, 400)).toContain("came from HR");
     },
 
     async test_4_adjustments_and_balances_from_hr() {

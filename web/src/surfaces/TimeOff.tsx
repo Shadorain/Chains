@@ -7,7 +7,7 @@ import { useState, type ReactNode } from 'react';
 import { lineDays } from '../../../shared/pto';
 import { calPick, showCal } from '../state/ooo';
 import { people } from '../state/team';
-import { addLedger, savePerson, saveSettings, loadTimeOff, timeOff, toYear, type TimeOff as Data, type TimeOffRow } from '../state/timeoff';
+import { addLedger, redoYear, savePerson, saveSettings, loadTimeOff, timeOff, toYear, type TimeOff as Data, type TimeOffRow } from '../state/timeoff';
 import { toast } from '../state/store';
 import { IconButton } from '../ui/controls';
 import { DateField } from '../ui/DateField';
@@ -60,7 +60,7 @@ export function TimeOff() {
           <tr>
             {[['Start', 'Jan 1'], ['Rate', 'per pay day'], ['Accrued', 'to date'], ['Taken', ''], ['Balance', 'now'], ['Booked', '(future)'], ['Projected', 'Dec 31'], ['Paid out', `(over ${data.settings.carry})`], ['Carries', `to ${data.year + 1}`]]
               .map(([a, b]) => <th key={a} scope="col" className="to-n">{a}<br />{b}</th>)}
-            <th scope="col" className="to-n to-hb">{`Used / ${row?.holiday.size ?? data.rows[0]?.holiday.size ?? ''}`}</th><th scope="col" className="to-n">Left</th>
+            <th scope="col" className="to-n to-hb">Used / bank</th><th scope="col" className="to-n">Left</th>
           </tr>
         </thead>
         <tbody>{data.rows.map(r => <tr key={r.person_id} data-person={r.person_id} className={r.person_id === row?.person_id ? 'on' : undefined}>
@@ -68,6 +68,7 @@ export function TimeOff() {
             {r.name}{r.person_id === me.id ? <span className="ooo-you"> (you)</span> : null}</button>
             {r.joined && r.joined.slice(0, 4) === String(data.year) ? <span className="to-sub">started {md(r.joined)}</span> : null}
             {r.neg_carry ? <span className="to-sub to-flag" data-flag="neg">{`Started ${data.year} below zero`}</span> : null}</th>
+          {r.tracked ? <>
           <Hours n={r.start} hpd={hpd} />
           <td className="to-n"><span className="to-h">{r.rate.toFixed(2)}{r.custom ? <span className="to-custom">Custom</span> : null}</span></td>
           <td className="to-n"><span className="to-h">{signed(r.accrued)}</span></td>
@@ -76,8 +77,9 @@ export function TimeOff() {
           <Hours n={-r.booked} hpd={hpd} days={r.booked_days} />
           <Hours n={r.projected} hpd={hpd} short />
           <td className={'to-n' + (r.payout > 0 ? ' pay' : '')}>{r.payout > 0 ? h1(r.payout) : '—'}</td>
-          <td className={'to-n' + (r.carries < 0 ? ' neg' : '')}>{(r.carries < 0 ? '−' : '') + h1(Math.abs(r.carries))}</td>
-          <td className="to-n to-hb">{r.holiday.used}</td>
+          <td className={'to-n' + (r.carries < 0 ? ' neg' : '')}>{(r.carries < 0 ? '−' : '') + h1(Math.abs(r.carries))}{r.changed ? <span className="to-short" data-flag="changed">Changed</span> : null}</td>
+          </> : <td colSpan={9} className="to-nt">{`Not tracked: PTO tracking starts in ${data.settings.start.slice(0, 4)}`}</td>}
+          <td className="to-n to-hb">{`${r.holiday.used} / ${r.holiday.size}`}</td>
           <td className={'to-n' + (r.holiday.left <= 0 ? ' neg' : '')}><b>{r.holiday.left}</b></td>
         </tr>)}</tbody>
         {data.totals ? <tfoot><tr>
@@ -114,7 +116,11 @@ function Ledger({ row, data, onAdjust }: { row: TimeOffRow; data: Data; onAdjust
         </tr>;
       })}</tbody>
     </table>
-    <p className="to-hbline" id="to-hb">{`Holiday bank: ${hb.federal_used} federal booked${hb.federal.some(f => f.worked) ? ` (${hb.federal.filter(f => f.worked).map(f => f.name).join(', ')} worked)` : ''}, ${hb.other_used} Holiday on other days, ${hb.left} of ${hb.size} left.`}</p>
+    <div className="to-hbline" id="to-hb">
+      <p>{`Holiday bank: ${hb.used} of ${hb.size} used, ${hb.left} left (${hb.federal_used} federal, ${hb.other_used} Holiday on other days).`}</p>
+      <p data-hb="taken">{`Federal taken: ${hb.federal.filter(f => !f.worked).map(f => `${md(f.date)} ${f.name}`).join(', ') || 'none'}.`}</p>
+      <p data-hb="worked">{`Federal worked: ${hb.federal.filter(f => f.worked).map(f => `${md(f.date)} ${f.name}`).join(', ') || 'none'}.`}</p>
+    </div>
     {row.can_edit ? <div className="btns">
       <button className="btn sm" id="to-adjust" onClick={() => onAdjust('adjust')}><Ico n="plus" />Adjustment</button>
       <button className="btn sm" id="to-set" onClick={() => onAdjust('set')}>Set balance from HR…</button>
@@ -126,6 +132,8 @@ function YearEnd({ row, data }: { row: TimeOffRow; data: Data }) {
   const y = data.year, line = (a: ReactNode, b: ReactNode, c: ReactNode, cls?: string) => <tr className={cls}><td className="to-ld">{a}</td><td>{b}</td><td className="to-n">{c}</td></tr>;
   return <section className="to-panel" id="to-yearend" aria-labelledby="to-ye-h">
     <h4 id="to-ye-h"><b>{`${row.name} · year end`}</b></h4>
+    {row.changed ? <div className="to-changed" id="to-changed" role="status"><span>{`Changed since year end: the data now gives ${h1(row.projected - Math.max(0, row.projected - data.settings.carry))} h to carry over, not the ${h1(row.carries)} h recorded.`}</span>
+      {row.can_redo ? <button className="btn sm" id="to-redo" onClick={() => void redoYear(row.person_id, data.year).then(() => toast(`Redid ${row.name}'s ${data.year} year end`), (e: Error) => toast(e.message))}>Redo year end</button> : <span className="muted"> The next year&apos;s starting balance came from HR, so it stays.</span>}</div> : null}
     <table className="to-l"><tbody>
       {line(`Dec 31, ${y}`, 'Projected balance', `${row.projected.toFixed(2)} h`)}
       {row.payout > 0 ? line(`Dec 31, ${y}`, `Paid out: over the ${data.settings.carry} h carryover limit`, <span className="pay">{`−${row.payout.toFixed(2)} h`}</span>) : null}

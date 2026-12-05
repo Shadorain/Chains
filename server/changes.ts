@@ -91,6 +91,7 @@ const KINDS: Record<string, Kind> = {
     const on = (d: unknown) => span({ start: d, end: d });
     if (r.kind === "adjust") return `${who} adjusted ${whose} PTO by ${Number(r.hours) > 0 ? "+" : ""}${h(r.hours)}${typeof r.note === "string" && r.note ? ` (${r.note})` : ""}`;
     if (r.kind === "set") return `${who} set ${whose} PTO balance to ${h(r.hours)} as of ${on(r.day)}`;
+    if (r.kind === "redo") return `${who} redid ${whose} ${String(r.year)} year end: ${h(r.payout)} paid out, ${h(r.carries)} carried over`;
     const parts = [
       r.rate === undefined ? "" : r.rate === null ? `the team's rate from ${on(r.from)}` : `${h(r.rate)} per pay day from ${on(r.from)}`,
       r.joined === undefined ? "" : r.joined === null ? "no start date" : `start date ${on(r.joined)}`,

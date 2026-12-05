@@ -88,3 +88,13 @@ describe("ptoCheck", () => {
 });
 
 function r2(n: number) { return Math.round(n * 100) / 100 }
+
+describe("ptoYear with starting balances on a day other than Jan 1", () => {
+  test("Start is that entry, and only later pay days and PTO count", () => {
+    const r = ptoYear({ ...base, ledger: [{ id: 1, day: "2026-03-01", kind: "start", hours: 100, note: "" }], pto: [{ id: 1, start: "2026-02-09", end: "2026-02-09", note: "", days: ["2026-02-09"] }, { id: 2, start: "2026-04-06", end: "2026-04-06", note: "", days: ["2026-04-06"] }] });
+    // Mar 15 to Nov 30: 18 pay days; Feb's PTO is before the start, April's after it.
+    expect([r.start, r.paydays_done, r.accrued, r.taken, r.balance]).toEqual([100, 18, 120.06, 8, 212.06]);
+    expect(r.start + r.accrued - r.taken).toBe(r.balance);
+    expect(r.lines[0]).toMatchObject({ day: "2026-03-01", label: "Starting balance (per HR)", hours: 100 });
+  });
+});

@@ -9,7 +9,7 @@ import { toast } from './store';
 import { moduleOn, people } from './team';
 
 export interface TimeOffRow extends PtoRow {
-  person_id: number; name: string; joined: string | null; can_edit: boolean;
+  person_id: number; name: string; joined: string | null; can_edit: boolean; tracked: boolean; closed: boolean; changed: boolean; can_redo: boolean;
   holiday: { size: number; used: number; left: number; federal: { date: string; name: string; worked: { by: number; at: number } | null }[]; floating: number; federal_used: number; other_used: number };
 }
 export interface TimeOff {
@@ -38,11 +38,18 @@ const reload = () => { loadTimeOff().catch((e: Error) => toast('Couldn\'t load t
 calPick.subscribe(reload);
 calendar.subscribe(reload);
 toYear.subscribe(reload);
-people.subscribe(() => { toYear.set(null) });
+// Someone else signed in (a demo switch): the year goes back to this one. Other reloads of people keep it.
+let who: number | null = null;
+people.subscribe(() => { const id = people.get()?.me.id ?? null; if (id !== who) { who = id; toYear.set(null) } });
 
 /** + Adjustment (hours added, negative to take) or Set balance from HR (as of a day). */
 export async function addLedger(person: number, kind: 'adjust' | 'set', day: string, hours: number, note: string) {
   await api('POST', '/api/timeoff/ledger', { person_id: person, kind, day, hours, note });
+  await loadTimeOff();
+}
+/** Record a closed year's end again after its data changed. */
+export async function redoYear(person: number, year: number) {
+  await api('POST', '/api/timeoff/redo', { person_id: person, year });
   await loadTimeOff();
 }
 /** PTO settings for the team: default rate (from the next pay day), carryover limit, the day starting balances apply. */

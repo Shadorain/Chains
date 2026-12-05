@@ -91,18 +91,22 @@ export function balanceAt(inp: PtoInput, d: string, skip = 0, payout = true): nu
 export function ptoYear(inp: PtoInput): PtoRow {
   const at = readAt(inp.year, inp.today), jan1 = `${inp.year}-01-01`, dec31 = `${inp.year}-12-31`, ev = events(inp);
   const sum = (f: (e: Ev) => boolean) => r2(ev.filter(f).reduce((n, e) => n + e.hours, 0));
-  const pays = payDays(inp.year).filter(p => !inp.joined || p >= inp.joined);
+  // The year's starting entry: the first starting balance or carryover (HR's wins over a carryover the same day). With
+  // starting balances on a day other than Jan 1 it sits there, and only what comes after it counts.
+  const starts = inp.ledger.filter(l => l.kind === "start" || l.kind === "carry"), sday0 = starts.map(l => l.day).sort()[0];
+  const startEntry = starts.filter(l => l.day === sday0).sort((a, b) => (a.kind === "carry" ? -1 : 1) - (b.kind === "carry" ? -1 : 1)).at(-1);
+  const sday = startEntry?.day ?? jan1, after = (d: string) => (startEntry ? d > sday : true);
+  const pays = payDays(inp.year).filter(p => (!inp.joined || p >= inp.joined) && after(p));
   const done = pays.filter(p => p <= at), left = pays.filter(p => p > at);
-  const accrued = sum(e => e.kind === "accrual" && e.day <= at);
-  const takenEv = ev.filter(e => e.kind === "pto" && e.day <= at), bookedEv = ev.filter(e => e.kind === "pto" && e.day > at);
-  const start = balanceAt(inp, jan1), balance = balanceAt(inp, at), projected = balanceAt(inp, dec31, 0, false);
+  const accrued = sum(e => e.kind === "accrual" && after(e.day) && e.day <= at);
+  const takenEv = ev.filter(e => e.kind === "pto" && after(e.day) && e.day <= at), bookedEv = ev.filter(e => e.kind === "pto" && e.day > at);
+  const start = balanceAt(inp, sday), balance = balanceAt(inp, at), projected = balanceAt(inp, dec31, 0, false);
   const payout = r2(Math.max(0, projected - inp.carry)), carries = r2(projected - payout);
-  const startEntry = inp.ledger.filter(l => l.day === jan1 && ABS.has(l.kind)).sort((a, b) => (a.kind === "carry" ? -1 : 1) - (b.kind === "carry" ? -1 : 1)).at(-1);
   const { rate, custom } = rateOn(inp, at < jan1 ? jan1 : at);
 
   const lines: LedgerLine[] = [];
   const startLbl = !startEntry ? "Starting balance" : startEntry.kind === "carry" ? `Starting balance (carried over from ${inp.year - 1})` : "Starting balance (per HR)";
-  lines.push({ day: jan1, kind: startEntry?.kind ?? "start", label: startLbl, hours: start, note: startEntry?.note || undefined });
+  lines.push({ day: sday, kind: startEntry?.kind ?? "start", label: startLbl, hours: start, note: startEntry?.note || undefined });
   // Accrual so far, grouped by rate: "Accrued: 22 pay days × 6.67 h".
   const runs = (ps: string[]) => {
     const out: { from: string; to: string; n: number; rate: number }[] = [];
@@ -112,10 +116,10 @@ export function ptoYear(inp: PtoInput): PtoRow {
   const doneEvents: LedgerLine[] = [
     ...runs(done).map(r => ({ day: r.from, to: r.to, kind: "accrual" as const, label: `Accrued: ${r.n} pay ${r.n === 1 ? "day" : "days"} × ${fmtH(r.rate)}`, hours: r2(r.n * r.rate) })),
     ...ptoLines(takenEv),
-    ...ev.filter(e => e.ref && "kind" in e.ref && e.day <= at && e.day !== jan1 && e.kind !== "payout").map(e => ledgerLine(e.ref as LedgerEntry)),
+    ...ev.filter(e => e.ref && "kind" in e.ref && e.ref !== startEntry && after(e.day) && e.day <= at && e.kind !== "payout").map(e => ledgerLine(e.ref as LedgerEntry)),
   ].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
   lines.push(...doneEvents);
-  if (at >= jan1 && at < dec31) {
+  if (at >= sday && at < dec31) {
     lines.push({ day: at, kind: "today", label: "Balance", hours: balance });
     for (const r of runs(left)) lines.push({ day: r.from, to: r.to, kind: "to_accrue", label: `Still to accrue: ${r.n} pay ${r.n === 1 ? "day" : "days"} × ${fmtH(r.rate)}`, hours: r2(r.n * r.rate) });
     lines.push(...ptoLines(bookedEv, true));
