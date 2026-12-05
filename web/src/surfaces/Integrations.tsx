@@ -44,11 +44,13 @@ export function useIntegrations(showTab: () => void) {
   };
   /** Remounts one card from the server's values, with an optional line under its buttons. */
   const redraw = (kind: string, s?: Say) => { setGen(g => ({ ...g, [kind]: (g[kind] || 0) + 1 })); setDirty(d => { const n = { ...d }; delete n[kind]; return n }); setSay(x => { const n = { ...x }; if (s) n[kind] = s; else delete n[kind]; return n }) };
+  // Loads again once the server answers: a link to #settings opens the page before the first health check lands.
+  const up = useStore(s => s.server.up);
   useEffect(() => {
     // Fetching: the settings land when the reply does.
     // eslint-disable-next-line react-hooks/set-state-in-effect -- fetching; with the server down it settles at once
     void load();
-  }, []);
+  }, [up]);
   return {
     intg, err, on, say, gen, dirty, load, redraw, setOn, setSay, setIntg,
     markDirty: (kind: string) => { if (!dirty[kind]) setDirty(d => ({ ...d, [kind]: true })) },

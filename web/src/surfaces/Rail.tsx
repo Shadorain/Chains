@@ -22,8 +22,7 @@ import { CalendarButton } from './Calendar';
 /** The Calendar button, behind a sign-in only (#103) and while its module is on (#181). */
 function CalendarEntry() {
   const calOn = moduleOn(people.use(), 'calendar'), on = useStore(s => s.v.calendar);
-  // The Calendar button leaves Settings, even when the Calendar is what Settings was opened from.
-  return calOn ? <div className="rail-calw" onClickCapture={closeSettings}><CalendarButton on={on} /></div> : null;
+  return calOn ? <CalendarButton on={on} /> : null;
 }
 
 /** A sidebar list row (plans, releases): one anatomy, one CSS rule (.rli). */
@@ -124,7 +123,8 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
     <Releases />
     {/* Rail footer: you and this app, not the open plan (decision 34). Pinned to the bottom of the rail. */}
     <NoTeam />
-    <div className="rail-ft">
+    {/* The Calendar button leaves Settings, even when the Calendar is what Settings was opened from. */}
+    <div className="rail-ft" onClickCapture={e => { if ((e.target as Element).closest('#cal-btn')) closeSettings() }}>
       <DemoSwitch />
       <CalendarEntry />
       <Account openSettings={openSettings} />

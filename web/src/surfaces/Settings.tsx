@@ -101,9 +101,9 @@ export function Settings({ sec }: { sec: string }) {
       <Section k="map" title="Map" scope="This browser"><MapPrefs /></Section>
       {hasPlan ? <Section k="cur" title="This plan" scope="Everyone on this plan"><ThisPlan /></Section> : null}
       <Section k="plans" title="Plans and storage" scope="This server"><PlansPrefs /></Section>
-      <Section k="mod" title="Modules" scope="This server"><Modules /></Section>
+      {/* Modules, people and teams only behind a sign-in (#102, #181): without one the app has no people. */}
+      {signin ? <Section k="mod" title="Modules" scope="This server"><Modules /></Section> : null}
       <Section k="int" title="Integrations" scope="This server"><Integrations api={int} /></Section>
-      {/* Only behind a sign-in (#102): without one the app has no people or teams. */}
       {signin ? <Section k="people" title="People & teams" scope="This server"><PeopleTeams onDraft={onDraft} warn={teamWarn} /></Section> : null}
     </div>
   </main>;

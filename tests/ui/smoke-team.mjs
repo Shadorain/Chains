@@ -79,7 +79,6 @@ try {
   ok($('#me-n').textContent === 'Sam Member', 'switching person in Signed in as changes who you are');
   await A.pick($('#demo-as'), MO);
   $('#app-set').click(); await settle();
-  $('#ap-tab-people').dispatchEvent(new A.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle();
   ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 4, 'People & teams lists my team and says who you are');
   ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
   ok(!$('#pt-people [data-cap]'), 'a member sees no one\'s capacity %');
@@ -732,19 +731,21 @@ try {
 
   // modules (#181): Mo sees the Calendar switch read only; Ada turns the Calendar off, so Mo's button goes and his open
   // Calendar leaves for the plan; turning it on again brings back his OOO
-  const openMods = async P => {P.$('#app-set').click(); await settle(); P.$('#ap-tab-int').dispatchEvent(new P.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle()};
+  const openMods = async P => {P.$('#app-set').click(); await settle()};
   const blocks = $$('#ooo-grid .ooo-b').length;
   await openMods(A);
-  ok($('#ap-tab-int').textContent === 'Modules & Integrations' && $('[data-mod=calendar] [data-mon]').disabled && $('[data-mod=calendar] [data-mopt=owner_out]')?.disabled, 'Settings has Modules & Integrations, read only for a member');
+  ok($('#ap-mod #ap-h-mod').textContent === 'Modules' && $('[data-mod=calendar] [data-mon]').disabled && $('[data-mod=calendar] [data-mopt=owner_out]')?.disabled, 'Settings has Modules, read only for a member');
   $('#ap-x').click(); await settle();
   const F = await page('ada@demo.example', html);
   await openMods(F);
   ok(F.$('[data-mod=calendar] [data-mopt=owner_out]')?.getAttribute('aria-checked') === 'true' && !F.$('[data-mopt=owner_out]').disabled, 'an admin can switch the Calendar\'s "Flag tasks whose owner is out", on by default');
   F.$('[data-mod=calendar] [data-mon]').click(); await settle();
   ok(F.$('[data-mod=calendar] [data-mon]').getAttribute('aria-checked') === 'false' && !F.$('#cal-btn'), 'an admin turns the Calendar off in Settings');
+  ok(!F.$('[data-mod=calendar] [data-mopt]'), 'turning the Calendar off hides its settings (#250)');
   await A.refresh();
   ok(!$('#cal-btn') && !$('#calendar') && $('#views'), 'Mo\'s Calendar button goes and his open Calendar leaves for the plan');
   F.$('[data-mod=calendar] [data-mon]').click(); await settle();
+  ok(F.$$('[data-mod=calendar] [data-mopt]').length === 2, 'turning it on again shows its settings again');
   F.close();
   await A.refresh();
   $('#cal-btn').click(); await settle();

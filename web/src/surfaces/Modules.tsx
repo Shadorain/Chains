@@ -1,8 +1,7 @@
 // Settings, Modules (#181): one row per module with its switch, and under it the module's options while it is on (#250).
-// Admins switch them; everyone else sees them read only. Modules are about people, so without a sign-in there is nothing
-// to switch. The Calendar's options: half-day PTO (#202) and Owner out (#200).
+// Admins switch them; everyone else sees them read only. Modules are about people, so Settings shows them only behind a
+// sign-in. The Calendar's options: half-day PTO (#202) and Owner out (#200).
 import { useState } from 'react';
-import { useStore } from '../state/hooks';
 import { people, setModule, setModuleOption, type Module } from '../state/team';
 import { SetRow } from '../ui/controls';
 import { Checkbox } from '../ui/fields';
@@ -27,10 +26,9 @@ function Row({ m, admin, onSay }: { m: Module; admin: boolean; onSay: (s: string
 }
 
 export function Modules() {
-  const ps = people.use(), signin = useStore(s => s.signin) !== null, [say, setSay] = useState('');
+  const ps = people.use(), [say, setSay] = useState('');
   let body;
-  if (!signin) body = <p className="hint">Modules such as the Calendar need a sign-in, and this server has none.</p>;
-  else if (!ps) body = <p className="hint">Loading…</p>;
+  if (!ps) body = <p className="hint">Loading…</p>;
   else {
     const admin = ps.me.role === 'admin';
     body = <>
