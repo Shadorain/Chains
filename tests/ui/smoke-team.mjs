@@ -435,7 +435,7 @@ try {
     $('#cal-tab-team').click(); await settle();
     $('#ooo-add').click(); await settle();
     const d = days[days.indexOf(mon) + 15]; A.commit($('#ooo-start'), d); A.commit($('#ooo-end'), d); await settle(); await settle();
-    ok(/^Uses 8 h \(1 day\)[.,] /.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
+    ok(/^Uses 8 h \(1 day\) \S+ on \w+ \d+: [\d.]+ h → -?[\d.]+ h left/.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
     $('#ooo-cancel').click(); await settle()}
   B.close();
 
