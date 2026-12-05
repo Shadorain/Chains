@@ -1,7 +1,7 @@
 // OwnerOutTest: GET /api/ooo/out (#200) with demo sign-in's sample people: who is out (PTO and Holiday days, not
 // part-day OOO), the people to match owners against, and the Calendar's "Flag tasks whose owner is out" option.
 import { describe, expect, test } from "bun:test";
-import { dayNum, isoDay, weekday } from "../../shared/dates";
+import { dayNum, holidays, isoDay, isWorkday, weekday } from "../../shared/dates";
 import { ADA, demoServer, inOrder, MO, PAT, type Json } from "./helpers";
 
 describe("OwnerOutTest", () => {
@@ -11,8 +11,12 @@ describe("OwnerOutTest", () => {
   inOrder({
     async test_1_runs_of_days_out_and_the_people() {
       const h = await as(MO, "GET", "/api/health");
-      // A week about two months out, Monday to Friday; Tuesday is part-day OOO, so Mo is in that day.
-      const n = dayNum(h.today)! + 60, m = n - weekday(n);
+      // A week from about two months out with five working days (no holiday), whatever today is; Tuesday is part-day
+      // OOO, so Mo is in that day.
+      const work = (k: number) => isWorkday(isoDay(k), holidays(+isoDay(k).slice(0, 4)).map(x => x.date));
+      let m = dayNum(h.today)! + 60;
+      m -= weekday(m);
+      while (![0, 1, 2, 3, 4].every(i => work(m + i))) m += 7;
       mon = isoDay(m); fri = isoDay(m + 4);
       const me = await as(MO, "GET", "/api/me");
       await as(MO, "POST", "/api/ooo", { start: mon, end: fri, note: "Trip", days: [
