@@ -86,6 +86,8 @@ try {
   ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 4, 'People & teams lists my team and says who you are');
   ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
   ok(!$('#pt-people [data-cap]'), 'a member sees no one\'s capacity %');
+  $(`#pt-people [data-person="${ids[MO]}"] .pt-mo`)?.click(); await settle();
+  ok($(`#pt-people [data-person="${ids[MO]}"] .pt-more input[aria-label="Display name for ${MO}"]`) && !$('#pt-people .pt-more [data-cap]') && !$(`#pt-people [data-person="${ids[SAM]}"] .pt-mo`), 'a member renames themself from their own row\'s details, and has none on others\' rows');
   // search, filters and paging (#212)
   ok($$('#pt-filter button').map(b => b.textContent).join() === 'This team (4),No team (1),All (5)', 'the filters count This team, No team and All');
   $('#pt-filter [data-pf=none]').click(); await settle();
@@ -472,6 +474,10 @@ try {
 
   // a second person: the PM, live updates both ways (#135)
   const B = await page(PAT, html);
+  {B.$('#app-set').click(); await settle();
+    B.$('#ap-tab-people').dispatchEvent(new B.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle();
+    ok(B.$(`#pt-people [data-person="${ids[SAM]}"] .pt-mo`) && !B.$(`#pt-people [data-person="${ids['ada@demo.example']}"] .pt-mo`), 'a PM edits their team\'s people but gets no edit button on the admin\'s row');
+    B.$('#ap-x').click(); await settle()}
   B.$('#cal-btn').click(); await settle();
   // the PM edits planned SP in the plan, with the Capacity tab's checks, and Mo sees it without a reload (#227)
   {const s = (await piSprints())[0], was = (await api(PAT, 'GET', 'capacity?sprint=' + s.id)).rows.find(r => r.person_id === ids[SAM]).planned_sp;
@@ -587,6 +593,12 @@ try {
   $('#feed-close').click(); await settle();
   ok(!$('#feed-dlg'), 'Close closes Subscribe');
   const C = await page('ada@demo.example', html);
+  {C.$('#app-set').click(); await settle();
+    C.$('#ap-tab-people').dispatchEvent(new C.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle();
+    C.$(`#pt-people [data-person="${ids[SAM]}"] .pt-mo`).click(); await settle();
+    const pd = C.$(`#pt-people [data-person="${ids[SAM]}"] .pt-more`);
+    ok(pd?.querySelector('[aria-label="Role for Sam Member"][role=combobox]') && pd.querySelector(`[data-cap="${ids[SAM]}"]`), 'an admin finds a person\'s role and capacity % in their row\'s panel');
+    C.$('#ap-x').click(); await settle()}
   C.$('#cal-btn').click(); await settle(); await december(C);
   await C.more('hol-btn');
   const sw = () => C.$(`#hol-fed li[data-date="${xmas}"] [role=switch]`);
