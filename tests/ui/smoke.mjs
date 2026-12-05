@@ -213,11 +213,25 @@ try {
     await viewItem('#col');
     const s = shown();
     ok(tags().length > 0 && tags().length < n0 && tags().every(t => s.has(t.dataset.from) && s.has(t.dataset.lk)), 'collapsed features keep only the tags of links whose ends are both on screen');
-    ok($$('#grid path.e').length > 0 && $$('#grid path.e').length < l0, 'links into collapsed features still draw to the collapsed row');
+    ok($$('#grid path.e').length > 0 && $$('#grid path.e').length === tags().length && $$('#grid .lr.feat .lhc').length > 0, 'collapsed features draw only lines whose ends are both on screen and count the rest on their rows');
     await viewItem('#exp');
-    ok(tags().length === n0, 'expanding brings every tag back');
+    ok(tags().length === n0 && $$('#grid path.e').length === l0 && !$('#grid .lhc'), 'expanding brings every line and tag back');
     await viewItem('#tags');
     ok(!tagsOn() && !tags().length && w.localStorage.getItem('planner.tags') === '', 'the Link tags button turns them off again and remembers that')}
+  // collapsing hides the lines into the collapsed row and counts them there (#240); a selected item's chain still draws to it
+  {const rows = () => $$('#grid .labels > .lr'), row = c => rows().find(r => r.querySelector('.cd')?.textContent === c), n0 = $$('#grid path.e').length;
+    const in1 = c => c.startsWith('1.'), ends = p => p.querySelector('title').textContent.split(':')[0].split(' → '), into1 = () => $$('#grid path.e').filter(p => ends(p).some(in1));
+    const x = into1().map(ends).find(e => !e.every(in1) && barOf(e.find(c => !in1(c)))), out = x?.find(c => !in1(c));
+    row('1').querySelector('[data-tog]').click(); await settle();
+    const h = row('1').querySelector('.lhc');
+    ok(x && !into1().length && $$('#grid path.e').length < n0, 'collapsing an objective hides every line with an end inside it');
+    ok(h && +h.textContent > 0 && h.dataset.tip.startsWith(`${h.textContent} dependency links hidden while collapsed: `) && h.dataset.tip.includes(out), 'the collapsed row shows how many links it hides and names their other ends');
+    barOf(out).click(); await settle();
+    ok(into1().length > 0 && into1().every(p => p.classList.contains('cl')), 'selecting a task draws its chain\'s lines into the collapsed row');
+    press('Escape'); await settle();
+    ok(!into1().length, 'clearing the selection hides them again');
+    row('1').querySelector('.lhc').click(); await settle();
+    ok(!row('1').querySelector('.lhc') && row('1.1') && $$('#grid path.e').length === n0, 'clicking the count expands the row and brings every line back')}
   {const es = () => $$('#grid path.e'), n0 = es().length, g0 = $$('#grid line.g').length, linesOn = () => w.localStorage.getItem('planner.lines') !== '0';
     const vwState = async id => {$('#vw-btn').click(); await settle(); const b = $('#vwl ' + id), r = [b.getAttribute('aria-checked'), b.getAttribute('aria-disabled')]; press('Escape'); await settle(); return r};
     ok(n0 > 0 && linesOn() && !w.localStorage.getItem('planner.lines'), 'a fresh browser opens the map with dependency lines on');
