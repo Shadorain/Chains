@@ -7,7 +7,7 @@ import {JSDOM} from 'jsdom';
 import {startServer, fields, instrument, settle, saved} from './lib.mjs';
 
 let server, origin;
-const MO = 'mo@demo.example', PAT = 'pat@demo.example', SAM = 'sam@demo.example';
+const MO = 'mo@demo.example', PAT = 'pat@demo.example', SAM = 'sam@demo.example', NIA = 'new@demo.example';
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 let fails = 0;
 const errors = [];
@@ -71,8 +71,15 @@ try {
   await A.pick($('#demo-as'), MO);
   $('#app-set').click(); await settle();
   $('#ap-tab-people').dispatchEvent(new A.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle();
-  ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 5, 'People & teams lists everyone and says who you are');
+  ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 4, 'People & teams lists my team and says who you are');
   ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
+  // search, filters and paging (#212)
+  ok($$('#pt-filter button').map(b => b.textContent).join() === 'This team (4),No team (1),All (5)', 'the filters count This team, No team and All');
+  $('#pt-filter [data-pf=none]').click(); await settle();
+  ok($$('#pt-people [data-person]').length === 1 && $(`#pt-people [data-person="${ids[NIA]}"]`), 'No team lists the one person with no team');
+  $('#pt-filter [data-pf=all]').click(); await settle();
+  A.typeTo($('#pt-q'), 'sam'); await settle();
+  ok($$('#pt-people [data-person]').length === 1 && $(`#pt-people [data-person="${ids[SAM]}"]`) && !$('#pt-pager'), 'the search finds people by name, with no pages for a short list');
   $('#ap-x').click(); await settle();
 
   // the Calendar button (#103)

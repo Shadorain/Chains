@@ -1,5 +1,5 @@
-# oauth2-proxy's settings for the kit, in its "alpha config" file format. A file is needed only to pass Keycloak's
-# `name` claim (the person's first and last name) in a header: there is no command-line flag for that.
+# oauth2-proxy's settings for the kit, in its "alpha config" file format. A file is needed to pass Keycloak's `name`
+# claim (the person's first and last name) and its `groups` claim in headers: there are no command-line flags for that.
 # start.sh fills in the host name and ports; the rest of oauth2-proxy's settings stay on its command line.
 server:
   bindAddress: 127.0.0.1:4180
@@ -15,7 +15,8 @@ providers:
     clientSecret: chains-demo-secret-not-for-real-use
     scope: openid email profile
     code_challenge_method: S256
-    allowedGroups: [chains-users]
+    # Keycloak sends full group paths (the realm's groups mapper has full.path on), so the allowed group is one too.
+    allowedGroups: [/chains-users]
     # Keep Keycloak's name claim in the session, for the X-Forwarded-Name header below.
     additionalClaims: [name]
     # Sign out also ends the Keycloak session; oauth2-proxy fills in {id_token}.
@@ -30,3 +31,6 @@ injectRequestHeaders:
     values: [{ claimSource: { claim: email } }]
   - name: X-Forwarded-Name
     values: [{ claimSource: { claim: name } }]
+  # Each of the person's groups, e.g. /teams/data-platform, for teams from groups (--groups-header).
+  - name: X-Forwarded-Groups
+    values: [{ claimSource: { claim: groups } }]

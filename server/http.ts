@@ -4,6 +4,8 @@ import type { Server } from "bun";
 import { CFG, MAX_BODY, VERSION, WRITE_METHODS } from "./config";
 import { tx } from "./db";
 import { display, personById, signIn } from "./people";
+import { parseGroups } from "./groups";
+import { DEMO_PEOPLE } from "./demo";
 import type { Person } from "./access";
 import { routeInt } from "./integrations/routes";
 import { dumps, head, isDict, loads, lower, lstripChars, parseQs, toInt, strftime, strip, unquote, urlparse, BadValue, type Dict } from "./compat";
@@ -33,6 +35,15 @@ function utf8(s: string): string {
 function proxyNameOf(h: Headers): string {
   const raw = CFG.name_header ? h.get(CFG.name_header) : null;
   return raw === null || raw.includes(", ") ? "" : head(strip(utf8(raw)), 80);
+}
+
+/** The groups from --groups-header, or null without one (the mapping is then left alone). A request without the
+ * header has no groups; with --demo-users it has the sample person's. */
+function groupsOf(h: Headers, login: string): string[] | null {
+  if (!CFG.groups_header) return null;
+  const raw = h.get(CFG.groups_header);
+  if (raw === null) return CFG.demo ? [...DEMO_PEOPLE.find(p => lower(p.id) === lower(login))?.groups ?? []] : [];
+  return parseGroups(utf8(raw));
 }
 
 /** Who is asking. With --trust-user-header, the sign-in id from the proxy's header, or null when the request doesn't
@@ -173,7 +184,7 @@ export function makeHandler(files: StaticFiles) {
     // by their display name (decision 62).
     let me: Person | null = null, user = who;
     if (CFG.user_header && who !== null) {
-      const p = tx(con => signIn(con, who, proxyNameOf(req.headers)));
+      const p = tx(con => signIn(con, who, proxyNameOf(req.headers), groupsOf(req.headers, who)));
       me = p;
       user = head(display(p), 80);
     }

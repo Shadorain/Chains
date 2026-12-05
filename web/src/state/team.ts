@@ -9,10 +9,16 @@ import { POLL_MS, setView, store, toast } from './store';
 
 export type Role = 'admin' | 'pm' | 'member';
 export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; rev: number; can: ('name' | 'team' | 'role')[] }
-export interface Team { id: number; name: string; size: number; rev: number; can: ('rename' | 'delete')[] }
+/** A team; group and pm_group: its sign-in groups (#212); follows: its people come from its group at each sign-in. */
+export interface Team { id: number; name: string; size: number; rev: number; group: string | null; pm_group: string | null; source: 'chains' | 'group'; follows: boolean; can: ('rename' | 'delete' | 'map')[] }
+/** Who People & teams lists (#212); groups: the server reads sign-in groups, so teams can follow them. */
+export interface ListSettings { inactive_days: number; mapped_only: boolean; groups: boolean }
 /** A module (#181) and whether it is in use; locked: the server turned it off, so Settings can't turn it on. */
 export interface Module { id: string; name: string; description: string; on: boolean; locked: boolean }
-export interface People { me: Person; team: Team | null; canCreateTeam: boolean; people: Person[]; teams: Team[]; modules: Module[] }
+export interface People { me: Person; team: Team | null; canCreateTeam: boolean; teams: Team[]; modules: Module[]; settings: ListSettings }
+/** One page of GET /api/people?limit= (#212). counts are before the search. */
+export interface PeoplePage { people: Person[]; total: number; offset: number; limit: number; counts: { team: number; none: number; all: number } }
+export type PeopleFilter = 'team' | 'none' | 'all';
 /** One line of a team's history (GET /api/team/history). */
 export interface Change { seq: number; at: number; by: string | null; kind: string; summary: string }
 interface Me { signin: boolean; person: Person | null; team: Team | null; can_create_team?: boolean; modules: Module[] }
@@ -29,9 +35,9 @@ let asked = 0;
 export async function loadPeople(): Promise<void> {
   const n = ++asked;
   if (store.get().signin === null) { people.set(null); return }
-  const [me, ps, ts] = await Promise.all([api<Me>('GET', '/api/me'), api<Person[]>('GET', '/api/people'), api<Team[]>('GET', '/api/teams')]);
+  const [me, ts, st] = await Promise.all([api<Me>('GET', '/api/me'), api<Team[]>('GET', '/api/teams'), api<ListSettings>('GET', '/api/teams/settings')]);
   if (n !== asked || !me.person) return;
-  const next = { me: me.person, team: me.team, canCreateTeam: !!me.can_create_team, people: ps, teams: ts, modules: me.modules };
+  const next = { me: me.person, team: me.team, canCreateTeam: !!me.can_create_team, teams: ts, modules: me.modules, settings: st };
   people.set(next);
   // The Calendar was turned off while open here: back to the plan.
   if (store.get().v.calendar && !moduleOn(next, 'calendar')) { setView({ calendar: false }); toast('The Calendar was turned off.') }
@@ -51,6 +57,18 @@ export const addTeam = (name: string) => change('POST', '/api/teams', { name }, 
 export const renameTeam = (t: Team, name: string) => change('PATCH', '/api/teams/' + t.id, { name, rev: t.rev }, t.name);
 export const deleteTeam = (t: Team) => change('DELETE', '/api/teams/' + t.id, { rev: t.rev }, t.name);
 export const editPerson = (p: Person, patch: { name?: string; team_id?: number | null; role?: Role }) => change('PATCH', '/api/people/' + p.id, { ...patch, rev: p.rev }, p.name);
+/** An admin maps a team to its sign-in groups, or switches whether it follows them (#212). */
+export const mapTeam = (t: Team, patch: { group?: string | null; pm_group?: string | null; source?: Team['source'] }) => change('PATCH', '/api/teams/' + t.id, { ...patch, rev: t.rev }, t.name);
+/** An admin changes who People & teams lists (#212). */
+export async function setListSettings(patch: Partial<Omit<ListSettings, 'groups'>>): Promise<void> {
+  await api('PATCH', '/api/teams/settings', patch);
+  await loadPeople();
+}
+/** One page of the people list: a filter, a search and where the page starts. */
+export function peoplePage(filter: PeopleFilter, q: string, offset: number, limit: number): Promise<PeoplePage> {
+  const s = new URLSearchParams({ filter, q, offset: String(offset), limit: String(limit) });
+  return api<PeoplePage>('GET', '/api/people?' + s.toString());
+}
 /** An admin turns a module on or off; everyone's page follows on its next poll. */
 export async function setModule(id: string, on: boolean): Promise<void> {
   await api('PATCH', '/api/modules/' + id, { on });

@@ -38,8 +38,26 @@ const KINDS: Record<string, Kind> = {
     const parts = out.map((f, i) => f(i === 0 ? String(a.name) : "them"));
     return `${who} ${parts.join(" and ") || `changed ${String(a.name)}`}`;
   } },
-  team: { directory: true, describe: (who, b, a) => (!b ? `${who} added team ${String(a!.name)}` : !a ? `${who} deleted team ${String(b.name)}`
-    : `${who} renamed team ${String(b.name)} to ${String(a.name)}`) },
+  team: { directory: true, describe: (who, b, a) => {
+    if (!b) return `${who} added team ${String(a!.name)}`;
+    if (!a) return `${who} deleted team ${String(b.name)}`;
+    // Groups (#212): older rows have no group fields, so only a real change of them is worded.
+    const parts: string[] = [];
+    if (a.name !== b.name) parts.push(`renamed team ${String(b.name)} to ${String(a.name)}`);
+    if ((a.group ?? null) !== (b.group ?? null) || (a.pm_group ?? null) !== (b.pm_group ?? null)) {
+      const g = (v: unknown) => (typeof v === "string" ? v : "");
+      parts.push(`mapped ${String(a.name)} to ${g(a.group) ? `group ${g(a.group)}` : "no group"}${g(a.pm_group) ? ` (PMs: ${g(a.pm_group)})` : ""}`);
+    }
+    if ((a.source ?? "chains") !== (b.source ?? "chains")) parts.push(a.source === "group" ? `made ${String(a.name)} follow its group` : `made ${String(a.name)} managed in Chains`);
+    return `${who} ${parts.join(" and ") || `changed team ${String(a.name)}`}`;
+  } },
+  // Who People & teams lists (#212): "Ada hid people who haven't signed in for 90 days".
+  people_list: { directory: true, describe: (who, b, a) => {
+    const parts: string[] = [];
+    if (a?.inactive_days !== b?.inactive_days) parts.push(a?.inactive_days ? `hid people who haven't signed in for ${Number(a.inactive_days)} days` : "showed inactive people again");
+    if (a?.mapped_only !== b?.mapped_only) parts.push(a?.mapped_only ? "listed only people in a mapped group" : "listed everyone who signs in");
+    return `${who} ${parts.join(" and ") || "changed who People & teams lists"}`;
+  } },
   // "Pat marked Mo out Dec 1 to Dec 5, 2026 (Vacation)"; your own OOO reads "their".
   ooo: { directory: false, describe: (who, b, a, _team, self) => {
     const r = (a ?? b)!, whose = (x: Dict) => (self ? "their" : `${String(x.name)}'s`);
