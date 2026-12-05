@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { AVG_OF, chartLabel, entered, niceStep, round1, velocity } from '../model/velocity';
 import { perPerson, type Sprints, type TeamVelocity } from '../state/sprints';
 import { sp } from './Capacity';
+import { Ico } from '../ui/Icon';
 
 const SERIES = [['planned_sp', 'Planned', 'vel-planned'], ['available_sp', 'Available', 'vel-avail'], ['completed_sp', 'Completed', 'vel-done']] as const;
 // The chart's drawing units (it scales to the width it is given): margins for the scale and the sprint names.
@@ -23,8 +24,8 @@ export function Velocity({ list, today }: { list: Sprints; today: string }) {
       <h3 id="vel-h" className="vel-h">Velocity</h3>
       <span className="grow"></span>
       <div className="seg" role="group" aria-label="Show velocity as">
-        <button className="btn sm" id="vel-chart-btn" aria-pressed={!asTable} onClick={() => setAsTable(false)}>Chart</button>
-        <button className="btn sm" id="vel-table-btn" aria-pressed={asTable} onClick={() => setAsTable(true)}>Table</button>
+        <button className="btn sm" id="vel-chart-btn" aria-pressed={!asTable} onClick={() => setAsTable(false)}><Ico n="gantt" />Chart</button>
+        <button className="btn sm" id="vel-table-btn" aria-pressed={asTable} onClick={() => setAsTable(true)}><Ico n="grid" />Table</button>
       </div>
     </div>
     <p className="vel-sum" id="vel-avg">Average velocity: <b>{v.average} SP</b> a sprint over the last {over}{v.ratio !== null ? `, ${Math.round(v.ratio * 100)}% of the SP available after OOO` : ''}.</p>
