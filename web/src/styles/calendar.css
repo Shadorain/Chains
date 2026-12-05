@@ -354,7 +354,9 @@
 .wk-grid{position:relative;height:calc(24 * var(--wk-hour))}
 .wk-gut{position:relative;grid-column:1}
 .wk-gut span{position:absolute;right:var(--s2);transform:translateY(-50%);color:var(--mute);font-size:var(--t-xs)}
-.wk-col{position:relative;grid-row:1;border-left:1px solid var(--line);background:repeating-linear-gradient(to bottom,transparent 0 calc(var(--wk-hour) - 1px),var(--line) calc(var(--wk-hour) - 1px) var(--wk-hour))}
+.wk-col{position:relative;grid-row:1;border-left:1px solid var(--line)}
+.wk-lines{position:relative;grid-column:2 / -1;grid-row:1;pointer-events:none}
+.wk-lines span{position:absolute;inset-inline:0;border-top:1px solid var(--line)}
 .wk-col.wkend{background-color:var(--cal-wk)}
 .wk-col.can{cursor:crosshair}
 .wk-work{position:absolute;inset-inline:0;background:color-mix(in srgb,var(--accent) 6%,transparent);pointer-events:none}
