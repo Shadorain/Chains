@@ -36,17 +36,20 @@ export function exportTeamData(con: Database): Dict | null {
     pto_rates: all("SELECT p.login, r.from_day AS 'from', r.rate FROM pto_rates r JOIN people p ON p.id=r.person_id ORDER BY p.id, r.from_day"),
     pto_people: all("SELECT p.login, x.joined FROM pto_people x JOIN people p ON p.id=x.person_id ORDER BY p.id"),
     pto_ledger: all("SELECT p.login, l.day, l.kind, l.hours, l.note FROM pto_ledger l JOIN people p ON p.id=l.person_id ORDER BY p.id, l.day, l.id"),
-    sprints: all('SELECT t.name team, s.name, s.start, s."end", s.ext_id, s.board_id FROM sprints s JOIN teams t ON t.id=s.team_id ORDER BY s.team_id, s.start'),
+    // pi (#227): the PI's name; an older reader ignores it, an older file has none.
+    sprints: all('SELECT t.name team, s.name, s.start, s."end", s.ext_id, s.board_id, p.name pi FROM sprints s JOIN teams t ON t.id=s.team_id LEFT JOIN pis p ON p.id=s.pi_id ORDER BY s.team_id, s.start'),
+    pis: all(`SELECT t.name team, p.name, p.ext_id, s.start ip_start FROM pis p JOIN teams t ON t.id=p.team_id
+      LEFT JOIN sprints s ON s.id=p.ip_sprint_id AND s.pi_id=p.id ORDER BY p.team_id, p.id`),
     capacity: all(`SELECT t.name team, s.start, s."end", p.login, c.planned_sp, c.base_sp, c.completed_sp, c.ext_id, a.ack_ooo_days
       FROM capacity c JOIN sprints s ON s.id=c.sprint_id JOIN teams t ON t.id=s.team_id JOIN people p ON p.id=c.person_id
       LEFT JOIN capacity_ack a ON a.sprint_id=c.sprint_id AND a.person_id=c.person_id ORDER BY s.team_id, s.start, p.id`),
   };
 }
 
-type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks" | "floating" | "worked" | "pto", { added: number; updated: number }>;
+type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "pis" | "capacity" | "acks" | "floating" | "worked" | "pto", { added: number; updated: number }>;
 const LABELS: [keyof Count, string, string][] = [
   ["people", "person", "people"], ["teams", "team", "teams"], ["ooo", "OOO entry", "OOO entries"], ["holidays", "holiday change", "holiday changes"],
-  ["sprints", "sprint", "sprints"], ["capacity", "capacity row", "capacity rows"], ["acks", "kept flag", "kept flags"],
+  ["sprints", "sprint", "sprints"], ["pis", "PI", "PIs"], ["capacity", "capacity row", "capacity rows"], ["acks", "kept flag", "kept flags"],
   ["floating", "floating holiday allowance", "floating holiday allowances"], ["worked", "federal holiday worked", "federal holidays worked"],
   ["pto", "PTO record", "PTO records"],
 ];
@@ -193,6 +196,21 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
     if (con.query('SELECT 1 FROM sprints WHERE team_id=? AND start<=? AND "end">=?').get(team, end, start)) { skipped++; continue }
     con.query('INSERT INTO sprints(team_id, name, start, "end", ext_id, board_id, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(team, name, start, end, opt(s.ext_id), opt(s.board_id), ts, ts);
     bump("sprints", true);
+  }
+  // PIs (#227), matched by team and name; then each sprint the file puts in one.
+  for (const x of list(td.pis)) {
+    const team = teamId(x.team), name = text(x.name, 80);
+    if (team === null || !name) { skipped++; continue }
+    const was = con.query("SELECT id FROM pis WHERE team_id=? AND name=? ORDER BY id LIMIT 1").get(team, name) as { id: number } | null;
+    const ip = typeof x.ip_start === "string" ? (con.query("SELECT id FROM sprints WHERE team_id=? AND start=?").get(team, x.ip_start) as { id: number } | null)?.id ?? null : null;
+    if (!was) { con.query("INSERT INTO pis(team_id, name, ext_id, ip_sprint_id, created, updated) VALUES (?, ?, ?, ?, ?, ?)").run(team, name, opt(x.ext_id), ip, ts, ts); bump("pis", true) }
+    else if (con.query("UPDATE pis SET ext_id=?, ip_sprint_id=?, updated=?, rev=rev+1 WHERE id=? AND (ext_id IS NOT ? OR ip_sprint_id IS NOT ?)").run(opt(x.ext_id), ip, ts, was.id, opt(x.ext_id), ip).changes) bump("pis", false);
+  }
+  for (const s of list(td.sprints)) {
+    const team = teamId(s.team), id = sprintId(team, day(s.start), day(s.end)), name = text(s.pi, 80);
+    if (id === null || !name) continue;
+    const pi = (con.query("SELECT id FROM pis WHERE team_id=? AND name=? ORDER BY id LIMIT 1").get(team, name) as { id: number } | null)?.id;
+    if (pi !== undefined) con.query("UPDATE sprints SET pi_id=? WHERE id=?").run(pi, id);
   }
   for (const c of list(td.capacity)) {
     const sid = sprintId(teamId(c.team), day(c.start), day(c.end)), pid = personId(c.login);
