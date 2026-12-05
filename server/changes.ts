@@ -155,9 +155,10 @@ const KINDS: Record<string, Kind> = {
     if (a?.changed === false) return `${who} restored an export file with nothing new` + (typeof a.skipped === "number" && a.skipped ? ` (${a.skipped} skipped)` : "");
     return `${who} restored ${typeof a?.summary === "string" ? a.summary : "team data"} from an export file`;
   } },
-  // A module turned on or off (#181): "Ada turned off the Calendar"; or its option (#202): "Ada turned on half-day PTO".
-  module: { directory: true, describe: (who, _b, a) =>
-    typeof a?.half_day_pto === "boolean" ? `${who} turned ${a.half_day_pto ? "on" : "off"} half-day PTO` : `${who} ${a?.on ? "turned on" : "turned off"} the ${String(a?.name)}` },
+  // A module turned on or off (#181): "Ada turned off the Calendar".
+  // A module's option switched (#200, #202): 'Ada turned on "Allow half-day PTO" in the Calendar'.
+  module_option: { directory: true, describe: (who, _b, a) => `${who} ${a?.on ? "turned on" : "turned off"} "${String(a?.name)}" in the ${String(a?.module)}` },
+  module: { directory: true, describe: (who, _b, a) => `${who} ${a?.on ? "turned on" : "turned off"} the ${String(a?.name)}` },
   // Holidays apply to everyone, so everyone signed in sees their changes. "Ada turned off Columbus Day (Oct 12, 2026)"
   holiday: { directory: true, describe: (who, b, a) => {
     const r = (a ?? b)!, day = DAY.format(new Date(String(r.date) + "T00:00:00Z")), name = String(r.name);

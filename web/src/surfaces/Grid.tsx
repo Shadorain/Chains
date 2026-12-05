@@ -6,13 +6,14 @@ import { clampLag, dn, fd, KIND, lagTxt, link, mk, nid, okd, XS, XSL } from '../
 import { today } from '../../../shared/dates';
 import { downOf, held, idk, lateHeld, lvlOf, prioPut, rowsVisible, tasksUnder } from '../model/compute';
 import type { Computed, Item, ItemType, Link, LinkType, Plan, Row } from '../model/types';
-import { usePlan, useView } from '../state/hooks';
+import { usePlan, useStore, useView } from '../state/hooks';
 import { Hsb, hsBusyWhen, hsFit, hsReveal, useHScroll } from '../state/hscroll';
 import { GNMIN, gnMax, gnWidth, setGnW, sizes, useSizes } from '../state/sizes';
 import { editView, mutate, pollBusyWhen, store, toast } from '../state/store';
 import { openItem } from './QuickEdit';
 import { mselRange } from './Bulk';
 import { DateField, readDate } from '../ui/DateField';
+import { OwnerOut } from '../ui/controls';
 import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Fcs, KindGlyph, Tk } from './rowbits';
@@ -88,6 +89,7 @@ export function StatusCell({ C, it }: { C: Computed; it: Item }) {
 }
 /** The date and link flags of a task, milestone or external item, as chips. */
 export function Flags({ C, it }: { C: Computed; it: Item }) {
+  const oot = useStore(s => s.plan.oo.get(it.id));
   if (!['task', 'ms', 'ext'].includes(it.type)) return null;
   const f = C.df[it.id] || {}, o: [string, string][] = [];
   if (it.type === 'task' && C.eff[it.id] === 'blocked') o.push(['chip late bad', 'Blocked']);
@@ -96,7 +98,7 @@ export function Flags({ C, it }: { C: Computed; it: Item }) {
   if (f.rk && !f.od) o.push(['chip late rk', 'At risk']);
   if (lateHeld(C, it.id) && !f.od) o.push(['chip late rk', 'Held by overdue']);
   if (C.warn[it.id]) o.push(['chip late bad', 'Link conflict']);
-  return <>{o.map(([c, t], i) => <Fragment key={c + t}>{i ? ' ' : null}<i className={c}>{t}</i></Fragment>)}</>;
+  return <>{o.map(([c, t], i) => <Fragment key={c + t}>{i ? ' ' : null}<i className={c}>{t}</i></Fragment>)}{oot ? <>{o.length ? ' ' : null}<OwnerOut tip={oot} /></> : null}</>;
 }
 
 function Cell({ S, C, it, k }: { S: Plan; C: Computed; it: Item; k: string }) {
@@ -186,6 +188,8 @@ function setCell(id: string, k: string, v: string) {
     else if (k === 'key') { if (it.type === 'ext') it.ref = v; else it.key = v }
     else if (DATES[k]) fld(it)[k] = okd(v);
     else fld(it)[k] = v;
+    // Typed owner text matches people by name (#200); a person picked before no longer applies.
+    if (k === 'owner') delete it.ownerId;
   });
   return true;
 }

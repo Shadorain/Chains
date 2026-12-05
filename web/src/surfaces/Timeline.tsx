@@ -11,7 +11,7 @@ import { usePlan, useStore } from '../state/hooks';
 import { editView, mutate, store, toast, toastClear } from '../state/store';
 import { openItem } from './QuickEdit';
 import { mselToggle } from './Bulk';
-import { Segmented } from '../ui/controls';
+import { OwnerOut, Segmented } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { Fcs, fcol, featDone, featLate, featRisk, KindGlyph, rowLbl, tlDates } from './rowbits';
 
@@ -131,7 +131,7 @@ function Head({ S, full, range, open }: { S: Plan; full: boolean; range: string;
   </div>;
 }
 
-function TaskBar({ C, n, y, X, ppd, T, ms }: { C: Computed; n: Item; y: number; X: (d: number) => number; ppd: number; T: number; ms: boolean }) {
+function TaskBar({ C, n, y, X, ppd, T, ms, out }: { C: Computed; n: Item; y: number; X: (d: number) => number; ppd: number; T: number; ms: boolean; out?: string }) {
   const f = C.df[n.id] || {};
   const sb = dn(n.startBy), du = dn(n.due), st = dn(n.startedOn), dd = dn(n.doneOn), done = n.status === 'done', started = done || n.status === 'doing' || st !== null;
   let s0 = sb ?? du, e0 = du ?? sb; if (s0 !== null && s0 > e0!) [s0, e0] = [e0, s0];
@@ -139,7 +139,7 @@ function TaskBar({ C, n, y, X, ppd, T, ms }: { C: Computed; n: Item; y: number; 
   if (a0 !== null && a1 !== null && a1 >= a0) { const c = done ? 'done' : 'prog'; if (du !== null && a1 > du) { if (du >= a0) segs.push([a0, du, c]); segs.push([Math.max(a0, du + 1), a1, 'over']) } else segs.push([a0, a1, c]) }
   if (!started && s0 !== null && T > s0) segs.push([s0, T, 'ls']);
   const what = done ? 'Done' : n.status === 'doing' ? 'In progress' : n.status === 'blocked' ? 'Blocked' : 'Not started';
-  const tip = `${C.lbl[n.id]} ${n.name}. ${what}. ` + [tipD('Start by', n.startBy), tipD('due', n.due), tipD('started', n.startedOn), tipD('done', n.doneOn)].filter(Boolean).join(', ') + (f.od ? `. ${days(f.od)} past due` : '') + (f.ls ? `. Should have started ${days(f.ls)} ago` : '');
+  const tip = `${C.lbl[n.id]} ${n.name}. ${what}. ` + [tipD('Start by', n.startBy), tipD('due', n.due), tipD('started', n.startedOn), tipD('done', n.doneOn)].filter(Boolean).join(', ') + (f.od ? `. ${days(f.od)} past due` : '') + (f.ls ? `. Should have started ${days(f.ls)} ago` : '') + (out ? `. Owner out: ${out}` : '');
   const seg = (base: number) => segs.map(([a, b, c]) => <i key={a + c} className={'sg ' + c} style={{ left: px(X(a) - base), width: px(Math.max(4, (b - a + 1) * ppd)) }}></i>);
   if (s0 !== null) return <div data-tip={tip} className={'tk' + (n.status === 'blocked' || C.eff[n.id] === 'blocked' ? ' blk' : '') + (ms ? ' msel' : '')} data-id={n.id} data-tdrag={n.id} role="button" tabIndex={0} aria-label={tip} style={{ left: px(X(s0)), width: px(Math.max(6, (e0! - s0 + 1) * ppd)), top: px(y + 6) }}>{seg(X(s0))}<i className="th l" data-h="s"></i><i className="th r" data-h="e"></i></div>;
   if (segs.length) return <div data-tip={tip} className="tko" data-id={n.id} role="img" aria-label={tip} style={{ left: 0, top: px(y + 6) }}>{seg(0)}</div>;
@@ -179,7 +179,7 @@ function Summary({ S, C, n, y, X, ppd }: { S: Plan; C: Computed; n: Item; y: num
 /** The timeline box. full: the Gantt (no collapse, as tall as its rows); flat: the map's Priority rows (labels at the
  *  left edge). body and rz are the map's: its box height and resize handle. */
 export function Timeline({ rows, W, LW, full, flat, body, rz }: { rows: Row[]; W: number; LW: number; full: boolean; flat?: boolean; body?: TlBody; rz?: ReactNode }) {
-  const { S, C } = usePlan(), msel = useStore(s => s.v.msel);
+  const { S, C, oo } = usePlan(), msel = useStore(s => s.v.msel);
   const L = tlLayout(S, C, rows, W, LW, full, body), { list, lo, hi, ppd, z, T } = L;
   const rangeTxt = list.length ? `${mY(L.lo0)} to ${mY(L.hi0)}` : 'No dates yet';
   const props = { className: 'tl', style: { width: px(W) } as CSSProperties, onClick, onKeyDown: onKey, onPointerDown: tdStart };
@@ -199,9 +199,9 @@ export function Timeline({ rows, W, LW, full, flat, body, rz }: { rows: Row[]; W
   gl.push(<i key="t" data-tip={`Today, ${fd(T)}`} className="tlt" role="img" aria-label={`Today, ${fd(T)}`} style={{ left: px(tx - 1) }}></i>);
   const bars = list.map((n, i) => {
     const y = i * L.RH2;
-    return <Fragment key={n.id}>{n.type === 'task' ? <TaskBar C={C} n={n} y={y} X={X} ppd={ppd} T={T} ms={msel.includes(n.id)} /> : n.type === 'ms' || n.type === 'ext' ? <Marks C={C} n={n} y={y} X={X} ppd={ppd} /> : <Summary S={S} C={C} n={n} y={y} X={X} ppd={ppd} />}</Fragment>;
+    return <Fragment key={n.id}>{n.type === 'task' ? <TaskBar C={C} n={n} y={y} X={X} ppd={ppd} T={T} ms={msel.includes(n.id)} out={oo.get(n.id)} /> : n.type === 'ms' || n.type === 'ext' ? <Marks C={C} n={n} y={y} X={X} ppd={ppd} /> : <Summary S={S} C={C} n={n} y={y} X={X} ppd={ppd} />}</Fragment>;
   });
-  const lab = list.map(n => <div key={n.id} className="tlrow"><div className={'tll ' + n.type + (msel.includes(n.id) ? ' msel' : '')} data-id={n.id} role="button" tabIndex={0} aria-label={rowLbl(C, n)} style={{ width: px(LW), paddingLeft: px(6 + (flat ? 0 : lvlOf(C, n)) * 14) }}><Fcs C={C} n={n} /><KindGlyph C={C} n={n} /><span className={'cd' + idk(C, n.id)}>{C.lbl[n.id]}</span><span className="nm">{n.name || 'Untitled'}</span></div></div>);
+  const lab = list.map(n => <div key={n.id} className="tlrow"><div className={'tll ' + n.type + (msel.includes(n.id) ? ' msel' : '')} data-id={n.id} role="button" tabIndex={0} aria-label={rowLbl(C, n)} style={{ width: px(LW), paddingLeft: px(6 + (flat ? 0 : lvlOf(C, n)) * 14) }}><Fcs C={C} n={n} /><KindGlyph C={C} n={n} /><span className={'cd' + idk(C, n.id)}>{C.lbl[n.id]}</span><span className="nm">{n.name || 'Untitled'}</span>{oo.has(n.id) ? <OwnerOut tip={oo.get(n.id)!} /> : null}</div></div>);
   return <div {...props}>
     <Head S={S} full={full} range={rangeTxt} open />
     {list.length ? <div className="tlb" style={full || !body ? undefined : (body.max ? { maxHeight: px(L.tb) } : { height: px(L.tb) })}><div className="tli" style={{ width: px(LW + L.span) }}><div className="tla"><div className="tlc" style={{ width: px(LW) }}>Calendar</div><div className="tlx" style={{ width: px(L.span) }}>{ax}</div></div>{lab}<div className="tlp" style={{ left: px(LW), top: px(42), width: px(L.span), height: px(L.H2) }}>{gl}{bars}</div></div></div>

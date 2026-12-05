@@ -25,6 +25,8 @@ export interface Item {
   /** Milestones and externals (#175): shown at its own row in its group, right after the row with this id ('' for
    * first); with no parent, between objectives. Absent: at the end of its objective or feature, or in its top section. */
   after?: string;
+  /** The person in People & teams the owner is (#200), picked in the editor; absent: the owner is text only. */
+  ownerId?: number;
 }
 
 export type RelStatus = 'planned' | 'active' | 'released';
@@ -50,6 +52,8 @@ export interface Plan {
   prio: string[];
   sync?: { int?: string; scope?: string } | null;
   items: Item[];
+  /** false: don't flag tasks whose owner is out on this plan (#200); absent: flag them. */
+  ownerOut?: false;
 }
 
 /** One task's, milestone's or external's dates and lateness (calc()). */
@@ -83,10 +87,15 @@ export interface Computed {
 }
 
 /** The status filter: statuses hidden, and whether the map closes up empty steps. */
-export interface Flt { hide: string[]; compact: boolean }
+/** owner: only tasks whose owner is out (#200). */
+export interface Flt { hide: string[]; compact: boolean; owner?: boolean }
 
 /** View state the model functions read. */
 export interface ViewCtx {
   sel: string | null; selRel: string | null; focus: string | null; flt: Flt; view: View;
   relHide: string | null; relPage: string | null;
+  /** The tasks whose owner is out, for the filter (#200). */
+  oo?: ReadonlyMap<string, string>;
+  /** Owner out is on for the plan; a saved Owner out filter is off otherwise. */
+  ooOn?: boolean;
 }

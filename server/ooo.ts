@@ -15,7 +15,8 @@ import { federal, overrides, personHolidays, teamHolidays, workedDays } from "./
 import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
 import { bank, banking, defaultAllowance, overBank } from "./bank";
-import { halfDays } from "./modules";
+import { halfDays, optionOn } from "./modules";
+import { outRuns } from "../shared/ownerout";
 import { badDays, cleanDays, entryDays, shiftDays, workingDays, type DaySpec, type DayType } from "../shared/timeoff";
 import { head, now, strip, type Dict } from "./compat";
 import { dateArg, err, type Reply } from "./routes";
@@ -200,6 +201,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     logTeamChange(con, me, "ooo", id, person.team_id, null, oooRec(con, r, person), ts);
     return [{ ...oooJson(con, r), capacity: capacityMoved(con, person, f.start, f.end, before) }, 201];
   }
+  if (p.length === 2 && p[1] === "out" && method === "GET") return ownersOut(con, me);
   if (p.length === 2 && p[1] === "worked" && (method === "POST" || method === "DELETE")) return worked(con, me, b, method === "POST");
   if (p.length !== 2) return err(404, "Unknown endpoint");
   const id = Number(p[1]);
@@ -267,4 +269,22 @@ function worked(con: Database, me: Person, b: Dict, on: boolean): Reply {
   const rec = { person_id: person.id, name: display(person), team_id: person.team_id, day, holiday: h.name };
   logTeamChange(con, me, "holiday_worked", `${person.id}:${day}`, person.team_id, on ? null : rec, on ? rec : null, ts);
   return [{ ...bank(con, person, +day.slice(0, 4)), worked: on, capacity: capacityMoved(con, person, day, day, before) }, 200];
+}
+
+/** GET /api/ooo/out (#200): what the page needs to flag tasks whose owner is out. on: the Calendar's "Flag tasks whose
+ * owner is out" option; the people `me` may see, by name and sign-in id, for matching owners; each one's runs of days
+ * out (PTO or Holiday) from today for a year; and the current sprint of `me`'s team, for tasks without dates. */
+function ownersOut(con: Database, me: Person): Reply {
+  const day = today(CFG.timezone), on = optionOn(con, "calendar", "owner_out");
+  if (!on) return [{ on, today: day, sprint: null, people: [], out: [] }, 200];
+  const ps = (con.query(`SELECT * FROM people ORDER BY ${BY_NAME}`).all() as Person[]).filter(x => canSee(me, { team_id: x.team_id, person_id: x.id }));
+  const ids = ps.map(x => x.id), to = isoDay(dayNum(day)! + MAX_DAYS - 1);
+  const list = ids.length ? con.query(`SELECT * FROM ooo WHERE person_id IN (${ids.map(() => "?").join(",")}) AND start<=? AND "end">=? ORDER BY start, id`).all(...ids, to, day) as OooRow[] : [];
+  const sprint = me.team_id === null ? null
+    : con.query('SELECT name, start, "end" FROM sprints WHERE team_id=? AND start<=? AND "end">=? ORDER BY start LIMIT 1').get(me.team_id, day, day) as { name: string; start: string; end: string } | null;
+  return [{
+    on, today: day, sprint,
+    people: ps.map(x => ({ id: x.id, name: display(x), login: x.login })),
+    out: list.flatMap(o => outRuns(o.person_id, daysOf(con, o))).filter(r => r.end >= day),
+  }, 200];
 }

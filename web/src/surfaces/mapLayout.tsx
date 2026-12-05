@@ -9,7 +9,7 @@ import type { Computed, Item, Link, Nudge, Plan, RelStat } from '../model/types'
 import { gateTxt } from '../model/items';
 import type { ViewState } from '../state/store';
 import { lbMax, LBMIN, LBNARROW, lbWidth, stClamp, stMin, tlBody, tlMax, TLMIN, type Sizes } from '../state/sizes';
-import { LateFlag } from '../ui/controls';
+import { LateFlag, OwnerOut } from '../ui/controls';
 import { Ico } from '../ui/Icon';
 import { fcol, Fcs, featDone, KindGlyph, rowLbl, Tk } from './rowbits';
 import { relLeft, relLeftShort } from '../state/releases';
@@ -76,7 +76,7 @@ export function keyW(taskLabel: Plan['taskLabel'], C: Computed) {
 interface Layout { body: ReactNode; style: CSSProperties; cls: string; geo: Geo; tlTx: number }
 
 /** Sizes, columns, rows and the focus/chain sets every later stage reads. */
-function mapBase(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number) {
+function mapBase(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number, oo: ReadonlyMap<string, string>) {
   const zf = v.mapZ, sel = v.sel, selRel = v.selRel;
   const N = C.N, X0 = 18 * zf, LW0 = lbWidth(W), LW = Math.round(LW0 * zf), FV = C.fs, vs = stepsShown(C, v.flt), NC = Math.max(1, vs.length), RH = Math.round(42 * zf), P = 14 * zf, D = 10 * zf;
   const TW = S.taskW ? S.taskW * zf : 0, SM = stMin(S.taskW), KW = TW ? 0 : KW0;
@@ -100,7 +100,7 @@ function mapBase(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: 
   const ri: Record<string, number> = {}; rows.forEach((r, i) => ri[r.id] = i); const kinds = rows.map(r => r.type), occ: [number, number][] = [];
   const free = (r: number, x: number, w: number) => { const o = occ[r]; return !o || x + w / 2 + 3 < o[0] || x - w / 2 - 3 > o[1] };
   const cy = (i: number) => i * RH + RH / 2;
-  return { S, C, v, W, zf, sel, selRel, N, X0, LW0, LW, FV, vs, NC, RH, P, D, TW, SM, stOwn, CW0, CW, w0, cws, ex, bc, bx, bL, bR, gap, cu, cx, step, map, RL, rcol, rgs, SH, RRH, PM, rows, body, TLg, H, F, rx, SC, ri, kinds, occ, free, cy };
+  return { S, C, v, oo, W, zf, sel, selRel, N, X0, LW0, LW, FV, vs, NC, RH, P, D, TW, SM, stOwn, CW0, CW, w0, cws, ex, bc, bx, bL, bR, gap, cu, cx, step, map, RL, rcol, rgs, SH, RRH, PM, rows, body, TLg, H, F, rx, SC, ri, kinds, occ, free, cy };
 }
 type Ctx = ReturnType<typeof mapBase>;
 
@@ -128,7 +128,7 @@ function rowBits({ C, v, zf, sel, F, LW0, bx, step, rx, SC, cy }: Ctx) {
 }
 
 function mapRows(K: Ctx, hid: HidLinks) {
-  const { S, C, v, W, zf, sel, F, FV, PM, RH, P, D, TW, bx, bL, bR, step, map, rows, H, occ, cy } = K;
+  const { S, C, v, oo, W, zf, sel, F, FV, PM, RH, P, D, TW, bx, bL, bR, step, map, rows, H, occ, cy } = K;
   const { pt, rxP, rdn, preTip, prePill, cdir, dirTip, dirPill, msMark, dueTag, xMark } = rowBits(K);
   const grpIn = (it: Item) => !F || tasksUnder(C, it).some(t => F.has(t.id));
   const L: ReactNode[] = [], B: ReactNode[] = [], BG: ReactNode[] = [], G: ReactNode[] = [];
@@ -166,13 +166,13 @@ function mapRows(K: Ctx, hid: HidLinks) {
       {icon}
       {idk(C, it.id) ? <Tk S={S} it={it} cls="cd idk">{cd}</Tk> : <span className="cd">{cd}</span>}
       {it.key && !(S.itemIds === 'key' && (it.type === 'feat' || it.type === 'task')) ? <Tk S={S} it={it} cls="ky">{it.key}</Tk> : null}
-      <span className="nm">{it.name || 'Untitled'}</span>{fpl}{dirPill(it.id)}{prePill(it.id)}{linkHint(hid[i], it.id)}{lrMeta(C, it, ef)}{add}
+      <span className="nm">{it.name || 'Untitled'}</span>{fpl}{dirPill(it.id)}{prePill(it.id)}{linkHint(hid[i], it.id)}{oo.has(it.id) ? <>{latePill(C, it.id)}<OwnerOut tip={oo.get(it.id)!} /></> : lrMeta(C, it, ef)}{add}
     </div>);
     if (it.type === 'task') {
       const s = step(it.id), h = Math.round(RH - 14 * zf); occ[i] = [bL(s), bR(s)]; pt[it.id] = { l: bL(s), r: bR(s), y: cy(i), h, row: i };
       const df = C.df[it.id] || {}, cls = [ef, lateHeld(C, it.id) ? 'lchain' : '', chn, C.warn[it.id] ? 'warn' : '', df.ls ? 'lstart' : '', df.od ? 'over' : df.rk ? 'risk' : '', v.critOn && C.crit.has(it.id) ? 'crit' : '', rxP.has(it.id) ? 'rpre' : '', rdn(it.id), cdir(it.id), on, dim].join(' ');
       const st: CSSProperties = { left: bL(s), top: y + 7 * zf, width: TW || bx(s) - bx(s - 1) - 2 * P, height: h, lineHeight: `${h - 3}px` }; if (fc) (st as Record<string, string | number>)['--fc'] = `inset 0 4px 0 ${fc}`;
-      B.push(<div key={it.id} data-tip={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${dirTip(it.id)}${preTip(it.id)}`} aria-label={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${dirTip(it.id)}${preTip(it.id)}`} className={`b ${cls}`} data-id={it.id} style={st}>
+      B.push(<div key={it.id} data-tip={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${oo.has(it.id) ? '. Owner out: ' + oo.get(it.id)! : ''}${dirTip(it.id)}${preTip(it.id)}`} aria-label={`${cd} ${it.name}: ${LBL[ef]}${relN ? ', ' + relN : ''}${C.warn[it.id] ? '. Status breaks a link' : ''}${dateTip(C, it.id)}${oo.has(it.id) ? '. Owner out: ' + oo.get(it.id)! : ''}${dirTip(it.id)}${preTip(it.id)}`} className={`b ${cls}`} data-id={it.id} style={st}>
         {S.taskLabel === 'key' ? <span className="cd">{tkKey(it) || cd}</span> : <><span className="cd">{cd}</span>{it.name}</>}
       </div>);
     } else if (it.type === 'ext') {
@@ -306,8 +306,8 @@ function mapHeader({ C, zf, W, N, FV, LW0, LW, X0, NC, vs, ex, cws, w0, SM, stOw
   return { CL, cols, stw, gw, RR };
 }
 
-export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number): Layout {
-  const K = mapBase(S, C, v, sz, W, KW0), { zf, N, X0, LW0, LW, FV, NC, RH, CW0, CW, w0, ex, cu, cx, vs, SH, RRH, PM, rows, body, TLg, H, F, rx, SC } = K;
+export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number, oo: ReadonlyMap<string, string>): Layout {
+  const K = mapBase(S, C, v, sz, W, KW0, oo), { zf, N, X0, LW0, LW, FV, NC, RH, CW0, CW, w0, ex, cu, cx, vs, SH, RRH, PM, rows, body, TLg, H, F, rx, SC } = K;
   const lk = mapLinks(K), { L, B, BG, G, pt } = mapRows(K, lk.hid), { U, NH, E, T, lines } = drawLinks(K, lk), { CL, cols, stw, gw, RR } = mapHeader(K, BG);
   const rz = TLg.open && TLg.list.length ? <Sep cls="tlrz" o="h" tip="Drag to resize the timeline. Double-click to reset it" a={{ label: 'Timeline height', min: Math.min(TLMIN, TLg.bh), max: tlMax(), now: TLg.bh }} /> : null;
   const empty = FV ? <p className="empty">Nothing matches the filter. <button className="lnk2" data-fp="all">Show all</button></p> : <p className="empty">Add an objective to start.</p>;

@@ -9,6 +9,7 @@ import { K, LS } from './prefs';
 import { cell } from './cell';
 import { toast } from './store';
 import { moduleOn, people } from './team';
+import { reloadOwnerOut } from './ownerOut';
 
 /** workdays: the server's count of working days in it (weekends and the team's holidays don't count); days: each of
  * them with its type (#207). */
@@ -127,6 +128,7 @@ async function change<T>(method: string, url: string, body: unknown, person: num
     toast(`${by} changed this OOO just now, so your change wasn't saved. Showing theirs.`);
   }
   await loadOoo();
+  reloadOwnerOut();
   return r;
 }
 /** days: each working day's type; type: the type of any it leaves out (all of them when there is no days). */

@@ -60,6 +60,21 @@ type Str<T> = { [K in keyof T]-?: T[K] extends string ? K : never }[keyof T];
 export function F({ it, f, id, ...rest }: { it: Item; f: Exclude<Str<Item>, 'type' | 'id'>; id: string } & React.InputHTMLAttributes<HTMLInputElement>) {
   return <input id={id} data-f={f} value={it[f]} onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { const o = itm(S, it.id); if (o) o[f] = v }) }} {...rest} />;
 }
+/** The owner field (#200): text, with the people from People & teams to pick from when the owner-out flags are on.
+ * Typing or picking a person's exact name links the item to them (ownerId); other text unlinks it. */
+export function OwnerF({ it, id, ...rest }: { it: Item; id: string } & React.InputHTMLAttributes<HTMLInputElement>) {
+  const ps = useStore(s => s.ownerOut?.people), list = ps?.length ? id + '-people' : undefined;
+  const onChange = (v: string) => soft(S => {
+    const o = itm(S, it.id); if (!o) return;
+    o.owner = v;
+    const p = ps?.find(x => x.name === v.trim());
+    if (p) o.ownerId = p.id; else delete o.ownerId;
+  });
+  return <>
+    <input id={id} data-f="owner" value={it.owner} list={list} autoComplete="off" onFocus={beginEdit} onChange={e => onChange(e.target.value)} {...rest} />
+    {list ? <datalist id={list}>{ps!.map(p => <option key={p.id} value={p.name}>{p.login}</option>)}</datalist> : null}
+  </>;
+}
 
 // ------------------------------------------------------------------ links
 function sayLink(C: Computed, n: Item, l: Link) {
@@ -255,7 +270,7 @@ export function ItemEditor({ S, C, v, it }: { S: Plan; C: Computed; v: ViewState
   if (hasTk) { more.push(<Frag key="url"><label className="field">Custom ticket link<input id="f-url" data-f="url" type="url" value={it.url} aria-invalid={urlBad(it) ? true : undefined} placeholder="Optional full https:// link" autoComplete="off" onFocus={beginEdit} onChange={e => { const v = e.target.value; soft(S => { itm(S, id)!.url = v }) }} /></label><p className="hint" id="f-tkl"><TkSay S={S} it={it} /></p></Frag>); if (okUrl(it.url) || String(it.url || '').trim()) mo.push('custom ticket link') }
   if (it.type === 'task') { more.push(<Frag key="pin"><label className="field">Pinned to step<NumberField id="f-earliest" data-f="earliest" min={1} value={String(it.earliest || '')} placeholder="Auto" onFocus={beginEdit} onInput={v => { const n = +v; soft(S => { itm(S, id)!.earliest = n > 0 ? Math.floor(n) : null }) }} /></label><p className="hint">Keeps it at this step or later.</p></Frag>); if (it.earliest) mo.push('pinned to step ' + it.earliest) }
   if (it.type === 'ms' || ext) { more.push(<UnderRow key="under" C={C} it={it} />); if (it.parent) mo.push('shown under ' + (C.lbl[it.parent] || '')); else if (it.after !== undefined) mo.push('shown between objectives') }
-  const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="f-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;
+  const owner = <label className="field">{ext ? 'Contact' : 'Owner'}{ext ? <F it={it} f="owner" id="f-owner" placeholder="Who to ask on their side" /> : <OwnerF it={it} id="f-owner" placeholder="Unassigned" />}</label>;
   const key = <label className="field">Ticket key<F it={it} f="key" id="f-key" placeholder="e.g. UDM-1031" /></label>, kk = String(it.key || '').trim();
   const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<Select id="f-status" data-f="status" value={val} onChange={v => setStatus(id, v)} options={opts.map(([v, l]) => ({ v, l }))} /></label>;
   const due = (label: string) => <DateIn label={label} id="f-due" data-f="due" value={it.due} set={(S, v) => { itm(S, id)!.due = v }} />;
