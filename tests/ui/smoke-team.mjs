@@ -60,7 +60,10 @@ async function page(who, html) {
   // A block by its note (#207: on its first whole-day piece), or the one starting on a day.
   const block = (id, text) => [...(row(id)?.querySelectorAll('.ooo-b') ?? [])].find(b => b.querySelector('.tt-l')?.textContent.replace(/^· /, '') === text);
   const blockOn = (id, day) => row(id)?.querySelector(`td[data-date="${day}"] .ooo-b`);
-  return {w, d, $, $$, ptr, typeTo, commit, pick, refresh, row, block, blockOn, close: () => w.close()};
+  // The Calendar's secondary actions sit in its More menu (#249): open it, then pick one by id.
+  const more = async id => {$('#cal-more-btn').click(); await settle(); $('#' + id).click(); await settle()};
+  const inMore = async id => {$('#cal-more-btn').click(); await settle(); const has = !!$('#' + id); $('#cal-more-btn').click(); await settle(); return has};
+  return {w, d, $, $$, ptr, typeTo, commit, pick, refresh, row, block, blockOn, more, inMore, close: () => w.close()};
 }
 
 try {
@@ -112,9 +115,9 @@ try {
     ok($('#cal-month').textContent === pis[0].name && $('#plan-zoom [data-zoom=pi]').getAttribute('aria-pressed') === 'true', 'the Team tab opens on the current PI: ' + $('#cal-month').textContent);
     ok($$('#ooo-grid thead th[data-sprint]').map(th => th.querySelector('.plan-bn').textContent).join() === ss.map(s => s.name).join(), 'its sprints are bands over the grid, in order');
     ok($$('#ooo-grid tbody tr[data-person]').length === 4 && !$('#ooo-grid thead th.wk[data-date]'), 'everyone\'s row is under them, weekends hidden');
-    $('#plan-wk').click(); await settle();
-    ok($$('#ooo-grid thead th.wk[data-date]').length >= 2, 'Show weekends brings them back');
-    $('#plan-wk').click(); await settle();
+    await A.more('plan-wk');
+    ok($$('#ooo-grid thead th.wk[data-date]').length >= 2, 'Show weekends, in More, brings them back');
+    await A.more('plan-wk');
     const tables = await Promise.all(ss.map(s => api(MO, 'GET', 'capacity?sprint=' + s.id))), mo = tables.map(t => t.rows.find(r => r.person_id === ids[MO]));
     const fi = mo.findIndex(r => r.flag === 'open'), cell = $(`#plan-cap tr[data-cap="${ids[MO]}"] td[data-flag=open] .plan-cb`);
     ok(fi >= 0 && cell?.getAttribute('aria-label') === `Mo Member, ${ss[fi].name}: planned ${mo[fi].planned_sp}, available ${mo[fi].available_sp}, ${daysOffTxt(mo[fi].ooo_days - mo[fi].worked_days)}`,
@@ -123,7 +126,7 @@ try {
     const sum = k => mo.reduce((n, r) => n + (r[k] ?? 0), 0), tot = k => tables.reduce((n, t) => n + t.totals[k], 0);
     ok($(`#plan-cap tr[data-cap="${ids[MO]}"] .plan-tally b`)?.textContent === `${sum('planned_sp')} → ${sum('available_sp')}`, 'the PI tally totals Mo\'s sprints, as the Capacity tab counts them');
     ok($('#plan-total b')?.textContent === `${tot('planned_sp')} → ${tot('available_sp')}` && $('#plan-planned').textContent === String(tot('planned_sp')), 'the team row and the summary total the PI');
-    ok(!$('#plan-edit'), 'a member gets no Edit sprints');
+    ok(!await A.inMore('plan-edit'), 'a member gets no Edit sprints');
     $('#plan-zoom [data-zoom=month]').click(); await settle()}
   ok($('#cal-tab-team').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'Month zoom shows this month');
   ok($$('#ooo-grid tbody tr').map(r => r.querySelector('.ooo-nm').textContent).join() === 'Ada Admin,Mo Member (you),Pat Manager,Sam Member', 'one row per person in my team');
@@ -488,7 +491,7 @@ try {
     await until(() => $(`#plan-cap tr[data-cap="${ids[SAM]}"] .plan-cb b`)?.textContent.startsWith('12.5 →'), 'Mo\'s cell');
     ok(true, 'a planned SP edited in the plan reaches a teammate\'s plan without a reload');
     await edit(String(was)); $('#plan-zoom [data-zoom=month]').click(); await settle();
-    B.$('#plan-edit').click(); await settle();
+    await B.more('plan-edit');
     ok(B.$('#pi-dlg') && B.$('#pi-name').value === (await api(PAT, 'GET', 'pis')).pis[0].name, 'the PM\'s Edit sprints lists the PIs');
     B.$('#pi-cancel').click(); await settle();
     B.$('#plan-zoom [data-zoom=month]').click(); await settle()}
@@ -529,7 +532,7 @@ try {
     ok(B.$('#to-err')?.textContent === 'Say what the adjustment is for.', 'an adjustment needs a note');
     B.typeTo(B.$('#to-note'), 'payroll fix'); B.$('#to-save').click(); await settle(); await settle();
     ok(!B.$('#to-dlg') && Math.abs(+bal() - was - 4) < 0.11 && B.$('#to-ledger [data-kind=adjust]')?.textContent.includes('payroll fix'), 'saving adds it to the balance and the ledger: ' + bal());
-    B.$('#to-settings').click(); await settle();
+    await B.more('to-settings');
     const rateIn = B.$(`#to-people tr[data-person="${ids[MO]}"] input[aria-label$="own rate, blank for the default"]`);
     B.typeTo(rateIn, '8'); B.$('#to-set-save').click(); await settle(); await settle();
     ok(!B.$('#to-set-dlg') && cellOf(ids[MO], 2).textContent === '6.67', 'a new rate applies from the next pay day, so today\'s rate stays');
@@ -543,7 +546,7 @@ try {
     B.$('#cal-tab-team').click(); await settle()}
   // a member sees only their own row, and booking PTO shows the balance on that day
   {$('#cal-tab-timeoff').click(); await settle();
-    ok($$('#to-table tbody tr').length === 1 && !$('#to-settings') && !$('#to-adjust') && $('#to-ledger'), 'a member sees only their own row and ledger, read-only');
+    ok($$('#to-table tbody tr').length === 1 && !await A.inMore('to-settings') && !$('#to-adjust') && $('#to-ledger'), 'a member sees only their own row and ledger, read-only');
     $('#cal-tab-team').click(); await settle();
     $('#ooo-add').click(); await settle();
     const d = days[days.indexOf(mon) + 15]; A.commit($('#ooo-start'), d); A.commit($('#ooo-end'), d); await settle(); await settle();
@@ -567,13 +570,13 @@ try {
   ok($(`#ooo-week [data-fed="${xmas}"] .wk-fedn`)?.textContent === `Christmas Day · Holiday for ${np - 1} of ${np}` && $(`#ooo-week [data-fed="${xmas}"] .wk-worked`)?.textContent === 'Sam working', 'Week: the same in the all-day row');
   await api(SAM, 'DELETE', 'ooo/worked', {day: xmas});
   $('#cal-tab-team').click(); await settle(); await december(A);
-  $('#hol-btn').click(); await settle();
+  await A.more('hol-btn');
   ok($('#hol-dlg') && $$('#hol-fed li').length >= 11 && !$('#hol-fed [role=switch]') && /Only an admin/.test($('#hol-dlg').textContent), 'a member sees the year\'s holidays but can\'t change them');
   ok(A.d.activeElement?.id === 'hol-close' && !$('.tip'), 'the Holidays dialog opens with focus on Close and no tooltip');
   {const ov = $('#hol-dlg').parentElement; A.ptr(ov, 'pointerdown', {pointerType: 'touch'}); A.ptr(ov, 'click', {pointerType: 'touch'}); await settle()}
   ok(!$('#hol-dlg'), 'a tap on the backdrop closes Holidays, which has nothing to lose');
   // Subscribe (#205): your own feed address, a new one revokes the old.
-  $('#feed-btn').click(); await until(() => $('#feed-new'), 'the Subscribe dialog');
+  await A.more('feed-btn'); await until(() => $('#feed-new'), 'the Subscribe dialog');
   ok($('#feed-dlg') && $('#feed-none') && $('#feed-new').textContent === 'Make my address', 'Subscribe starts with no feed address');
   $('#feed-new').click(); await until(() => $('#feed-url'), 'the feed address');
   const feedUrl = $('#feed-url').value, feedRes = await fetch(feedUrl);
@@ -585,7 +588,7 @@ try {
   ok(!$('#feed-dlg'), 'Close closes Subscribe');
   const C = await page('ada@demo.example', html);
   C.$('#cal-btn').click(); await settle(); await december(C);
-  C.$('#hol-btn').click(); await settle();
+  await C.more('hol-btn');
   const sw = () => C.$(`#hol-fed li[data-date="${xmas}"] [role=switch]`);
   ok(sw()?.getAttribute('aria-checked') === 'true', 'an admin gets a switch per holiday');
   sw().click(); await settle();
@@ -697,14 +700,14 @@ try {
   await A.refresh();
   for (let i = 0; i < 4 && !$('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `); i++) {$('#cap-next').click(); await settle()}
   ok($('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `) && capRow(A, ids[MO]).children[1].textContent === '12.5', 'the new sprint and its SP show on Mo\'s page without a reload');
-  D.$('#cap-edit').click(); await settle(); D.$('#sp-del').click(); await settle();
+  await D.more('cap-edit'); D.$('#sp-del').click(); await settle();
   ok(!D.$('#sp-dlg') && (await api(PAT, 'GET', 'sprints')).sprints.length === nSprints, 'the PM deletes the sprint');
   // repeating sprints (#203): the cadence carries on from the last sprint and makes the next three
-  D.$('#cap-repeat').click(); await settle();
+  await D.more('cap-repeat');
   ok(D.$('#cad-dlg') && D.$('#cad-pattern').value === 'Sprint {n}' && D.$('#cad-n').value === String(nSprints + 1) && /^Next: Sprint \d+ \(/.test(D.$('#cad-next').textContent), 'Repeat sprints follows the last sprint: ' + D.$('#cad-next').textContent);
   D.$('#cad-save').click(); await settle();
   const rep = await api(PAT, 'GET', 'sprints');
-  ok(!D.$('#cad-dlg') && rep.sprints.filter(s => s.repeats).map(s => s.name).join() === [1, 2, 3].map(k => `Sprint ${nSprints + k}`).join() && D.$('#cap-cadence'), 'saving a cadence makes the next three sprints');
+  ok(!D.$('#cad-dlg') && rep.sprints.filter(s => s.repeats).map(s => s.name).join() === [1, 2, 3].map(k => `Sprint ${nSprints + k}`).join() && await D.inMore('cap-cadence'), 'saving a cadence makes the next three sprints, said in More');
   await api(PAT, 'DELETE', 'sprints/cadence', {rev: rep.cadence.rev});
   for (const s of rep.sprints.filter(x => x.repeats)) await api(PAT, 'DELETE', 'sprints/' + s.id, {});
   // suggested planned SP (#204): Suggest shows a Use button per changed plan with how it was worked out; Dismiss changes nothing

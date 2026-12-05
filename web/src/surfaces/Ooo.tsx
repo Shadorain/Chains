@@ -4,7 +4,7 @@
 // click a block to change or delete it. The server decides who may
 // change what (`can_edit`). On a phone the grid scrolls sideways under the names. Floating holidays (#149): Holiday days use
 // them; each row shows what's left this year, and from 1 November a reminder names who still has days to use.
-import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { useEffect, useState, type CSSProperties, type ReactNode, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
 import { DAY_TYPES, fmtTime, fullDay, hoursOf, minTime, offCount, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType, type Half } from '../../../shared/timeoff';
 import { holidayYears, overridesOf } from '../state/holidays';
@@ -15,6 +15,7 @@ import { HolidaysDialog } from './Holidays';
 import { SubscribeDialog } from './Subscribe';
 import { checkPto, type PtoCheck } from '../state/timeoff';
 import { IconButton, Segmented } from '../ui/controls';
+import { Check, Item, Menu, Sep } from '../ui/menus';
 import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
 import { Select } from '../ui/fields';
@@ -94,13 +95,15 @@ export function Ooo() {
       {teams.length > 1 ? <Select id="cal-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
       <span className="grow"></span>
-      {plan ? <button className="btn" id="plan-wk" aria-pressed={pp.weekends} onClick={() => showPlan({ weekends: !pp.weekends })}><Ico n="calendar" />Show weekends</button> : null}
-      <button className="btn" id="feed-btn" onClick={() => setSubOpen(true)}><Ico n="link" />Subscribe</button>
-      <button className="btn" id="hol-btn" onClick={() => setHolOpen(true)}><Ico n="flag" />Holidays</button>
-      {isTeam && list?.can_edit && list.team_id !== null ? <button className="btn" id="plan-edit" onClick={() => setPiOpen(true)}><Ico n="pencil" />Edit sprints…</button> : null}
-      <button className="btn pri" id="ooo-add" disabled={!mine.length} onClick={add}><Ico n="plus" />Add time off</button>
+      <button className="btn pri" id="ooo-add" aria-label="Add time off" disabled={!mine.length} onClick={add}><Ico n="plus" /><span className="bl">Add time off</span></button>
+      <CalMore tip="More: holidays, subscribe, display">
+        {isTeam && list?.can_edit && list.team_id !== null ? <><Item id="plan-edit" data-m="plan-edit" onSelect={() => setPiOpen(true)}><Ico n="pencil" />Edit sprints…</Item><Sep /></> : null}
+        <Item id="hol-btn" data-m="hol" onSelect={() => setHolOpen(true)}><Ico n="flag" />Holidays…</Item>
+        <Item id="feed-btn" data-m="feed" tip="Show your team's time off in your own calendar app" onSelect={() => setSubOpen(true)}><Ico n="link" />Subscribe…</Item>
+        {plan ? <><Sep /><Check id="plan-wk" checked={pp.weekends} onSelect={() => showPlan({ weekends: !pp.weekends })}>Show weekends</Check></> : null}
+      </CalMore>
     </div>
-    {me.team_id === null && data.team_id === null ? <p className="hint" id="ooo-noteam">You are not on a team yet, so only your own days show. Ask your PM to add you to a team.</p> : null}
+    {me.team_id === null && data.team_id === null ? <p className="cal-note" id="ooo-noteam"><Ico n="info" /><span>You are not on a team yet, so only your own days show. Ask your PM to add you to a team.</span></p> : null}
     <CapNote data={data} meId={me.id} />
     <Remind data={data} meId={me.id} />
     <div className="ooo-wrap">{isWeek || isYear ? null : <DragHint />}{isWeek
@@ -117,13 +120,18 @@ export function Ooo() {
   </section>;
 }
 
+/** The Calendar tabs' one overflow menu: the rarely used actions, their dialogs and display options. */
+export function CalMore({ tip, children }: { tip: string; children: ReactNode }) {
+  return <Menu id="cal-more" label="More" trigger={<Tip tip={tip}><button className="btn quiet icon" id="cal-more-btn" aria-label="More"><Ico n="more" /></button></Tip>}>{children}</Menu>;
+}
+
 /** After an OOO change that moved someone's capacity (#106): "This reduces your Sprint 14 capacity from 10 to 7 SP". */
 function CapNote({ data, meId }: { data: CalData; meId: number }) {
   const n = oooCapNote.use();
   if (!n) return null;
   const whose = n.person === meId ? 'your' : `${data.people.find(p => p.id === n.person)?.name ?? 'their'}'s`;
   const text = n.moves.map(m => `${m.to < m.from ? 'reduces' : 'raises'} ${whose} ${m.sprint} capacity from ${m.from} to ${m.to} SP`).join(', and ');
-  return <div className="ooo-capnote" role="status" id="ooo-capnote">
+  return <div className="cal-note" role="status" id="ooo-capnote">
     <Ico n="alert" /><p>This {text}.</p>
     <IconButton icon="x" className="quiet sm" label="Dismiss" onClick={() => oooCapNote.set(null)} />
   </div>;
@@ -139,7 +147,7 @@ function Remind({ data, meId }: { data: CalData; meId: number }) {
   const r = data.bank.reminder;
   if (!r) return null;
   const own = r.people.find(p => p.person_id === meId), others = r.people.filter(p => p.person_id !== meId), by = byDay(r.by);
-  return <div className="ooo-capnote fl-remind" role="status" id="fl-remind">
+  return <div className="cal-note" role="status" id="fl-remind">
     <Ico n="sun" /><p>
       {own ? <>{`${holDays(own.left)} left, use by ${by}. They don't carry over to ${r.year + 1}.`}</> : null}
       {own && others.length ? ' ' : null}

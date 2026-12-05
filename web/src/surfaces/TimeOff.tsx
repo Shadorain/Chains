@@ -15,7 +15,9 @@ import { DialogShell } from '../ui/Dialog';
 import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { MON, pl } from '../model/core';
+import { Item } from '../ui/menus';
 import { Tip } from '../ui/Tip';
+import { CalMore } from './Ooo';
 
 const h1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 const d1 = (n: number, hpd: number) => `${(Math.round(n / hpd * 10) / 10).toFixed(1)} d`;
@@ -45,13 +47,15 @@ export function TimeOff() {
       <h3 className="cal-month" id="to-year" aria-live="polite">{data.year}</h3>
       <IconButton icon="chev-right" className="quiet" id="to-next" label="Next year" onClick={() => toYear.set(data.year + 1)} />
       <span className="to-pays" id="to-pays">{`${data.paydays.done} of ${data.paydays.total} pay days so far${data.paydays.next ? ' · next ' + md(data.paydays.next) : ''}`}</span>
-      <span className="grow"></span>
-      {data.can_edit ? <Tip tip="PTO settings: rates, starting balances, carryover"><button className="btn to-hbtn" id="to-settings" aria-label="PTO settings" onClick={() => setDlg({ k: 'settings' })}><Ico n="settings" /><span className="bl">Settings</span></button></Tip> : null}
-      <Tip tip="Download the table and ledgers as CSV"><button className="btn to-hbtn" id="to-csv" aria-label="Download CSV" onClick={() => download(data)}><Ico n="download" /><span className="bl">CSV</span></button></Tip>
       {teams.length > 1 ? <Select id="to-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
+      <span className="grow"></span>
+      <CalMore tip="More: PTO settings, download">
+        {data.can_edit ? <Item id="to-settings" data-m="settings" tip="Rates, starting balances, carryover" onSelect={() => setDlg({ k: 'settings' })}><Ico n="settings" />PTO settings…</Item> : null}
+        <Item id="to-csv" data-m="csv" aria-label="Download CSV" tip="The table and every ledger" onSelect={() => download(data)}><Ico n="download" />Download CSV</Item>
+      </CalMore>
     </div>
-    {data.banner ? <div className="ooo-capnote to-banner" role="status" id="to-banner"><Ico n="info" />
+    {data.banner ? <div className="cal-note" role="status" id="to-banner"><Ico n="info" />
       <span>{`Year end in ${pl(data.banner.days_left, 'day')}: `}<b>{pl(data.banner.people, 'person', 'people')}</b>{` ${data.banner.people === 1 ? 'is' : 'are'} projected over ${data.settings.carry} h and will have `}<b>{`${h1(data.banner.payout)} h`}</b>{' paid out on Dec 31. Booking PTO before then lowers the payout.'}</span>
     </div> : null}
     <Summary data={data} />
@@ -60,8 +64,10 @@ export function TimeOff() {
         <thead>
           <tr className="to-grp"><th rowSpan={2} scope="col" className="to-who">Person</th><th colSpan={9} scope="colgroup">PTO (hours)</th><th colSpan={2} scope="colgroup" className="to-hb">Holiday bank (days)</th></tr>
           <tr>
-            {[['Start', 'Jan 1'], ['Rate', 'per pay day'], ['Accrued', 'to date'], ['Taken', ''], ['Balance', 'now'], ['Booked', '(future)'], ['Projected', 'Dec 31'], ['Paid out', `(over ${data.settings.carry})`], ['Carries', `to ${data.year + 1}`]]
-              .map(([a, b]) => <th key={a} scope="col" className="to-n">{a}<br />{b}</th>)}
+            {[['Start', 'Jan 1', ''], ['Rate', 'per pay day', 'Hours added each pay day: the 15th and the last day of the month'], ['Accrued', 'to date', 'Pay days so far this year × the person\'s rate'], ['Taken', '', `PTO days up to today × ${hpd} h`],
+              ['Balance', 'now', 'Orange: below zero, a warning only'], ['Booked', '(future)', 'PTO on the calendar after today'], ['Projected', 'Dec 31', `Balance now + pay days still to come − booked${data.year < thisYear ? '. A past year reads at Dec 31' : ''}`],
+              ['Paid out', `(over ${data.settings.carry})`, `Anything over ${data.settings.carry} h on Dec 31`], ['Carries', `to ${data.year + 1}`, 'The rest of the Dec 31 balance']]
+              .map(([a, b, t]) => { const th = <th key={a} scope="col" className="to-n" tabIndex={t ? 0 : undefined}>{a}<br />{b}</th>; return t ? <Tip key={a} tip={t}>{th}</Tip> : th })}
             <th scope="col" className="to-n to-hb">Used / bank</th><th scope="col" className="to-n">Left</th>
           </tr>
         </thead>
@@ -93,10 +99,9 @@ export function TimeOff() {
       </table>
     </div>
     <div className="to-panels">
-      {row ? <Ledger row={row} data={data} onAdjust={k => setDlg({ k, row })} /> : <div className="to-empty" id="to-hint"><Ico n="user" /><p><b>Pick a person</b><span>Click a name in the table to see their PTO ledger and year end.</span></p></div>}
+      {row ? <Ledger row={row} data={data} onAdjust={k => setDlg({ k, row })} /> : <p className="cal-note" id="to-hint"><Ico n="user" /><span>Pick a name in the table to see their PTO ledger and year end.</span></p>}
       {row ? <YearEnd row={row} data={data} /> : null}
     </div>
-    <p className="hint to-legend"><b>Accrued</b>: pay days so far this year × the person&apos;s rate. <b>Taken</b>: PTO days up to today × {hpd} h. <b>Booked</b>: PTO on the calendar after today. <b>Projected Dec 31</b>: balance now + pay days still to come − booked. <b>Paid out</b>: anything over {data.settings.carry} h on Dec 31; <b>Carries to {data.year + 1}</b> is the rest. Orange: below zero (a warning only).{data.year < thisYear ? ' A past year reads at Dec 31.' : ''}</p>
     {dlg?.k === 'settings' ? <Settings data={data} team={pick.team === undefined ? data.team_id : pick.team} onClose={() => setDlg(null)} />
       : dlg ? <LedgerDialog kind={dlg.k} row={dlg.row} today={data.today} year={data.year} onClose={() => setDlg(null)} /> : null}
   </section>;
