@@ -14,7 +14,7 @@ import { moduleOn } from "./modules";
 import { overrides } from "./holidays";
 import { daysOf, type OooRow } from "./ooo";
 import { BY_NAME, display } from "./people";
-import { now, type Dict } from "./compat";
+import { now } from "./compat";
 import { err, type Reply } from "./routes";
 
 // `token` holds the token's SHA-256 (hex), so a copy of the database doesn't give anyone a working feed address.
