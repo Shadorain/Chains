@@ -3,14 +3,14 @@
 // change them, the team sees them, each has a rev and every change is logged. A sprint belongs to at most one PI
 // (sprints.pi_id); deleting a PI keeps its sprints. ext_id holds a tracker's id, so Jira can fill PIs later.
 import type { Database } from "bun:sqlite";
-import { workdays } from "../shared/dates";
+import { dayNum, workdays } from "../shared/dates";
 import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { head, now, strip, type Dict } from "./compat";
 import { teamHolidays } from "./holidays";
 import { stale } from "./people";
 import { err, type Reply } from "./routes";
-import { sprintById, sprintTable, teamArg, type SprintRow } from "./sprints";
+import { ownSprint, sprintById, sprintTable, teamArg, type SprintRow } from "./sprints";
 
 export const PIS_SCHEMA = `
 CREATE TABLE IF NOT EXISTS pis(
@@ -20,11 +20,11 @@ CREATE TABLE IF NOT EXISTS pis(
 CREATE INDEX IF NOT EXISTS ix_pis_team ON pis(team_id);
 `;
 
-interface PiRow { id: number; team_id: number; name: string; ext_id: string | null; ip_sprint_id: number | null; created: number; updated: number; rev: number }
+export interface PiRow { id: number; team_id: number; name: string; ext_id: string | null; ip_sprint_id: number | null; created: number; updated: number; rev: number }
 
 const NOT_ALLOWED = "Only an admin or the team's PM can change PIs";
 
-const piById = (con: Database, id: number) => con.query("SELECT * FROM pis WHERE id=?").get(id) as PiRow | null;
+export const piById = (con: Database, id: number) => con.query("SELECT * FROM pis WHERE id=?").get(id) as PiRow | null;
 const piSprints = (con: Database, pi: number) => con.query("SELECT * FROM sprints WHERE pi_id=? ORDER BY start, id").all(pi) as SprintRow[];
 
 /** A PI as the API sends it: its sprints in date order, the IP sprint (null when none of them is), and its first and
@@ -35,7 +35,7 @@ export function piJson(con: Database, p: PiRow): Dict {
     ip_sprint_id: ss.some(s => s.id === p.ip_sprint_id) ? p.ip_sprint_id : null, start, end,
     workdays: start && end ? workdays(start, end, teamHolidays(con, start, end)) : 0 };
 }
-const piRec = (con: Database, p: PiRow): Dict => {
+export const piRec = (con: Database, p: PiRow): Dict => {
   const j = piJson(con, p);
   return { id: p.id, team_id: p.team_id, name: p.name, ext_id: p.ext_id, sprint_ids: j.sprint_ids, ip_sprint_id: j.ip_sprint_id, rev: p.rev };
 };
@@ -72,13 +72,8 @@ function piFields(con: Database, b: Dict, team: number, was: PiRow | null): PiFi
       sprints.push(s);
     }
     sprints.sort((x, y) => x.start.localeCompare(y.start));
-    // Consecutive: no other sprint of the team falls between the first and the last.
-    if (sprints.length) {
-      const inside = new Set(sprints.map(s => s.id));
-      const gap = (con.query("SELECT * FROM sprints WHERE team_id=? AND start>=? AND start<=? ORDER BY start").all(team, sprints[0]!.start, sprints[sprints.length - 1]!.start) as SprintRow[])
-        .find(s => !inside.has(s.id));
-      if (gap) return err(400, `A PI's sprints must follow each other: ${gap.name} is between them`);
-    }
+    const bad = brokenBy(con, team, sprints, was?.id ?? 0);
+    if (bad) return err(400, bad);
   }
   let ip: number | null | undefined;
   if (Object.hasOwn(b, "ip_sprint_id")) {
@@ -90,12 +85,34 @@ function piFields(con: Database, b: Dict, team: number, was: PiRow | null): PiFi
   return { name, ext_id: ext, sprints, ip };
 }
 
-/** Put `sprints` in PI `p` (and only them), taking any from another PI, which is logged too. */
-function setMembers(con: Database, me: Person, p: PiRow, sprints: SprintRow[], ts: number): void {
+/** The days a PI may span at most: the calendar loads at most this many at once. */
+const MAX_PI_DAYS = 365;
+
+/** Why `sprints` can't be PI `self`'s, or null: another sprint of the team falls between them, they span more than
+ * MAX_PI_DAYS, or taking them would leave another PI with a gap. */
+export function brokenBy(con: Database, team: number, sprints: SprintRow[], self: number): string | null {
+  if (!sprints.length) return null;
+  const ids = new Set(sprints.map(s => s.id)), gap = (inside: Set<number>, first: string, last: string) =>
+    (con.query("SELECT * FROM sprints WHERE team_id=? AND start>=? AND start<=? ORDER BY start").all(team, first, last) as SprintRow[]).find(s => !inside.has(s.id));
+  const g = gap(ids, sprints[0]!.start, sprints[sprints.length - 1]!.start);
+  if (g) return `A PI's sprints must follow each other: ${g.name} is between them`;
+  const end = sprints.reduce((m, s) => (s.end > m ? s.end : m), sprints[0]!.end);
+  if (dayNum(end)! - dayNum(sprints[0]!.start)! + 1 > MAX_PI_DAYS) return `A PI can span at most ${MAX_PI_DAYS} days`;
+  for (const other of new Set(sprints.filter(s => s.pi_id !== null && s.pi_id !== self).map(s => s.pi_id!))) {
+    const left = piSprints(con, other).filter(s => !ids.has(s.id));
+    const og = left.length ? gap(new Set(left.map(s => s.id)), left[0]!.start, left[left.length - 1]!.start) : undefined;
+    if (og) return `That would split ${piById(con, other)!.name}: ${og.name} would be between its sprints`;
+  }
+  return null;
+}
+
+/** Put `sprints` in PI `p` (and only them), taking any from another PI, which is logged too. A repeating sprint
+ * becomes the PM's, so a cadence change can't delete it from under the PI. */
+export function setMembers(con: Database, me: Person, p: PiRow, sprints: SprintRow[], ts: number): void {
   const others = new Set(sprints.filter(s => s.pi_id !== null && s.pi_id !== p.id).map(s => s.pi_id!));
   const before = new Map([...others].map(id => [id, piRec(con, piById(con, id)!)]));
   con.query("UPDATE sprints SET pi_id=NULL WHERE pi_id=?").run(p.id);
-  for (const s of sprints) con.query("UPDATE sprints SET pi_id=? WHERE id=?").run(p.id, s.id);
+  for (const s of sprints) { con.query("UPDATE sprints SET pi_id=? WHERE id=?").run(p.id, s.id); ownSprint(con, s, ts) }
   for (const id of others) {
     con.query("UPDATE pis SET updated=?, rev=rev+1 WHERE id=?").run(ts, id);
     logTeamChange(con, me, "pi", id, p.team_id, before.get(id)!, piRec(con, piById(con, id)!), ts);

@@ -11,6 +11,8 @@ import { banking, BANKINGS, defaultAllowance, setBanking, setDefaultAllowance } 
 import { optionValue, setOption } from "./modules";
 import { head, now, strip, type Dict } from "./compat";
 import { dateOrNull as day, err, type Reply } from "./routes";
+import { brokenBy, piById, piRec, setMembers, type PiRow } from "./pis";
+import { sprintById } from "./sprints";
 
 /** The format of `team_data`; a later change adds fields, so a reader takes what it knows. */
 const FORMAT = 1;
@@ -197,20 +199,26 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
     con.query('INSERT INTO sprints(team_id, name, start, "end", ext_id, board_id, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(team, name, start, end, opt(s.ext_id), opt(s.board_id), ts, ts);
     bump("sprints", true);
   }
-  // PIs (#227), matched by team and name; then each sprint the file puts in one.
+  // PIs (#227), matched by team and name, with the sprints the file puts in each, under the API's rules: a PI whose
+  // sprints wouldn't follow each other (or would split another PI) is skipped. A change bumps its rev and is logged.
   for (const x of list(td.pis)) {
     const team = teamId(x.team), name = text(x.name, 80);
     if (team === null || !name) { skipped++; continue }
-    const was = con.query("SELECT id FROM pis WHERE team_id=? AND name=? ORDER BY id LIMIT 1").get(team, name) as { id: number } | null;
-    const ip = typeof x.ip_start === "string" ? (con.query("SELECT id FROM sprints WHERE team_id=? AND start=?").get(team, x.ip_start) as { id: number } | null)?.id ?? null : null;
-    if (!was) { con.query("INSERT INTO pis(team_id, name, ext_id, ip_sprint_id, created, updated) VALUES (?, ?, ?, ?, ?, ?)").run(team, name, opt(x.ext_id), ip, ts, ts); bump("pis", true) }
-    else if (con.query("UPDATE pis SET ext_id=?, ip_sprint_id=?, updated=?, rev=rev+1 WHERE id=? AND (ext_id IS NOT ? OR ip_sprint_id IS NOT ?)").run(opt(x.ext_id), ip, ts, was.id, opt(x.ext_id), ip).changes) bump("pis", false);
-  }
-  for (const s of list(td.sprints)) {
-    const team = teamId(s.team), id = sprintId(team, day(s.start), day(s.end)), name = text(s.pi, 80);
-    if (id === null || !name) continue;
-    const pi = (con.query("SELECT id FROM pis WHERE team_id=? AND name=? ORDER BY id LIMIT 1").get(team, name) as { id: number } | null)?.id;
-    if (pi !== undefined) con.query("UPDATE sprints SET pi_id=? WHERE id=?").run(pi, id);
+    const rows = list(td.sprints).filter(s => s.team === x.team && text(s.pi, 80) === name)
+      .map(s => sprintId(team, day(s.start), day(s.end))).filter(id => id !== null).map(id => sprintById(con, id)!).sort((a, b) => a.start.localeCompare(b.start));
+    const ip = typeof x.ip_start === "string" ? rows.find(s => s.start === x.ip_start)?.id ?? null : null;
+    const found = con.query("SELECT * FROM pis WHERE team_id=? AND name=? ORDER BY id LIMIT 1").get(team, name) as PiRow | null;
+    if (brokenBy(con, team, rows, found?.id ?? 0)) { skipped++; continue }
+    let pi = found;
+    if (!pi) pi = piById(con, Number(con.query("INSERT INTO pis(team_id, name, ext_id, created, updated) VALUES (?, ?, ?, ?, ?)").run(team, name, opt(x.ext_id), ts, ts).lastInsertRowid))!;
+    const before = found && piRec(con, found);
+    setMembers(con, me, pi, rows, ts);
+    con.query("UPDATE pis SET ext_id=?, ip_sprint_id=? WHERE id=?").run(opt(x.ext_id), ip, pi.id);
+    const after = piRec(con, piById(con, pi.id)!);
+    if (before && JSON.stringify(before) === JSON.stringify(after)) continue;
+    if (before) con.query("UPDATE pis SET updated=?, rev=rev+1 WHERE id=?").run(ts, pi.id);
+    logTeamChange(con, me, "pi", pi.id, team, before, piRec(con, piById(con, pi.id)!), ts);
+    bump("pis", !before);
   }
   for (const c of list(td.capacity)) {
     const sid = sprintId(teamId(c.team), day(c.start), day(c.end)), pid = personId(c.login);

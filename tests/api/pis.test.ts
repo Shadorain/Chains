@@ -50,6 +50,9 @@ describe("PisTest", () => {
       await refused(PAT, "POST", "/api/pis", { team_id: team, name: "X", sprint_ids: [ids[7], ids[9]] }, 400, "A PI's sprints must follow each other: Sprint 9 is between them");
       await refused(PAT, "PATCH", `/api/pis/${seeded}`, { ip_sprint_id: ids[0] }, 400, "ip_sprint_id must be one of the PI's sprints");
       await refused(PAT, "PATCH", `/api/pis/${seeded}`, { ext_id: "x".repeat(65) }, 400, "ext_id must be text, at most 64 characters");
+      // taking a sprint from the middle of another PI would split it
+      await refused(PAT, "POST", "/api/pis", { team_id: team, name: "X", sprint_ids: [ids[8]] }, 400, "That would split PI 1: Sprint 9 would be between its sprints");
+      expect((await as(MO, "GET", `/api/pis/${seeded}`)).sprint_ids).toEqual(ids.slice(7, 10));
       // a stale rev gets the PI as it is now
       const [c, r] = await call(PAT, "PATCH", `/api/pis/${pi}`, { rev: 1, name: "Old" });
       expect([c, r.error, r.rev, r.updated_by, r.current.name]).toEqual([409, "conflict", 2, "Pat Manager", "PI 0"]);
@@ -90,6 +93,20 @@ describe("PisTest", () => {
       expect(list.sprints.slice(0, 7).every((s: Json) => s.pi_id === null)).toBe(true);
       const h = await as(PAT, "GET", `/api/team/history?team=${team}&limit=2`);
       expect(h.map((x: Json) => x.summary)).toEqual(["Pat Manager deleted PI 2026.4", "Ada Admin renamed PI 0 to PI 2026.4"]);
+    },
+
+    async test_7_a_pi_spans_at_most_a_year_and_keeps_repeating_sprints() {
+      const t = (await as(ADA, "POST", "/api/teams", { name: "Web" })).id;
+      const a = (await as(ADA, "POST", "/api/sprints", { team_id: t, name: "W1", start: "2032-01-05", end: "2032-01-16" })).id;
+      const b = (await as(ADA, "POST", "/api/sprints", { team_id: t, name: "W2", start: "2033-01-03", end: "2033-01-14" })).id;
+      await refused(ADA, "POST", "/api/pis", { team_id: t, name: "Long", sprint_ids: [a, b] }, 400, "A PI can span at most 365 days");
+      await as(ADA, "DELETE", `/api/sprints/${a}`, {}); await as(ADA, "DELETE", `/api/sprints/${b}`, {});
+      // a cadence change replaces repeating sprints that haven't started, but not those in a PI
+      const r = await as(ADA, "PUT", "/api/sprints/cadence", { team_id: t, weeks: 2, first: "2031-12-15", pattern: "W {n}", first_n: 1, ahead: 3 });
+      const made = r.sprints.map((s: Json) => s.id);
+      const p = await as(ADA, "POST", "/api/pis", { team_id: t, name: "PI W", sprint_ids: made, ip_sprint_id: made[made.length - 1] });
+      await as(ADA, "PUT", "/api/sprints/cadence", { team_id: t, weeks: 2, first: "2031-12-15", pattern: "Web {n}", first_n: 1, ahead: 3, rev: r.cadence.rev });
+      expect(await as(ADA, "GET", `/api/pis/${p.id}`)).toMatchObject({ sprint_ids: made, ip_sprint_id: made[made.length - 1] });
     },
   }, test);
 

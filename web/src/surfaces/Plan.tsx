@@ -2,7 +2,7 @@
 // sideways as one, the PI and its sprints across the top, everyone's time off under them (the Team grid's rows, which
 // keep their drag, click and forms), and each person's capacity per sprint with a PI tally. Every SP is the server's
 // (the Capacity tab's tables, #106), only summed here; PMs and admins edit planned SP in place and handle flags.
-import { useState, type CSSProperties, type KeyboardEvent } from 'react';
+import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent } from 'react';
 import { holidays, isoDay, observed, weekday } from '../../../shared/dates';
 import { DOW, MON, pl } from '../model/core';
 import { bands, diff, piTotal, planDays, tally, type Plan } from '../model/plan';
@@ -84,7 +84,7 @@ export function PlanView({ data, list, plan, weekends, drag, setDrag, open, meId
       <div className="plan-card"><b id="plan-planned">{tot.planned}</b><span>{`Planned SP (${totLabel})`}</span></div>
       <div className="plan-card"><b id="plan-avail">{tot.available}</b><span>Available after time off</span></div>
       <div className={'plan-card' + (tot.available < tot.planned ? ' bad' : '')} id="plan-over"><b>{diff(tot.available - tot.planned)}</b><span>{`Over capacity · ${pl(tot.flagged, 'flag')}`}</span></div>
-      <div className="plan-card"><b id="plan-off">{who.reduce((n, p) => n + offOf(p.id), 0)}</b><span>{`Days off in the ${totLabel}`}</span></div>
+      <div className="plan-card"><b id="plan-off">{data.people.reduce((n, p) => n + offOf(p.id), 0)}</b><span>{`Days off in the ${totLabel}`}</span></div>
       <div className="plan-card"><b id="plan-vel">{avg === null ? '–' : `~${avg}`}</b><span>Avg completed SP / sprint (last 3)</span></div>
     </div>
     <div className="ooo-scroll plan-scroll">
@@ -165,7 +165,9 @@ function Tally({ planned, available, label, id }: { planned: number; available: 
 /** One person's SP in one sprint: planned → available, orange with a flag when time off lowers it (#106). PMs and
  * admins click it to edit planned SP, with the Capacity tab's checks, and Accept or Keep a flag. */
 function CapCell({ s, r, who, ip, edit, cols }: { s: Sprint; r: CapRow | undefined; who: string; ip: boolean; edit: boolean; cols: number }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(false), btn = useRef<HTMLButtonElement>(null), back = useRef(false);
+  // After Enter or Escape, focus goes back to the cell, not the top of the page.
+  useEffect(() => { if (!open && back.current) { back.current = false; btn.current?.focus() } }, [open]);
   if (!r) return <td colSpan={cols} className="plan-c"><span className="muted">–</span></td>;
   const off = r.ooo_days - r.worked_days, offTxt = `${pl(off, 'day')} off`;
   const label = r.planned_sp === null ? `${who}, ${s.name}: ${ip ? 'IP, ' : ''}not planned`
@@ -174,14 +176,23 @@ function CapCell({ s, r, who, ip, edit, cols }: { s: Sprint; r: CapRow | undefin
   const body = r.planned_sp === null ? <span className="muted">{ip ? 'IP · not planned' : 'Not planned'}</span>
     : <><b>{`${r.planned_sp} → ${r.available_sp}`}</b>{r.flag ? <span className="plan-fl"><Ico n="flag" />{r.flag === 'ack' ? 'kept' : offTxt}</span> : null}</>;
   if (open) {
-    const close = (e: KeyboardEvent) => { if (e.key === 'Escape' || e.key === 'Enter') { e.preventDefault(); setOpen(false) } };
+    // Enter in the field saves and closes; Escape puts the stored value back and closes. Enter on Accept or Keep
+    // anyway is the button's own.
+    const close = (e: KeyboardEvent) => {
+      const input = e.target instanceof HTMLInputElement ? e.target : null;
+      if (e.key !== 'Escape' && !(e.key === 'Enter' && input)) return;
+      e.preventDefault();
+      if (input && e.key === 'Enter') commitSp(s, r, 'planned_sp', input.value);
+      else if (input) input.value = r.planned_sp === null ? '' : String(r.planned_sp);
+      back.current = true; setOpen(false);
+    };
     return <td colSpan={cols} className={cls + ' editing'} data-flag={r.flag || undefined} onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) setOpen(false) }} onKeyDown={close}>
-      <NumberField className="cap-n" autoFocus value={r.planned_sp === null ? '' : String(r.planned_sp)} min={0} max={999} step={0.5} aria-label={`Planned SP, ${who}, ${s.name}`} data-k="planned_sp" onCommit={v => commitSp(s, r, 'planned_sp', v)} />
+      <NumberField className="cap-n" autoFocus value={r.planned_sp === null ? '' : String(r.planned_sp)} min={0} max={999} step={0.5} aria-label={`Planned SP, ${who}, ${s.name}`} data-k="planned_sp" onCommit={v => { if (!back.current) commitSp(s, r, 'planned_sp', v) }} />
       {r.flag ? <FlagActs s={s} r={r} /> : null}
     </td>;
   }
   return <td colSpan={cols} className={cls} data-flag={r.flag || undefined}>
-    {edit ? <button className="plan-cb" aria-label={label + '. Edit planned SP'} onClick={() => setOpen(true)}>{body}</button>
+    {edit ? <button ref={btn} className="plan-cb" aria-label={label + '. Edit planned SP'} onClick={() => setOpen(true)}>{body}</button>
       : <span className="plan-cb" role="img" tabIndex={0} aria-label={label}>{body}</span>}
   </td>;
 }
