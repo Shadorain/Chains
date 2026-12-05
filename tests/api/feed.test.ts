@@ -2,6 +2,9 @@
 // check of the file, what it carries (PTO and Holiday all day, part-day OOO at its times, the team's holidays), whose
 // time off it shows, and when it is not there (token revoked or wrong, Calendar off, no sign-in proxy).
 import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { Database } from "bun:sqlite";
+import { createHash } from "node:crypto";
+import { join } from "node:path";
 import { dayNum, holidays, isoDay, weekday } from "../../shared/dates";
 import { ADA, http, MO, NIA, PAT, removeDir, request, startServer, stopServer, tempDir, type Json, type Server } from "./helpers";
 
@@ -77,7 +80,7 @@ describe("FeedTest", () => {
   });
 
   // Mo's entry: a Tuesday to Thursday about ten weeks on, in a week with no holiday, so every day is a working day.
-  let tue = "";
+  let tue = "", moPath = "";
   const days = () => [0, 1, 2].map(k => isoDay(dayNum(tue)! + k)) as [string, string, string];
 
   test("an address per person, and a valid feed with the team's time off and holidays", async () => {
@@ -90,10 +93,12 @@ describe("FeedTest", () => {
     const [a, b, c] = days();
     await as(MO, "POST", "/api/ooo", { start: a, end: c, note: "Ski, trip", days: [{ day: a, type: "pto" }, { day: b, type: "ooo", from: "13:00", to: "15:30" }, { day: c, type: "holiday" }] });
 
-    expect(await as(MO, "GET", "/api/feed")).toEqual({ path: null, created: null });
+    expect(await as(MO, "GET", "/api/feed")).toEqual({ on: false, created: null, path: null });
     const f = await as(MO, "POST", "/api/feed");
     expect(f.path).toMatch(/^\/feed\/[A-Za-z0-9_-]{32}\.ics$/);
-    expect(await as(MO, "GET", "/api/feed")).toEqual(f);
+    moPath = f.path;
+    // Only the hash is kept: the address is in this reply and nowhere after.
+    expect(await as(MO, "GET", "/api/feed")).toEqual({ ...f, path: null });
 
     const r = await feed(f.path);
     expect([r.status, r.type]).toEqual([200, "text/calendar; charset=utf-8"]);
@@ -120,7 +125,7 @@ describe("FeedTest", () => {
   });
 
   test("a new address revokes the old; turned off, wrong or malformed tokens are 404", async () => {
-    const old = (await as(MO, "GET", "/api/feed")).path as string;
+    const old = moPath;
     const now = (await as(MO, "POST", "/api/feed")).path as string;
     expect(now).not.toBe(old);
     expect((await feed(old)).status).toBe(404);
@@ -128,7 +133,7 @@ describe("FeedTest", () => {
     expect((await feed("/feed/" + "A".repeat(32) + ".ics")).status).toBe(404);
     expect((await feed("/feed/short.ics")).status).toBe(404);
     expect((await feed(now.replace(".ics", ""))).status).toBe(404);
-    expect(await as(MO, "DELETE", "/api/feed")).toEqual({ path: null, created: null });
+    expect(await as(MO, "DELETE", "/api/feed")).toEqual({ on: false, created: null, path: null });
     expect((await feed(now)).status).toBe(404);
   });
 
@@ -147,6 +152,34 @@ test("without a sign-in proxy there is no feed", async () => {
   try {
     expect((await http(srv.port, "GET", "/feed/" + "A".repeat(32) + ".ics")).status).toBe(404);
     expect((await request(srv.port, "GET", "/api/feed"))[0]).toBe(404);
+  } finally {
+    await stopServer(srv);
+    removeDir(tmp);
+  }
+});
+
+test("tokens are stored as their hash; one stored plain before keeps working; addresses stay out of the log", async () => {
+  const tmp = tempDir(), sha = (t: string) => createHash("sha256").update(t).digest("hex");
+  const start = () => startServer(tmp, ["--demo-users"], { PLANNER_QUIET: "" });
+  let srv = await start();
+  try {
+    const [, f] = await request(srv.port, "POST", "/api/feed", undefined, { "X-Demo-User": MO });
+    const token = (f.path as string).slice(6, -4);
+    expect((await http(srv.port, "GET", f.path)).status).toBe(200);
+    await stopServer(srv);
+    const log = await new Response(srv.proc.stderr).text();
+    expect([log.includes(token), log.includes('"GET /feed/… HTTP/1.1" 200')]).toEqual([false, true]);
+    const db = new Database(join(tmp, "planner.db"));
+    expect(db.query("SELECT token FROM feed_tokens").all()).toEqual([{ token: sha(token) }]);
+    // As an older build stored it: the token itself.
+    const plain = "B".repeat(32);
+    db.query("UPDATE feed_tokens SET token=?").run(plain);
+    db.close();
+    srv = await start();
+    expect((await http(srv.port, "GET", `/feed/${plain}.ics`)).status).toBe(200);
+    const db2 = new Database(join(tmp, "planner.db"), { readonly: true });
+    expect(db2.query("SELECT token FROM feed_tokens").all()).toEqual([{ token: sha(plain) }]);
+    db2.close();
   } finally {
     await stopServer(srv);
     removeDir(tmp);

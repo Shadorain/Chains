@@ -138,8 +138,9 @@ export async function setFloatOwn(person: number, allowance: number | null) { aw
 export const markWorked = (person: number, day: string, worked: boolean) =>
   change<unknown>(worked ? 'POST' : 'DELETE', '/api/ooo/worked', { person_id: person, day }, person);
 
-/** Your calendar feed's address (#205): a path under this server with a secret token, or null when you have none. */
-export interface Feed { path: string | null; created: number | null }
+/** Your calendar feed (#205): whether you have an address, and its path (with the secret token) only in the reply that
+ * made it: the server keeps just a hash. */
+export interface Feed { on: boolean; created: number | null; path: string | null }
 export const getFeed = () => api<Feed>('GET', '/api/feed');
 /** A new address; the old one stops working. */
 export const newFeed = () => api<Feed>('POST', '/api/feed', {});
