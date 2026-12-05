@@ -136,19 +136,25 @@
 #cap-ro{margin-top:var(--s3)}
 @media(max-width:600px){.cap-t{--cal-who:var(--cal-who-sm)}}
 
-/* Capacity flags (#106): a person short of their plan after OOO is a row in the late colour with planned → available
-   and the actions; one the PM kept anyway is quiet (no tint). The sprint line's count of flagged people is late too. */
+/* Capacity flags (#106, #221): a person short of their plan after OOO keeps the row's ground; a late accent on the left
+   of the name, a small Short chip and planned → available in the late colour mark it, with the actions. One the PM kept
+   anyway is quiet. The sprint line's count of flagged people is late too. */
 .cap-sum{margin:var(--s1) 0 0;color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-regular)}
 .cap-ttl h3{margin:0;font-size:inherit}
 .cap-flagged{color:var(--late);font-weight:var(--w-medium)}
-.cap-t tr.cap-open>*{background:var(--late-soft)}
 .cap-t tr.cap-open .cap-who{box-shadow:inset 3px 0 var(--late)}
+.cap-chip{display:inline-flex;align-items:center;gap:var(--s1);margin-left:var(--s2);padding:0 var(--s1);border-radius:var(--r-1);background:var(--late-soft);color:var(--late);font-size:var(--t-xs);font-weight:var(--w-medium);vertical-align:middle}
+.cap-chip .ico{font-size:var(--ico-sm)}
+/* The sprint line, its copy action and the table share one width, so the action sits at the table's edge. */
+.cap-box{width:fit-content;max-width:100%}
 .cap-t td.cap-av:has(.cap-flag){width:auto;min-width:var(--cap-flag);white-space:normal}
-.cap-flag{display:flex;flex-direction:column;align-items:flex-end;gap:var(--s1)}
+.cap-flag{display:flex;align-items:center;justify-content:flex-end;gap:var(--s3)}
+.cap-flag-t{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25;white-space:nowrap}
 .cap-open .cap-flag-t{color:var(--late);font-weight:var(--w-medium)}
 .cap-ack .cap-flag-t{color:var(--mute)}
-.cap-flag-d{color:var(--mute);font-weight:var(--w-regular)}
-.cap-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--s1)}
+.cap-flag-d{color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-regular)}
+.cap-acts{display:flex;flex-wrap:nowrap;gap:var(--s1)}
+.cap-acts .btn .ico{font-size:var(--ico-sm)}
 .rail-cal .rlt:has(.cal-badge){display:flex;align-items:center;gap:var(--s1)}
 .cal-badge{display:inline-block;min-width:1.6em;line-height:1.6;padding:0 var(--s1);border-radius:var(--r-full);background:var(--late);color:var(--onfill);font-size:var(--t-xs);font-weight:var(--w-bold);text-align:center}
 .ooo-capnote{display:flex;align-items:center;gap:var(--s2);margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--line);border-left:3px solid var(--late);border-radius:var(--r-2);background:var(--raised)}
@@ -289,6 +295,19 @@
 .hb-pop .hint{margin:0;color:var(--mute)}
 .ooo-bank{margin:0;padding:var(--s2) var(--s3);border-radius:var(--r-2);background:var(--tt-hol-soft);color:var(--tt-hol-ink);font-size:var(--t-sm)}
 .ooo-bank.bad{background:var(--late-soft);color:var(--late)}
+/* Add time off's PTO check (#221): what the booking uses, the balance before → after, a bar of what's left, and a
+   warning line when it goes below zero. */
+.pto-sum{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--raised);font-size:var(--t-sm)}
+.pto-meter{display:flex;flex:1 1 calc(var(--s6) * 5);align-items:center;gap:var(--s2);min-width:calc(var(--s6) * 4)}
+.pto-pct{color:var(--mute);font-size:var(--t-xs);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pto-bal{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.pto-who{color:var(--mute)}
+.pto-bar{flex:1 1 calc(var(--s6) * 3);height:var(--s2);min-width:calc(var(--s6) * 2);border-radius:var(--r-full);background:var(--tt-pto-soft);overflow:hidden}
+.pto-bar i{display:block;height:100%;background:var(--tt-pto-ink)}
+.pto-warn{display:flex;flex-basis:100%;align-items:center;gap:var(--s1);color:var(--late);font-weight:var(--w-medium)}
+.pto-sum.bad{border-color:var(--late)}
+.pto-sum.bad .pto-bar{background:var(--late-soft)}
+.pto-sum.bad .pto-bal b:last-of-type{color:var(--late)}
 @media(max-width:600px){.hb-pips{display:none}}
 
 /* Week view (#209): hours down the side, all-day row on top. */
@@ -334,13 +353,37 @@
 .om-day:has(.om-wk){flex-wrap:wrap;align-content:flex-start}
 .om-wk{flex-basis:100%;margin-top:var(--s1);overflow:hidden;text-overflow:ellipsis}
 
-/* Time off tab (#210): PTO hours and Holiday banks. */
+/* Time off tab (#210, #221): summary cards, PTO hours and Holiday banks, a person's ledger. The header's Settings and
+   CSV are icon buttons with a short label that drops on a phone, the tooltip and accessible name keeping the words. */
+.to-hbtn{flex:none;white-space:nowrap}
+.to-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(var(--s6) * 10),1fr));gap:var(--s3);margin-bottom:var(--s3)}
+.to-card{display:flex;align-items:flex-start;gap:var(--s3);padding:var(--s3) var(--s4);border:1px solid var(--hair);border-radius:var(--r-3);background:var(--raised)}
+.to-card>.ico{margin-top:var(--s1);font-size:var(--ico-lg);color:var(--mute)}
+.to-card>div{display:flex;flex:1;flex-direction:column;gap:var(--s1);min-width:0}
+.to-card b{font-size:var(--t-lg);font-weight:var(--w-bold);line-height:1.1;font-variant-numeric:tabular-nums}
+.to-card.pay b,.to-card.pay>.ico{color:var(--pay)}
+.to-ck{color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-medium)}
+.to-cs{color:var(--mute);font-size:var(--t-sm)}
+.to-meter{height:var(--s1);margin-top:var(--s1);border-radius:var(--r-full);background:var(--tt-hol-soft);overflow:hidden}
+.to-meter i{display:block;height:100%;background:var(--tt-hol-ink)}
+.to-empty{display:flex;align-items:center;gap:var(--s3);padding:var(--s4);border:1px dashed var(--line);border-radius:var(--r-3);color:var(--mute)}
+.to-empty>.ico{font-size:var(--ico-lg)}
+.to-empty p{display:flex;flex-direction:column;gap:var(--s1);margin:0;font-size:var(--t-sm)}
+.to-empty b{color:var(--ink)}
+@media(max-width:600px){
+  .to-hbtn .bl{display:none}
+  .to-hbtn{width:var(--ctl-sm);padding:0;justify-content:center}
+  .to .cal-bar>.to-pays{order:9;flex-basis:100%}
+  .to-cards{grid-template-columns:repeat(auto-fit,minmax(calc(var(--s6) * 6),1fr));gap:var(--s2)}
+  .to-card{padding:var(--s2) var(--s3)}
+}
 .to-pays{color:var(--mute);font-size:var(--t-sm)}
 .to-banner{border-left-color:var(--accent)}
 .to-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-3)}
 .to-t{width:100%;min-width:calc(var(--s6) * 36);border-collapse:separate;border-spacing:0;font-size:var(--t-sm)}
 .to-t th,.to-t td{padding:var(--s2);border-bottom:1px solid var(--line);background:var(--bg);vertical-align:middle}
-.to-t thead th{color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-medium);line-height:1.3}
+.to-t thead th{background:var(--pane);color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-medium);line-height:1.3}
+.to-t tbody tr:hover>*{background:var(--raised2)}
 .to-grp th{text-align:center}
 .to-t .to-who{position:sticky;left:0;z-index:1;width:calc(var(--s6) * 7);border-right:1px solid var(--line);text-align:left}
 .to-hb{border-left:1px solid var(--line)}
@@ -348,6 +391,7 @@
 .to-h{display:block}
 .to-d{display:block;color:var(--mute);font-size:var(--t-xs)}
 .to-t tbody tr.on th,.to-t tbody tr.on td{background:var(--pick)}
+.to-t tbody tr.on .to-who{box-shadow:inset 3px 0 var(--accent)}
 .to-pick{padding:0;border:0;background:none;color:var(--ink);font:inherit;font-weight:var(--w-medium);text-align:left;cursor:pointer}
 .to-pick:hover{text-decoration:underline}
 .to-sub{display:block;color:var(--mute);font-size:var(--t-xs);font-weight:normal}
@@ -377,7 +421,13 @@
 .tt-seg.none{border:1px dashed var(--line);color:var(--mute)}
 .to-nt{color:var(--mute);font-style:italic;text-align:center}
 .to-changed{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:0 0 var(--s2);padding:var(--s2) var(--s3);border-radius:var(--r-2);background:var(--late-soft);color:var(--late);font-size:var(--t-sm)}
-.to-hbline p{margin:0 0 var(--s1)}
+.to-hbsum,.to-hbrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s2);margin:0 0 var(--s2)}
+.to-hbsum b{color:var(--ink)}
+.to-hbk{flex:none;min-width:calc(var(--s6) * 4);color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-medium)}
+.to-chips{display:flex;flex:1;flex-wrap:wrap;gap:var(--s1);margin:0;padding:0;list-style:none}
+.to-chip{display:inline-flex;align-items:center;gap:var(--s1);padding:0 var(--s2);border:1px solid var(--line);border-radius:var(--r-full);background:var(--raised);color:var(--ink);font-size:var(--t-xs);white-space:nowrap}
+.to-chip .ico{color:var(--ok)}
+.to-chip.neg{border-color:var(--late);color:var(--late)}
 .om-hc{flex-basis:100%;color:var(--cal-holink);font-size:var(--t-xs)}
 .om-day:has(.om-hc){flex-wrap:wrap;align-content:flex-start}
 .wk-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}

@@ -9,8 +9,8 @@ import { DOW, MON } from '../model/core';
 import { Ico } from '../ui/Icon';
 
 export const TYPE_NAME: Record<DayType, string> = { ooo: 'OOO', pto: 'PTO', holiday: 'Holiday' };
-/** The tag on a block: short, upper case like the mockups. */
-export const TYPE_TAG: Record<DayType, string> = { ooo: 'OOO', pto: 'PTO', holiday: 'HOL' };
+/** The tag on a block: short, upper case like the mockups. PTO has none: its colour says it (#220). */
+export const TYPE_TAG: Record<Exclude<DayType, 'pto'>, string> = { ooo: 'OOO', holiday: 'HOL' };
 
 /** "2 PTO days · 1 Holiday · 2.5 h OOO" (the parts there are), or '' for none. */
 export function usesText(days: readonly DaySpec[], sep = ' · '): string {
@@ -57,7 +57,7 @@ export function runs(days: readonly DaySpec[], lo: number, hi: number): Run[] {
 export function TypeSegs({ days, lo, hi, label, time, lead }: { days: readonly DaySpec[]; lo: number; hi: number; label?: string; time: boolean; lead?: ReactNode }) {
   const rs = runs(days, lo, hi), first = rs.findIndex(r => r.type !== 'ooo');
   // An entry with no working days here (a weekend, a holiday) still names itself.
-  if (!rs.length) return <span className="tt-seg none" style={{ gridColumn: '1 / -1' }}>{lead}{label ? <span className="tt-l">{'· ' + label}</span> : null}</span>;
+  if (!rs.length) return <span className="tt-seg none" style={{ gridColumn: '1 / -1' }}>{lead}{label ? <span className="tt-l">{(lead ? '· ' : '') + label}</span> : null}</span>;
   return <>{rs.map((r, i) => {
     const col = { gridColumn: `${r.s - lo + 1} / ${r.e - lo + 2}` };
     if (r.type === 'ooo') {
@@ -65,7 +65,7 @@ export function TypeSegs({ days, lo, hi, label, time, lead }: { days: readonly D
         <Ico n="clock" />{time ? <span className="tt-t">{lead}{shortSpan(r.from!, r.to!)}</span> : null}</span>;
     }
     return <span key={r.s} className={'tt-seg ' + r.type} style={col} data-type={r.type}>
-      <b className="tt-tag">{TYPE_TAG[r.type]}</b>{lead}{i === first && label ? <span className="tt-l">{'· ' + label}</span> : null}
+      {r.type === 'pto' ? null : <b className="tt-tag">{TYPE_TAG[r.type]}</b>}{lead}{i === first && label ? <span className="tt-l">{(r.type === 'pto' && !lead ? '' : '· ') + label}</span> : null}
     </span>;
   })}</>;
 }
