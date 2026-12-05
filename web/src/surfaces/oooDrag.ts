@@ -119,7 +119,7 @@ async function save(o: OooEntry, start: string, end: string, whose: string) {
   const verb = end !== o.end && start !== o.start && dayNum(end)! - dayNum(start)! === dayNum(o.end)! - dayNum(o.start)! ? 'Moved' : 'Changed';
   try {
     const saved = await editOoo(o, { start, end });
-    if (saved) toast(`${verb} ${whose} time off to ${dayRange(start, end)}`, { label: 'Undo', run: () => void undo(saved, o.start, o.end) });
+    if (saved) toast(`${verb} ${whose} time off to ${dayRange(start, end)}`, { label: 'Undo', run: () => void undo(saved, o) });
   } catch (e) {
     toast((e as Error).message);
   } finally {
@@ -127,10 +127,10 @@ async function save(o: OooEntry, start: string, end: string, whose: string) {
   }
 }
 
-/** Put the days back, at the rev the save left; if someone changed it since, the 409 toast says so and nothing is
- * overwritten. */
-async function undo(saved: OooEntry, start: string, end: string) {
-  try { await editOoo(saved, { start, end }) } catch (e) { toast((e as Error).message) }
+/** Put the entry back as it was, days and types included, at the rev the save left; if someone changed it since, the
+ * 409 toast says so and nothing is overwritten. */
+async function undo(saved: OooEntry, was: OooEntry) {
+  try { await editOoo(saved, { start: was.start, end: was.end, days: was.days }) } catch (e) { toast((e as Error).message) }
 }
 
 /** dayAt for cells carrying data-date: the Team grid's header cells (columns; `rows` false, any height counts) or the

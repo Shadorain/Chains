@@ -128,5 +128,11 @@ describe("BankTest", () => {
       await as(SAM, "POST", "/api/ooo", { start: "2032-11-26", end: "2032-11-26", type: "holiday" });
       expect((await row()).available_sp).toBe(10);
     },
+    async test_8_a_federal_day_inside_time_off_cant_be_marked_either_way() {
+      // Jul 4, 2033 is a Monday inside Mo's week of PTO: the entry decides that day's type, so worked is refused both ways.
+      await as(MO, "POST", "/api/ooo", { start: "2033-07-01", end: "2033-07-08", note: "Summer" });
+      expect(await refused(MO, "POST", "/api/ooo/worked", { day: "2033-07-04" }, 400)).toBe("Mo Member has time off covering Independence Day. Change the time off first.");
+      expect(await refused(PAT, "DELETE", "/api/ooo/worked", { person_id: id[MO], day: "2033-07-04" }, 400)).toContain("Change the time off first");
+    },
   }, test);
 });
