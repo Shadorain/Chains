@@ -290,3 +290,4 @@
 .ooo-bank{margin:0;padding:var(--s2) var(--s3);border-radius:var(--r-2);background:var(--tt-hol-soft);color:var(--tt-hol-ink);font-size:var(--t-sm)}
 .ooo-bank.bad{background:var(--late-soft);color:var(--late)}
 @media(max-width:600px){.hb-pips{display:none}}
+.tt-seg.none{border:1px dashed var(--line);color:var(--mute)}
