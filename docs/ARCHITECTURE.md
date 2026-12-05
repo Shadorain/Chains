@@ -319,8 +319,9 @@ those semantics.
   next `ahead`. `fillCadence()` runs on `GET /api/sprints` and on
   `PUT /api/sprints/cadence`, inserting missing slots (`cadence_start`) unless
   `sprint_cadence_skip` holds them or another sprint shares a day, and calls
-  `copyPlanned()`. `PATCH`/`DELETE` on a made sprint skip its slot; a changed
-  cadence deletes unstarted made sprints first. Logged as `KINDS.cadence`.
+  `copyPlanned()`. `PATCH`/`DELETE` on a made sprint, or an SP change in it
+  (`ownSprint()`), skip its slot; a changed cadence deletes unstarted made
+  sprints first and keeps every skip. Logged as `KINDS.cadence`.
 - **Capacity flags** (#106, decision 68): `capacityFlag()` in
   `server/sprints.ts` is the one rule: available = full SP (`base_sp`, else
   `planned_sp`) − days off (PTO and Holiday working days), never below 0; `open` when planned is

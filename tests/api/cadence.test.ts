@@ -34,14 +34,27 @@ describe("CadenceTest", () => {
       expect(ours(await as(PAT, "GET", "/api/sprints"))).toEqual([["Sprint 40", "2031-12-15", "2031-12-26", true], ["Holiday sprint", "2031-12-29", "2032-01-09", false]]);
     },
 
+    async test_2b_a_change_keeps_deleted_sprints_gone_and_planned_sp() {
+      const team = (await as(PAT, "GET", "/api/sprints")).team_id, put = async (b: Json) => { const r = await as(PAT, "PUT", "/api/sprints/cadence", { team_id: team, weeks: 2, first: "2031-12-15", first_n: 40, ahead: 3, rev, ...b }); rev = r.cadence.rev; return r };
+      // only the name pattern: Sprint 40 is made again under the new name; the deleted Sprint 42 stays gone
+      let r = await put({ pattern: "Sp {n}" });
+      expect(ours(r)).toEqual([["Sp 40", "2031-12-15", "2031-12-26", true], ["Holiday sprint", "2031-12-29", "2032-01-09", false]]);
+      // the PM sets planned SP in Sp 40: it is theirs now, and a change keeps it with its SP
+      const s40 = r.sprints.find((s: Json) => s.name === "Sp 40"), row = (await as(PAT, "GET", `/api/capacity?sprint=${s40.id}`)).rows[0];
+      await as(PAT, "PATCH", `/api/capacity/${s40.id}/${row.person_id}`, { planned_sp: 12.5, rev: row.rev });
+      r = await put({ pattern: "Sprint {n}" });
+      expect(ours(r)).toEqual([["Sp 40", "2031-12-15", "2031-12-26", false], ["Holiday sprint", "2031-12-29", "2032-01-09", false]]);
+      expect((await as(PAT, "GET", `/api/capacity?sprint=${s40.id}`)).rows[0].planned_sp).toBe(12.5);
+    },
+
     async test_3_a_change_only_touches_sprints_that_have_not_started() {
-      // three weeks from a Wednesday, over Feb 29, 2032; Sprint 40 (not started, unedited) goes, the edited one stays
+      // three weeks from a Wednesday, over Feb 29, 2032; the sprints the PM changed stay
       const r = await as(ADA, "PUT", "/api/sprints/cadence", { team_id: (await as(PAT, "GET", "/api/sprints")).team_id, weeks: 3, first: "2032-02-18", pattern: "S{n}", first_n: 1, ahead: 2, rev });
-      expect(ours(r)).toEqual([["Holiday sprint", "2031-12-29", "2032-01-09", false], ["S1", "2032-02-18", "2032-03-09", true], ["S2", "2032-03-10", "2032-03-30", true]]);
+      expect(ours(r)).toEqual([["Sp 40", "2031-12-15", "2031-12-26", false], ["Holiday sprint", "2031-12-29", "2032-01-09", false], ["S1", "2032-02-18", "2032-03-09", true], ["S2", "2032-03-10", "2032-03-30", true]]);
       rev = r.cadence.rev;
-      // a slot that would share a day with another sprint is left out
+      // a slot that would share a day with another sprint is left out, and so is the deleted Sprint 42's (Jan 12)
       const w = await as(PAT, "PUT", "/api/sprints/cadence", { weeks: 1, first: "2032-01-05", pattern: "W{n}", ahead: 3, rev });
-      expect(ours(w).map((s: Json) => s[0])).toEqual(["Holiday sprint", "W2", "W3"]);
+      expect(ours(w).map((s: Json) => s[0])).toEqual(["Sp 40", "Holiday sprint", "W3"]);
       rev = w.cadence.rev;
     },
 
