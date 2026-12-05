@@ -78,7 +78,7 @@ describe("FeedTest", () => {
 
   // Mo's entry: a Tuesday to Thursday about ten weeks on, in a week with no holiday, so every day is a working day.
   let tue = "";
-  const days = () => [0, 1, 2].map(k => isoDay(dayNum(tue)! + k));
+  const days = () => [0, 1, 2].map(k => isoDay(dayNum(tue)! + k)) as [string, string, string];
 
   test("an address per person, and a valid feed with the team's time off and holidays", async () => {
     const t = (await as(MO, "GET", "/api/health")).today as string;

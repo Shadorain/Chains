@@ -100,7 +100,7 @@ function runs(days: readonly DaySpec[]): DaySpec[][] {
   const out: DaySpec[][] = [];
   for (const d of days) {
     const last = out[out.length - 1], prev = last?.[last.length - 1];
-    if (prev && d.type !== "ooo" && prev.type === d.type) last!.push(d);
+    if (prev && d.type !== "ooo" && prev.type === d.type) last.push(d);
     else out.push([d]);
   }
   return out;
