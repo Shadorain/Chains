@@ -333,3 +333,4 @@
 .ooo-g thead .ooo-off{color:var(--mute);white-space:normal}
 .om-day:has(.om-wk){flex-wrap:wrap;align-content:flex-start}
 .om-wk{flex-basis:100%;margin-top:var(--s1);overflow:hidden;text-overflow:ellipsis}
+.tt-seg.none{border:1px dashed var(--line);color:var(--mute)}
