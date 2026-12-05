@@ -37,6 +37,7 @@
  .pt-person{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pt-who{grid-column:1/-1}
  .aps-ft{padding:var(--s3) var(--s4)}
  .grid.lbn .lr .nm{min-width:2.5em}
+ .grid.lbn .lr:has([data-oo]) .nm{min-width:0}
  .rr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rn{grid-column:1/-1}.rr .rf{white-space:normal}
  .smry .asof{display:inline}
  .pb{flex:1 1 90px;width:auto;max-width:200px}
@@ -47,7 +48,7 @@
  .relp-a{flex-basis:100%;flex-direction:row-reverse;justify-content:flex-end}
  .relp-k{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
  .relp-k .kpi{min-width:0;flex-direction:column;align-items:flex-start;gap:var(--s1)}.relp-k .kpi span{white-space:normal}
- .lr .chip.late{flex:none;width:10px;height:10px;min-height:0;padding:0;border-radius:var(--r-full);font-size:0;background:currentColor}
+ .lr .chip.late,.tll .chip.late{flex:none;width:10px;height:10px;min-height:0;padding:0;border-radius:var(--r-full);font-size:0;background:currentColor}
  .qf-st,.qf-fk{display:none}
  .appbar .bl{display:none}
  .appbar>.btn:has(.bl){width:var(--ctl-sm);padding:0}

@@ -36,6 +36,9 @@ export function CheckRow({ cls, inner, ...box }: { cls: string; inner: ReactNode
   return <label className={cls}><Checkbox {...box} />{inner}</label>;
 }
 
+/** A task whose owner is out while it's due or in progress (#200); tip: who, and when ("Alex is out Dec 8–12"). */
+export const OwnerOut = ({ tip }: { tip: string }) => <Tip tip={tip}><i className="chip late rk" data-oo="">Owner out</i></Tip>;
+
 /** The date flag of an item or release (.chip.late): overdue, else a late start, else at risk (dashed). Each tip is optional. */
 export function LateFlag({ od, ls, rk, tips = {} }: { od?: number; ls?: number; rk?: number; tips?: { od?: string; ls?: string; rk?: string } }) {
   return od ? <Tip tip={tips.od}><i className="chip late">{`Overdue ${od}d`}</i></Tip>

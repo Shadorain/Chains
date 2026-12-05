@@ -3,7 +3,8 @@
 import { describe, expect, test } from "bun:test";
 import { ADA, demoServer, inOrder, MO, PAT, removeDir, request, runServer, startServer, stopServer, tempDir, type Json } from "./helpers";
 
-const CAL = { id: "calendar", name: "Calendar", description: expect.any(String), options: { half_day_pto: false } };
+const CAL = { id: "calendar", name: "Calendar", description: expect.any(String), options: [
+  { id: "half_day_pto", name: "Allow half-day PTO", on: false }, { id: "owner_out", name: "Flag tasks whose owner is out", on: true }] };
 
 describe("ModulesTest", () => {
   const { call, as, seq } = demoServer();

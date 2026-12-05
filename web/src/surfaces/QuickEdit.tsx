@@ -16,7 +16,7 @@ import { Select } from '../ui/fields';
 import { inFlow } from '../ui/menus';
 import { DateIn } from './edparts';
 import { edBack } from './Editor';
-import { F, itm, relName, relOpts, setStatus } from './ItemEditor';
+import { F, itm, OwnerF, relName, relOpts, setStatus } from './ItemEditor';
 import { bestSide, GAP, inView, PAD, type Side } from './qePlace';
 
 /** Narrower than this, a click opens the drawer: it already fills the screen there. */
@@ -113,7 +113,7 @@ function QuickFields({ S, C, it }: { S: Plan; C: Computed; it: Item }) {
   const id = it.id, ext = it.type === 'ext';
   const status = (label: string, opts: [string, string][], val = it.status) => <label className="field">{label}<Select id="q-status" data-f="status" value={val} onChange={v => setStatus(id, v)} options={opts.map(([v, l]) => ({ v, l }))} /></label>;
   const date = (f: 'startBy' | 'due', label: string) => <DateIn label={label} id={'q-' + f} data-f={f} value={it[f]} set={(S, v) => { itm(S, id)![f] = v }} />;
-  const owner = <label className="field">{ext ? 'Contact' : 'Owner'}<F it={it} f="owner" id="q-owner" placeholder={ext ? 'Who to ask on their side' : 'Unassigned'} /></label>;
+  const owner = <label className="field">{ext ? 'Contact' : 'Owner'}{ext ? <F it={it} f="owner" id="q-owner" placeholder="Who to ask on their side" /> : <OwnerF it={it} id="q-owner" placeholder="Unassigned" />}</label>;
   const frn = relName(S, C.map[it.parent!]?.rel || '');
   return <>
     <label className="field">Name<F it={it} f="name" id="q-name" /></label>

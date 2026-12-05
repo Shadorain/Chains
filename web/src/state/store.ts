@@ -7,6 +7,7 @@
 // a new rev and writes the field-level change log (docs/ARCHITECTURE.md, Saving).
 import { blank, norm, sample } from '../model/core';
 import { FST, recalc } from '../model/compute';
+import { ownerOutTips, type OwnerOutData } from '../model/ownerout';
 import type { Computed, Flt, Plan, ViewCtx } from '../model/types';
 import { ApiError, db, setDemoId, setSignin, user, type DemoPerson, type PlanDoc, type PlanMeta } from './api';
 import { applyTheme, K, LS, type Theme } from './prefs';
@@ -43,8 +44,10 @@ interface Cur { id: string; rev: number; name: string; archived?: boolean; updat
 export interface SaveLine { text: string; cls: '' | 'saving' | 'pend' | 'ok' | 'err' | 'conflict'; tip: string }
 export interface AppState {
   /** S and C together, replaced on every commit so hooks see a new object. S itself is edited in place by mutate(). */
-  plan: { S: Plan; C: Computed };
+  plan: { S: Plan; C: Computed; oo: ReadonlyMap<string, string> };
   v: ViewState;
+  /** GET /api/ooo/out (#200), null without a sign-in or the Calendar; plan.oo is the open plan's tasks it flags. */
+  ownerOut: OwnerOutData | null;
   cur: Cur | null;
   plans: PlanMeta[]; archList: PlanMeta[]; showArch: boolean;
   /** '' until /api/health answers; the server's version after. */
@@ -75,9 +78,9 @@ const initView = (): ViewState => ({
 export const ZMIN = .5, ZMAX = 2, ZSTEPS = [.5, .67, .75, .8, .9, 1, 1.1, 1.25, 1.5, 1.75, 2];
 export const zClamp = (v: number) => Number.isFinite(v) ? Math.min(ZMAX, Math.max(ZMIN, v)) : 1;
 
-function computeAll(S: Plan, v: ViewState) {
-  const R = recalc(S, v);
-  return { plan: { S, C: R.C }, v: { ...v, sel: R.sel, selRel: R.selRel, relPage: R.relPage, relHide: R.relHide } };
+function computeAll(S: Plan, v: ViewState, d: OwnerOutData | null = state.ownerOut) {
+  const oo = ownerOutTips(S, d), R = recalc(S, { ...v, oo, ooOn: !!d?.on && S.ownerOut !== false });
+  return { plan: { S, C: R.C, oo }, v: { ...v, sel: R.sel, selRel: R.selRel, relPage: R.relPage, relHide: R.relHide } };
 }
 
 // ------------------------------------------------------------------ the store
@@ -91,7 +94,7 @@ export const store = {
 };
 {
   const S = blank(), v = initView();
-  state = { ...computeAll(S, v), cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, signin: null, signOut: null, demo: null, pulled: 0, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
+  state = { ...computeAll(S, v, null), ownerOut: null, cur: null, plans: [], archList: [], showArch: false, server: { up: false, ver: '' }, signin: null, signOut: null, demo: null, pulled: 0, save: { text: '', cls: '', tip: '' }, conflict: null, toast: null, me: LS.get(K.user) || '', theme: applyTheme(LS.get(K.theme)), noteX: false };
 }
 
 /** Recompute C from S and the view, then publish. */
@@ -130,7 +133,7 @@ export function beginEdit() { pend = JSON.stringify(state.plan.S) }
 export function soft(fn: (S: Plan) => void) {
   if (pend) { histPush(pend); pend = null }
   const S = state.plan.S; fn(S); S.sample = false;
-  set({ plan: { S, C: state.plan.C } });
+  set({ plan: { ...state.plan, S } });
   clearTimeout(softT); softT = setTimeout(() => commit(), 180);
 }
 
@@ -162,12 +165,14 @@ export function typeMe(me: string) { if (state.signin === null) set({ me }) }
 export function saveMe() { if (state.signin !== null) return; LS.set(K.user, state.me.trim()); toast('Name saved. Your next changes will show it in History.') }
 export function setLines(on: boolean) { LS.set(K.lines, on ? '1' : '0'); setView({ linesOn: on }) }
 export function setTags(on: boolean) { LS.set(K.tags, on ? '1' : ''); setView({ tagsOn: on }) }
+/** New owner-out data (#200): flags and the filter follow, with nothing saved. */
+export function setOwnerOut(d: OwnerOutData | null) { set({ ownerOut: d, ...computeAll(state.plan.S, state.v, d) }) }
 export function setFlt(flt: Flt) { if (state.cur) LS.set(K.flt(state.cur.id), JSON.stringify(flt)); setView({ flt }) }
 export function setPrioRows(on: boolean) { if (state.cur) LS.set(K.rows(state.cur.id), on ? 'prio' : 'tree'); setView({ prioRows: on }) }
 export function dismissNote() { if (state.cur) LS.set(K.notex(state.cur.id), '1'); set({ noteX: true }) }
 function fltLoad(id: string): Flt {
   let v: Partial<Flt> | null = null; try { v = JSON.parse(LS.get(K.flt(id)) || 'null') as Partial<Flt> | null } catch { /* corrupt: defaults */ }
-  return { hide: Array.isArray(v?.hide) ? FST.map(f => f[0]).filter(k => v.hide!.includes(k)) : [], compact: !(v && v.compact === false) };
+  return { hide: Array.isArray(v?.hide) ? FST.map(f => f[0]).filter(k => v.hide!.includes(k)) : [], compact: !(v && v.compact === false), ...(v?.owner === true ? { owner: true } : {}) };
 }
 
 // ------------------------------------------------------------------ saving (store.js save/flush/saveNow)
