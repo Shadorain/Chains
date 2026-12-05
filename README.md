@@ -170,12 +170,27 @@ Issues with no epic go under *Ungrouped*. Before you import, the dialog lists
 what it will create and what it will leave out and why, such as Sprint,
 Priority, estimates and other link types, which have no place in a plan.
 
+**Choosing rows.** Under the column choices, the dialog lists every row of the
+file as the item it will become (objective, feature or task), grouped as in the
+plan, with a box to tick. Every row starts ticked; untick the ones to leave
+out. Ticking or unticking a feature does the same to its tasks, and a feature
+with only some tasks ticked shows a dash. Unticking the last task of a feature
+unticks the feature too, unless you ticked the feature yourself. *Find by key or
+name*, the file's types (Epic, Story, Bug…) and *Hide done* narrow the list;
+while they do, *Select shown* and *Unselect shown* act on the rows shown. *Hide
+done* also unticks done rows. A ticked row that depends on an unticked one says so, with
+*Also select it*; links to unticked rows are skipped and the summary counts
+them.
+
 **Importing again.** Choose *Import into* > *This plan* to bring a newer export
 into a plan you already have. Items are matched by ticket key (or, for files
 the app wrote, by its own id), so they are updated rather than copied. Matched
 items take the file's names, owners, dates, status and release, and gain any
 new links. They are not moved to another feature or objective, and items that
 are not in the file are left alone.
+Into this plan, each row says *New*, *Updates 1.2.3* or *No change*, and *Only
+new* unticks and hides the rows already in the plan, so nothing there changes.
+A new row whose feature is already in the plan still goes under it.
 
 **To Jira.** *More* > *Download for Jira (CSV)* saves
 `relyk-chains-<plan name>-jira.csv` for Jira's CSV importer. Rows come parents
