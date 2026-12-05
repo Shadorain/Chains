@@ -97,7 +97,8 @@ try {
   const outN = workToday ? 1 : 0;
   ok(cal.getAttribute('aria-label') === `Calendar, ${outN} out today`, 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
   cal.focus(); await settle();
-  ok($('.tip')?.textContent === `${outN} out today`, `its tooltip says "${outN} out today"`);
+  ok($('.tip')?.textContent.startsWith(`${outN} out today`), `its tooltip says "${outN} out today"`);
+  ok($('.tip #cal-tip-out')?.textContent.length > 0, "and lists who's out in the next two weeks: " + $('.tip #cal-tip-out')?.textContent);
   cal.blur(); cal.click(); await settle();
   ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
   ok($('#cal-tab-team').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the Team tab shows this month');
