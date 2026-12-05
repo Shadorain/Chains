@@ -22,7 +22,7 @@ interface Module {
 export const MODULES: Module[] = [
   { id: "calendar", name: "Calendar", description: "OOO, holidays, sprints and capacity, velocity and floating holidays.",
     paths: ["ooo", "holidays", "sprints", "capacity", "velocity", "floating", "timeoff", "feed"],
-    kinds: ["ooo", "holiday", "sprint", "capacity", "capacity_ack", "floating", "holiday_worked", "pto", "pto_settings"] },
+    kinds: ["ooo", "holiday", "sprint", "capacity", "capacity_ack", "cadence", "floating", "holiday_worked", "pto", "pto_settings"] },
 ];
 
 const key = (id: string) => "module." + id;
@@ -40,12 +40,30 @@ export const offPath = (con: Database, first: string | undefined) =>
 /** The team_changes kinds of every module that is off, which the live-update feed leaves out. */
 export const offKinds = (con: Database) => new Set(MODULES.filter(m => !moduleOn(con, m.id)).flatMap(m => m.kinds));
 
-/** Every module as the page shows it. on: in use now; locked: --modules-off, so Settings can't turn it on. */
+const HALF_KEY = "half_day_pto";
+/** Half-day PTO (#202), the Calendar's one option: a PTO day may be a morning or an afternoon. Off until an admin turns
+ * it on. */
+export const halfDays = (con: Database) =>
+  (con.query("SELECT value FROM team_settings WHERE key=?").get(HALF_KEY) as { value: string } | null)?.value === "on";
+
+/** Turn half-day PTO on or off (an admin's change, or a restore). Returns whether it changed. */
+export function setHalfDays(con: Database, me: Person, on: boolean, ts: number): boolean {
+  const was = halfDays(con);
+  if (was === on) return false;
+  con.query("INSERT INTO team_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, rev=rev+1").run(HALF_KEY, on ? "on" : "off");
+  logTeamChange(con, me, "module", "calendar", null, { name: "Calendar", half_day_pto: was }, { name: "Calendar", half_day_pto: on }, ts);
+  return true;
+}
+
+/** Every module as the page shows it. on: in use now; locked: --modules-off, so Settings can't turn it on; options:
+ * the Calendar's settings. */
 export const modulesJson = (con: Database) => MODULES.map(m => ({
   id: m.id, name: m.name, description: m.description, on: moduleOn(con, m.id), locked: CFG.modules_off.has(m.id),
+  ...(m.id === "calendar" ? { options: { half_day_pto: halfDays(con) } } : {}),
 }));
 
-/** PATCH /api/modules/<id> {"on": bool}: an admin turns a module on or off. null for any other path. */
+/** PATCH /api/modules/<id> {"on": bool}: an admin turns a module on or off; PATCH /api/modules/calendar
+ * {"half_day_pto": bool} turns half-day PTO on or off (#202). null for any other path. */
 export function routeModules(method: string, p: string[], b: Dict, con: Database, me: Person | null): Reply | null {
   if (p[0] !== "modules") return null;
   if (!me) return err(404, "Modules need a sign-in proxy (--trust-user-header)");
@@ -53,7 +71,12 @@ export function routeModules(method: string, p: string[], b: Dict, con: Database
   if (p.length !== 2 || method !== "PATCH") return null;
   const m = MODULES.find(x => x.id === p[1]);
   if (!m) return err(404, "Module not found");
-  if (me.role !== "admin") return err(403, "Only an admin can turn modules on or off");
+  if (me.role !== "admin") return err(403, "Only an admin can change modules");
+  if (m.id === "calendar" && Object.hasOwn(b, "half_day_pto")) {
+    if (typeof b.half_day_pto !== "boolean") return err(400, "half_day_pto must be true or false");
+    setHalfDays(con, me, b.half_day_pto, now());
+    return [modulesJson(con).find(x => x.id === m.id), 200];
+  }
   if (typeof b.on !== "boolean") return err(400, "on must be true or false");
   if (CFG.modules_off.has(m.id)) return err(409, `${m.name} is turned off on this server`);
   const was = !switchedOff(con, m.id);

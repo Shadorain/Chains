@@ -8,6 +8,7 @@ import * as core from '../src/model/core';
 import * as cm from '../src/model/compute';
 import * as ex from '../src/model/export';
 import * as im from '../src/model/import';
+import * as ip from '../src/model/importPick';
 import * as sy from '../src/model/sync';
 import type { Plan } from '../src/model/types';
 
@@ -30,7 +31,8 @@ function canon(v: unknown, ...lists: { id: string }[][]) {
   return JSON.parse(JSON.stringify(v, (_k, x) => typeof x === 'string' && m.has(x) ? m.get(x) : x));
 }
 const src = (rows: string[][], objName: string, m?: im.FieldMap) => ({ head: rows[0]!.map(h => String(h).trim()), rows: rows.slice(1), m: m || im.guessMap(rows[0]!.map(h => String(h).trim())), objName });
-const builtOut = (b: any) => canon(b, b.items, b.rels);
+// What the classic import.js has no counterpart for (the preview's row map and links cut by picking rows) is left out.
+const builtOut = (b: any) => canon({ ...b, cut: undefined, rowItem: undefined, rowDeps: undefined }, b.items, b.rels);
 
 const jira = readFileSync(join(ROOT, 'tests', 'jira-export.csv'), 'utf8');
 const smp = () => core.norm(core.sample())!;
@@ -112,5 +114,60 @@ describe('names from a file or a tracker never touch Object.prototype', () => {
     sy.syncApply(P, { label: 'Jira', records: [r('__proto__', '__proto__', 'Epic', { assignee: 'Ann' }), r('P-2', 'Story', 'Story', { parent_key: '__proto__', release: '__proto__' })] }); clean();
     expect(P.items.length).toBe(n + 3); // the epic, the story and the "From Jira" objective holding the epic
     expect(P.items.find(i => i.name === 'Story')!.parent).toBe(P.items.find(i => i.key === '__proto__')!.id);
+  });
+});
+
+// Picking rows in Import's preview (#186): beyond classic import.js, which always imported every row.
+describe('picking rows', () => {
+  const J = () => src(im.parseCSV(jira), 'X'), all = (s: im.ImportSrc) => new Set(s.rows.map((_, i) => i));
+  const ri = (s: im.ImportSrc, key: string) => s.rows.findIndex(r => r[1] === key);
+  test('every row picked makes the same items, links and releases as no pick', () => {
+    // Under a pick the groups the import makes up only place rows (ctx), so they aren't counted as updated.
+    const noCtx = (b: im.Built) => builtOut(JSON.parse(JSON.stringify(b, (k, v: unknown) => k === 'ctx' ? undefined : v)));
+    for (const [, t] of CSVS) { const s = src(im.parseCSV(t), 'X'); expect(noCtx(im.buildImport({ ...s, pick: all(s) }))).toEqual(noCtx(im.buildImport(s))) }
+  });
+  test('a row not picked makes nothing; its links are cut once each, not counted as missing', () => {
+    const s = J(), pick = all(s); pick.delete(ri(s, 'PLAT-11'));
+    const b = im.buildImport({ ...s, pick }), whole = im.buildImport(s);
+    expect(b.items.some(i => i.key === 'PLAT-11')).toBe(false);
+    // PLAT-11 blocks PLAT-12 and PLAT-21 (the second named on both rows); PLAT-21 still blocks PLAT-30.
+    expect([whole.nl, b.nl, b.cut, b.miss]).toEqual([3, 1, 2, whole.miss]);
+    expect(im.impSummary(b, null, 1)).toMatch(/^Will import .* 1 row not selected; 2 links to or from them will be skipped\.$/);
+  });
+  test('into a new plan, the groups above a picked row are made too', () => {
+    const s = J(), P: Plan = { ...core.blank(), items: [] };
+    im.impApply(P, im.buildImport({ ...s, pick: new Set([ri(s, 'PLAT-12')]) }));
+    expect(P.items.map(i => i.key).sort()).toEqual(['INI-1', 'PLAT-10', 'PLAT-12']);
+  });
+  test('into this plan, a group not picked places a picked row without being updated', () => {
+    const s = J(), P: Plan = { ...core.blank(), items: [] }; im.impApply(P, im.buildImport(s));
+    const epic = P.items.find(i => i.key === 'PLAT-10')!; epic.owner = 'Someone else';
+    const b = im.buildImport({ ...s, pick: new Set([ri(s, 'PLAT-12')]) });
+    expect(b.counts).toEqual({ obj: 0, feat: 0, task: 1, ms: 0, ext: 0 });
+    const x = im.impApply(P, b);
+    expect([x.upd.map(([e]) => e.key), x.add.length, epic.owner]).toEqual([['PLAT-12'], 0, 'Someone else']);
+  });
+  test('impResults() says what each item would do, and changes nothing', () => {
+    const s = J(), P: Plan = { ...core.blank(), items: [] }; im.impApply(P, im.buildImport(s));
+    P.items.find(i => i.key === 'PLAT-12')!.owner = 'Someone else'; P.items.splice(P.items.findIndex(i => i.key === 'PLAT-30'), 1);
+    const before = JSON.stringify(P), b = im.buildImport(s), r = im.impResults(P, b), of = (k: string) => r.get(b.items.find(i => i.key === k)!.id)!;
+    expect([!!of('PLAT-11').e && of('PLAT-11').same, !!of('PLAT-12').e && !of('PLAT-12').same, of('PLAT-30').e]).toEqual([true, true, '']);
+    expect(JSON.stringify(P)).toBe(before);
+  });
+  test('the tree, and how ticks spread to what is under and above a row', () => {
+    const s = J(), nodes = ip.impTree(im.buildImport(s), s), at = (k: string) => nodes.findIndex(n => (n.key || n.name) === k), yes = () => true;
+    expect(nodes.map(n => `${n.depth}${n.key || n.name}`)).toEqual(['0INI-1', '1PLAT-10', '2PLAT-11', '2PLAT-12', '2PLAT-13', '0X', '1PLAT-20', '2PLAT-21', '1Ungrouped', '2PLAT-30']);
+    expect([nodes[at('PLAT-13')]!.under, nodes[at('PLAT-11')]!.done, nodes[at('PLAT-12')]!.done]).toEqual(['Account portal', true, false]);
+    let T: ip.Ticks = { on: all(s), own: new Set() };
+    const st = (k: string) => ip.tickState(nodes, T.on)[at(k)];
+    // Unticking the only task of a feature unticks the feature, unless it was ticked on purpose.
+    T = ip.setTicks(nodes, T, [at('PLAT-21')], false, yes); expect(st('PLAT-20')).toBe(0);
+    T = ip.setTicks(nodes, T, [at('PLAT-20')], true, yes, true); expect(st('PLAT-21')).toBe(2);
+    T = ip.setTicks(nodes, T, [at('PLAT-21')], false, yes); expect(st('PLAT-20')).toBe(1);
+    // A group unticks what's under it; ticking a row ticks the groups above it that need, and only them.
+    T = ip.setTicks(nodes, T, [at('PLAT-10')], false, yes); expect([st('INI-1'), st('PLAT-12')]).toEqual([0, 0]);
+    T = ip.setTicks(nodes, T, [at('PLAT-12')], true, j => j !== at('INI-1'));
+    expect([st('INI-1'), st('PLAT-10'), st('PLAT-11')]).toEqual([1, 1, 0]);
+    expect(ip.tickParents(nodes, T).on.has(ri(s, 'INI-1'))).toBe(true);
   });
 });

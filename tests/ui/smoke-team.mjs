@@ -80,6 +80,7 @@ try {
   $('#ap-tab-people').dispatchEvent(new A.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle();
   ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 4, 'People & teams lists my team and says who you are');
   ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
+  ok(!$('#pt-people [data-cap]'), 'a member sees no one\'s capacity %');
   // search, filters and paging (#212)
   ok($$('#pt-filter button').map(b => b.textContent).join() === 'This team (4),No team (1),All (5)', 'the filters count This team, No team and All');
   $('#pt-filter [data-pf=none]').click(); await settle();
@@ -343,6 +344,26 @@ try {
     fc().querySelector('button').click(); await settle();
     ok($('#hb-act')?.textContent === 'Took this day off after all', 'its pop-up offers to take it off after all'); $('#hb-act').click(); await settle();
     ok(fc()?.dataset.fed === 'booked' && flText(A.row(ids[MO])) === '1 left', 'and that books it again');
+    // Holiday banking off (#222): the pop-up says why and offers nothing; the server refuses too.
+    await api('ada@demo.example', 'PUT', 'floating/banking', {mode: 'off'}); await A.refresh();
+    fc().querySelector('button').click(); await settle();
+    ok(!$('#hb-act') && $('#hb-why')?.textContent.startsWith("Federal holidays can't be banked here"), 'with banking off, the pop-up explains and has no Worked this day');
+    ok((await api(MO, 'POST', 'ooo/worked', {day: fd})).error?.startsWith("Federal holidays can't be banked on this server"), 'and the server refuses marking it worked');
+    A.w.dispatchEvent(new A.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); await settle();
+    await api('ada@demo.example', 'PUT', 'floating/banking', {mode: 'any'}); await A.refresh();
+    // Half-day PTO (#202): hidden until an admin allows it; then a morning shows as a half block and counts half a day.
+    {const hd = days[days.indexOf(mon) + 15], offOf = () => +A.row(ids[MO]).querySelector('td.ooo-off').dataset.off;
+      $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), hd); A.commit($('#ooo-end'), hd); await settle();
+      ok($('#ooo-one') && !$('#ooo-one [data-half]'), 'with half days off, a PTO day has no Morning or Afternoon'); $('#ooo-cancel').click(); await settle();
+      await api('ada@demo.example', 'PATCH', 'modules/calendar', {half_day_pto: true}); await A.refresh();
+      const was = offOf();
+      $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), hd); A.commit($('#ooo-end'), hd); await settle();
+      $('#ooo-one [data-half=am]').click(); await settle();
+      ok(/ − 4 h → /.test($('#ooo-pto')?.textContent ?? ''), 'a morning uses 4 h of PTO: ' + $('#ooo-pto')?.textContent);
+      $('#ooo-save').click(); await settle();
+      ok(A.blockOn(ids[MO], hd)?.querySelector('.tt-seg.pto.half-am')?.textContent === 'AM' && offOf() === was + 0.5, 'it shows as a half block, AM, and counts half a day off');
+      A.blockOn(ids[MO], hd).click(); await settle(); $('#ooo-del').click(); await settle();
+      await api('ada@demo.example', 'PATCH', 'modules/calendar', {half_day_pto: false}); await A.refresh()}
     // An empty bank: the form says so before saving.
     await api(PAT, 'PUT', 'floating/people/' + ids[MO], {allowance: 0}); await A.refresh();
     $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), days[days.indexOf(mon) + 15]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 15]); await settle();
@@ -435,7 +456,7 @@ try {
     $('#cal-tab-team').click(); await settle();
     $('#ooo-add').click(); await settle();
     const d = days[days.indexOf(mon) + 15]; A.commit($('#ooo-start'), d); A.commit($('#ooo-end'), d); await settle(); await settle();
-    ok(/^Uses 8 h \(1 day\) \S+ on \w+ \d+: [\d.]+ h → -?[\d.]+ h left/.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
+    ok(/^\S+ on \w+ \d+: [\d.]+ h − 8 h → -?[\d.]+ h \d+% left/.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
     $('#ooo-cancel').click(); await settle()}
   B.close();
 
@@ -498,7 +519,7 @@ try {
   // OOO flags on capacity (#106): Mo's sample OOO next week is in this sprint, so the PM sees Mo flagged
   const cur = await api(PAT, 'GET', 'capacity?sprint=' + D.$('#cap-sprint').getAttribute('value'));
   const moAv = () => capRow(D, ids[MO]).querySelector('.cap-av').textContent;
-  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ SP planned, [\d.]+ available \(\d+ days? OOO\)/.test(moAv()), 'the PM sees Mo flagged with planned and available SP: ' + moAv());
+  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ available\d+ days? off/.test(moAv()) && capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]').value === String(cur.rows.find(r => r.person_id === ids[MO]).planned_sp), 'the PM sees Mo flagged with available SP and days off: ' + moAv());
   ok(D.$('#cap-sum').textContent === `Planned ${cur.totals.planned_sp} SP · Available ${cur.totals.available_sp} SP · ${cur.totals.flagged} ${cur.totals.flagged === 1 ? 'person' : 'people'} flagged`, 'the sprint line totals planned, available and flagged: ' + D.$('#cap-sum').textContent);
   ok(D.$('#cal-flags') && !$('#cal-flags') && !capRow(A, ids[MO]).querySelector('button'), 'the PM\'s Calendar button has a badge; a member gets none and no actions');
   // the OOO tab's note: Mo adds a free working day in this sprint
@@ -574,6 +595,25 @@ try {
   ok($('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `) && capRow(A, ids[MO]).children[1].textContent === '12.5', 'the new sprint and its SP show on Mo\'s page without a reload');
   D.$('#cap-edit').click(); await settle(); D.$('#sp-del').click(); await settle();
   ok(!D.$('#sp-dlg') && (await api(PAT, 'GET', 'sprints')).sprints.length === nSprints, 'the PM deletes the sprint');
+  // repeating sprints (#203): the cadence carries on from the last sprint and makes the next three
+  D.$('#cap-repeat').click(); await settle();
+  ok(D.$('#cad-dlg') && D.$('#cad-pattern').value === 'Sprint {n}' && D.$('#cad-n').value === String(nSprints + 1) && /^Next: Sprint \d+ \(/.test(D.$('#cad-next').textContent), 'Repeat sprints follows the last sprint: ' + D.$('#cad-next').textContent);
+  D.$('#cad-save').click(); await settle();
+  const rep = await api(PAT, 'GET', 'sprints');
+  ok(!D.$('#cad-dlg') && rep.sprints.filter(s => s.repeats).map(s => s.name).join() === [1, 2, 3].map(k => `Sprint ${nSprints + k}`).join() && D.$('#cap-cadence'), 'saving a cadence makes the next three sprints');
+  await api(PAT, 'DELETE', 'sprints/cadence', {rev: rep.cadence.rev});
+  for (const s of rep.sprints.filter(x => x.repeats)) await api(PAT, 'DELETE', 'sprints/' + s.id, {});
+  // suggested planned SP (#204): Suggest shows a Use button per changed plan with how it was worked out; Dismiss changes nothing
+  const plans0 = planned(D);
+  D.$('#cap-suggest').click(); await settle();
+  const use = D.$('#cap-table [data-act=use]');
+  ok(D.$('#cap-sug') && (!use || /^Use [\d.]+ SP for .+: \d+ days? × [\d.]+ × [\d.]+ SP\/day ≈ [\d.]+$/.test(use.getAttribute('aria-label'))), 'Suggest explains each suggestion: ' + use?.getAttribute('aria-label'));
+  D.$('#cap-sug-x').click(); await settle();
+  ok(!D.$('#cap-sug') && planned(D) === plans0, 'dismissing the suggestions leaves the plan as it was');
+  D.$('#cap-suggest').click(); await settle(); D.$('#cap-sug-all').click(); await settle();
+  D.$('#cap-suggest').click(); await settle();
+  ok(!D.$('#cap-table [data-act=use]') && D.$('#cap-sug-all').disabled, 'Accept all puts every suggestion in the plan');
+  D.$('#cap-sug-x').click(); await settle();
   D.close();
   $('#cal-tab-team').click(); await settle();
 

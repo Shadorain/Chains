@@ -33,7 +33,7 @@ export const personById = (con: Database, id: number) => con.query("SELECT * FRO
 const teamById = (con: Database, id: number) => con.query("SELECT * FROM teams WHERE id=?").get(id) as TeamRow | null;
 
 // What the change log keeps of each record: enough to say what changed, with the name as it was shown then.
-const personRec = (p: Person): Dict => ({ id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, rev: p.rev });
+const personRec = (p: Person): Dict => ({ id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, capacity_pct: p.capacity_pct ?? 100, rev: p.rev });
 const teamRec = (t: TeamRow): Dict => ({ id: t.id, name: t.name, rev: t.rev, group: t.grp, pm_group: t.pm_grp, source: t.source });
 
 /** The teams whose members follow their group right now (#212): none while the server reads no groups header. */
@@ -103,7 +103,7 @@ export function stale(con: Database, b: Dict, kind: string, rev: number, id: num
   return [{ error: "conflict", rev, updated_by: by, current: current() }, 409];
 }
 
-// What `me` may change on a person: their display name, team and role. Admins can only be changed by an admin. On a
+// What `me` may change on a person: their display name, team, role and default capacity (#204: the team's PM or an admin). Admins can only be changed by an admin. On a
 // team that follows its group (#212), the team and role come from the groups, so neither can be changed here.
 function personCan(me: Person, p: Person, follow: Set<number>): string[] {
   if (p.role === "admin" && me.role !== "admin") return [];
@@ -115,12 +115,15 @@ function personCan(me: Person, p: Person, follow: Set<number>): string[] {
   const into = p.team_id !== null || me.role === "admin" || !follow.has(me.team_id ?? -1);
   if (teamOk && !followed && into) out.push("team");
   if ((!followed || me.role === "admin") && !isListedAdmin(p.login) && (me.role === "admin" || (p.team_id !== null && can(me, "team", { team_id: p.team_id })))) out.push("role");
+  if (me.role === "admin" || (p.team_id !== null && can(me, "team", { team_id: p.team_id }))) out.push("capacity");
   return out;
 }
 
 function personJson(me: Person, p: Person, follow: Set<number>): Dict {
-  return { id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, ext_id: p.ext_id, created: p.created, rev: p.rev,
+  const j = { id: p.id, login: p.login, name: display(p), team_id: p.team_id, role: p.role, ext_id: p.ext_id, created: p.created, rev: p.rev,
     last_seen: p.last_seen, can: personCan(me, p, follow) };
+  // Default capacity (#204) is for the PM and admins only.
+  return j.can.includes("capacity") ? { ...j, capacity_pct: p.capacity_pct ?? 100 } : j;
 }
 
 function teamJson(con: Database, me: Person, t: TeamRow): Dict {
@@ -268,6 +271,12 @@ export function routePeople(method: string, p: string[], q: Map<string, string>,
         return err(403, role === "admin" ? "Only an admin can make someone an admin" : NOT_ALLOWED);
       }
       set.role = role;
+    }
+    if (Object.hasOwn(b, "capacity_pct")) {
+      if (!allowed.includes("capacity")) return err(403, "Only an admin or the team's PM can change someone's capacity");
+      const v = b.capacity_pct;
+      if (v !== null && (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > 100)) return err(400, "capacity_pct must be a whole percent from 1 to 100");
+      set.capacity_pct = v === 100 ? null : v;
     }
     const conflict = stale(con, b, "person", x.rev, x.id, () => personJson(me, x, follow));
     if (conflict) return conflict;
