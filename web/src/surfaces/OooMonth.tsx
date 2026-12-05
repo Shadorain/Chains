@@ -116,7 +116,8 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
         onPointerDown={down} onPointerOver={() => { if (drag && drag.person === adder) setDrag({ ...drag, b: d }) }}
         onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && adder !== null && e.target === e.currentTarget) { e.preventDefault(); open({ person: adder, start: d, end: d, entry: null }) } }}>
         <span className="om-dn">{first ? `${MON[+d.slice(5, 7) - 1]} 1` : +d.slice(8)}</span>
-        {name ? <span className="om-hn">{fed.has(d) ? `${name} · Holiday for ${seen.length - workedOn(d).length} of ${seen.length}` : name}</span> : null}
+        {name ? <span className="om-hn">{name}</span> : null}
+        {name && fed.has(d) ? <span className="om-hc">{`Holiday for ${seen.length - workedOn(d).length} of ${seen.length}`}</span> : null}
         {name && fed.has(d) ? workedOn(d).map(p => <span key={p.id} className="wk-worked om-wk" data-person={p.id}>{`${p.name.split(' ')[0] || p.name} working`}</span>) : null}
       </div>
       {more ? moreDay(d, col, more, out) : null}

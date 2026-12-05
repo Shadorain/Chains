@@ -334,3 +334,6 @@
 .om-day:has(.om-wk){flex-wrap:wrap;align-content:flex-start}
 .om-wk{flex-basis:100%;margin-top:var(--s1);overflow:hidden;text-overflow:ellipsis}
 .tt-seg.none{border:1px dashed var(--line);color:var(--mute)}
+.om-hc{flex-basis:100%;color:var(--cal-holink);font-size:var(--t-xs)}
+.om-day:has(.om-hc){flex-wrap:wrap;align-content:flex-start}
+.wk-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}

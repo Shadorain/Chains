@@ -72,7 +72,7 @@ export function Ooo() {
       <IconButton icon="chev-left" className="quiet" id="cal-prev" label={isWeek ? 'Previous week' : 'Previous month'} onClick={() => showCal(isWeek ? { week: step(-wk.step) } : { month: addMonth(pick.month, -1) })} />
       <h3 className="cal-month" id="cal-month" aria-live="polite">{isWeek ? weekLabel(wk.days) : monthLabel(pick.month)}</h3>
       <IconButton icon="chev-right" className="quiet" id="cal-next" label={isWeek ? 'Next week' : 'Next month'} onClick={() => showCal(isWeek ? { week: step(wk.step) } : { month: addMonth(pick.month, 1) })} />
-      <button className="btn sm" id="cal-today" disabled={isWeek ? wk.days.includes(data.today) : pick.month === data.today.slice(0, 7)} onClick={() => showCal(isWeek ? { week: todayWk } : { month: data.today.slice(0, 7) })}>Today</button>
+      <button className="btn sm" id="cal-today" disabled={isWeek ? (wk.step === 7 ? sundayOf(wk.days[0] ?? data.today) === sundayOf(data.today) : wk.days.includes(data.today)) : pick.month === data.today.slice(0, 7)} onClick={() => showCal(isWeek ? { week: todayWk } : { month: data.today.slice(0, 7) })}>Today</button>
       {isWeek && wk.step === 7 ? <Segmented id="wk-mode" aria-label="Days" attr="data-mode" value={wk.mode} onPick={wk.setMode} choices={[{ v: '7', label: '7 days', tip: 'Sunday to Saturday' }, { v: '5', label: 'Work week', tip: 'Monday to Friday' }]} /> : null}
       {teams.length > 1 ? <Select id="cal-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
