@@ -3,6 +3,7 @@
 // way; null without a sign-in. What each person may change comes from the server (`can_edit`), which enforces it.
 import { dayNum, isoDay, weekday } from '../../../shared/dates';
 import type { DaySpec, DayType } from '../../../shared/timeoff';
+import type { Span } from '../../../shared/whosout';
 import { api, ApiError } from './api';
 import { K, LS } from './prefs';
 import { cell } from './cell';
@@ -29,8 +30,11 @@ export interface Banks {
 }
 export type Banking = 'off' | 'any' | 'after';
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
+/** Who's out (#206) in your team over the next ten working days, `from` to `to`: whole days off as stretches, today's
+ * absentees first, and the team's holidays in the window. */
+export interface OutSoon { from: string; to: string; people: { person_id: number; name: string; spans: Span[] }[]; holidays: { date: string; name: string }[] }
 /** half_days: an admin allows half-day PTO (#202). */
-export interface CalData { team_id: number | null; today: string; tz: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks; half_days: boolean }
+export interface CalData { team_id: number | null; today: string; tz: string; from: string; to: string; out_today: number; out_soon: OutSoon; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks; half_days: boolean }
 
 /** The Calendar's tabs (#209): Team, a person-by-day grid; Week, hours down the side; Month, weeks as rows like Google
  * Calendar's (#191); Time off, PTO hours and Holiday banks (#210); and Capacity (#105). */
@@ -143,3 +147,11 @@ export async function setBanking(mode: Banking) { await api('PUT', '/api/floatin
  * the caller; the calendar and capacity reload. */
 export const markWorked = (person: number, day: string, worked: boolean) =>
   change<unknown>(worked ? 'POST' : 'DELETE', '/api/ooo/worked', { person_id: person, day }, person);
+
+/** Your calendar feed (#205): whether you have an address, and its path (with the secret token) only in the reply that
+ * made it: the server keeps just a hash. */
+export interface Feed { on: boolean; created: number | null; path: string | null }
+export const getFeed = () => api<Feed>('GET', '/api/feed');
+/** A new address; the old one stops working. */
+export const newFeed = () => api<Feed>('POST', '/api/feed', {});
+export const dropFeed = () => api<Feed>('DELETE', '/api/feed', {});

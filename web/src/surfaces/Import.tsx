@@ -1,17 +1,21 @@
 // The Import dialog (import.js, #impd): a CSV, .xlsx or plan file chosen or pasted, each plan field's column (guessed,
-// then checked by the user), a preview of what it makes, and Import into a new plan or this one. A plan file or full
-// backup opens as new plans, never into the open one. The model is in model/import.ts.
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+// then checked by the user), the file's rows as the items they make with a box each to pick which to import
+// (ImportPick.tsx, #186), a summary, and Import into a new plan or this one. A plan file or full backup opens as new
+// plans, never into the open one. The model is in model/import.ts and model/importPick.ts.
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import type { Computed } from '../model/types';
 import { blank, norm } from '../model/core';
-import { buildImport, guessMap, IFIELDS, impApply, impNotes, impSummary, isJira, parseCSV, readXlsx, type FieldMap, type Rows } from '../model/import';
+import { buildImport, guessMap, IFIELDS, impApply, impNotes, impResults, impSummary, isJira, parseCSV, readXlsx, type FieldMap, type ImportSrc, type Rows, type Under } from '../model/import';
+import { impTree, tickParents, type PNode, type Ticks } from '../model/importPick';
 import { api, db } from '../state/api';
 import { loadPeople } from '../state/team';
 import { usePlan, useStore, useView } from '../state/hooks';
 import { mutate, newPlan, reloadPlans, setView, toast } from '../state/store';
 import { useBack } from '../ui/back';
 import { DialogShell } from '../ui/Dialog';
-import { Select } from '../ui/fields';
+import { Select, type Opt } from '../ui/fields';
 import { Ico } from '../ui/Icon';
+import { ImportPick, type Res } from './ImportPick';
 
 interface File_ { head: string[]; rows: Rows; name: string }
 const close = () => setView({ importOpen: false });
@@ -46,7 +50,7 @@ async function restoreTeam(td: unknown): Promise<string> {
   } catch (e) { return ` Its people, teams and calendar data were left out: ${(e as Error).message}.` }
 }
 
-function Mapping({ f, m, setM, obj, setObj, dest, setDest }: { f: File_; m: FieldMap; setM: (m: FieldMap) => void; obj: string; setObj: (s: string) => void; dest: string; setDest: (s: string) => void }) {
+function Mapping({ f, m, setM, dest, setDest }: { f: File_; m: FieldMap; setM: (m: FieldMap) => void; dest: string; setDest: (s: string) => void }) {
   const title = usePlan().S.title, cur = useStore(s => s.cur);
   return <>
     <p className="hint">{`${f.rows.length} rows in ${f.name}.${isJira(f.head) ? ' This looks like a Jira export: epics become features, the issues above them objectives, and other issues tasks.' : ''} Check that each plan field reads from the right column.`}</p>
@@ -58,26 +62,136 @@ function Mapping({ f, m, setM, obj, setObj, dest, setDest }: { f: File_; m: Fiel
       <span className="muted imex" id={'ix-' + k}>{sample(f.rows, m[k]!)}</span>
     </Fragment>)}</div>
     <div className="two" style={{ marginTop: 'var(--s4)' }}>
-      <label className="field">Objective for rows that do not name one<input id="im-objname" value={obj} onChange={e => setObj(e.target.value)} /></label>
       <label className="field">Import into<Select id="im-dest" value={dest} onChange={setDest} options={[{ v: 'new', l: 'A new plan' }, ...(cur ? [{ v: 'cur', l: `This plan (${title})` }] : [])]} /></label>
     </div>
   </>;
 }
 
-function Body({ setDirty }: { setDirty: (d: boolean) => void }) {
-  const { S } = usePlan(), [msg, setMsg] = useState(''), [f, setF] = useState<File_ | null>(null), [m, setM] = useState<FieldMap>({});
-  const [obj, setObj] = useState(''), [dest, setDest] = useState('new'), px = useRef<HTMLTextAreaElement>(null);
+/** Where rows that name no parent go (#239), as the dialog keeps it: an item of the plan ('f:id', 'o:id') or '' for a
+ * new one, named by fname or oname. */
+interface Spots { fid: string; fname: string; oid: string; oname: string }
+
+/** One "go in" choice: an item already in the plan (opts, listed first, into this plan) or a new one, named in the
+ * field beside it. Into a new plan there is only the name. */
+function GoIn({ id, label, kind, opts, v, setV, name, setName }: {
+  id: string; label: string; kind: string; opts: readonly Opt[] | null; v: string; setV: (v: string) => void; name: string; setName: (s: string) => void;
+}) {
+  return <div className="two">
+    {opts ? <label className="field">{label}<Select id={id} value={v} onChange={setV} options={[...opts, { v: '', l: `A new ${kind}` }]} /></label> : null}
+    {!opts || !v ? <label className="field">{opts ? `New ${kind}'s name` : `${label} a new ${kind} named`}<input id={id + 'name'} value={name} onChange={e => setName(e.target.value)} /></label> : null}
+  </div>;
+}
+
+/** The Spots a file starts with: the feature selected in the plan, if any, takes tasks with no feature, and its
+ * objective (or the objective selected) features with no objective. */
+function initSpots(C: Computed, sel: string | null, base: string): Spots {
+  const it = sel ? C.map[sel] : undefined, o = it?.type === 'obj' ? it.id : it?.type === 'feat' ? it.parent : null;
+  return { fid: it?.type === 'feat' ? 'f:' + it.id : '', fname: 'Ungrouped', oid: o ? 'o:' + o : '', oname: base };
+}
+
+/** The import's source: the mapping, the Spots and the parents picked per row, less any plan item that's gone (or
+ * every one, into a new plan). */
+function useSrc(f: File_, m: FieldMap, sp: Spots, under: ReadonlyMap<number, string>, cur: boolean, C: Computed) {
+  const isA = (v: string, t: 'feat' | 'obj') => cur && v[0] === t[0] && C.map[v.slice(2)]?.type === t;
+  const fOk = isA(sp.fid, 'feat'), oOk = isA(sp.oid, 'obj');
+  return useMemo<ImportSrc>(() => {
+    const und = new Map<number, Under>();
+    for (const [ri, v] of under) {
+      const t = v[0] === 'f' ? 'feat' : 'obj';
+      if (v[0] === 'r') und.set(ri, { row: +v.slice(2) }); else if (cur && C.map[v.slice(2)]?.type === t) und.set(ri, { id: v.slice(2), type: t });
+    }
+    return {
+      head: f.head, rows: f.rows, m, under: und,
+      place: { feat: fOk ? { id: sp.fid.slice(2) } : { name: sp.fname.trim() || 'Ungrouped' }, obj: oOk ? { id: sp.oid.slice(2) } : { name: sp.oname.trim() || 'Imported work' } },
+    };
+  }, [f, m, under, cur, C, fOk, oOk, sp]);
+}
+
+/** Per node: where it goes (the Goes under cell) and the rows that can't be placed until a parent is picked for them:
+ * under an objective or feature the import makes up whose name is on more than one in the plan. An item already in
+ * the plan stays where it is, so it gets no pick (unless one put it there: under, the picks, can undo it). */
+function useGoes(nodes: readonly PNode[], res: readonly Res[] | null, C: Computed, under: ReadonlyMap<number, string>) {
+  return useMemo(() => {
+    const blocked = new Set<number>(), lbl = (id: string) => `${C.lbl[id] || ''} ${C.map[id]?.name ?? ''}`.trim();
+    const goes = nodes.map((n, i): Opt => {
+      const own = res?.[i]!.e;
+      if (own && !under.has(n.rows[0] ?? -1)) { const p = C.map[own]?.parent; return { v: '', l: p ? lbl(p) : '' } }
+      if (res && n.rows.length && (n.type === 'task' || n.type === 'feat')) {
+        for (let j = n.par; j >= 0 && !res[j]!.e; j = nodes[j]!.par) if (res[j]!.amb && !nodes[j]!.rows.length) {
+          for (const r of n.rows) blocked.add(r);
+          return { v: 'pick', l: n.type === 'task' ? 'Pick a feature' : 'Pick an objective' };
+        }
+      }
+      const pn = nodes[n.par], e = pn ? res?.[n.par]!.e : n.pid;
+      if (e) return { v: (C.map[e]?.type === 'feat' ? 'f:' : 'o:') + e, l: lbl(e) };
+      if (!pn) return { v: '', l: '' };
+      return { v: pn.rows.length ? 'r:' + pn.rows[0] : 'a', l: pn.name + (res ? ' (new)' : '') };
+    });
+    return { goes, blocked };
+  }, [nodes, res, C, under]);
+}
+
+/** A file read: its mapping, the preview with its ticks, the summary and Import. Keyed by the file, so each file starts
+ * with the guessed mapping and every row ticked. */
+function Loaded({ f }: { f: File_ }) {
+  const { S, C } = usePlan(), sel = useView().sel, base = f.name.replace(/\.[^.]+$/, ''), [m, setM] = useState<FieldMap>(() => guessMap(f.head));
+  const [sp, setSp] = useState<Spots>(() => initSpots(C, sel, base)), [under, setUnder] = useState<ReadonlyMap<number, string>>(() => new Map());
+  const [dest, setDest] = useState('new'), [T, setT] = useState<Ticks>(() => ({ on: new Set(f.rows.map((_, i) => i)), own: new Set() })), cur = dest === 'cur';
+  const src = useSrc(f, m, sp, under, cur, C);
+  const full = useMemo(() => buildImport(src), [src]);
+  const nodes = useMemo(() => impTree(full, src), [full, src]);
+  const res = useMemo<Res[] | null>(() => {
+    if (!cur) return null;
+    const r = impResults(S, full);
+    return nodes.map(n => { const x = n.type ? r.get(n.id) : undefined; return !x ? { k: '', code: '', e: '', amb: false } : { k: !x.e ? 'new' : x.same ? 'same' : 'upd', code: C.lbl[x.e] || '', e: x.e, amb: x.amb } });
+  }, [cur, S, C, full, nodes]);
+  const { goes, blocked } = useGoes(nodes, res, C, under);
+  // A row that can't be placed stays unticked until a parent is picked for it; then it's ticked as before.
+  const TT = useMemo<Ticks>(() => blocked.size ? { on: new Set([...T.on].filter(r => !blocked.has(r))), own: T.own } : T, [T, blocked]);
+  const opts = useMemo(() => {
+    const plan = cur ? { feat: C.feats.map(x => ({ v: 'f:' + x.id, l: `${C.lbl[x.id]} ${x.name}` })), obj: (C.kids.root || []).filter(x => x.type === 'obj').map(x => ({ v: 'o:' + x.id, l: `${C.lbl[x.id]} ${x.name}` })) } : null;
+    const file = (t: string) => nodes.flatMap((n, i) => n.type === t && n.rows.length && !res?.[i]!.e ? [{ v: 'r:' + n.rows[0], l: `${n.key ? n.key + ' ' : ''}${n.name}${res ? ' (new)' : ''}` }] : []);
+    return { plan, pick: { feat: [...plan?.feat ?? [], ...file('feat')], obj: [...plan?.obj ?? [], ...file('obj')] } };
+  }, [cur, C, nodes, res]);
+  const pickUnder = useCallback((ri: number, v: string) => setUnder(u => { const n = new Map(u); if (v) n.set(ri, v); else n.delete(ri); return n }), []);
+  // Ticking a row ticks the groups above it that the import makes anyway: all of them into a new plan, the new ones
+  // into this plan (one already in it just places the row).
+  const need = useCallback((j: number) => !res || res[j]!.k === 'new', [res]);
+  // The summary follows the ticks a moment behind, so a box answers at once on a long file.
+  const dT = useDeferredValue(TT);
   const prev = useMemo(() => {
-    if (!f) return null;
-    const b = buildImport({ head: f.head, rows: f.rows, m, objName: (obj || 'Imported work').trim() });
-    return { b, sum: impSummary(b, dest === 'cur' ? S : null), notes: impNotes(b) };
-  }, [f, m, obj, dest, S]);
+    const left = nodes.reduce((s, n) => s + n.rows.filter(r => !dT.on.has(r)).length, 0), b = buildImport(left ? { ...src, pick: dT.on } : src);
+    return { b, sum: impSummary(b, cur ? S : null, left, C.lbl), notes: impNotes(b), none: left === nodes.reduce((s, n) => s + n.rows.length, 0) };
+  }, [src, nodes, dT, cur, S, C]);
+  const pickDest = (v: string) => { setDest(v); if (v === 'new') setT(T => tickParents(nodes, T)) };
+  const go = async () => {
+    const left = nodes.some(n => n.rows.some(r => !TT.on.has(r))), b = buildImport(left ? { ...src, pick: TT.on } : src);
+    if (cur) { const x = mutate(S => impApply(S, b)); close(); toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`) }
+    else { const d = blank(); d.items = []; impApply(d, b); d.title = base || 'Imported plan'; if (await newPlan(d, d.title)) { close(); toast(`Imported ${b.counts.task} tasks into a new plan.`) } }
+  };
+  const c = prev.b.counts, set = (p: Partial<Spots>) => setSp(s => ({ ...s, ...p }));
+  return <>
+    <div id="impmap">
+      <Mapping f={f} m={m} setM={setM} dest={dest} setDest={pickDest} />
+      {full.loose.feat ? <GoIn id="im-feat" label="Tasks with no feature go in" kind="feature" opts={opts.plan?.feat ?? null} v={'id' in src.place.feat ? sp.fid : ''} setV={v => set({ fid: v })} name={sp.fname} setName={v => set({ fname: v })} /> : null}
+      {full.loose.obj ? <GoIn id="im-obj" label="Features with no objective go in" kind="objective" opts={opts.plan?.obj ?? null} v={'id' in src.place.obj ? sp.oid : ''} setV={v => set({ oid: v })} name={sp.oname} setName={v => set({ oname: v })} /> : null}
+      <ImportPick nodes={nodes} T={TT} setT={setT} res={res} rowDeps={full.rowDeps} need={need} goes={goes} opts={opts.pick} under={under} pickUnder={pickUnder} />
+      <p id="impsum" className="dsay">{prev.sum}</p><ul id="impnote" className="hint">{prev.notes.map(t => <li key={t}>{t}</li>)}</ul>
+    </div>
+    <Foot off={prev.none || !(c.task || c.feat)} go={go} />
+  </>;
+}
+
+const Foot = ({ off, go }: { off: boolean; go?: () => Promise<void> }) =>
+  <div className="btns"><button className="btn pri" id="impgo" disabled={off} onClick={go}>Import</button><button className="btn" id="impclose" onClick={close}>Cancel</button></div>;
+
+function Body({ setDirty }: { setDirty: (d: boolean) => void }) {
+  const [msg, setMsg] = useState(''), [f, setF] = useState<File_ | null>(null), [fn, setFn] = useState(0), px = useRef<HTMLTextAreaElement>(null);
   const [typed, setTyped] = useState(false);
   useEffect(() => { setDirty(!!f || typed) }, [f, typed, setDirty]);
   const show = (rows: Rows, name: string) => {
     if (rows.length < 2) { setMsg('That file has no data rows.'); return }
-    const head = rows[0]!.map(h => String(h).trim());
-    setF({ head, rows: rows.slice(1), name }); setM(guessMap(head)); setObj(name.replace(/\.[^.]+$/, '')); setDest('new');
+    setF({ head: rows[0]!.map(h => String(h).trim()), rows: rows.slice(1), name }); setFn(n => n + 1);
   };
   const file = async (fl: File) => {
     setMsg('Reading ' + fl.name + '…');
@@ -91,22 +205,12 @@ function Body({ setDirty }: { setDirty: (d: boolean) => void }) {
     if (t[0] === '{') { try { await impJson(JSON.parse(t), setMsg) } catch (e) { setMsg('Could not read that plan file: ' + (e as Error).message) } return }
     show(parseCSV(t), 'pasted text');
   };
-  const go = async () => {
-    const b = buildImport({ head: f!.head, rows: f!.rows, m, objName: (obj || 'Imported work').trim() });
-    if (dest === 'cur') { const x = mutate(S => impApply(S, b)); close(); toast(`Imported into this plan: ${x.add.length} added, ${x.upd.length} updated.`) }
-    else { const d = blank(); d.items = []; impApply(d, b); d.title = f!.name.replace(/\.[^.]+$/, '') || 'Imported plan'; if (await newPlan(d, d.title)) { close(); toast(`Imported ${b.counts.task} tasks into a new plan.`) } }
-  };
-  const c = prev?.b.counts;
   return <>
     <h2 id="impt">Import from CSV or Excel</h2>
-    <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from Relyk Chains also works. Choose a file, check which column feeds each field, then import.</p>
+    <p>Works with Jira and Smartsheet exports (.csv or .xlsx). A plan file or full backup (.json) from Relyk Chains also works. Choose a file, check which column feeds each field and which rows to bring in, then import.</p>
     <div className="btns"><input type="file" id="impf" accept=".csv,.tsv,.txt,.xlsx,.json" aria-label="Choose a CSV, Excel or plan file" onChange={e => { const fl = e.target.files?.[0]; if (fl) void file(fl) }} /><span id="impmsg" className="muted" role="status">{msg}</span></div>
     <details className="impp"><summary><Ico n="chev-right" c="cv" />Or paste CSV text or a plan file</summary><textarea id="impx" ref={px} onChange={e => setTyped(!!e.target.value.trim())} spellCheck={false} aria-label="CSV text or plan file" style={{ height: '140px' }}></textarea><div className="btns"><button className="btn" id="impparse" onClick={paste}>Read pasted text</button></div></details>
-    <div id="impmap">{f && prev ? <>
-      <Mapping f={f} m={m} setM={setM} obj={obj} setObj={setObj} dest={dest} setDest={setDest} />
-      <p id="impsum" className="dsay">{prev.sum}</p><ul id="impnote" className="hint">{prev.notes.map(t => <li key={t}>{t}</li>)}</ul>
-    </> : null}</div>
-    <div className="btns"><button className="btn pri" id="impgo" disabled={!c || !(c.task || c.feat)} onClick={go}>Import</button><button className="btn" id="impclose" onClick={close}>Cancel</button></div>
+    {f ? <Loaded key={fn} f={f} /> : <><div id="impmap"></div><Foot off /></>}
   </>;
 }
 

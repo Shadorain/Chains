@@ -147,7 +147,8 @@ Then:
   ```ini
   ExecStart=/usr/local/bin/oauth2-proxy --alpha-config=/etc/chains/oauth2-proxy.yaml \
     --redirect-url=https://chains.corp/oauth2/callback --email-domain=* \
-    --skip-provider-button --cookie-expire=12h
+    --skip-provider-button --cookie-expire=12h \
+    --skip-auth-route='GET=^/feed/[A-Za-z0-9_-]{32}[.]ics$$'
   ```
 
 - Start Chains with `--name-header X-Forwarded-Name` as well (or
@@ -284,6 +285,7 @@ oauth2-proxy \
   --allowed-group=chains-users \
   --skip-provider-button \
   --cookie-expire=12h \
+  --skip-auth-route='GET=^/feed/[A-Za-z0-9_-]{32}[.]ics$' \
   --backend-logout-url="https://keycloak.corp/realms/corp/protocol/openid-connect/logout?id_token_hint={id_token}"
 ```
 
@@ -301,6 +303,27 @@ oauth2-proxy \
   sign-in token (it fills in `{id_token}` itself; type it exactly like that).
   Without it, Sign out only clears the proxy's cookie and Keycloak signs the
   person straight back in. Nothing to change in Keycloak for this.
+
+### The calendar feed
+
+*Calendar > Team > Subscribe* gives each person an address for their team's
+time off as an internet calendar (`https://chains.corp/feed/<token>.ics`), for
+Outlook's *Add calendar > Subscribe from web*. Outlook fetches it with no
+browser and no sign-in cookie, so oauth2-proxy would send it to Keycloak. The
+commands in this guide let that one path through:
+
+```sh
+  --skip-auth-route='GET=^/feed/[A-Za-z0-9_-]{32}[.]ics$'
+```
+
+Only a `GET` of exactly that shape skips the sign-in; every other address still
+needs it. In a systemd unit the `$` is written `$$`. Chains checks the token
+itself and answers 404 for one it doesn't know, one its owner replaced or
+turned off, or while the Calendar module is off. The feed shows what its
+owner's Calendar shows (their team), read only. Outlook on the desktop fetches
+it from the person's own computer; Outlook on the web fetches it from
+Microsoft's servers, so there it works only if those can reach `chains.corp`.
+Leave the flag out and everything else works; the feed just doesn't load.
 
 ## 5. Run them with systemd
 
@@ -344,6 +367,7 @@ ExecStart=/usr/local/bin/oauth2-proxy --provider=keycloak-oidc \
   --https-address=0.0.0.0:443 --tls-cert-file=/etc/chains/tls.crt --tls-key-file=%d/tls.key \
   --upstream=http://127.0.0.1:8080/ --email-domain=* --allowed-group=chains-users \
   --skip-provider-button --cookie-expire=12h \
+  --skip-auth-route='GET=^/feed/[A-Za-z0-9_-]{32}[.]ics$$' \
   --backend-logout-url="https://keycloak.corp/realms/corp/protocol/openid-connect/logout?id_token_hint={id_token}"
 DynamicUser=yes
 AmbientCapabilities=CAP_NET_BIND_SERVICE
@@ -423,6 +447,12 @@ live in the browser's cookie.
   `--cookie-expire`.
 - **Names from Keycloak** (`--name-header`) are trusted the same way: only
   oauth2-proxy can set that header. A header that arrives twice is ignored.
+- **The calendar feed** (`/feed/…`, see step 4) is the one path oauth2-proxy
+  lets through without a sign-in. It carries only time off and holidays, and
+  only for whoever holds its secret address; *Regenerate* or *Turn off* in
+  *Subscribe* stops the old one at once. Chains keeps only a hash of each
+  address and leaves it out of its log; oauth2-proxy's own request log
+  (`--request-logging=false` turns it off) still shows it.
 - **Sign out ends both sessions**, the proxy's and Keycloak's, so the next
   person at a shared computer has to type a password.
 - Chains keeps History of who changed what, and never sees passwords.
@@ -454,6 +484,7 @@ docker run -d --name oauth2-proxy --restart unless-stopped --network chains \
   --https-address=0.0.0.0:443 --tls-cert-file=/etc/chains/tls.crt --tls-key-file=/etc/chains/tls.key \
   --upstream=http://relyk-chains:8080/ --email-domain='*' --allowed-group=chains-users \
   --skip-provider-button --cookie-expire=12h \
+  --skip-auth-route='GET=^/feed/[A-Za-z0-9_-]{32}[.]ics$' \
   --backend-logout-url="https://keycloak.corp/realms/corp/protocol/openid-connect/logout?id_token_hint={id_token}"
 ```
 

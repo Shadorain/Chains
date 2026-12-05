@@ -12,6 +12,7 @@ import { Capacity } from './Capacity';
 import { AppBarStart } from './Main';
 import { Ooo } from './Ooo';
 import { TimeOff } from './TimeOff';
+import { EMPTY, outLines } from './WhosOut';
 
 const TABS = [['team', 'Team'], ['week', 'Week'], ['month', 'Month'], ['timeoff', 'Time off'], ['cap', 'Capacity']] as const;
 
@@ -41,10 +42,13 @@ export function Calendar() {
 /** The sidebar's Calendar button, directly above your name; its tooltip says how many of your team are out today.
  * A PM also gets a badge with the number of people flagged in their team's sprints (#106). */
 export function CalendarButton({ on }: { on: boolean }) {
-  const n = calendar.use()?.out_today ?? 0, list = sprints.use(), me = people.use()?.me;
+  const cal = calendar.use(), n = cal?.out_today ?? 0, list = sprints.use(), me = people.use()?.me;
   const flags = me?.role === 'pm' && list?.team_id === me.team_id ? list.sprints.reduce((k, s) => k + s.totals.flagged, 0) : 0;
   const tip = `${n} out today` + (flags ? `, ${flags} capacity ${flags === 1 ? 'flag' : 'flags'}` : '');
-  return <Tip tip={tip} side="right"><button className={'rli rail-cal' + (on ? ' on' : '')} id="cal-btn" aria-current={on ? 'page' : undefined} aria-label={`Calendar, ${tip}`}
+  // Who's out in the next two weeks (#206) under the count.
+  const soon = cal ? outLines(cal.out_soon, cal.today) : [];
+  const full = cal ? <>{tip}<span className="cal-tip-out" id="cal-tip-out">{soon.length ? soon.map(l => <span key={l.key} className="cal-tip-out">{l.text}</span>) : EMPTY}</span></> : tip;
+  return <Tip tip={full} side="right"><button className={'rli rail-cal' + (on ? ' on' : '')} id="cal-btn" aria-current={on ? 'page' : undefined} aria-label={`Calendar, ${tip}`}
     onClick={() => setView({ calendar: true, railOpen: false, sel: null, selRel: null, qe: null, msel: [], histOpen: false, calOpen: false })}>
     <Ico n="calendar" /><span className="rln">Calendar</span><span className="rlt">{n ? `${n} out` : ''}{flags ? <span className="cal-badge" id="cal-flags">{flags}</span> : null}</span>
   </button></Tip>;

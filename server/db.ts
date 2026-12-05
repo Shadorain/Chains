@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { CFG } from "./config";
 import { CHANGES_SCHEMA } from "./changes";
 import { HOLIDAYS_SCHEMA } from "./holidays";
+import { FEED_SCHEMA, hashOldTokens } from "./feed";
 import { OOO_SCHEMA } from "./ooo";
 import { TIMEOFF_SCHEMA } from "./timeoff";
 import { PEOPLE_SCHEMA } from "./people";
@@ -149,6 +150,8 @@ export function initDb(): boolean {
     c.run(TIMEOFF_SCHEMA);
     c.run(SPRINTS_SCHEMA);
     c.run(SETTINGS_SCHEMA);
+    c.run(FEED_SCHEMA);
+    hashOldTokens(c);
     // When a version row was first made, so autosave merging can't slide forever.
     addColumn(c, "versions", "created", "REAL");
     // A plan's optional team (#102): a column, not a plan field, so restoring an old version keeps the plan's team.
@@ -160,6 +163,10 @@ export function initDb(): boolean {
     addColumn(c, "people", "proxy_name", "TEXT NOT NULL DEFAULT ''");
     // The full SP an accepted or edited flag was counted from (#106).
     addColumn(c, "capacity", "base_sp", "REAL");
+    // The cadence slot a repeating sprint was made for (#203); null on a sprint added by hand or edited since.
+    addColumn(c, "sprints", "cadence_start", "TEXT");
+    // A person's default capacity in percent (#204); null is 100.
+    addColumn(c, "people", "capacity_pct", "INTEGER");
     // Floating holidays (#149): an OOO entry's type, and a person's own allowance (null: everyone's).
     addColumn(c, "ooo", "kind", "TEXT NOT NULL DEFAULT 'ooo'");
     addColumn(c, "people", "floating_allowance", "INTEGER");

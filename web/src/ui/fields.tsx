@@ -41,9 +41,10 @@ export function Select({ value, defaultValue, options, onChange, className, disa
   </RS.Root>;
 }
 
-/** A checkbox (.ck): a button with role=checkbox (or role=switch with className "tgl"), checked read from aria-checked. */
+/** A checkbox (.ck): a button with role=checkbox (or role=switch with className "tgl"), checked read from aria-checked.
+ * checked 'indeterminate' shows a dash (aria-checked="mixed"), for a group partly ticked; a click on it ticks. */
 export function Checkbox({ checked, defaultChecked, onChange, className, ...rest }: {
-  checked?: boolean; defaultChecked?: boolean; onChange?: (v: boolean) => void; className?: string; disabled?: boolean; id?: string;
+  checked?: boolean | 'indeterminate'; defaultChecked?: boolean; onChange?: (v: boolean) => void; className?: string; disabled?: boolean; id?: string;
   role?: 'switch'; 'aria-label'?: string; onFocus?: FocusEventHandler<HTMLButtonElement>;
 } & Data) {
   return <RC.Root {...rest} className={'ck' + (className ? ' ' + className : '')} checked={checked} defaultChecked={defaultChecked} onCheckedChange={c => onChange?.(c === true)} />;

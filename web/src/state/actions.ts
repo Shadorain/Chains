@@ -1,7 +1,8 @@
 // Plan actions shared by several surfaces (actions.js and handlers.js). Each goes through mutate() or editView().
 // Surfaces that are only one control's handler keep it in the component instead.
-import { mk, nid } from '../model/core';
-import { FST, featsOf } from '../model/compute';
+import { nid } from '../model/core';
+import { compute, FST, featsOf } from '../model/compute';
+import { newItem, type AddPut } from '../model/addAt';
 import type { Computed, Item, ItemType, Release } from '../model/types';
 import { editView, mutate, setView, store, toast, ZMAX, ZMIN, ZSTEPS } from './store';
 import { K, LS } from './prefs';
@@ -17,13 +18,23 @@ export function addHome(C: Computed, sel: string | null, type: 'feat' | 'task'):
 }
 /** Adds an item, opens its groups and section, and selects it; `after` puts it right after that item, else last. */
 export function addItem(type: ItemType, parent?: string | null, after?: string) {
-  const it = mk(nid(), type, parent || null, { obj: 'New objective', feat: 'New feature', task: 'New task', ms: 'New milestone', ext: 'New external dependency' }[type]);
-  if (type === 'ext') it.status = 'pending';
+  const it = newItem(type); it.parent = parent || null;
   const v = store.get().v;
   mutate((S, C) => { const at = after ? S.items.findIndex(i => i.id === after) : -1; if (at < 0) S.items.push(it); else S.items.splice(at + 1, 0, it); for (let p = parent ? C.map[parent] : undefined; p; p = C.map[p.parent!]) p.collapsed = false; if (type === 'ms') S.msCollapsed = false; if (type === 'ext') S.extCollapsed = false });
   setView({ sel: it.id, selRel: null, view: v.view === 'rel' ? 'map' : v.view });
   requestAnimationFrame(() => { nameFocus(); reveal(it.id) });
-  // The status filter keeps the selected item visible; say so, or the new task seems to vanish once it's closed.
+  fltNote(it);
+}
+/** Adds an item where put() places it (right-click Add › Above or Below, #219), in one Undo step. Returns its id; the
+ * caller opens it. */
+export function addAt(type: ItemType, put: AddPut) {
+  const it = newItem(type);
+  mutate(S => { S.items.push(it); put(S, compute(S), it.id) });
+  fltNote(it);
+  return it.id;
+}
+// The status filter keeps the selected item visible; say so, or the new task seems to vanish once it's closed.
+function fltNote(it: Item) {
   const { C } = store.get().plan, flt = store.get().v.flt, fh = it.type === 'task' && C.fs && FST.find(f => f[0] === C.eff[it.id] && flt.hide.includes(f[0]));
   if (fh) toast(`The filter hides "${fh[1]}" tasks, so ${C.lbl[it.id]} shows only while it's open. Clear the filter to keep it in view.`);
 }

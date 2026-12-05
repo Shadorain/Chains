@@ -8,7 +8,9 @@ import { cell } from './cell';
 import { POLL_MS, setView, store, toast } from './store';
 
 export type Role = 'admin' | 'pm' | 'member';
-export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; rev: number; can: ('name' | 'team' | 'role')[] }
+export interface Person { id: number; login: string; name: string; team_id: number | null; role: Role; rev: number; can: ('name' | 'team' | 'role' | 'capacity')[];
+  /** Default capacity in percent (#204); only for the team's PM and admins (with 'capacity' in can). */
+  capacity_pct?: number }
 /** A team; group and pm_group: its sign-in groups (#212); follows: its people come from its group at each sign-in. */
 export interface Team { id: number; name: string; size: number; rev: number; group: string | null; pm_group: string | null; source: 'chains' | 'group'; follows: boolean; can: ('rename' | 'delete' | 'map')[] }
 /** Who People & teams lists (#212); groups: the server reads sign-in groups, so teams can follow them. */
@@ -57,7 +59,7 @@ async function change(method: string, url: string, body: unknown, what: string) 
 export const addTeam = (name: string) => change('POST', '/api/teams', { name }, 'the teams');
 export const renameTeam = (t: Team, name: string) => change('PATCH', '/api/teams/' + t.id, { name, rev: t.rev }, t.name);
 export const deleteTeam = (t: Team) => change('DELETE', '/api/teams/' + t.id, { rev: t.rev }, t.name);
-export const editPerson = (p: Person, patch: { name?: string; team_id?: number | null; role?: Role }) => change('PATCH', '/api/people/' + p.id, { ...patch, rev: p.rev }, p.name);
+export const editPerson = (p: Person, patch: { name?: string; team_id?: number | null; role?: Role; capacity_pct?: number }) => change('PATCH', '/api/people/' + p.id, { ...patch, rev: p.rev }, p.name);
 /** An admin maps a team to its sign-in groups, or switches whether it follows them (#212). */
 export const mapTeam = (t: Team, patch: { group?: string | null; pm_group?: string | null; source?: Team['source'] }) => change('PATCH', '/api/teams/' + t.id, { ...patch, rev: t.rev }, t.name);
 /** An admin changes who People & teams lists (#212). */

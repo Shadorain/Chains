@@ -166,9 +166,24 @@ pick the file. The app recognises a Jira export and fills in the column choices:
 | Issue key | ticket key |
 | Description | notes |
 
-Issues with no epic go under *Ungrouped*. Before you import, the dialog lists
-what it will create and what it will leave out and why, such as Sprint,
-Priority, estimates and other link types, which have no place in a plan.
+Into a new plan, issues with no epic go in a new feature (*Ungrouped* unless
+you name it) and epics with no parent in a new objective (named after the
+file unless you name it). Before you import, the dialog lists what it will
+create and what it will leave out and why, such as Sprint, Priority, estimates
+and other link types, which have no place in a plan.
+
+**Choosing rows.** Under the column choices, the dialog lists every row of the
+file as the item it will become (objective, feature or task), grouped as in the
+plan, with a box to tick. Every row starts ticked; untick the ones to leave
+out. Ticking or unticking a feature does the same to its tasks, and a feature
+with only some tasks ticked shows a dash. Unticking the last task of a feature
+unticks the feature too, unless you ticked the feature yourself. *Find by key or
+name*, the file's types (Epic, Story, Bug…) and *Hide done* narrow the list;
+while they do, *Select shown* and *Unselect shown* act on the rows shown. *Hide
+done* also unticks done rows. A ticked row that depends on an unticked one says so, with
+*Also select it*; links to unticked rows are skipped and the summary counts
+them. Each row's *Goes under* is a list: pick another feature (for a task) or
+objective (for a feature), from the plan or from the file.
 
 **Importing again.** Choose *Import into* > *This plan* to bring a newer export
 into a plan you already have. Items are matched by ticket key (or, for files
@@ -176,6 +191,21 @@ the app wrote, by its own id), so they are updated rather than copied. Matched
 items take the file's names, owners, dates, status and release, and gain any
 new links. They are not moved to another feature or objective, and items that
 are not in the file are left alone.
+Into this plan, each row says *New*, *Updates 1.2.3* or *No change*, and *Only
+new* unticks and hides the rows already in the plan, so nothing there changes.
+A new row whose feature is already in the plan still goes under it.
+
+**Adding to a plan.** Into this plan, a feature or objective the file names
+goes into the plan's one with the same ticket key, or the same name when only
+one has it, wherever it sits; nothing new is made for it. When the file has tasks with
+no feature, *Tasks with no feature go in* offers the plan's features first
+(the feature selected in the plan, if any, is picked) or a new feature you
+name; *Features with no objective go in* does the same for objectives. They
+show only when the file has such rows. A name that two of the plan's features
+share can't be placed on its own: its rows say *Pick a feature* and stay
+unticked until you pick one. The summary says where things go, for example
+*Will add 12 tasks to 1.2 Source connectors. No objectives or features
+created.* One Undo takes the whole import back.
 
 **To Jira.** *More* > *Download for Jira (CSV)* saves
 `relyk-chains-<plan name>-jira.csv` for Jira's CSV importer. Rows come parents
@@ -537,11 +567,13 @@ non-integer `base_rev` gets 400.
 | POST | `/api/team/restore` | Admins: restore an export's `{team_data}`, matching teams by name, people by sign-in id, OOO by person and days, sprints by team and dates, and updating them instead of adding copies; OOO or a sprint overlapping a different one is skipped. Returns counts per kind and `summary` ("5 people, 1 team, 8 OOO entries, …"); *Import* calls it for a backup that has `team_data` |
 | GET | `/api/team/changes?since=` | Behind a sign-in: the change counter `{seq, changes}`; with `since`, the changes you may see after it (`{seq, at, kind, record_id, team_id}`) |
 | GET | `/api/team/history?team=&limit=&before=` | A team's changes, newest first, for its PM or an admin (every team's without `team`): `{seq, at, by, kind, record_id, team_id, before, after, summary}`; 403 for anyone else |
-| GET | `/api/ooo?from=&to=&team=&year=` | Behind a sign-in: your team's calendar (an admin may name any `team`) from `from` to `to` (at most 366 days; default today): `{team_id, today, from, to, out_today, people, ooo, floating, half_days}`, `people` with `can_edit`, `ooo` entries `{id, person_id, start, end, note, days, rev, workdays}` (`days`: each working day `{day, type, from, to, half}`, `type` `ooo` (part of the day, `from` and `to` as `HH:MM`), `pto` (`half` `am` or `pm` for a half day, #202) or `holiday`; `workdays`: its working days, weekends and the team's holidays left out); `half_days`: whether an admin allows half-day PTO; `worked` `[{person_id, day}]`, the federal holidays in the range each person worked (#208); `bank` `{year, default, banking, can_set_default, people, reminder}` (`banking`: the Holiday banking rule, #222): the Holiday banks you may see for `year` (default `from`'s year), each `{person_id, name, year, federal, floating, own, size, federal_used, other_used, used, left, can_set}` (`federal`: that year's federal holidays less any an admin turned off, each `{date, name, worked}` with `worked` `{by, at}` or null; `size` = federal + `floating`; `used` = federal not worked + Holiday days on other days; yours, or as a PM or admin the team's), and from 1 November `reminder` `{year, by, people}`, who still has Holiday days left this year |
+| GET | `/api/ooo?from=&to=&team=&year=` | Behind a sign-in: your team's calendar (an admin may name any `team`) from `from` to `to` (at most 366 days; default today): `{team_id, today, from, to, out_soon, out_today, people, ooo, floating, half_days}`, `people` with `can_edit`, `ooo` entries `{id, person_id, start, end, note, days, rev, workdays}` (`days`: each working day `{day, type, from, to, half}`, `type` `ooo` (part of the day, `from` and `to` as `HH:MM`), `pto` (`half` `am` or `pm` for a half day, #202) or `holiday`; `workdays`: its working days, weekends and the team's holidays left out); `half_days`: whether an admin allows half-day PTO; `out_soon` (#206): who in your own team is out in the next ten working days `{from, to, people, holidays}`, each person `{person_id, name, spans}` with their PTO and Holiday days as stretches `{start, end, days}` (a weekend or holiday between days off doesn't split one), today's absentees first, and the team's holidays `{date, name}` in the window; `worked` `[{person_id, day}]`, the federal holidays in the range each person worked (#208); `bank` `{year, default, banking, can_set_default, people, reminder}` (`banking`: the Holiday banking rule, #222): the Holiday banks you may see for `year` (default `from`'s year), each `{person_id, name, year, federal, floating, own, size, federal_used, other_used, used, left, can_set}` (`federal`: that year's federal holidays less any an admin turned off, each `{date, name, worked}` with `worked` `{by, at}` or null; `size` = federal + `floating`; `used` = federal not worked + Holiday days on other days; yours, or as a PM or admin the team's), and from 1 November `reminder` `{year, by, people}`, who still has Holiday days left this year |
 | GET | `/api/ooo/out` | Behind a sign-in, with the Calendar on: what the page needs to flag tasks whose owner is out (#200): `{on, today, sprint, people, out}`. `on` is the Calendar's *Flag tasks whose owner is out* option (when off, the lists are empty); `people` `[{id, name, login}]` are those you may see, for matching owners; `out` `[{person_id, start, end}]` are runs of PTO or Holiday days from today for a year (part-day OOO doesn't count); `sprint` `{name, start, end}` is your team's current sprint, or null |
 | POST | `/api/ooo` | Add time off `{person_id, start, end, note, days, type}` (`person_id` defaults to you; `days` as above for any working days, quarter hours with `from` before `to` for OOO and no times for PTO and Holiday, and `half` `am` or `pm` for a half PTO day when an admin allows half days (#202; 4 h, 0.5 SP); working days it leaves out take `type`, `pto` or `holiday`, default `pto`); yourself, your team's PM or an admin; 400 when it overlaps that person's time off, when a day is bad, when it adds a half day while half days are off, or when Holiday days would use more than the person's Holiday bank has left that year (#208). This and the changes below return `capacity`: each sprint whose available SP it moved `{sprint_id, sprint, planned_sp, from, to}` |
 | POST / DELETE | `/api/ooo/worked` | `{person_id, day}` (`person_id` defaults to you): mark a federal holiday worked (#208), a working day for that person and back in their bank / take that back, booking it as Holiday again (400 when their bank is full); yourself, your team's PM or an admin; returns their bank, `worked` and `capacity`. Marking is refused (400) when Holiday banking (#222) is off, or is "after" and the day hasn't passed or had time off |
 | PATCH / DELETE | `/api/ooo/{id}` | Change `{start, end, note, days, type, rev}` (any of them; new dates without `days` keep each day's type, a move shifting them and new days taking the nearest day's; `type` alone sets every working day; new Holiday days are checked as for adding) / delete `{rev}`; 403 as for adding; 409 as for people |
+| GET / POST / DELETE | `/api/feed` | Behind a sign-in: whether you have a calendar feed `{on, created, path: null}` (only the token's hash is kept) / make a new address, the only reply with its `path`, which turns the old one off / turn it off (#205) |
+| GET | `/feed/{token}.ics` | The calendar feed (#205): an iCalendar file of the token owner's team's time off from 90 days back to a year ahead (PTO and Holiday days as all-day events, part-day OOO as timed events in UTC) and the team's holidays. Needs no sign-in header: the token is the key. 404 for an unknown token, without a sign-in proxy, or while the Calendar module is off |
 | GET | `/api/holidays?year=` | Behind a sign-in: the year's team holidays `{year, holidays, federal, overrides, can_edit}`: `holidays` the days off (`{date, name}`), `federal` the 11 US federal holidays on their observed dates with `off` (the id of the change that turned it off, or null), `overrides` the admins' changes `{id, date, name, kind, rev}` |
 | POST | `/api/holidays` | Admins: `{kind: "off", date}` turns that year's observed federal holiday off; `{kind: "add", date, name}` adds a day off for everyone |
 | DELETE | `/api/holidays/{id}` | Admins: undo a change `{rev}` (turn the holiday back on, or remove the added day); 409 as for people |

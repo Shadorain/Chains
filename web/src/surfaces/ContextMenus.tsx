@@ -4,15 +4,16 @@
 // browser's own menu. The ContextMenu key and Shift+F10 open it on the focused element, a long press on touch.
 // Each entry runs an action the page already has.
 import * as CM from '@radix-ui/react-context-menu';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { addPreview, addSpot, type AddPut } from '../model/addAt';
 import { exportText } from '../model/export';
 import { tasksUnder } from '../model/compute';
 import { KIND, TYPES, XS } from '../model/core';
-import type { Item, LinkType } from '../model/types';
+import type { Item, ItemType, LinkType } from '../model/types';
 import { download, fileSafe } from '../state/api';
-import { addHome, addItem, collapseFeatures, expandAll, openRel, zoomBy, zoomTo } from '../state/actions';
-import { usePlan } from '../state/hooks';
-import { del, go } from '../state/items';
+import { addAt, addHome, addItem, collapseFeatures, expandAll, openRel, zoomBy, zoomTo } from '../state/actions';
+import { usePlan, useStore, useView } from '../state/hooks';
+import { del, go, reveal } from '../state/items';
 import { calendar, editOoo } from '../state/ooo';
 import type { DayType, Half } from '../../../shared/timeoff';
 import { delRel, relShow } from '../state/releases';
@@ -22,7 +23,7 @@ import { CtxItem as I, CtxSep as Sep, CtxSub as Sub, inFlow } from '../ui/menus'
 import { bulkStatus, chainAll, deleteAll, mselClear, setRelAll, STATUS } from './Bulk';
 import { openCal } from './Editor';
 import { setStatus } from './ItemEditor';
-import { lineLink } from './mapDrag';
+import { addLine, lineLink } from './mapDrag';
 import { openItem } from './QuickEdit';
 
 type Tgt = { k: 'item'; id: string } | { k: 'multi' } | { k: 'line'; id: string; from: string } | { k: 'step'; s: number }
@@ -160,7 +161,7 @@ function RelSub({ ids, feat }: { ids: string[]; feat?: boolean }) {
 
 function ItemMenu({ id }: { id: string }) {
   // The menu stays mounted through its close animation, after Delete has removed the item.
-  const { C } = usePlan(), n = C.map[id]; if (!n) return null;
+  const { C } = usePlan(), map = useStore(s => s.v.view) === 'map', n = C.map[id]; if (!n) return null;
   const leaf = n.type === 'task' || n.type === 'ms' || n.type === 'ext', grp = n.type === 'obj' || n.type === 'feat';
   const opts: [string, string][] = n.type === 'ms' ? [['todo', 'When links are met'], ['done', 'Reached']] : n.type === 'ext' ? XS : STATUS;
   const cur = n.type === 'ms' && n.status !== 'done' ? 'todo' : n.status, under = grp ? tasksUnder(C, n).length : 0;
@@ -171,12 +172,45 @@ function ItemMenu({ id }: { id: string }) {
     {leaf ? <Sub id="status" label="Status" icon="status">{opts.map(([v, l]) => <I key={v} data-st={v} onSelect={() => setStatus(id, v)}><Mk c={STMK[n.type]?.(v) ?? 'dot ' + v} />{l}{v === cur ? <Ico n="check" c="cm-on" /> : null}</I>)}</Sub> : null}
     <Sep />
     <I data-cm="dep" onSelect={() => later(() => { openItem(id, { full: true }); later(() => document.getElementById('f-pick')?.click()) })}><Ico n="link" />Add dependency</I>
+    {map ? <Sub id="ins" label="Add" icon="plus"><AddSub id={id} /></Sub> : null}
     {n.type === 'task' ? <I data-cm="after" onSelect={() => addItem('task', n.parent, n.id)}><Ico n="plus" />Add a task after it</I> : null}
     {grp ? <I data-cm="add" onSelect={() => addItem(n.type === 'obj' ? 'feat' : 'task', id)}><Ico n="plus" />{n.type === 'obj' ? 'Add a feature' : 'Add a task'}</I> : null}
     {grp ? <I data-cm="fold" onSelect={() => editView((_, C) => { C.map[id]!.collapsed = !C.map[id]!.collapsed })}><Ico n={n.collapsed ? 'unfold' : 'fold'} />{n.collapsed ? 'Expand' : 'Collapse'}</I> : null}
     {n.type === 'task' || n.type === 'feat' ? <RelSub ids={[id]} feat={n.type === 'feat'} /> : null}
     <Sep />
     <Confirm label="Delete" sure={grp ? `Delete ${C.lbl[id]} with ${under} ${under === 1 ? 'task' : 'tasks'}` : `Delete ${C.lbl[id]}`} onFire={() => del(id)} />
+  </>;
+}
+
+/** Add › Above or Below (#219), remembered for the session. */
+let addBelow = true;
+const ADDS: ItemType[] = ['task', 'feat', 'obj', 'ms', 'ext'];
+/** Add › on a map row (#219): Above or Below it, then a new task, feature, objective, milestone or external there, each
+ * saying where it lands or why it can't. The one highlighted draws the insertion line on the map. */
+function AddSub({ id }: { id: string }) {
+  const { S, C } = usePlan(), v = useView(), [below, setBelow] = useState(addBelow), [hi, setHi] = useState<ItemType | null>(null);
+  const spots = useMemo(() => C.map[id] ? ADDS.map(t => [t, addSpot(C, id, t, below, v.prioRows)] as const) : [], [C, id, below, v.prioRows]);
+  const on = spots.find(([t]) => t === hi)?.[1];
+  useLayoutEffect(() => {
+    if (!hi || !on || 'no' in on) return;
+    const p = addPreview(S, v, hi, on.put, v.prioRows);
+    return p ? addLine(p.prev, p.next, p.lv, `New ${KIND[hi].toLowerCase()} ${on.ph}`) : undefined;
+  }, [S, v, hi, on]);
+  const n = C.map[id]; if (!n) return null;
+  const add = (t: ItemType, put: AddPut) => {
+    setHi(null); const nw = addAt(t, put);
+    later(() => { openItem(nw, { key: true }); reveal(nw); setTimeout(() => { const f = document.querySelector<HTMLInputElement>('#q-name,#f-name'); f?.focus(); f?.select() }) });
+  };
+  const dir = (b: boolean) => (e: Event) => { e.preventDefault(); addBelow = b; setBelow(b) };
+  return <>
+    <CM.RadioGroup className="seg cm-seg" value={below ? 'below' : 'above'} aria-label="Where">
+      <CM.RadioItem asChild value="above" onSelect={dir(false)}><button data-ins="above"><Ico n="arrow-up" />Above</button></CM.RadioItem>
+      <CM.RadioItem asChild value="below" onSelect={dir(true)}><button data-ins="below"><Ico n="arrow-down" />Below</button></CM.RadioItem>
+    </CM.RadioGroup>
+    <p className="cm-hd">{`${below ? 'Below' : 'Above'} ${C.lbl[id] || ''} ${n.name}`}</p>
+    {spots.map(([t, s]) => <I key={t} data-add={t} disabled={'no' in s} onSelect={'no' in s ? undefined : () => add(t, s.put)} onFocus={() => setHi(t)} onBlur={() => setHi(null)}>
+      {KMK[t] ? <Mk c={KMK[t]} /> : <Ico n={t === 'obj' ? 'tree' : 'gantt'} />}{KIND[t]}<span className="msub cm-at">{'no' in s ? s.no : s.ph}</span>
+    </I>)}
   </>;
 }
 

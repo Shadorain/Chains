@@ -60,7 +60,7 @@ export function runs(days: readonly DaySpec[], lo: number, hi: number): Run[] {
 export function TypeSegs({ days, lo, hi, label, time, lead }: { days: readonly DaySpec[]; lo: number; hi: number; label?: string; time: boolean; lead?: ReactNode }) {
   const rs = runs(days, lo, hi), first = rs.findIndex(r => r.type !== 'ooo');
   // An entry with no working days here (a weekend, a holiday) still names itself.
-  if (!rs.length) return <span className="tt-seg none" style={{ gridColumn: '1 / -1' }}>{lead}{label ? <span className="tt-l">{'· ' + label}</span> : null}</span>;
+  if (!rs.length) return <span className="tt-seg none" style={{ gridColumn: '1 / -1' }}>{lead}{label ? <span className="tt-l">{(lead ? '· ' : '') + label}</span> : null}</span>;
   return <>{rs.map((r, i) => {
     const col = { gridColumn: `${r.s - lo + 1} / ${r.e - lo + 2}` };
     if (r.type === 'ooo') {

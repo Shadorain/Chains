@@ -80,6 +80,7 @@ try {
   $('#ap-tab-people').dispatchEvent(new A.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle();
   ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 4, 'People & teams lists my team and says who you are');
   ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
+  ok(!$('#pt-people [data-cap]'), 'a member sees no one\'s capacity %');
   // search, filters and paging (#212)
   ok($$('#pt-filter button').map(b => b.textContent).join() === 'This team (4),No team (1),All (5)', 'the filters count This team, No team and All');
   $('#pt-filter [data-pf=none]').click(); await settle();
@@ -97,7 +98,8 @@ try {
   const outN = workToday ? 1 : 0;
   ok(cal.getAttribute('aria-label') === `Calendar, ${outN} out today`, 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
   cal.focus(); await settle();
-  ok($('.tip')?.textContent === `${outN} out today`, `its tooltip says "${outN} out today"`);
+  ok($('.tip')?.textContent.startsWith(`${outN} out today`), `its tooltip says "${outN} out today"`);
+  ok($('.tip #cal-tip-out')?.textContent.length > 0, "and lists who's out in the next two weeks: " + $('.tip #cal-tip-out')?.textContent);
   cal.blur(); cal.click(); await settle();
   ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
   ok($('#cal-tab-team').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the Team tab shows this month');
@@ -509,6 +511,8 @@ try {
   $('#cal-tab-cap').click(); await settle();
   const capRow = (P, pid) => P.$(`#cap-table tr[data-person="${pid}"]`);
   ok($('#cal-tab-cap').getAttribute('aria-selected') === 'true' && $$('#cap-table tbody tr').length === 4, 'the Capacity tab shows a row per person in the sprint');
+  {const o = (await api(MO, 'GET', 'ooo')).out_soon, li = $$('#who-out li').map(x => x.textContent);
+    ok($('#who-out') && li.length === o.people.reduce((k, p) => k + p.spans.length, 0) + o.holidays.length && (li.length || $('#who-out-none')?.textContent === "Everyone's in for the next two weeks."), "Capacity starts with who's out in the next two weeks: " + li.join(' | '));}
   ok(/^Sprint \d+ · .+ · \d+ working days?$/.test($('#cap-ttl').textContent), 'the sprint shows its working days: ' + $('#cap-ttl').textContent);
   ok(!$('#cap-table input') && !$('#cap-add') && $('#cap-ro'), 'a member sees the table but can\'t change it');
   const moOoo = (await api(MO, 'GET', 'capacity?sprint=' + $('#cap-sprint').getAttribute('value'))).rows.find(r => r.person_id === ids[MO]).ooo_days;
@@ -518,7 +522,7 @@ try {
   // OOO flags on capacity (#106): Mo's sample OOO next week is in this sprint, so the PM sees Mo flagged
   const cur = await api(PAT, 'GET', 'capacity?sprint=' + D.$('#cap-sprint').getAttribute('value'));
   const moAv = () => capRow(D, ids[MO]).querySelector('.cap-av').textContent;
-  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ available\d+ days? off/.test(moAv()), 'the PM sees Mo flagged with available SP and days off: ' + moAv());
+  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ available\d+ days? off/.test(moAv()) && capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]').value === String(cur.rows.find(r => r.person_id === ids[MO]).planned_sp), 'the PM sees Mo flagged with available SP and days off: ' + moAv());
   ok(D.$('#cap-sum').textContent === `Planned ${cur.totals.planned_sp} SP · Available ${cur.totals.available_sp} SP · ${cur.totals.flagged} ${cur.totals.flagged === 1 ? 'person' : 'people'} flagged`, 'the sprint line totals planned, available and flagged: ' + D.$('#cap-sum').textContent);
   ok(D.$('#cal-flags') && !$('#cal-flags') && !capRow(A, ids[MO]).querySelector('button'), 'the PM\'s Calendar button has a badge; a member gets none and no actions');
   // the OOO tab's note: Mo adds a free working day in this sprint
@@ -594,6 +598,25 @@ try {
   ok($('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `) && capRow(A, ids[MO]).children[1].textContent === '12.5', 'the new sprint and its SP show on Mo\'s page without a reload');
   D.$('#cap-edit').click(); await settle(); D.$('#sp-del').click(); await settle();
   ok(!D.$('#sp-dlg') && (await api(PAT, 'GET', 'sprints')).sprints.length === nSprints, 'the PM deletes the sprint');
+  // repeating sprints (#203): the cadence carries on from the last sprint and makes the next three
+  D.$('#cap-repeat').click(); await settle();
+  ok(D.$('#cad-dlg') && D.$('#cad-pattern').value === 'Sprint {n}' && D.$('#cad-n').value === String(nSprints + 1) && /^Next: Sprint \d+ \(/.test(D.$('#cad-next').textContent), 'Repeat sprints follows the last sprint: ' + D.$('#cad-next').textContent);
+  D.$('#cad-save').click(); await settle();
+  const rep = await api(PAT, 'GET', 'sprints');
+  ok(!D.$('#cad-dlg') && rep.sprints.filter(s => s.repeats).map(s => s.name).join() === [1, 2, 3].map(k => `Sprint ${nSprints + k}`).join() && D.$('#cap-cadence'), 'saving a cadence makes the next three sprints');
+  await api(PAT, 'DELETE', 'sprints/cadence', {rev: rep.cadence.rev});
+  for (const s of rep.sprints.filter(x => x.repeats)) await api(PAT, 'DELETE', 'sprints/' + s.id, {});
+  // suggested planned SP (#204): Suggest shows a Use button per changed plan with how it was worked out; Dismiss changes nothing
+  const plans0 = planned(D);
+  D.$('#cap-suggest').click(); await settle();
+  const use = D.$('#cap-table [data-act=use]');
+  ok(D.$('#cap-sug') && (!use || /^Use [\d.]+ SP for .+: \d+ days? × [\d.]+ × [\d.]+ SP\/day ≈ [\d.]+$/.test(use.getAttribute('aria-label'))), 'Suggest explains each suggestion: ' + use?.getAttribute('aria-label'));
+  D.$('#cap-sug-x').click(); await settle();
+  ok(!D.$('#cap-sug') && planned(D) === plans0, 'dismissing the suggestions leaves the plan as it was');
+  D.$('#cap-suggest').click(); await settle(); D.$('#cap-sug-all').click(); await settle();
+  D.$('#cap-suggest').click(); await settle();
+  ok(!D.$('#cap-table [data-act=use]') && D.$('#cap-sug-all').disabled, 'Accept all puts every suggestion in the plan');
+  D.$('#cap-sug-x').click(); await settle();
   D.close();
   $('#cal-tab-team').click(); await settle();
 

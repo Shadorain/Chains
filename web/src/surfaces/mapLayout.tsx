@@ -22,6 +22,8 @@ export interface Geo {
   H: number; N: number; HH: number; vs: number[]; RH: number; pt: Record<string, PtGeo>; lines: GeoLine[]; TB: number; TBH: number; tx: number; gw: number;
 }
 interface MapLine { l: Link; n: Item; m: Item; r: number; vis: boolean; t: { a: Port; b: Port; ln: Record<string, number>; R?: Route }; draw?: GeoLine['draw']; R?: Route; pa?: string; pts?: Pt[] }
+/** Links left undrawn because an end is inside a collapsed row (#240), by that row's index: link key → the other end's label. */
+type HidLinks = Record<number, { out: Map<string, string>; in: Map<string, string> }>;
 
 /** core.js sepHandle: a resize edge, a focusable separator when it has a value. */
 function Sep({ cls, o, tip, a, ...extra }: { cls: string; o: 'v' | 'h'; tip: string; a?: { label: string; min?: number; max?: number; now: number } | false; style?: CSSProperties; 'data-ci'?: number }) {
@@ -53,6 +55,14 @@ const lrMeta = (C: Computed, it: Item, ef: string) => {
 };
 const dateTip = (C: Computed, id: string) => { const f = C.df[id] || {}; return (f.od ? `. Overdue ${days(f.od)}` : '') + (f.ls ? `. Late start ${days(f.ls)}` : '') + (f.rk && !f.their ? `. At risk: ${rkTxt(C, f)}` : '') };
 const objCount = (C: Computed, o: Item) => { const fs = featsOf(C, o); return { n: fs.length, d: fs.filter(f => featDone(C, f)).length } };
+/** The collapsed row's hint for the links it hides (#240): a link icon and the count; a click expands the row (tog). */
+const linkHint = (h: HidLinks[number] | undefined, tog: string) => {
+  if (!h) return null; const n = h.out.size + h.in.size;
+  const ends = (m: Map<string, string>) => { const s = [...new Set(m.values())]; return s.length > 5 ? `${s.slice(0, 5).join(', ')} and ${s.length - 5} more` : s.join(', ') };
+  const part = (m: Map<string, string>, w: string) => m.size ? `${m.size} ${w} ${ends(m)}` : '';
+  const tip = `${n} dependency ${n === 1 ? 'link' : 'links'} hidden while collapsed: ${[part(h.out, 'out to'), part(h.in, 'in from')].filter(Boolean).join('; ')}. Click to expand`;
+  return <button className="lhc" data-tog={tog} data-tip={tip} aria-label={tip}><Ico n="link" />{String(n)}</button>;
+};
 
 /** Width at 100% zoom of the widest ticket key shown on a task bar (0 when none is), measured in the page. */
 export function keyW(taskLabel: Plan['taskLabel'], C: Computed) {
@@ -117,7 +127,7 @@ function rowBits({ C, v, zf, sel, F, LW0, bx, step, rx, SC, cy }: Ctx) {
   return { pt, rxP, rdn, preTip, prePill, cdir, dirTip, dirPill, msMark, dueTag, xMark };
 }
 
-function mapRows(K: Ctx) {
+function mapRows(K: Ctx, hid: HidLinks) {
   const { S, C, v, oo, W, zf, sel, F, FV, PM, RH, P, D, TW, bx, bL, bR, step, map, rows, H, occ, cy } = K;
   const { pt, rxP, rdn, preTip, prePill, cdir, dirTip, dirPill, msMark, dueTag, xMark } = rowBits(K);
   const grpIn = (it: Item) => !F || tasksUnder(C, it).some(t => F.has(t.id));
@@ -127,7 +137,7 @@ function mapRows(K: Ctx) {
     const y = i * RH;
     if (row.type === 'exth') {
       BG.push(<div key={'bg' + row.id} className="rbg exth" style={{ top: y, height: RH }}></div>); const xs = C.exts.filter(x => PM || inTop(x)), xd = xs.filter(x => C.done(x.id)).length;
-      L.push(<SecRow key={row.id} tog="__ext" cls="exth" open={!S.extCollapsed} name="External dependencies" meta={`${xd} of ${xs.length} delivered`} style={padSt(RH)} />);
+      L.push(<SecRow key={row.id} tog="__ext" cls="exth" open={!S.extCollapsed} name="External dependencies" meta={`${xd} of ${xs.length} delivered`} style={padSt(RH)} extra={linkHint(hid[i], '__ext')} />);
       if (S.extCollapsed) xs.filter(x => !FV || FV.has(x.id)).forEach(x => B.push(xMark(x, i, false, 'x' + x.id))); return;
     }
     if (row.type === 'nph') {
@@ -137,7 +147,7 @@ function mapRows(K: Ctx) {
     BG.push(<div key={'bg' + row.id} className={`rbg ${row.type}`} style={{ top: y, height: RH }}></div>);
     if (row.type === 'msh') {
       const ms = C.mss.filter(m => PM || inTop(m)), mr = ms.filter(m => C.done(m.id)).length;
-      L.push(<SecRow key={row.id} tog="__ms" cls="msh" open={!S.msCollapsed} name="Milestones" meta={`${mr} of ${ms.length} reached`} style={padSt(RH)} />);
+      L.push(<SecRow key={row.id} tog="__ms" cls="msh" open={!S.msCollapsed} name="Milestones" meta={`${mr} of ${ms.length} reached`} style={padSt(RH)} extra={linkHint(hid[i], '__ms')} />);
       if (S.msCollapsed) ms.filter(m => !FV || FV.has(m.id)).forEach(m => B.push(msMark(m, i, 'm' + m.id))); return;
     }
     const it = row as Item;
@@ -156,7 +166,7 @@ function mapRows(K: Ctx) {
       {icon}
       {idk(C, it.id) ? <Tk S={S} it={it} cls="cd idk">{cd}</Tk> : <span className="cd">{cd}</span>}
       {it.key && !(S.itemIds === 'key' && (it.type === 'feat' || it.type === 'task')) ? <Tk S={S} it={it} cls="ky">{it.key}</Tk> : null}
-      <span className="nm">{it.name || 'Untitled'}</span>{fpl}{dirPill(it.id)}{prePill(it.id)}{oo.has(it.id) ? <>{latePill(C, it.id)}<OwnerOut tip={oo.get(it.id)!} /></> : lrMeta(C, it, ef)}{add}
+      <span className="nm">{it.name || 'Untitled'}</span>{fpl}{dirPill(it.id)}{prePill(it.id)}{linkHint(hid[i], it.id)}{oo.has(it.id) ? <>{latePill(C, it.id)}<OwnerOut tip={oo.get(it.id)!} /></> : lrMeta(C, it, ef)}{add}
     </div>);
     if (it.type === 'task') {
       const s = step(it.id), h = Math.round(RH - 14 * zf); occ[i] = [bL(s), bR(s)]; pt[it.id] = { l: bL(s), r: bR(s), y: cy(i), h, row: i };
@@ -195,7 +205,8 @@ function mapLinks({ C, v, zf, map, rows, RH, P, D, NC, bx, bL, bR, bc, gap, step
     const s = step(id), g = gap(bc[s]! - (side === 'S' ? 1 : 0)), m = g[1] - g[0];
     return side === 'S' ? { ...o, x: bL(s), d: tgt ? 1 : -1, m } : { ...o, x: bR(s), d: tgt ? -1 : 1, m };
   };
-  const ls: MapLine[] = [], seen: Record<string, MapLine> = {}, rts: Record<string, MapLine['t']> = {};
+  const ls: MapLine[] = [], seen: Record<string, MapLine> = {}, rts: Record<string, MapLine['t']> = {}, hid: HidLinks = {};
+  const hide = (row: number, d: 'out' | 'in', k: string, other: string) => (hid[row] ??= { out: new Map(), in: new Map() })[d].set(k, C.lbl[other]!);
   const inF = (id: string) => !F || F.has(id) || (map[id]?.type === 'feat' && tasksUnder(C, map[id]).some(t => F.has(t.id)));
   const hasT = (s: Set<string>, id: string) => s.has(id) || (map[id]?.type === 'feat' && tasksUnder(C, map[id]).some(t => s.has(t.id)));
   const rank = (l: Link, n: Item) => hasT(SC!.base, n.id) || SC!.base.has(l.id) ? 2 : hasT(SC!.up, n.id) || (SC!.down.has(l.id) && hasT(SC!.down, n.id)) ? 1 : 0;
@@ -208,6 +219,8 @@ function mapLinks({ C, v, zf, map, rows, RH, P, D, NC, bx, bL, bR, bc, gap, step
     for (const m of PM && n.type === 'feat' ? tasksUnder(C, n).filter(t => t.id in ri) : [n]) {
       const rb = anc(m.id); if (rb < 0 || ra === rb) continue;
       const vis = l.id in ri && m.id in ri, k0 = ra + '.' + C.step[l.id] + '.' + rb + '.' + C.step[m.id] + '.' + l.type, k = k0 + '|' + nzSig(l.nudge), r = SC ? rank(l, m) : 0; if (off(l, m, r)) continue;
+      // #240: a link with an end inside a collapsed row isn't drawn, unless it's on the selected item's chain; the row counts it.
+      if (!vis && !r) { const lk = l.id + '>' + m.id; if (!(l.id in ri)) hide(ra, 'out', lk, m.id); if (!(m.id in ri)) hide(rb, 'in', lk, l.id); continue }
       if (k in seen) { const o = seen[k]!; if (r > o.r || (r === o.r && vis && !o.vis)) Object.assign(o, { l, n, m, r, vis }); continue }
       const t = rts[k0] ??= { a: port(l.id, l.type[0]!, ra, false), b: port(m.id, l.type[1]!, rb, true), ln: {} };
       ls.push(seen[k] = { l, n, m, r, vis, t });
@@ -218,7 +231,7 @@ function mapLinks({ C, v, zf, map, rows, RH, P, D, NC, bx, bL, bR, bc, gap, step
     laneOut(RT, t => { t.R = route(t.a, t.b, t.ln, RH, {}, RH) }, Math.max(3, 5 * zf), x => { let b: number[] = [], bd = Infinity; for (let j = 0; j <= NC; j++) { const [l, h] = gap(j), d = x < l ? l - x : x > h ? x - h : 0; if (d < bd) { bd = d; b = [l + 3, h - 3, h - l - 2 * P] } } return b }, y => { const g = Math.round(y / RH) * RH, m = 7 * zf - 2; return [g - m, g + m] });
   }
   for (const o of ls) { const { a, b, ln } = o.t; o.draw = nz => { const z: Record<string, number> = {}; for (const q in nz || {}) z[q] = (nz as Record<string, number>)[q]! * zf; const R = route(a, b, ln, RH, z, RH); return [R, ...poly(R.p)] }; [o.R, o.pa, o.pts] = o.draw(o.l.nudge) }
-  return { ls, lhid, inF };
+  return { ls, lhid, inF, hid };
 }
 
 /** The link paths, their tags and the nudge handles. */
@@ -295,7 +308,7 @@ function mapHeader({ C, zf, W, N, FV, LW0, LW, X0, NC, vs, ex, cws, w0, SM, stOw
 
 export function layoutMap(S: Plan, C: Computed, v: ViewState, sz: Sizes, W: number, KW0: number, oo: ReadonlyMap<string, string>): Layout {
   const K = mapBase(S, C, v, sz, W, KW0, oo), { zf, N, X0, LW0, LW, FV, NC, RH, CW0, CW, w0, ex, cu, cx, vs, SH, RRH, PM, rows, body, TLg, H, F, rx, SC } = K;
-  const { L, B, BG, G, pt } = mapRows(K), { U, NH, E, T, lines } = drawLinks(K, mapLinks(K)), { CL, cols, stw, gw, RR } = mapHeader(K, BG);
+  const lk = mapLinks(K), { L, B, BG, G, pt } = mapRows(K, lk.hid), { U, NH, E, T, lines } = drawLinks(K, lk), { CL, cols, stw, gw, RR } = mapHeader(K, BG);
   const rz = TLg.open && TLg.list.length ? <Sep cls="tlrz" o="h" tip="Drag to resize the timeline. Double-click to reset it" a={{ label: 'Timeline height', min: Math.min(TLMIN, TLg.bh), max: tlMax(), now: TLg.bh }} /> : null;
   const empty = FV ? <p className="empty">Nothing matches the filter. <button className="lnk2" data-fp="all">Show all</button></p> : <p className="empty">Add an objective to start.</p>;
   const bodyEl = <>

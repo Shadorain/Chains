@@ -122,6 +122,7 @@ if ! running oauth2-proxy; then
     --email-domain='*' \
     --cookie-secure=false \
     --skip-provider-button \
+    --skip-auth-route='GET=^/feed/[A-Za-z0-9_-]{32}[.]ics$' \
     >"$STATE/logs/oauth2-proxy.log" 2>&1 &
   echo $! >"$STATE/pids/oauth2-proxy.pid"
 fi
