@@ -42,25 +42,25 @@ CREATE TABLE IF NOT EXISTS sprint_cadence_skip(
   team_id INTEGER NOT NULL REFERENCES teams(id) ON DELETE CASCADE, start TEXT NOT NULL, PRIMARY KEY(team_id, start));
 `;
 
-interface SprintRow { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; created: number; updated: number; rev: number; cadence_start: string | null }
+export interface SprintRow { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; created: number; updated: number; rev: number; cadence_start: string | null }
 interface CadenceRow extends Cadence { team_id: number; updated_by: number | null; updated: number; rev: number }
-interface CapRow { sprint_id: number; person_id: number; planned_sp: number | null; base_sp: number | null; completed_sp: number | null; ext_id: string | null; updated_by: number | null; updated: number; rev: number }
+interface CapRow { sprint_id: number; person_id: number; planned_sp: number | null; base_sp: number | null; completed_sp: number | null; synced_sp: number | null; ext_id: string | null; updated_by: number | null; updated: number; rev: number }
 
 const NOT_ALLOWED = "Only an admin or the team's PM can change sprints and story points";
 /** The longest a sprint may run. */
-const MAX_DAYS = 120;
+export const MAX_DAYS = 120;
 /** The most SP one person may be given in one sprint. */
 const MAX_SP = 999;
 
-const sprintById = (con: Database, id: number) => con.query("SELECT * FROM sprints WHERE id=?").get(id) as SprintRow | null;
-const capRow = (con: Database, s: number, p: number) => con.query("SELECT * FROM capacity WHERE sprint_id=? AND person_id=?").get(s, p) as CapRow | null;
+export const sprintById = (con: Database, id: number) => con.query("SELECT * FROM sprints WHERE id=?").get(id) as SprintRow | null;
+export const capRow = (con: Database, s: number, p: number) => con.query("SELECT * FROM capacity WHERE sprint_id=? AND person_id=?").get(s, p) as CapRow | null;
 
 /** The sprint's working days: Mon–Fri minus the team's holidays. */
 const sprintDays = (con: Database, s: SprintRow) => workdays(s.start, s.end, teamHolidays(con, s.start, s.end));
 const sprintJson = (con: Database, s: SprintRow): Dict =>
   ({ id: s.id, team_id: s.team_id, name: s.name, start: s.start, end: s.end, ext_id: s.ext_id, board_id: s.board_id, rev: s.rev, workdays: sprintDays(con, s), repeats: s.cadence_start !== null });
 // What the change log keeps.
-const sprintRec = (s: SprintRow): Dict => ({ id: s.id, team_id: s.team_id, name: s.name, start: s.start, end: s.end, ext_id: s.ext_id, board_id: s.board_id, rev: s.rev });
+export const sprintRec = (s: SprintRow): Dict => ({ id: s.id, team_id: s.team_id, name: s.name, start: s.start, end: s.end, ext_id: s.ext_id, board_id: s.board_id, rev: s.rev });
 const capRec = (s: SprintRow, p: Person, c: CapRow | null): Dict =>
   ({ sprint_id: s.id, sprint: s.name, person_id: p.id, name: display(p), team_id: s.team_id, planned_sp: c?.planned_sp ?? null, base_sp: c?.base_sp ?? null, completed_sp: c?.completed_sp ?? null, ext_id: c?.ext_id ?? null, rev: c?.rev ?? 0 });
 
@@ -105,7 +105,7 @@ function sprintFields(b: Dict, was: SprintRow | null): SprintFields | Reply {
 }
 
 /** 400 when another of the team's sprints shares a day with this one. */
-function overlap(con: Database, team: number, start: string, end: string, skip: number): Reply | null {
+export function overlap(con: Database, team: number, start: string, end: string, skip: number): Reply | null {
   const r = con.query('SELECT name, start, "end" FROM sprints WHERE team_id=? AND start<=? AND "end">=? AND id!=? LIMIT 1').get(team, end, start, skip) as SprintRow | null;
   return r ? err(400, `That overlaps ${r.name}, ${r.start} to ${r.end}`) : null;
 }
@@ -182,14 +182,18 @@ function teamArg(v: unknown, me: Person): number | null | Reply {
 }
 
 /** Set one person's SP in a sprint and log it. `f` holds only the fields being changed. */
-function setCap(con: Database, me: Person, s: SprintRow, p: Person, f: Partial<Pick<CapRow, "planned_sp" | "base_sp" | "completed_sp" | "ext_id">>, ts: number): CapRow | null {
+export function setCap(con: Database, me: Person | null, s: SprintRow, p: Person, f: Partial<Pick<CapRow, "planned_sp" | "base_sp" | "completed_sp" | "synced_sp" | "ext_id">>, ts: number): CapRow | null {
   const was = capRow(con, s.id, p.id);
-  const next = { planned_sp: was?.planned_sp ?? null, base_sp: was?.base_sp ?? null, completed_sp: was?.completed_sp ?? null, ext_id: was?.ext_id ?? null, ...f };
-  if (was && next.planned_sp === was.planned_sp && next.base_sp === was.base_sp && next.completed_sp === was.completed_sp && next.ext_id === was.ext_id) return was;
+  const next = { planned_sp: was?.planned_sp ?? null, base_sp: was?.base_sp ?? null, completed_sp: was?.completed_sp ?? null, synced_sp: was?.synced_sp ?? null, ext_id: was?.ext_id ?? null, ...f };
+  if (was && next.planned_sp === was.planned_sp && next.base_sp === was.base_sp && next.completed_sp === was.completed_sp && next.ext_id === was.ext_id) {
+    // Only the value Jira last sent moved (#201): not a change anyone made, so no new revision or log entry.
+    if (next.synced_sp !== was.synced_sp) con.query("UPDATE capacity SET synced_sp=? WHERE sprint_id=? AND person_id=?").run(next.synced_sp, s.id, p.id);
+    return capRow(con, s.id, p.id);
+  }
   if (!was && next.planned_sp === null && next.completed_sp === null && next.ext_id === null) return null;
-  con.query(`INSERT INTO capacity(sprint_id, person_id, planned_sp, base_sp, completed_sp, ext_id, updated_by, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    ON CONFLICT(sprint_id, person_id) DO UPDATE SET planned_sp=excluded.planned_sp, base_sp=excluded.base_sp, completed_sp=excluded.completed_sp, ext_id=excluded.ext_id,
-    updated_by=excluded.updated_by, updated=excluded.updated, rev=rev+1`).run(s.id, p.id, next.planned_sp, next.base_sp, next.completed_sp, next.ext_id, me.id, ts);
+  con.query(`INSERT INTO capacity(sprint_id, person_id, planned_sp, base_sp, completed_sp, synced_sp, ext_id, updated_by, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(sprint_id, person_id) DO UPDATE SET planned_sp=excluded.planned_sp, base_sp=excluded.base_sp, completed_sp=excluded.completed_sp, synced_sp=excluded.synced_sp, ext_id=excluded.ext_id,
+    updated_by=excluded.updated_by, updated=excluded.updated, rev=rev+1`).run(s.id, p.id, next.planned_sp, next.base_sp, next.completed_sp, next.synced_sp, next.ext_id, me?.id ?? null, ts);
   const now_ = capRow(con, s.id, p.id)!;
   logTeamChange(con, me, "capacity", `${s.id}:${p.id}`, s.team_id, was && capRec(s, p, was), capRec(s, p, now_), ts);
   return now_;
@@ -337,7 +341,7 @@ function skipSlot(con: Database, s: SprintRow): void {
 }
 
 /** A PM changed a repeating sprint's SP: it is theirs now, like an edited one, so a cadence change keeps it. */
-function ownSprint(con: Database, s: SprintRow, ts: number): void {
+export function ownSprint(con: Database, s: SprintRow, ts: number): void {
   if (s.cadence_start === null) return;
   skipSlot(con, s);
   con.query("UPDATE sprints SET cadence_start=NULL, updated=?, rev=rev+1 WHERE id=?").run(ts, s.id);
@@ -348,7 +352,8 @@ function ownSprint(con: Database, s: SprintRow, ts: number): void {
  * already has one of its days. Logged as whoever set the cadence (else `me`). */
 function fillCadence(con: Database, team: number, me: Person): void {
   const c = cadenceRow(con, team);
-  if (!c) return;
+  // A team whose sprints come from a Jira board (#201) gets them from there: the cadence makes none meanwhile.
+  if (!c || con.query("SELECT 1 FROM jira_boards WHERE team_id=?").get(team)) return;
   const by = (c.updated_by === null ? null : personById(con, c.updated_by)) ?? me, ts = now();
   for (const slot of slotsFor(c, today(CFG.timezone))) {
     if (con.query("SELECT 1 FROM sprints WHERE team_id=? AND cadence_start=? UNION ALL SELECT 1 FROM sprint_cadence_skip WHERE team_id=? AND start=?").get(team, slot.start, team, slot.start)) continue;

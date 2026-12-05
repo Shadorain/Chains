@@ -218,7 +218,7 @@ export function makeHandler(files: StaticFiles) {
       // Integration calls wait on outside servers, so they run their own short transactions between calls.
       if (parts[1] === "integrations" || (parts.length === 4 && parts[1] === "plans" && (parts[3] === "sync" || parts[3] === "push"))) {
         const ip = server.requestIP(req)?.address ?? "";
-        res = await routeInt(method, parts.slice(1), b, user ?? "", ip.startsWith("::ffff:") ? ip.slice(7) : ip, req.headers.get("x-admin-token") ?? "");
+        res = await routeInt(method, parts.slice(1), b, user ?? "", ip.startsWith("::ffff:") ? ip.slice(7) : ip, req.headers.get("x-admin-token") ?? "", me, q);
       } else {
         // The person again inside the transaction, so a role or team changed since the lookup above counts at once.
         res = tx(con => route(method, parts.slice(1), q, b, con, user, me && personById(con, me.id)));

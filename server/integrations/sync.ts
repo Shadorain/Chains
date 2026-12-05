@@ -6,6 +6,7 @@ import { db, tx } from "../db";
 import { dumps, isDict, loads, now, strip, type Dict } from "../compat";
 import { IntError } from "./http";
 import { INT_KINDS, intCfg, intRow } from "./registry";
+import { syncAllTeams } from "./jirasprints";
 
 const INT_SCOPES = 50;                    // distinct scopes per integration that plans may follow
 const INT_POLLED = new Map<string, number>();   // kind -> time of the last background pull
@@ -135,6 +136,7 @@ async function pollOnce(at = now()): Promise<void> {
   });
   for (const kind of due) {
     INT_POLLED.set(kind, at);
+    if (kind === "jira") await syncAllTeams();
     for (const scope of links.get(kind) ?? []) {
       try { // one failing scope must not stop the others
         await intPull(kind, scope);

@@ -396,7 +396,13 @@ those semantics.
   `intCfg()`) gives calls only the chosen deployment's, so a cloud never gets
   a CA bundle, self-signed or http option. Nothing calls out for a disabled
   row. `pollLoop()` pulls each scope an open plan links to every `interval`
-  minutes. Redirects to another host are refused so the token can't leak; an
+  minutes, and on Jira's interval syncs each team's sprints too.
+  `integrations/jirasprints.ts` (#201): `jira_boards(team_id, board_id, ts,
+  result, error, error_ts)` holds each team's board and last sync; a sync
+  reads the agile API (board, its sprints, each sprint's issues), then writes
+  sprints and completed SP in one transaction, following Jira only where a
+  value still equals what Jira sent last (`sprints.synced`,
+  `capacity.synced_sp`). Redirects to another host are refused so the token can't leak; an
   admin token (16+ characters, from the environment,
   `--integrations-admin-token-file` or the flag) is required with
   `--integrations` and guards the settings PUT (`X-Admin-Token`, compared with

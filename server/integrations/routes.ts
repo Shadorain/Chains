@@ -1,5 +1,6 @@
 // Integration endpoints: settings (admin token), test, and a plan's sync and push. Provider calls run between
 // transactions, so other requests carry on while a tracker answers.
+import type { Database } from "bun:sqlite";
 import { CFG } from "../config";
 import { secretToken, setSecretToken, tx } from "../db";
 import { clip, KIND, lookup, s, STATUS } from "../diff";
@@ -7,23 +8,29 @@ import { logChange, text } from "../plans";
 import { err, type Reply } from "../routes";
 import { ADMIN_WINDOW, adminCheck } from "../security";
 import { capitalize, dumps, get, hkey, isDict, loads, now, or, str, strip, truthy, BadValue, type Dict, type JsonVal } from "../compat";
+import type { Person } from "../access";
 import type { Provider } from "./common";
 import { IntError } from "./http";
 import { INT_INTERVALS, INT_KINDS, intCfg, intEffective, intPublic, intRow, intSettings } from "./registry";
 import { INT_SCOPES, intLinks, intPrune, intPull, intState } from "./sync";
+import { jiraBoards, routeJiraSprints, setJiraBoards } from "./jirasprints";
 
 const unexpected = (kind: string, e: unknown) =>
   process.stderr.write(`integration ${kind}: unexpected reply (${(e as Error)?.constructor?.name ?? "Error"})\n`);
 
 /** Return [body, status] for /api/integrations… and /api/plans/<id>/(sync|push). */
-export async function routeInt(method: string, p: string[], b: Dict, user: string, client: string, adminTok: string): Promise<Reply> {
+/** Jira's card also lists each team's board for its sprints (#201). */
+const withBoards = (con: Database, kind: string, d: Dict) => (kind === "jira" ? { ...d, boards: jiraBoards(con) } : d);
+
+export async function routeInt(method: string, p: string[], b: Dict, user: string, client: string, adminTok: string,
+  me: Person | null = null, q: Map<string, string> = new Map()): Promise<Reply> {
   // main() refuses --integrations without an admin token, so there is always one to match.
   // Surrounding spaces are a copy-and-paste slip, never part of a token (main() strips the server's copy too).
   // Behind a reverse proxy every client shares the proxy's address, so a lockout there locks out everyone.
   const adminState = () => adminCheck(client, strip(adminTok));
 
   if (p.length === 1 && p[0] === "integrations" && method === "GET") {
-    const items = CFG.integrations ? tx(con => [...INT_KINDS.keys()].map(k => intPublic(k, intRow(con, k)))) : [];
+    const items = CFG.integrations ? tx(con => [...INT_KINDS.keys()].map(k => withBoards(con, k, intPublic(k, intRow(con, k))))) : [];
     const st = adminState();
     // admin_from says where whoever runs the server set the token, so a wrong one can be checked there.
     return [{ enabled: CFG.integrations, admin: !!CFG.admin_token, admin_ok: st === "ok", admin_locked: st === "locked",
@@ -31,6 +38,7 @@ export async function routeInt(method: string, p: string[], b: Dict, user: strin
   }
   if (!CFG.integrations) return err(403, "Integrations are off on this server. Start it with --integrations to turn them on.");
   if (p[0] === "integrations") {
+    if (p[1] === "jira" && p[2] === "sprints") return routeJiraSprints(method, p, q, b, me);
     const prov = p.length > 1 ? INT_KINDS.get(p[1]!) : undefined;
     if (!prov || p.length > 3) return err(404, "Unknown integration");
     const kind = p[1]!;
@@ -62,8 +70,10 @@ export async function routeInt(method: string, p: string[], b: Dict, user: strin
           + "VALUES(?,?,?,?,?,?,?,?,?,?)")
           .run(kind, on ? 1 : 0, canW ? 1 : 0, canC ? 1 : 0, Number(iv), dumps(cfg), "", now(), user, r ? r.tested : null);
         // After the row, so a failed save rolls it back; the token column stays empty (see the secrets file).
+        // Boards first: a bad one throws, rolling back the row, before the token is written outside the transaction.
+        if (kind === "jira" && Object.hasOwn(b, "boards")) setJiraBoards(con, b.boards);
         setSecretToken(kind, token);
-        return intPublic(kind, intRow(con, kind));
+        return withBoards(con, kind, intPublic(kind, intRow(con, kind)));
       }), 200];
     }
     if (p.length === 3 && p[2] === "test" && method === "POST") {

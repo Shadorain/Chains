@@ -16,6 +16,8 @@ export interface IntItem {
   deployment: string; deployments: [string, string][]; fields: string[]; hints: Record<string, string>;
   cloud_base?: string; base_url?: string; has_token?: boolean; tested?: { ok: boolean; message: string; ts: number };
   interval: number; allow?: string; scope_hint?: string; insecure?: boolean; allow_http?: boolean;
+  /** Jira only (#201): every team and the board its Calendar sprints come from ("" for none). */
+  boards?: { team_id: number; team: string; board_id: string }[];
   [k: string]: unknown;
 }
 export interface Intg { enabled: boolean; admin: boolean; admin_ok: boolean; admin_from?: string; items: IntItem[] }
@@ -102,6 +104,8 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
     // Only the other deployment's pane is skipped: the card itself may sit in a hidden Settings section.
     for (const f of c.querySelectorAll<HTMLInputElement | HTMLButtonElement>('[data-ik]')) { if (f.closest('[data-pane][hidden]')) continue; const k = f.dataset.ik!; b[k] = f.getAttribute('role') === 'checkbox' ? f.getAttribute('aria-checked') === 'true' : k === 'interval' ? +f.value : f.value.trim() }
     if (!b.token) delete b.token;
+    const boards = c.querySelectorAll<HTMLInputElement>('[data-ib]');
+    if (boards.length) b.boards = Object.fromEntries([...boards].map(f => [f.dataset.ib!, f.value.trim()]));
     try { await put(b); a.redraw(p.kind, { text: 'Saved.' }) }
     // A refused save keeps what was typed and says why under the buttons; only a lost admin unlock reloads.
     catch (err) { const e = err as ApiError; if (e.body?.admin) await adminLost(e); else a.setSay(x => ({ ...x, [p.kind]: { text: e.message, bad: true } })) }
@@ -120,7 +124,7 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
   if (!on) return <div className="icard off" data-int={p.kind} ref={ref}>{hd}{s ? <p className="hint ferr" role="status">{s.text}</p> : null}</div>;
   const pane = (k: string, body: React.ReactNode) => <div className="icard-f" data-pane={k} hidden={dep !== k}>{body}</div>;
   return <div className="icard" data-int={p.kind} ref={ref} data-dirty={a.dirty[p.kind] ? '' : undefined}
-    onInput={e => { if ((e.target as HTMLElement).matches('[data-ik]')) a.markDirty(p.kind) }}>
+    onInput={e => { if ((e.target as HTMLElement).matches('[data-ik],[data-ib]')) a.markDirty(p.kind) }}>
     {hd}
     <div className="icard-dep"><Segmented aria-label={`${p.label} deployment`} attr="data-idep" value={dep} onPick={v => { a.markDirty(p.kind); setDep(v) }} choices={p.deployments.map(([v, l]) => ({ v, label: l }))} /></div>
     {pane('cloud', <>{p.cloud_base ? <div><label className="field">API address<input type="url" defaultValue={p.cloud_base} readOnly /></label><p className="hint">{h.cloud_say}</p></div>
@@ -132,9 +136,13 @@ function Card({ p, locked, a }: { p: IntItem; locked: boolean; a: IntApi }) {
     <div className="icard-f">{tf('allow', h.allow_label || '', h.allow || '', 'text', `${h.allow_say} If you leave it empty, nothing syncs.`)}
       <div><label className="field">Check for changes<Select data-ik="interval" defaultValue={String(p.interval)} disabled={locked} onChange={() => a.markDirty(p.kind)} options={INTIV.map(([n, l]) => ({ v: String(n), l }))} /></label></div></div>
     <details className="more"><summary><Ico n="chev-right" c="cv" />{jira ? 'Fields and new issues' : 'New issues'}</summary>
-      <div className="icard-f">{jira ? <>{tf('start_field', 'Start date field', 'customfield_10015')}{tf('epic_field', 'Epic link field (Data Center)', 'customfield_10014')}<p className="hint ifw">Custom fields for start dates and older epic links. Leave them blank if you don't use them.</p>
+      <div className="icard-f">{jira ? <>{tf('start_field', 'Start date field', 'customfield_10015')}{tf('epic_field', 'Epic link field (Data Center)', 'customfield_10014')}{tf('sp_field', 'Story points field', 'customfield_10016')}<p className="hint ifw">Custom fields for start dates, older epic links and story points. Leave them blank if you don't use them; story points then use customfield_10016.</p>
         {tf('project', 'Project key for new issues', h.project || '')}{tf('issue_type', 'Issue type for new issues', 'Task')}</> : tf('project', 'Where new issues go', h.project || '')}</div>
     </details>
+    {jira ? <><h5>Sprints for the Calendar</h5>
+      <p className="hint">The Jira board each team's sprints and completed story points come from, by its number (in the board's address, rapidView=12 or boards/12). The board must be in an allowed project. Planned SP stay manual.</p>
+      {p.boards?.length ? <div className="icard-f">{p.boards.map(t => <div key={t.team_id}><label className="field">{t.team}<input data-ib={t.team_id} inputMode="numeric" defaultValue={t.board_id} placeholder="No board" autoComplete="off" disabled={locked} /></label></div>)}</div>
+        : <p className="hint">There are no teams yet. Add them in People &amp; teams.</p>}</> : null}
     <h5>Permissions</h5>
     <div className="icard-f">
       {/* Turning writing off also turns creating off; creating needs writing. */}

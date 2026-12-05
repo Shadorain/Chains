@@ -10,8 +10,8 @@ import { holidayYears, overridesOf } from '../state/holidays';
 import { calendar } from '../state/ooo';
 import { suggestSp, suggestWhy } from '../../../shared/capacity';
 import { CADENCE_WEEKS, MAX_AHEAD, slotsFor } from '../../../shared/cadence';
-import { addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, keepAnyway, setCadence, setSp, sprints, stopCadence, type CapRow, type CapTable, type Sprint, type SprintCadence } from '../state/sprints';
-import { toast } from '../state/store';
+import { acceptJira, addSprint, capPick, capTable, copyForward, deleteSprint, editSprint, jiraSync, keepAnyway, setCadence, setSp, sprints, stopCadence, syncJira, type CapRow, type CapTable, type JiraPending, type JiraSync, type Sprint, type SprintCadence } from '../state/sprints';
+import { ago, toast } from '../state/store';
 import { IconButton } from '../ui/controls';
 import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
@@ -29,7 +29,7 @@ const sprintLabel = (s: Sprint) => `${s.name} · ${dayRange(s.start, s.end)} · 
 export const sp = (v: number | null) => (v === null ? '–' : String(v));
 
 export function Capacity() {
-  const list = sprints.use(), table = capTable.use(), cal = calendar.use();
+  const list = sprints.use(), table = capTable.use(), cal = calendar.use(), jira = jiraSync.use();
   const [form, setForm] = useState<{ sprint: Sprint | null } | null>(null), [repeat, setRepeat] = useState(false);
   if (!list || !cal) return <p className="muted">Loading the sprints…</p>;
   const s = table?.sprint, i = s ? list.sprints.findIndex(x => x.id === s.id) : -1, team = list.team_id;
@@ -45,6 +45,7 @@ export function Capacity() {
       {list.can_edit && team !== null ? <button className="btn" id="cap-repeat" onClick={() => setRepeat(true)}><Ico n="calendar" />{list.cadence ? 'Cadence' : 'Repeat sprints'}</button> : null}
       {list.can_edit ? <button className="btn pri" id="cap-add" onClick={() => setForm({ sprint: null })}><Ico n="plus" />Add sprint</button> : null}
     </div>
+    {jira && team !== null ? <JiraLine j={jira} team={team} /> : null}
     {list.cadence ? <p className="hint" id="cap-cadence">{cadenceLabel(list.cadence)}</p> : null}
     <WhosOut o={cal.out_soon} today={cal.today} />
     {team === null ? <p className="hint" id="cap-noteam">You are not on a team yet, so there are no sprints to show. Ask your PM to add you to a team.</p>
@@ -54,6 +55,43 @@ export function Capacity() {
     {repeat && team !== null ? <CadenceForm cadence={list.cadence} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setRepeat(false)} /> : null}
     {form && team !== null ? <SprintForm sprint={form.sprint} team={team} last={list.sprints[list.sprints.length - 1]} today={cal.today} onClose={() => setForm(null)} /> : null}
   </section>;
+}
+
+/** One pending Jira value, said plainly: "Sam Lee's completed SP in PLAT 1: 6 here, 3 in Jira". */
+function pendingText(p: JiraPending) {
+  const what = p.field === 'completed_sp' ? `${p.name ?? 'Someone'}'s completed SP in ${p.sprint}` : `${p.sprint}'s ${p.field === 'name' ? 'name' : p.field === 'start' ? 'first day' : 'last day'}`;
+  return `${what}: ${p.have ?? 'none'} here, ${p.jira} in Jira`;
+}
+
+/** Jira people who match nobody, once each: "Zoe Park (8 SP in 4 sprints)". */
+function unmatched(j: JiraSync) {
+  const by = new Map<string, { sp: number; n: number }>();
+  for (const u of j.unmatched) { const t = by.get(u.who) ?? { sp: 0, n: 0 }; t.sp += u.sp; t.n++; by.set(u.who, t) }
+  return [...by].map(([who, t]) => `${who} (${t.sp} SP in ${pl(t.n, 'sprint')})`);
+}
+
+/** The Jira sprint sync (#201): when it last ran or why it failed, Sync now for the PM, and the values the PM decides
+ * on (Jira's differs from one typed here) and the Jira people who match nobody on the team. */
+function JiraLine({ j, team }: { j: JiraSync; team: number }) {
+  const [busy, setBusy] = useState(false);
+  const run = (f: () => Promise<void>) => { setBusy(true); f().catch((e: Error) => toast(e.message)).finally(() => setBusy(false)) };
+  const failed = j.error !== null && (j.ts === null || (j.error_ts ?? 0) >= j.ts);
+  return <div className="cap-jira" id="cap-jira">
+    <div className="cap-jira-hd">
+      <p className="cap-jira-t" id="cap-jira-t" role="status">{j.ts === null ? 'Not synced from Jira yet' : <><Ico n="check" />{`Synced from Jira · ${ago(j.ts)}`}</>}</p>
+      {j.can_sync ? <button className="btn sm" id="cap-jira-sync" disabled={busy || !j.enabled} onClick={() => run(() => syncJira(team))}><Ico n="reset" />Sync now</button> : null}
+    </div>
+    {failed ? <p className="ferr" id="cap-jira-err" role="alert"><Ico n="alert" />{j.error}</p> : !j.enabled ? <p className="hint">Jira is turned off in Settings &gt; Modules &amp; Integrations.</p> : null}
+    {j.pending.length ? <details className="cap-jira-list" id="cap-jira-pending">
+      <summary className="cap-jira-h"><Ico n="chev-right" c="cv" />{`${pl(j.pending.length, 'value differs', 'values differ')} from Jira. Hand-typed values stay until you use Jira's.`}</summary>
+      <ul>{j.pending.map(p => <li key={`${p.sprint_id}:${p.field}:${p.person_id ?? ''}`}><span>{pendingText(p)}</span>
+        <button className="btn sm" disabled={busy} aria-label={`Use Jira's value for ${pendingText(p)}`} onClick={() => run(() => acceptJira(team, p))}>Use Jira's</button></li>)}</ul>
+    </details> : null}
+    {j.unmatched.length ? <p className="hint" id="cap-jira-unmatched">{'Not matched to anyone on the team (by email or name): '
+      + unmatched(j).join(', ') + '.'}</p> : null}
+    {j.trimmed?.length ? <p className="hint" id="cap-jira-trimmed">{'Ended a day early, because the next Jira sprint starts that day: ' + j.trimmed.map(x => `${x.sprint} (now ends ${x.end})`).join(', ') + '.'}</p> : null}
+    {j.skipped.length ? <p className="hint" id="cap-jira-skipped">{'Not imported: ' + j.skipped.map(x => `${x.sprint} (${x.why})`).join(', ') + '.'}</p> : null}
+  </div>;
 }
 
 /** A row's suggested planned SP (#204) from the team's rate, or null: not on the team, or no rate to go on. */

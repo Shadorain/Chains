@@ -38,6 +38,15 @@ export interface PersonVelocity { person_id: number; name: string; in_team: bool
 export interface TeamVelocity { sprints: { id: number; name: string; start: string; end: string }[]; people: PersonVelocity[] }
 export const perPerson = cell<TeamVelocity | null>(null);
 
+/** One Jira value that differs from what's in Chains now (#201): a sprint's name, start or end, or a person's
+ * completed SP. The PM accepts it, or leaves the hand-typed value. */
+export interface JiraPending { sprint_id: number; sprint: string; field: 'name' | 'start' | 'end' | 'completed_sp'; person_id?: number; name?: string; have: string | number | null; jira: string | number }
+/** The team's Jira sprint sync (#201): null when integrations are off or the team has no board. unmatched and skipped
+ * are only for the PM. */
+export interface JiraSync { team_id: number; enabled: boolean; board_id: string | null; can_sync: boolean; ts: number | null; error: string | null;
+  error_ts: number | null; unmatched: { sprint: string; who: string; sp: number }[]; skipped: { sprint: string; why: string }[]; trimmed?: { sprint: string; end: string }[]; pending: JiraPending[] }
+export const jiraSync = cell<JiraSync | null>(null);
+
 /** The sprint today falls in, else the next one, else the last. */
 function currentSprint(list: readonly Sprint[], today: string): Sprint | undefined {
   return list.find(s => s.end >= today) ?? list[list.length - 1];
@@ -47,14 +56,16 @@ let asked = 0;
 /** Load the team's sprints and the picked sprint's table; a reply to an older request is dropped. */
 async function loadSprints(): Promise<void> {
   const n = ++asked, me = people.get(), { team } = calPick.get();
-  if (!moduleOn(me, 'calendar')) { sprints.set(null); capTable.set(null); perPerson.set(null); return }
+  if (!moduleOn(me, 'calendar')) { sprints.set(null); capTable.set(null); perPerson.set(null); jiraSync.set(null); return }
   const list = await api<Sprints>('GET', '/api/sprints' + (team === undefined || team === null ? '' : '?team=' + team));
   if (n !== asked) return;
   sprints.set(list);
   const pick = capPick.get(), s = list.sprints.find(x => x.id === pick) ?? currentSprint(list.sprints, today());
-  const [t, v] = await Promise.all([s ? api<CapTable>('GET', '/api/capacity?sprint=' + s.id) : null,
-    list.can_edit && list.team_id !== null ? api<TeamVelocity>('GET', '/api/velocity?team=' + list.team_id) : null]);
-  if (n === asked) { capTable.set(t); perPerson.set(v) }
+  const [t, v, j] = await Promise.all([s ? api<CapTable>('GET', '/api/capacity?sprint=' + s.id) : null,
+    list.can_edit && list.team_id !== null ? api<TeamVelocity>('GET', '/api/velocity?team=' + list.team_id) : null,
+    // Off on this server (403) or no board: no Jira line.
+    list.team_id !== null ? api<JiraSync>('GET', '/api/integrations/jira/sprints?team=' + list.team_id).catch(() => null) : null]);
+  if (n === asked) { capTable.set(t); perPerson.set(v); jiraSync.set(j?.board_id ? j : null) }
 }
 const reload = () => { loadSprints().catch((e: Error) => toast('Couldn\'t load the sprints: ' + e.message)) };
 people.subscribe(reload);
@@ -113,3 +124,13 @@ export function setSp(s: Sprint, r: CapRow, k: 'planned_sp' | 'completed_sp', v:
 /** Keep anyway (on), or take it back. */
 export const keepAnyway = (s: Sprint, r: CapRow, on: boolean) => change(on ? 'POST' : 'DELETE', `/api/capacity/${s.id}/${r.person_id}/ack`, {}, `${r.name}'s SP`);
 export const copyForward = (s: Sprint) => change('POST', `/api/capacity/${s.id}/copy`, {}, 'the SP');
+
+/** Sync the team's sprints from Jira now (#201). A failed sync still loads, so its error shows on the line. */
+export async function syncJira(team: number) {
+  try { await api('POST', '/api/integrations/jira/sprints', { team_id: team }) } finally { await loadSprints() }
+}
+/** Take Jira's value for one pending difference. */
+export async function acceptJira(team: number, p: JiraPending) {
+  await api('POST', '/api/integrations/jira/sprints/accept', { team_id: team, sprint_id: p.sprint_id, field: p.field, ...(p.person_id === undefined ? {} : { person_id: p.person_id }) });
+  await loadSprints();
+}
