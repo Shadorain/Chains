@@ -48,9 +48,34 @@ function jiraIssues(): Record<string, Issue> {
   };
 }
 
+interface SprintIssue { key: string; status: string; sp?: number; who?: { emailAddress?: string; displayName: string } }
+export interface Agile { boards: Record<string, string>; sprints: Json[]; issues: Record<string, SprintIssue[]> }
+
+/** Jira Software's boards (id -> project key), board 7's sprints and each sprint's issues (#201). */
+export function jiraAgile(): Agile {
+  const priya = { emailAddress: "priya@example.mil", displayName: "Priya Shah" }, sam = { displayName: "Sam Lee" };
+  return {
+    boards: { 7: "PLAT", 9: "SECRET" },
+    sprints: [
+      { id: 101, name: "PLAT 1", state: "closed", startDate: "2026-11-02T09:00:00.000Z", endDate: "2026-11-13T17:00:00.000Z" },
+      { id: 102, name: "PLAT 2", state: "active", startDate: "2026-11-16T09:00:00.000Z", endDate: "2026-11-27T17:00:00.000Z" },
+      { id: 103, name: "PLAT 3", state: "future", startDate: "2026-11-30T09:00:00.000Z", endDate: "2026-12-11T17:00:00.000Z" },
+      { id: 104, name: "PLAT 4", state: "future" }, // no dates yet: skipped
+    ],
+    issues: {
+      101: [{ key: "PLAT-1", status: "Done", sp: 5, who: priya }, { key: "PLAT-2", status: "Done", sp: 3, who: priya },
+        { key: "PLAT-3", status: "Done", sp: 2, who: sam }, { key: "PLAT-4", status: "In Progress", sp: 8, who: sam },
+        { key: "PLAT-5", status: "Done", sp: 4, who: { emailAddress: "zoe@example.mil", displayName: "Zoe Park" } },
+        { key: "SECRET-1", status: "Done", sp: 40, who: priya }],
+      102: [{ key: "PLAT-6", status: "Done", sp: 1.5, who: sam }, { key: "PLAT-7", status: "Done", who: priya }],
+    },
+  };
+}
+
 /** A fake Jira: issues in memory, every request logged. */
 class FakeJira {
   issues = jiraIssues();
+  agile = jiraAgile();
   reqs: Req[] = [];
   made = 0;
   delay = 0;
@@ -69,7 +94,7 @@ class FakeJira {
         if (auth !== "Basic " + btoa("pm@example.mil:" + TOKEN) && auth !== "Bearer " + TOKEN) {
           return reply(401, { errorMessages: ["You are not authenticated"] });
         }
-        const [code, obj] = this.route(req.method, u, req.body);
+        const [code, obj] = u.pathname.startsWith("/rest/agile/1.0/") ? this.agileRoute(u) : this.route(req.method, u, req.body);
         return reply(code, obj);
       },
     });
@@ -97,6 +122,25 @@ class FakeJira {
     };
     if (i.parent) f.parent = { key: i.parent };
     return { key: k, fields: f };
+  }
+
+  /** GET board/N, board/N/sprint (two a page) and board/N/sprint/S/issue. */
+  agileRoute(u: URL): [number, Json] {
+    const q = query(u), p = u.pathname.split("/").slice(4), at = Number(q.startAt ?? 0);
+    const proj = this.agile.boards[p[1]!];
+    if (p[0] !== "board" || !proj) return [404, { errorMessages: ["Board does not exist"] }];
+    if (p.length === 2) return [200, { id: Number(p[1]), name: proj + " board", location: { projectKey: proj } }];
+    if (p.length === 3 && p[2] === "sprint") {
+      const all = proj === "PLAT" ? this.agile.sprints : [];
+      return [200, { startAt: at, maxResults: 2, isLast: at + 2 >= all.length, values: all.slice(at, at + 2) }];
+    }
+    if (p.length === 5 && p[2] === "sprint" && p[4] === "issue") {
+      const field = q.fields!.split(",")[2]!;
+      const all = (this.agile.issues[p[3]!] ?? []).map((i) => ({ key: i.key, fields: {
+        status: { name: i.status, statusCategory: { key: CAT[i.status] } }, assignee: i.who ?? null, [field]: i.sp ?? null } }));
+      return [200, { startAt: at, maxResults: 2, total: all.length, issues: all.slice(at, at + 2) }];
+    }
+    return [404, { errorMessages: ["No route " + u.pathname] }];
   }
 
   route(method: string, u: URL, body: Json): [number, Json] {
@@ -167,20 +211,23 @@ export function linkedPlan(scope = "project = PLAT"): Json {
   ] };
 }
 
-const ARGS = ["--integrations", "--integrations-admin-token", ADM, "--integrations-sync-gap", "0"];
+export const ARGS = ["--integrations", "--integrations-admin-token", ADM, "--integrations-sync-gap", "0"];
 
 /** What a test class shares: the server, its data folder, a fake Jira, and the request helpers. */
 export class Base {
   fake!: FakeJira;
   tmp!: string;
   srv!: Server;
+  /** Headers every call sends, like a sign-in proxy's. */
+  headers: Record<string, string> = {};
 
   get port(): number {
     return this.srv.port;
   }
 
   /** Register the class's hooks: one fake and one server for all its tests, fake state reset before each. */
-  constructor(opts: { args?: string[]; env?: () => Record<string, string>; tls?: boolean } = {}) {
+  constructor(opts: { args?: string[]; env?: () => Record<string, string>; tls?: boolean; headers?: Record<string, string> } = {}) {
+    this.headers = opts.headers ?? {};
     beforeAll(async () => {
       this.fake = new FakeJira(opts.tls);
       this.tmp = tempDir("planner-int-");
@@ -193,6 +240,7 @@ export class Base {
     });
     beforeEach(() => {
       this.fake.issues = jiraIssues();
+      this.fake.agile = jiraAgile();
       this.fake.reqs.length = 0;
     });
   }
@@ -200,7 +248,7 @@ export class Base {
   async call(method: string, path: string, body?: Json, headers: Record<string, string> = {}): Promise<[number, Json, string]> {
     const r = await http(this.port, method, path, {
       body: body !== undefined ? dumps(body) : null, timeout: 20_000,
-      headers: { "Content-Type": "application/json", "X-User": "Tester", "X-Admin-Token": ADM, ...headers },
+      headers: { "Content-Type": "application/json", "X-User": "Tester", "X-Admin-Token": ADM, ...this.headers, ...headers },
     });
     return [r.status, r.body, new TextDecoder().decode(r.raw)];
   }

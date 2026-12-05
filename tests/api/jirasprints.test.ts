@@ -1,0 +1,128 @@
+// JiraSprintsTest (#201): a team's sprints and completed SP from a fake Jira board: the admin's board per team, dates
+// and renames, closed and future sprints, people matched by email or display name and the rest listed, hand-typed
+// values kept until the PM accepts Jira's, and velocity from the synced numbers.
+import { describe, expect, test } from "bun:test";
+import { ARGS, Base } from "./fakes";
+import { inOrder, type Json } from "./helpers";
+
+describe("JiraSprintsTest", () => {
+  const b = new Base({ args: [...ARGS, "--trust-user-header", "Remote-User", "--admins", "admin"], headers: { "Remote-User": "admin" } });
+  let team = 0, other = 0;
+  const id: Record<string, number> = {};
+  const as = async (who: string, method: string, path: string, body?: Json): Promise<[number, Json]> => {
+    const [code, j] = await b.call(method, path, body, { "Remote-User": who });
+    return [code, j];
+  };
+  const ok = async (who: string, method: string, path: string, body?: Json): Promise<Json> => {
+    const [code, j] = await as(who, method, path, body);
+    expect([code < 300, j.error]).toEqual([true, j.error]);
+    return j;
+  };
+  const sprints = async () => (await ok("pat", "GET", `/api/sprints?team=${team}`)).sprints as Json[];
+  const cap = async (name: string) => {
+    const s = (await sprints()).find((x) => x.name === name);
+    const t = await ok("pat", "GET", `/api/capacity?sprint=${s.id}`);
+    return Object.fromEntries(t.rows.map((r: Json) => [r.name, r.completed_sp]));
+  };
+  const sync = () => ok("pat", "POST", "/api/integrations/jira/sprints", { team_id: team });
+
+  inOrder({
+    async test_1_admin_sets_a_board_per_team() {
+      await b.setupJira();
+      team = (await ok("admin", "POST", "/api/teams", { name: "Platform" })).id;
+      other = (await ok("admin", "POST", "/api/teams", { name: "Mobile" })).id;
+      for (const login of ["pat", "priya@example.mil", "sam", "mo"]) id[login] = (await ok(login, "GET", "/api/me")).person.id;
+      await ok("admin", "PATCH", `/api/people/${id.pat}`, { team_id: team, role: "pm" });
+      await ok("admin", "PATCH", `/api/people/${id["priya@example.mil"]}`, { team_id: team, name: "Priya" });
+      await ok("admin", "PATCH", `/api/people/${id.sam}`, { team_id: team, name: "Sam Lee" });
+      await ok("admin", "PATCH", `/api/people/${id.mo}`, { team_id: other });
+      // Only with the admin token, and only numbers.
+      let [code] = await b.call("PUT", "/api/integrations/jira", { boards: { [team]: "7" } }, { "Remote-User": "admin", "X-Admin-Token": "nope" });
+      expect(code).toBe(403);
+      [code] = await b.call("PUT", "/api/integrations/jira", { boards: { [team]: "7; DROP" } }, { "Remote-User": "admin" });
+      expect(code).toBe(400);
+      const j = await b.setupJira({ boards: { [team]: "7", [other]: 9 } });
+      expect(j.boards).toEqual([{ team_id: other, team: "Mobile", board_id: "9" }, { team_id: team, team: "Platform", board_id: "7" }]);
+      expect(b.fake.reqs).toEqual([]);
+    },
+
+    async test_2_sync_fills_sprints_and_completed_sp() {
+      const [code, r] = await as("priya@example.mil", "POST", "/api/integrations/jira/sprints", { team_id: team });
+      expect([code, r.error]).toEqual([403, "Only an admin or the team's PM can sync sprints from Jira"]);
+      const st = await sync();
+      expect([st.board_id, st.error, st.created, st.ts > 0]).toEqual(["7", null, 3, true]);
+      expect((await sprints()).map((s) => [s.name, s.start, s.end, s.ext_id, s.board_id]))
+        .toEqual([["PLAT 1", "2026-11-02", "2026-11-13", "101", "7"], ["PLAT 2", "2026-11-16", "2026-11-27", "102", "7"],
+          ["PLAT 3", "2026-11-30", "2026-12-11", "103", "7"]]);
+      // Done issues only, by email (Priya) or display name (Sam); another project's issue doesn't count.
+      expect(await cap("PLAT 1")).toEqual({ pat: 0, Priya: 8, "Sam Lee": 2 });
+      expect(await cap("PLAT 2")).toEqual({ pat: 0, Priya: 0, "Sam Lee": 1.5 });
+      expect(await cap("PLAT 3")).toEqual({ pat: null, Priya: null, "Sam Lee": null });
+      expect(st.unmatched).toEqual([{ sprint: "PLAT 1", who: "Zoe Park", sp: 4 }]);
+      expect(st.pending).toEqual([]);
+      // Read only toward Jira.
+      expect(b.fake.writes()).toEqual([]);
+      // Velocity counts the synced numbers.
+      const v = await ok("pat", "GET", `/api/velocity?team=${team}`);
+      const priya = v.people.find((p: Json) => p.name === "Priya");
+      expect(priya.sprints.map((s: Json) => s.completed_sp)).toEqual([8, 0]);
+      // Members see when it last synced, but not the PM's lists.
+      const m = await ok("priya@example.mil", "GET", `/api/integrations/jira/sprints?team=${team}`);
+      expect([m.ts, m.unmatched, m.can_sync]).toEqual([st.ts, [], false]);
+    },
+
+    async test_3_renames_and_dates_follow_jira_but_hand_edits_wait() {
+      const p1 = (await sprints())[0];
+      const t = await ok("pat", "GET", `/api/capacity?sprint=${p1.id}`);
+      const sam = t.rows.find((r: Json) => r.name === "Sam Lee");
+      await ok("pat", "PATCH", `/api/capacity/${p1.id}/${id.sam}`, { completed_sp: 6, rev: sam.rev });
+      b.fake.agile.sprints[1].name = "PLAT 2 (renamed)";
+      b.fake.agile.sprints[1].endDate = "2026-11-26T17:00:00.000Z";
+      b.fake.agile.sprints[0].state = "closed";
+      b.fake.agile.issues[101]!.push({ key: "PLAT-8", status: "Done", sp: 1, who: { displayName: "Sam Lee" } },
+        { key: "PLAT-9", status: "Done", sp: 2, who: { emailAddress: "priya@example.mil", displayName: "P. Shah" } });
+      const st = await sync();
+      expect([st.created, st.updated]).toEqual([0, 1]);
+      const s2 = (await sprints())[1];
+      expect([s2.name, s2.end]).toEqual(["PLAT 2 (renamed)", "2026-11-26"]);
+      // Priya still had Jira's last number, so hers follows; Sam's was typed by hand, so it waits for the PM.
+      expect(await cap("PLAT 1")).toEqual({ pat: 0, Priya: 10, "Sam Lee": 6 });
+      expect(st.pending).toEqual([{ sprint_id: p1.id, sprint: "PLAT 1", field: "completed_sp", person_id: id.sam, name: "Sam Lee", have: 6, jira: 3 }]);
+      const after = await ok("pat", "POST", "/api/integrations/jira/sprints/accept", { team_id: team, sprint_id: p1.id, field: "completed_sp", person_id: id.sam });
+      expect(after.pending).toEqual([]);
+      expect((await cap("PLAT 1"))["Sam Lee"]).toBe(3);
+    },
+
+    async test_4_a_renamed_sprint_in_chains_is_kept() {
+      const s3 = (await sprints())[2];
+      await ok("pat", "PATCH", `/api/sprints/${s3.id}`, { name: "Hardening", rev: s3.rev });
+      b.fake.agile.sprints[2].name = "PLAT 3 (Jira)";
+      const st = await sync();
+      expect((await sprints())[2].name).toBe("Hardening");
+      expect(st.pending).toEqual([{ sprint_id: s3.id, sprint: "Hardening", field: "name", have: "Hardening", jira: "PLAT 3 (Jira)" }]);
+      await ok("pat", "POST", "/api/integrations/jira/sprints/accept", { team_id: team, sprint_id: s3.id, field: "name" });
+      expect((await sprints())[2].name).toBe("PLAT 3 (Jira)");
+      // Every synced change is in the team's history.
+      const h = await ok("pat", "GET", `/api/team/history?team=${team}&limit=50`);
+      expect(JSON.stringify(h)).toContain("PLAT 3 (Jira)");
+    },
+
+    async test_5_hand_made_sprint_on_the_same_dates_is_linked() {
+      // Board 9 is in a project the admin doesn't allow.
+      const [code, r] = await as("admin", "POST", "/api/integrations/jira/sprints", { team_id: other });
+      expect([code, r.error]).toEqual([502, "Board 9 is not in a project an admin allows for Jira"]);
+      expect(r.error_ts).toBeGreaterThan(0);
+      // Moved to board 7, a sprint typed for PLAT 1's dates is linked, not doubled.
+      const typed = (await ok("admin", "POST", "/api/sprints", { team_id: other, name: "M1", start: "2026-11-02", end: "2026-11-13" }));
+      await b.setupJira({ boards: { [other]: "7" } });
+      const st = await ok("admin", "POST", "/api/integrations/jira/sprints", { team_id: other });
+      const list = (await ok("admin", "GET", `/api/sprints?team=${other}`)).sprints;
+      expect(list.map((s: Json) => [s.id === typed.id, s.name, s.ext_id])).toEqual([[true, "M1", "101"], [false, "PLAT 2", "102"], [false, "PLAT 3", "103"]]);
+      expect(st.pending.filter((p: Json) => p.field === "name")).toEqual([{ sprint_id: typed.id, sprint: "M1", field: "name", have: "M1", jira: "PLAT 1" }]);
+      // No board: nothing to sync.
+      await b.setupJira({ boards: { [other]: "" } });
+      const [c2] = await as("admin", "POST", "/api/integrations/jira/sprints", { team_id: other });
+      expect(c2).toBe(409);
+    },
+  }, test);
+});

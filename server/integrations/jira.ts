@@ -27,6 +27,9 @@ function auth(cfg: IntCfg): Record<string, string> {
 const call = (cfg: IntCfg, method: string, path: string, body?: unknown, ver?: string) =>
   http(cfg, method, `${base(cfg)}/rest/api/${str(ver || or(cfg.api_version, "2"))}/${path}`, auth(cfg), body);
 
+/** A read from Jira Software's agile API (boards and sprints, #201), on the same site and token as everything else. */
+export const agile = (cfg: IntCfg, path: string) => http(cfg, "GET", `${base(cfg)}/rest/agile/1.0/${path}`, auth(cfg));
+
 /** The editor's JQL inside the admin's project allow-list: project in (…) AND (<jql>) ORDER BY … */
 export function jql(cfg: Dict, scope: string): [string, Set<string>] {
   needAllow(cfg, "Jira");
@@ -96,7 +99,7 @@ export const Jira: Provider = {
   deployments: [["cloud", "Cloud"], ["server", "Data Center/Server"]],
   cloud_base: null,
   cloud_hosts: ["atlassian.net"],
-  fields: ["deployment", "base_url", "email", "start_field", "epic_field", "project", "issue_type", "ca_file",
+  fields: ["deployment", "base_url", "email", "start_field", "epic_field", "sp_field", "project", "issue_type", "ca_file",
     "insecure", "allow", "allow_http"],
   hints: {
     cloud_url: "https://your-site.atlassian.net", cloud_say: "Your Jira Cloud site's https:// address.",

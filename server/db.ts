@@ -37,6 +37,10 @@ CREATE TABLE IF NOT EXISTS integrations(
   id TEXT PRIMARY KEY, enabled INTEGER NOT NULL DEFAULT 0, can_write INTEGER NOT NULL DEFAULT 0,
   can_create INTEGER NOT NULL DEFAULT 0, interval INTEGER NOT NULL DEFAULT 0, cfg TEXT NOT NULL DEFAULT '{}',
   token TEXT NOT NULL DEFAULT '', updated REAL, updated_by TEXT, tested TEXT);
+-- The Jira board each team's sprints come from (#201) and its last sync: the result as JSON, or the error.
+CREATE TABLE IF NOT EXISTS jira_boards(
+  team_id INTEGER PRIMARY KEY REFERENCES teams(id) ON DELETE CASCADE, board_id TEXT NOT NULL, ts REAL, result TEXT,
+  error TEXT, error_ts REAL);
 CREATE TABLE IF NOT EXISTS int_pulls(
   int_id TEXT NOT NULL, scope TEXT NOT NULL, ts REAL, records TEXT, error TEXT, error_ts REAL,
   PRIMARY KEY(int_id, scope));
@@ -172,6 +176,9 @@ export function initDb(): boolean {
     addColumn(c, "teams", "source", "TEXT NOT NULL DEFAULT 'chains'");
     addColumn(c, "people", "last_seen", "REAL");
     addColumn(c, "people", "groups", "TEXT");
+    // Jira sprint sync (#201): the values Jira last sent, so a sync only replaces what nobody changed by hand since.
+    addColumn(c, "capacity", "synced_sp", "REAL");
+    addColumn(c, "sprints", "synced", "TEXT");
     old = {};
     for (const r of c.query("SELECT id,token FROM integrations WHERE token!=''").all() as { id: string; token: string }[]) {
       old[r.id] = r.token;
