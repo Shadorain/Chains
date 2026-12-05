@@ -3,11 +3,12 @@
 // as half, and a day with only part-day OOO gets the lighter OOO tint. Holidays are underlined in amber and today is
 // ringed. Hovering or focusing a day lists who is out; clicking it (or Enter) opens the Month view there. The people
 // panel is the Month view's, with the same hide/show and type choices, and counts days off in the year.
+import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { dayNum, holidays, isoDay, weekday } from '../../../shared/dates';
 import { daysOff } from '../../../shared/timeoff';
 import { DOW, MON, MONTHS } from '../model/core';
 import { holidayYears, overridesOf } from '../state/holidays';
-import { showCal, showView, type CalData } from '../state/ooo';
+import { calPick, type CalData } from '../state/ooo';
 import { focusDay, PeoplePanel, usePanel } from './OooMonth';
 import { TYPE_NAME } from './oooTypes';
 
@@ -26,11 +27,34 @@ export function OooYear({ data, year, meId }: { data: CalData; year: number; meI
   }
   const y0 = `${year}-01-01`, y1 = `${year}-12-31`;
   const daysOut = (pid: number) => data.ooo.filter(o => o.person_id === pid).reduce((n, o) => n + daysOff(o.days).filter(d => d.day >= y0 && d.day <= y1).length, 0);
-  const go = (d: string) => { focusDay.d = d; showCal({ month: d.slice(0, 7) }); showView('month') };
+  // One change, so the calendar loads once, for Month.
+  const go = (d: string) => { focusDay.d = d; calPick.set({ ...calPick.get(), month: d.slice(0, 7), week: '', view: 'month' }) };
+  // Roving focus: one day is in the tab order (today, else Jan 1); arrows move by day and week, Home and End to the
+  // month's ends, Page Up and Down by a month, all within the year.
+  const [cur, setCur] = useState(''), moved = useRef(false);
+  const at = cur.startsWith(String(year)) ? cur : data.today.startsWith(String(year)) ? data.today : y0;
+  useEffect(() => { if (moved.current) { moved.current = false; document.querySelector<HTMLElement>(`#ooo-year .oy-d[data-date="${at}"]`)?.focus() } });
+  const key = (e: KeyboardEvent) => {
+    const n = dayNum(at)!, [y, m] = [+at.slice(0, 4), +at.slice(5, 7) - 1], mEnd = (k: number) => new Date(Date.UTC(y, k + 1, 0)).getUTCDate();
+    const inMonth = (k: number) => isoDay(dayNum(`${y}-${String(k + 1).padStart(2, '0')}-01`)! + Math.min(+at.slice(8), mEnd(k)) - 1);
+    const to = e.key === 'ArrowLeft' ? isoDay(n - 1) : e.key === 'ArrowRight' ? isoDay(n + 1) : e.key === 'ArrowUp' ? isoDay(n - 7) : e.key === 'ArrowDown' ? isoDay(n + 7)
+      : e.key === 'Home' ? at.slice(0, 8) + '01' : e.key === 'End' ? at.slice(0, 8) + String(mEnd(m)).padStart(2, '0')
+      : e.key === 'PageUp' ? (m ? inMonth(m - 1) : at) : e.key === 'PageDown' ? (m < 11 ? inMonth(m + 1) : at) : '';
+    if (!to) return;
+    e.preventDefault();
+    if (to < y0 || to > y1) return;
+    moved.current = true; setCur(to);
+  };
 
   return <div className="om oy">
-    <div className="oy-cal" id="ooo-year" role="group" aria-label={`Out of office, ${year}`}>{MONTHS.map((_, m) => month(m))}</div>
+    <div className="oy-cal" id="ooo-year" role="group" aria-label={`Out of office, ${year}. Arrow keys move between days`} onKeyDown={key}>{MONTHS.map((_, m) => month(m))}</div>
     <PeoplePanel data={data} meId={meId} panel={panel} daysOut={daysOut} span="year" />
+    <p className="tt-legend oy-key" id="oy-key">
+      <span><i className="oy-sw part" aria-hidden="true"></i>Part-day OOO only</span>
+      {[1, 2, 3, 4].map(l => <span key={l}><i className={'oy-sw l' + l} aria-hidden="true"></i>{['Up to a quarter', 'Up to half', 'Up to three quarters', 'More'][l - 1]} of the team off</span>)}
+      <span><i className="oy-sw hol" aria-hidden="true"></i>Holiday</span>
+      <span><i className="oy-sw tdy" aria-hidden="true"></i>Today</span>
+    </p>
   </div>;
 
   function month(m: number) {
@@ -54,8 +78,8 @@ export function OooYear({ data, year, meId }: { data: CalData; year: number; meI
     const date = `${DOW[weekday(n)]}, ${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}`;
     const list = who.map(w => `${w.name} (${w.type === 'ooo' ? 'OOO, part day' : TYPE_NAME[w.type]})`).join(', ');
     const tip = [name, who.length ? `Out: ${list}` : ''].filter(Boolean).join('. ');
-    return <button key={d} className={cls} data-date={d} data-out={who.length || undefined} style={col ? { gridColumnStart: col } : undefined} data-tip={tip || undefined}
+    return <button key={d} className={cls} data-date={d} data-out={who.length || undefined} style={col ? { gridColumnStart: col } : undefined} data-tip={tip || undefined} tabIndex={d === at ? 0 : -1}
       aria-label={`${date}${d === data.today ? ', today' : ''}${name ? ', ' + name : ''}${who.length ? `, out: ${list}` : ', nobody out'}. Open the month`}
-      onClick={() => go(d)}>{+d.slice(8)}</button>;
+      onFocus={() => setCur(d)} onClick={() => go(d)}>{+d.slice(8)}</button>;
   }
 }

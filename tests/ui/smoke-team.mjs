@@ -258,6 +258,15 @@ try {
     $('#cal-tab-year').click(); await settle(); $('#cal-today').click(); await settle();
     ok($$('#ooo-year .oy-m').length === 12 && $('#cal-month').textContent === yr && A.w.localStorage.getItem('planner.oooview.' + ids[MO]) === 'year', 'Year is a tab showing twelve months, remembered for me');
     ok($$('#ooo-year .oy-d').length === (+yr % 4 ? 365 : 366) && $(`#ooo-year .oy-d[data-date="${today}"]`).classList.contains('tdy'), 'every day of the year, today ringed');
+    {const tab = $$('#ooo-year .oy-d').filter(d => d.tabIndex === 0), k = key => {A.w.document.activeElement.dispatchEvent(new A.w.KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))}, add = n => new Date(Date.parse(today + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+      ok(tab.length === 1 && tab[0].dataset.date === today, 'only today is in the tab order');
+      tab[0].focus(); k('ArrowUp'); await settle(); k('ArrowLeft'); await settle();
+      ok(A.w.document.activeElement?.dataset.date === add(-8) && $$('#ooo-year .oy-d').filter(d => d.tabIndex === 0).length === 1, 'arrow keys move by week and day, and the tab stop follows');
+      k('PageUp'); await settle();
+      ok(A.w.document.activeElement?.dataset.date?.slice(5, 7) === String(+add(-8).slice(5, 7) - 1 || 12).padStart(2, '0') || add(-8).slice(5, 7) === '01', 'Page Up goes back a month');
+      k('Home'); await settle();
+      ok(A.w.document.activeElement?.dataset.date?.endsWith('-01'), 'Home goes to the 1st')}
+    ok(!$('#tt-legend') && $$('#oy-key .oy-sw').length === 7, 'Year has its own key instead of the type legend');
     const d = mo();
     ok(d && /\bl[1-4]\b/.test(d.className), 'a day Mo is off is tinted and lists Mo');
     $(`#om-people [data-person="${ids[MO]}"]`).click(); await settle();
