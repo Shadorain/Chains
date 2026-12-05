@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { dayNum, holidayDates, holidays, isoDay, isTimeZone, isWorkday, observed, oooDays, today, weekday, workdays } from "./dates";
+import { dayNum, holidayDates, holidays, isoDay, isTimeZone, isWorkday, observed, oooDays, payDays, today, weekday, workdays } from "./dates";
 
 const dates = (y: number) => observed(y).map(h => h.date);
 
@@ -178,5 +178,17 @@ describe("today in a time zone", () => {
     expect(isTimeZone("UTC")).toBe(true);
     expect(isTimeZone("Mars/Olympus")).toBe(false);
     expect(isTimeZone("")).toBe(false);
+  });
+});
+
+describe("payDays", () => {
+  test("the 15th and the last day of each month, whatever its length", () => {
+    const p = payDays(2028);
+    expect(p).toHaveLength(24);
+    expect(p.slice(0, 4)).toEqual(["2028-01-15", "2028-01-31", "2028-02-15", "2028-02-29"]);
+    expect(payDays(2027)[3]).toBe("2027-02-28");
+    expect(p.slice(6, 8)).toEqual(["2028-04-15", "2028-04-30"]);
+    expect(p.at(-1)).toBe("2028-12-31");
+    expect([...p].sort()).toEqual(p);
   });
 });

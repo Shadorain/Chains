@@ -29,9 +29,9 @@ export interface CalPerson { id: number; name: string; role: string; can_edit: b
 export interface CalData { team_id: number | null; today: string; tz: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks }
 
 /** The Calendar's tabs (#209): Team, a person-by-day grid; Week, hours down the side; Month, weeks as rows like Google
- * Calendar's (#191); and Capacity (#105). */
-export type CalView = 'team' | 'week' | 'month' | 'cap';
-export const CAL_VIEWS: readonly CalView[] = ['team', 'week', 'month', 'cap'];
+ * Calendar's (#191); Time off, PTO hours and Holiday banks (#210); and Capacity (#105). */
+export type CalView = 'team' | 'week' | 'month' | 'timeoff' | 'cap';
+export const CAL_VIEWS: readonly CalView[] = ['team', 'week', 'month', 'timeoff', 'cap'];
 /** The month shown (YYYY-MM; '' until the server says what today is), the Week view's first day shown (YYYY-MM-DD;
  * '' for the week of the month's first day, or today's in this month), the tab, and, for an admin, the team picked;
  * undefined: their own. */

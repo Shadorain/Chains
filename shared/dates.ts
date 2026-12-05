@@ -146,3 +146,8 @@ export function today(tz?: string, at: Date = new Date()): string {
   const part = (t: string) => p.find(x => x.type === t)!.value;
   return `${part("year")}-${part("month")}-${part("day")}`;
 }
+
+/** Semi-monthly pay days in `year` (#210): the 15th and the last day of each month, 24 in order. */
+export function payDays(year: number): string[] {
+  return Array.from({ length: 12 }, (_, i) => [isoDay(ymdNum(year, i + 1, 15)), isoDay(ymdNum(year, i + 2, 0))]).flat();
+}

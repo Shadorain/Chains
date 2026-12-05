@@ -12,6 +12,7 @@ import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, sun
 import { FedCell, Pips } from './HolidayBank';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
+import { checkPto, type PtoCheck } from '../state/timeoff';
 import { IconButton, Segmented } from '../ui/controls';
 import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
@@ -263,6 +264,7 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
       <p className="hint ooo-uses" id="ooo-uses" aria-live="polite">{!ok ? 'Pick the first and the last day.'
         : uses ? <>This uses {days.length ? usesChips(days) : null}</> : 'No working days: weekends and holidays don\'t count.'}</p>
       <BankNote data={data} person={person} days={days} entry={form.entry} />
+      <PtoNote person={person} days={days} entry={form.entry} />
       <label className="field">Note (optional)<input id="ooo-note" maxLength={80} placeholder="Vacation, Training…" value={note} onChange={e => setNote(e.target.value)} /></label>
       {err ? <p className="ferr" id="ooo-err" role="alert">{err}</p> : null}
       <div className="btns">
@@ -300,6 +302,25 @@ function Away({ d, label, set, usePto }: { d: DaySpec; label: string; set: (d: D
 
 /** In the form, when it books Holiday days (#208): what that does to the person's bank in the year the month shows,
  * or that it's empty. The server refuses a booking past what's left. */
+/** The PTO balance check (#210): the projected balance on the first PTO day, accrual by then included, and what's
+ * left after; short is a warning only, saving still works. The server works it out, as for the Time off tab. */
+function PtoNote({ person, days, entry }: { person: number; days: readonly DaySpec[]; entry: OooEntry | null }) {
+  const pto = days.filter(d => d.type === 'pto').map(d => d.day), k = `${person}:${pto.join()}`;
+  const [res, setRes] = useState<{ k: string; c: PtoCheck | null; name: string } | null>(null);
+  useEffect(() => {
+    if (!pto.length) return;
+    let live = true;
+    checkPto(person, pto, entry?.id ?? null).then(r => { if (live) setRes({ k, c: r.check, name: r.name }) }).catch(() => { /* the check is advice only */ });
+    return () => { live = false };
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- k stands for person and the PTO days
+  }, [k]);
+  if (!pto.length || !res || res.k !== k || !res.c) return null;
+  const c = res.c, first = res.name.split(' ')[0], on = `${MON[+c.on.slice(5, 7) - 1]} ${+c.on.slice(8)}`, h = (n: number) => `${Math.round(n * 10) / 10} h`;
+  const days_ = `${c.hours / 8} ${c.hours === 8 ? 'day' : 'days'}`;
+  if (c.short) return <p className="ooo-bank bad" id="ooo-pto" role="status">{`Uses ${h(c.hours)} (${days_}), but ${first} will have only `}<b>{h(c.before)}</b>{` by ${on}: `}<b>{`short by ${h(c.short)}`}</b>{'. You can still save; it shows as Short in Time off.'}</p>;
+  return <p className="ooo-bank" id="ooo-pto" role="status">{`Uses ${h(c.hours)} (${days_}). ${first} will have `}<b>{h(c.before)}</b>{` on ${on} → `}<b>{h(c.after)}</b>{' left after.'}</p>;
+}
+
 function BankNote({ data, person, days, entry }: { data: CalData; person: number; days: readonly DaySpec[]; entry: OooEntry | null }) {
   const b = data.bank.people.find(x => x.person_id === person), y = data.bank.year;
   const inYear = (ds: readonly DaySpec[]) => ds.filter(d => d.type === 'holiday' && d.day.startsWith(`${y}-`)).length;

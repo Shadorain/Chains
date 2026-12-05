@@ -399,6 +399,44 @@ try {
   await api(PAT, 'PATCH', 'people/' + ids[MO], {name: 'Mo M'});
   await A.refresh();
   ok(A.row(ids[MO]).querySelector('.ooo-nm').textContent === 'Mo M (you)', 'a name the PM changed shows on Mo\'s calendar without a reload');
+
+  // the Time off tab (#210): the PM sees the team's PTO hours and Holiday banks, a ledger, adjustments and settings
+  {B.$('#cal-tab-timeoff').click(); await settle();
+    const to = () => B.$$('#to-table tbody tr'), cellOf = (pid, i) => B.$(`#to-table tbody tr[data-person="${pid}"]`).children[i];
+    ok(to().length === 4 && /^\d+ of 24 pay days so far/.test(B.$('#to-pays').textContent) && B.$('#to-table tfoot')?.textContent.startsWith('Team (4)'), 'Time off has a row per person and a team total: ' + B.$('#to-pays').textContent);
+    ok(today.slice(5, 7) === '12' ? /^Year end in \d+ days?: /.test(B.$('#to-banner')?.textContent) : !B.$('#to-banner'), 'in December a banner says who will be paid out');
+    B.$(`#to-table tr[data-person="${ids[MO]}"] .to-pick`).click(); await settle();
+    ok(B.$('#to-ledger-h')?.textContent === `Mo M · PTO ${today.slice(0, 4)}` && B.$('#to-ledger [data-kind=accrual]')?.textContent.includes('pay days × 6.67 h'), 'clicking a person shows their ledger');
+    const bal = () => cellOf(ids[MO], 5).querySelector('.to-h').textContent;
+    const was = +bal();
+    B.$('#to-adjust').click(); await settle();
+    B.typeTo(B.$('#to-hours'), '4'); await settle();
+    {const ov = B.$('#to-dlg').parentElement; B.ptr(ov, 'pointerdown'); B.ptr(ov, 'click'); await settle()}
+    ok(B.$('#to-dlg.nudge'), 'a changed adjustment stays open on a backdrop click');
+    B.$('#to-save').click(); await settle();
+    ok(B.$('#to-err')?.textContent === 'Say what the adjustment is for.', 'an adjustment needs a note');
+    B.typeTo(B.$('#to-note'), 'payroll fix'); B.$('#to-save').click(); await settle(); await settle();
+    ok(!B.$('#to-dlg') && Math.abs(+bal() - was - 4) < 0.11 && B.$('#to-ledger [data-kind=adjust]')?.textContent.includes('payroll fix'), 'saving adds it to the balance and the ledger: ' + bal());
+    B.$('#to-settings').click(); await settle();
+    const rateIn = B.$(`#to-people tr[data-person="${ids[MO]}"] input[aria-label$="own rate, blank for the default"]`);
+    B.typeTo(rateIn, '8'); B.$('#to-set-save').click(); await settle(); await settle();
+    ok(!B.$('#to-set-dlg') && cellOf(ids[MO], 2).textContent === '6.67', 'a new rate applies from the next pay day, so today\'s rate stays');
+    await api(PAT, 'PUT', 'timeoff/people/' + ids[MO], {rate: null});
+    // The year picked stays through the page's own reloads (a name change reloads people); last year isn't tracked.
+    B.$('#to-prev').click(); await settle();
+    await api(PAT, 'PATCH', 'people/' + ids[SAM], {name: 'Sam S'}); await B.refresh();
+    ok(B.$('#to-year').textContent === String(+today.slice(0, 4) - 1) && B.$('#to-table tbody .to-nt')?.textContent.startsWith('Not tracked'), 'the year stays put when people reload, and a year before tracking says Not tracked');
+    await api(PAT, 'PATCH', 'people/' + ids[SAM], {name: 'Sam Member'});
+    B.$('#to-next').click(); await settle();
+    B.$('#cal-tab-team').click(); await settle()}
+  // a member sees only their own row, and booking PTO shows the balance on that day
+  {$('#cal-tab-timeoff').click(); await settle();
+    ok($$('#to-table tbody tr').length === 1 && !$('#to-settings') && !$('#to-adjust') && $('#to-ledger'), 'a member sees only their own row and ledger, read-only');
+    $('#cal-tab-team').click(); await settle();
+    $('#ooo-add').click(); await settle();
+    const d = days[days.indexOf(mon) + 15]; A.commit($('#ooo-start'), d); A.commit($('#ooo-end'), d); await settle(); await settle();
+    ok(/^Uses 8 h \(1 day\)[.,] /.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
+    $('#ooo-cancel').click(); await settle()}
   B.close();
 
   // team-wide holidays (#104): on every row, named on hover; everyone reads the list, an admin changes it for everyone

@@ -75,7 +75,7 @@
  --tt-ooo-soft:light-dark(var(--violet-3),var(--violet-4));--tt-ooo-ink:var(--violet-11);
  /* The Holiday bank's pips (#208): a federal date booked (amber, the federal holidays' hue), Holiday on another day
     (--tt-hol) and a day left (a neutral step). */
- --hb-fed:var(--amber-9);--hb-left:light-dark(var(--slate-6),var(--slate-7));
+ --pay:var(--amber-12);--hb-fed:var(--amber-9);--hb-left:light-dark(var(--slate-6),var(--slate-7));
  /* Person colours (#191): each person's dot, everywhere in the Calendar, by person id (whoColor in
     surfaces/OooMonth.tsx). Feature palette hues without Slate, ordered so neighbours differ, and the same in both
     themes so a person keeps their colour. */
