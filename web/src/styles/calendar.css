@@ -374,3 +374,4 @@
 .to-set-dlg{width:min(calc(var(--s6) * 30),calc(100vw - var(--s6)))}
 .to-set3{display:grid;grid-template-columns:repeat(auto-fit,minmax(calc(var(--s6) * 7),1fr));gap:var(--s3)}
 .to-people .to-in{width:calc(var(--s6) * 4)}
+.tt-seg.none{border:1px dashed var(--line);color:var(--mute)}
