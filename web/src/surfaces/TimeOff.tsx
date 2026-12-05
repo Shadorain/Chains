@@ -103,9 +103,9 @@ function Ledger({ row, data, onAdjust }: { row: TimeOffRow; data: Data; onAdjust
   return <section className="to-panel" id="to-ledger" aria-labelledby="to-ledger-h">
     <h4 id="to-ledger-h"><b>{`${row.name} · PTO ${data.year}`}</b></h4>
     <table className="to-l">
-      <tbody>{row.lines.map((l, i) => {
+      <tbody>{row.lines.map(l => {
         const strong = l.kind === 'today' || l.kind === 'projected' || l.kind === 'carry';
-        return <tr key={`${l.kind}${l.day}${i}`} data-kind={l.kind} className={strong ? 'strong' : undefined}>
+        return <tr key={`${l.kind}${l.day}${l.to ?? ''}${l.label}`} data-kind={l.kind} className={strong ? 'strong' : undefined}>
           <td className="to-ld">{l.kind === 'today' ? 'Today' : lineDays(l)}</td>
           <td>{l.kind === 'pto' || l.kind === 'booked' ? <span className="tt-tag to-tag">{l.label.replace(' (booked)', '')}</span> : l.label}{l.note ? <span className="to-note">{` ${l.note}`}</span> : null}{l.kind === 'booked' ? <span className="muted"> (booked)</span> : null}</td>
           <td className={'to-n' + (l.hours !== null && l.hours < 0 ? (strong ? ' neg' : ' minus') : l.kind === 'accrual' || l.kind === 'to_accrue' ? ' plus' : '')}>
@@ -225,7 +225,7 @@ function Settings({ data, team, onClose }: { data: Data; team: number | null; on
 
 /** The table and every ledger as one CSV, from the numbers the server gave. */
 function download(d: Data) {
-  const q = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s };
+  const q = (v: string | number | null | undefined) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s };
   const rows = [
     ['Person', 'Start Jan 1 (h)', 'Rate per pay day (h)', 'Custom rate', 'Accrued (h)', 'Taken (h)', 'Taken (days)', 'Balance now (h)', 'Booked (h)', 'Booked (days)', 'Projected Dec 31 (h)', `Paid out over ${d.settings.carry} (h)`, `Carries to ${d.year + 1} (h)`, 'Holiday used', 'Holiday bank', 'Holiday left'],
     ...d.rows.map(r => [r.name, r.start, r.rate, r.custom ? 'yes' : '', r.accrued, r.taken, r.taken_days, r.balance, r.booked, r.booked_days, r.projected, r.payout, r.carries, r.holiday.used, r.holiday.size, r.holiday.left]),

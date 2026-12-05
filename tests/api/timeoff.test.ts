@@ -1,9 +1,9 @@
 // TimeOffTest: the Time off tab's server (#210) with demo sign-in's sample people: who sees which rows, PTO settings
-// and a starting balance, last year's end recorded once (payout over 80 h, the rest carried, a negative balance
+// and a starting balance, past years' ends recorded once (payout over 80 h, the rest carried, a negative balance
 // carried and flagged), adjustments and balances set from HR, the booking check, and PTO in the export file. The
 // arithmetic over a sample year (pay days, rate changes, mid-year starts) is in shared/pto.test.ts.
 import { describe, expect, test } from "bun:test";
-import { ADA, demoServer, inOrder, MO, PAT, SAM, today, type Json } from "./helpers";
+import { ADA, demoServer, inOrder, MO, NIA, PAT, SAM, today, type Json } from "./helpers";
 
 describe("TimeOffTest", () => {
   const id: Record<string, number> = {};
@@ -35,34 +35,35 @@ describe("TimeOffTest", () => {
     async test_2_settings_and_starting_balances() {
       expect(await refused(MO, "PUT", "/api/timeoff/settings", { carry: 100 }, 403)).toContain("PM");
       await refused(PAT, "PUT", "/api/timeoff/settings", { rate: -1 }, 400);
-      // Tracking starts last year, so its end gets recorded.
-      expect(await as(PAT, "PUT", "/api/timeoff/settings", { start: `${P}-01-01` })).toMatchObject({ start: `${P}-01-01`, carry: 80 });
-      expect(await refused(MO, "PUT", `/api/timeoff/people/${id[MO]}`, { start_balance: 24, year: P }, 403)).toContain("PM");
-      expect(await refused(PAT, "PUT", `/api/timeoff/people/${id[ADA]}`, { start_balance: 24, year: P }, 403)).toContain("PM");
-      await as(PAT, "PUT", `/api/timeoff/people/${id[MO]}`, { start_balance: 24, year: P });
-      await as(PAT, "PUT", `/api/timeoff/people/${id[SAM]}`, { start_balance: -300, year: P });
-      // Mo took a week of PTO last February (Feb 10 is a Monday in 2025; any year will do as long as it's a week).
-      const mon = [...Array(7)].map((_, i) => `${P}-02-${String(10 + i).padStart(2, "0")}`).find(d => new Date(d + "T00:00:00Z").getUTCDay() === 1)!;
-      const fri = `${P}-02-${String(+mon.slice(8) + 4).padStart(2, "0")}`;
-      await as(MO, "POST", "/api/ooo", { start: mon, end: fri, note: "Ski week" });
+      expect(await as(PAT, "PUT", "/api/timeoff/settings", { carry: 80 })).toMatchObject({ carry: 80 });
+      expect(await refused(MO, "PUT", `/api/timeoff/people/${id[MO]}`, { start_balance: 24 }, 403)).toContain("PM");
+      expect(await refused(PAT, "PUT", `/api/timeoff/people/${id[ADA]}`, { start_balance: 24 }, 403)).toContain("PM");
+      // Nia has no team and no sample balances: an admin tracks her from two years back, so both year ends get recorded.
+      await as(ADA, "PUT", "/api/timeoff/settings", { team: null, start: `${P - 1}-01-01` });
+      await as(ADA, "PUT", `/api/timeoff/people/${id[NIA]}`, { start_balance: 24, year: P - 1 });
+      // A week of PTO that February (the first Monday from Feb 9), and in the year after an adjustment far below zero.
+      const mon = [...Array(7)].map((_, i) => `${P - 1}-02-${String(9 + i).padStart(2, "0")}`).find(d => new Date(d + "T00:00:00Z").getUTCDay() === 1)!;
+      await as(NIA, "POST", "/api/ooo", { start: mon, end: `${P - 1}-02-${String(+mon.slice(8) + 4).padStart(2, "0")}`, note: "Ski week" });
+      await as(ADA, "POST", "/api/timeoff/ledger", { person_id: id[NIA], kind: "adjust", day: `${P}-06-01`, hours: -300, note: "payroll fix" });
     },
 
     async test_3_year_end_pays_out_over_80_and_carries_the_rest_once() {
-      const last = await row(PAT, MO, P);
+      const nia = async (year: number) => (await as(NIA, "GET", `/api/timeoff?year=${year}`)).rows[0];
+      const first = await nia(P - 1);
       // 24 h + 24 pay days × 6.67 h − 40 h taken = 144.08 h: 64.08 h paid out on Dec 31, 80 h carried.
-      expect([last.start, last.accrued, last.taken, last.projected, last.payout, last.carries]).toEqual([24, 160.08, 40, 144.08, 64.08, 80]);
-      expect(last.lines.find((l: Json) => l.kind === "pto")).toMatchObject({ label: "PTO · 5 days", hours: -40, note: "Ski week" });
-      const now = await row(PAT, MO, Y);
-      expect([now.start, now.neg_carry, now.lines[0].label]).toEqual([80, false, `Starting balance (carried over from ${P})`]);
+      expect([first.start, first.accrued, first.taken, first.projected, first.payout, first.carries]).toEqual([24, 160.08, 40, 144.08, 64.08, 80]);
+      expect(first.lines.find((l: Json) => l.kind === "pto")).toMatchObject({ label: "PTO · 5 days", hours: -40, note: "Ski week" });
+      const second = await nia(P);
+      // 80 h carried + 160.08 h − 300 h = −59.92 h: nothing paid out, carried as is.
+      expect([second.start, second.neg_carry, second.lines[0].label, second.projected, second.payout, second.carries]).toEqual([80, false, `Starting balance (carried over from ${P - 1})`, -59.92, 0, -59.92]);
+      const now = await nia(Y);
+      expect([now.start, now.neg_carry]).toEqual([-59.92, true]);
       // Read again: nothing is recorded twice.
-      await as(PAT, "GET", `/api/timeoff?year=${Y}`);
-      expect((await row(PAT, MO, P)).lines.filter((l: Json) => l.kind === "payout").length).toBe(1);
-      // Sam ended last year below zero: it carries as is, flagged.
-      const sam = await row(PAT, SAM, Y);
-      expect([sam.start, sam.neg_carry]).toEqual([-139.92, true]);
-      // HR can still correct the start of this year.
-      await as(PAT, "PUT", `/api/timeoff/people/${id[SAM]}`, { start_balance: 0, year: Y });
-      expect((await row(PAT, SAM, Y)).start).toBe(0);
+      await nia(Y);
+      expect((await nia(P - 1)).lines.filter((l: Json) => l.kind === "payout").length).toBe(1);
+      // HR can still correct the start of a year.
+      await as(ADA, "PUT", `/api/timeoff/people/${id[NIA]}`, { start_balance: 0, year: Y });
+      expect((await nia(Y)).start).toBe(0);
     },
 
     async test_4_adjustments_and_balances_from_hr() {
@@ -92,8 +93,9 @@ describe("TimeOffTest", () => {
 
     async test_6_pto_travels_in_the_export_file() {
       const td = (await as(ADA, "GET", "/api/export")).team_data;
-      expect(td.pto_ledger.filter((l: Json) => l.login === MO).map((l: Json) => l.kind)).toEqual(expect.arrayContaining(["start", "payout", "carry", "adjust", "set"]));
-      expect(td.pto_settings.find((s: Json) => s.team === "Data platform")).toMatchObject({ start: `${P}-01-01`, carry: 80 });
+      expect(td.pto_ledger.filter((l: Json) => l.login === NIA).map((l: Json) => l.kind)).toEqual(expect.arrayContaining(["start", "payout", "carry", "adjust"]));
+      expect(td.pto_ledger.filter((l: Json) => l.login === MO).map((l: Json) => l.kind)).toEqual(expect.arrayContaining(["start", "adjust", "set"]));
+      expect(td.pto_settings.find((s: Json) => s.team === "")).toMatchObject({ start: `${P - 1}-01-01`, carry: 80 });
     },
   }, test);
 });

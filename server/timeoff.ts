@@ -82,9 +82,10 @@ export function closeYears(con: Database, p: Person, day = today(CFG.timezone)):
 /** May `me` manage `p`'s PTO (adjust, set, rates)? Their team's PM or an admin; a PM can't touch an admin's. */
 const mayManage = (me: Person, p: Person) => can(me, "team", { team_id: p.team_id }) && (p.role !== "admin" || me.role === "admin");
 
-/** One person's Time off row. */
-function rowOf(con: Database, me: Person, p: Person, year: number, day: string): Dict {
-  closeYears(con, p, day);
+/** One person's Time off row. Reading records finished years' ends (`close`); a change's reply doesn't, so entering
+ * past data (a starting balance, then an adjustment) doesn't fix a year end halfway through. */
+function rowOf(con: Database, me: Person, p: Person, year: number, day: string, close = true): Dict {
+  if (close) closeYears(con, p, day);
   const r = ptoYear(inputFor(con, p, year, day)), b = bank(con, p, year);
   return {
     person_id: p.id, name: display(p), joined: joinedOf(con, p.id), can_edit: mayManage(me, p), ...r,
@@ -164,7 +165,7 @@ function ledger(con: Database, me: Person, b: Dict): Reply {
     id = row.id;
   } else id = Number(con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, 'adjust', ?, ?, ?, ?)").run(person.id, day, b.hours, note, me.id, ts).lastInsertRowid);
   logTeamChange(con, me, "pto", id, person.team_id, null, { person_id: person.id, name: display(person), kind, day, hours: b.hours, note }, ts);
-  return [rowOf(con, me, person, +day.slice(0, 4), today(CFG.timezone)), 200];
+  return [rowOf(con, me, person, +day.slice(0, 4), today(CFG.timezone), false), 200];
 }
 
 /** PUT /api/timeoff/settings {team, rate, carry, start}: a team's default rate (from the next pay day on; past accrual
@@ -221,5 +222,5 @@ function personSettings(con: Database, me: Person, id: number, b: Dict, day: str
   }
   if (!Object.keys(changes).length) return err(400, "Nothing to change: send rate, joined or start_balance");
   logTeamChange(con, me, "pto", `person:${person.id}`, person.team_id, null, { person_id: person.id, name: display(person), kind: "person", ...changes }, ts);
-  return [rowOf(con, me, person, year, day), 200];
+  return [rowOf(con, me, person, year, day, false), 200];
 }
