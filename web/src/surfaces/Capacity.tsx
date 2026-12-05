@@ -17,6 +17,7 @@ import { NumberField, Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { dayRange } from './Ooo';
 import { Velocity } from './Velocity';
+import { WhosOut } from './WhosOut';
 import { pl } from '../model/core';
 
 /** "Sprint 14 · Jan 5 to Jan 16 · 9 working days". */
@@ -40,6 +41,7 @@ export function Capacity() {
       {list.can_edit && s ? <button className="btn" id="cap-edit" onClick={() => setForm({ sprint: s })}><Ico n="pencil" />Edit sprint</button> : null}
       {list.can_edit ? <button className="btn pri" id="cap-add" onClick={() => setForm({ sprint: null })}><Ico n="plus" />Add sprint</button> : null}
     </div>
+    <WhosOut o={cal.out_soon} today={cal.today} />
     {team === null ? <p className="hint" id="cap-noteam">You are not on a team yet, so there are no sprints to show. Ask your PM to add you to a team.</p>
       : !list.sprints.length ? <p className="hint" id="cap-empty">{list.can_edit ? 'Add your team\'s first sprint to plan its story points.' : 'Your PM hasn\'t added any sprints yet.'}</p>
       : table ? <><Table t={table} first={i === 0} /><Velocity list={list} today={cal.today} /></> : null}

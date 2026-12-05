@@ -489,6 +489,8 @@ try {
   $('#cal-tab-cap').click(); await settle();
   const capRow = (P, pid) => P.$(`#cap-table tr[data-person="${pid}"]`);
   ok($('#cal-tab-cap').getAttribute('aria-selected') === 'true' && $$('#cap-table tbody tr').length === 4, 'the Capacity tab shows a row per person in the sprint');
+  {const o = (await api(MO, 'GET', 'ooo')).out_soon, li = $$('#who-out li').map(x => x.textContent);
+    ok($('#who-out') && li.length === o.people.reduce((k, p) => k + p.spans.length, 0) + o.holidays.length && (li.length || $('#who-out-none')?.textContent === "Everyone's in for the next two weeks."), "Capacity starts with who's out in the next two weeks: " + li.join(' | '));}
   ok(/^Sprint \d+ · .+ · \d+ working days?$/.test($('#cap-ttl').textContent), 'the sprint shows its working days: ' + $('#cap-ttl').textContent);
   ok(!$('#cap-table input') && !$('#cap-add') && $('#cap-ro'), 'a member sees the table but can\'t change it');
   const moOoo = (await api(MO, 'GET', 'capacity?sprint=' + $('#cap-sprint').getAttribute('value'))).rows.find(r => r.person_id === ids[MO]).ooo_days;

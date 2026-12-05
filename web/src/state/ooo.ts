@@ -3,6 +3,7 @@
 // way; null without a sign-in. What each person may change comes from the server (`can_edit`), which enforces it.
 import { dayNum, isoDay, weekday } from '../../../shared/dates';
 import type { DaySpec, DayType } from '../../../shared/timeoff';
+import type { Span } from '../../../shared/whosout';
 import { api, ApiError } from './api';
 import { K, LS } from './prefs';
 import { cell } from './cell';
@@ -26,7 +27,10 @@ export interface Banks {
   reminder: { year: number; by: string; people: { person_id: number; name: string; left: number }[] } | null;
 }
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
-export interface CalData { team_id: number | null; today: string; tz: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks }
+/** Who's out (#206) in your team over the next ten working days, `from` to `to`: whole days off as stretches, today's
+ * absentees first, and the team's holidays in the window. */
+export interface OutSoon { from: string; to: string; people: { person_id: number; name: string; spans: Span[] }[]; holidays: { date: string; name: string }[] }
+export interface CalData { team_id: number | null; today: string; tz: string; from: string; to: string; out_today: number; out_soon: OutSoon; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks }
 
 /** The Calendar's tabs (#209): Team, a person-by-day grid; Week, hours down the side; Month, weeks as rows like Google
  * Calendar's (#191); Time off, PTO hours and Holiday banks (#210); and Capacity (#105). */

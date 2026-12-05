@@ -384,3 +384,11 @@
 .dlg.feed-dlg{width:min(560px,100%)}
 .feed-row{display:flex;gap:var(--s2)}
 .feed-row input{flex:1;min-width:0}
+/* Who's out (#206): the next two weeks at the top of Capacity. */
+.who-out{margin:0 0 var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--raised)}
+.who-out h3{margin:0 0 var(--s1);font-size:var(--t-sm)}
+.who-out h3 .muted{font-weight:var(--w-regular)}
+.who-out ul{display:flex;flex-wrap:wrap;gap:var(--s1) var(--s4);margin:0;padding:0;list-style:none;font-size:var(--t-sm)}
+.who-out li.now{font-weight:var(--w-medium)}
+.who-out .hint{margin:0}
+.cal-tip-out{display:block;margin-top:var(--s1)}
