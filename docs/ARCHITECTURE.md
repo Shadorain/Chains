@@ -319,8 +319,9 @@ those semantics.
   next `ahead`. `fillCadence()` runs on `GET /api/sprints` and on
   `PUT /api/sprints/cadence`, inserting missing slots (`cadence_start`) unless
   `sprint_cadence_skip` holds them or another sprint shares a day, and calls
-  `copyPlanned()`. `PATCH`/`DELETE` on a made sprint skip its slot; a changed
-  cadence deletes unstarted made sprints first. Logged as `KINDS.cadence`.
+  `copyPlanned()`. `PATCH`/`DELETE` on a made sprint, or an SP change in it
+  (`ownSprint()`), skip its slot; a changed cadence deletes unstarted made
+  sprints first and keeps every skip. Logged as `KINDS.cadence`.
 - **Suggested planned SP** (#204, decision 84; `shared/capacity.ts`):
   `people.capacity_pct` (null = 100). `sprintTable()` rows add `days` and
   `capacity_pct`; `GET /api/capacity` adds `sp_per_day` from `spPerDay()`

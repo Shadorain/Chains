@@ -275,8 +275,9 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
   const ts = now();
   if (p[2] === "copy") {
     const prev = copyPlanned(con, me, s, ts);
+    if (prev) ownSprint(con, s, ts);
     if (!prev) return err(400, "There is no earlier sprint to copy from");
-    return [{ ...sprintTable(con, s), can_edit: edit, copied_from: prev.id }, 200];
+    return [{ ...sprintTable(con, sprintById(con, s.id)!), can_edit: edit, copied_from: prev.id }, 200];
   }
   const person = Number.isInteger(Number(p[2])) ? personById(con, Number(p[2])) : null;
   if (!person || (person.team_id !== s.team_id && !capRow(con, s.id, person.id))) return err(404, "That person is not in the sprint's team");
@@ -303,7 +304,7 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
     if (Array.isArray(v)) return v;
     f.ext_id = v;
   }
-  setCap(con, me, s, person, f, ts);
+  if (setCap(con, me, s, person, f, ts) !== was) ownSprint(con, s, ts);
   const t = sprintTable(con, s) as { rows: Dict[] };
   return [t.rows.find(r => r.person_id === person.id), 200];
 }
@@ -332,6 +333,13 @@ function sprintList(con: Database, me: Person, team: number | null): Dict {
 /** Remember that a repeating sprint's slot is taken (it was deleted or edited), so the cadence doesn't make it again. */
 function skipSlot(con: Database, s: SprintRow): void {
   if (s.cadence_start !== null) con.query("INSERT OR IGNORE INTO sprint_cadence_skip(team_id, start) VALUES (?, ?)").run(s.team_id, s.cadence_start);
+}
+
+/** A PM changed a repeating sprint's SP: it is theirs now, like an edited one, so a cadence change keeps it. */
+function ownSprint(con: Database, s: SprintRow, ts: number): void {
+  if (s.cadence_start === null) return;
+  skipSlot(con, s);
+  con.query("UPDATE sprints SET cadence_start=NULL, updated=?, rev=rev+1 WHERE id=?").run(ts, s.id);
 }
 
 /** Make the sprints the team's cadence wants today and doesn't have (#203): the running one and the next few, each
@@ -393,12 +401,12 @@ function cadenceRoute(method: string, b: Dict, con: Database, me: Person): Reply
   const same = was && was.weeks === weeks && was.first === first && was.pattern === pattern && was.first_n === firstN;
   if (was && same && was.ahead === ahead) return [sprintList(con, me, team), 200];
   if (was && !same) {
-    // Only sprints that haven't started change: the future repeating ones go, and their slots are free again.
+    // Only sprints that haven't started change: the future repeating ones the PM never touched go. Deleted slots stay
+    // skipped, so a deleted sprint never comes back.
     for (const s of con.query("SELECT * FROM sprints WHERE team_id=? AND cadence_start IS NOT NULL AND start>?").all(team, day) as SprintRow[]) {
       con.query("DELETE FROM sprints WHERE id=?").run(s.id);
       logTeamChange(con, me, "sprint", s.id, team, sprintRec(s), null, ts);
     }
-    con.query("DELETE FROM sprint_cadence_skip WHERE team_id=? AND start>?").run(team, day);
   }
   con.query(`INSERT INTO sprint_cadence(team_id, weeks, first, pattern, first_n, ahead, updated_by, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(team_id) DO UPDATE SET weeks=excluded.weeks, first=excluded.first, pattern=excluded.pattern, first_n=excluded.first_n, ahead=excluded.ahead,
@@ -430,12 +438,10 @@ const RATE_SPRINTS = 3;
  * before `s` with completed SP entered; null with none. Uses each person's capacity % today. */
 function spPerDay(con: Database, s: SprintRow): number | null {
   const rows: { completed_sp: number | null; days: number; capacity_pct: number }[] = [];
-  let n = 0;
-  for (const p of con.query('SELECT * FROM sprints WHERE team_id=? AND "end"<? AND start<? ORDER BY start DESC').all(s.team_id, today(CFG.timezone), s.start) as SprintRow[]) {
-    const t = sprintTable(con, p) as { rows: typeof rows };
-    if (!t.rows.some(r => r.completed_sp !== null)) continue;
-    rows.push(...t.rows);
-    if (++n === RATE_SPRINTS) break;
+  const list = con.query(`SELECT * FROM sprints s WHERE team_id=? AND "end"<? AND start<? AND EXISTS (SELECT 1 FROM capacity c WHERE c.sprint_id=s.id AND c.completed_sp IS NOT NULL)
+    ORDER BY start DESC LIMIT ?`).all(s.team_id, today(CFG.timezone), s.start, RATE_SPRINTS) as SprintRow[];
+  for (const p of list) {
+    rows.push(...(sprintTable(con, p) as { rows: typeof rows }).rows);
   }
   return perDay(rows);
 }
