@@ -591,10 +591,11 @@ try {
   const openMods = async P => {P.$('#app-set').click(); await settle(); P.$('#ap-tab-int').dispatchEvent(new P.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle()};
   const blocks = $$('#ooo-grid .ooo-b').length;
   await openMods(A);
-  ok($('#ap-tab-int').textContent === 'Modules & Integrations' && $('[data-mod=calendar] [data-mon]').disabled, 'Settings has Modules & Integrations, read only for a member');
+  ok($('#ap-tab-int').textContent === 'Modules & Integrations' && $('[data-mod=calendar] [data-mon]').disabled && $('[data-mod=calendar] [data-mopt=owner_out]')?.disabled, 'Settings has Modules & Integrations, read only for a member');
   $('#ap-x').click(); await settle();
   const F = await page('ada@demo.example', html);
   await openMods(F);
+  ok(F.$('[data-mod=calendar] [data-mopt=owner_out]')?.getAttribute('aria-checked') === 'true' && !F.$('[data-mopt=owner_out]').disabled, 'an admin can switch the Calendar\'s "Flag tasks whose owner is out", on by default');
   F.$('[data-mod=calendar] [data-mon]').click(); await settle();
   ok(F.$('[data-mod=calendar] [data-mon]').getAttribute('aria-checked') === 'false' && !F.$('#cal-btn'), 'an admin turns the Calendar off in Settings');
   await A.refresh();

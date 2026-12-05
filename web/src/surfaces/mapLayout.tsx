@@ -156,7 +156,7 @@ function mapRows(K: Ctx) {
       {icon}
       {idk(C, it.id) ? <Tk S={S} it={it} cls="cd idk">{cd}</Tk> : <span className="cd">{cd}</span>}
       {it.key && !(S.itemIds === 'key' && (it.type === 'feat' || it.type === 'task')) ? <Tk S={S} it={it} cls="ky">{it.key}</Tk> : null}
-      <span className="nm">{it.name || 'Untitled'}</span>{fpl}{dirPill(it.id)}{prePill(it.id)}{lrMeta(C, it, ef)}{oo.has(it.id) ? <OwnerOut tip={oo.get(it.id)!} /> : null}{add}
+      <span className="nm">{it.name || 'Untitled'}</span>{fpl}{dirPill(it.id)}{prePill(it.id)}{oo.has(it.id) ? <>{latePill(C, it.id)}<OwnerOut tip={oo.get(it.id)!} /></> : lrMeta(C, it, ef)}{add}
     </div>);
     if (it.type === 'task') {
       const s = step(it.id), h = Math.round(RH - 14 * zf); occ[i] = [bL(s), bR(s)]; pt[it.id] = { l: bL(s), r: bR(s), y: cy(i), h, row: i };
