@@ -83,6 +83,8 @@ try {
   ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 4, 'People & teams lists my team and says who you are');
   ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
   ok(!$('#pt-people [data-cap]'), 'a member sees no one\'s capacity %');
+  $(`#pt-people [data-person="${ids[MO]}"] .pt-mo`)?.click(); await settle();
+  ok($(`#pt-people [data-person="${ids[MO]}"] .pt-more input[aria-label="Display name for ${MO}"]`) && !$('#pt-people .pt-more [data-cap]') && !$(`#pt-people [data-person="${ids[SAM]}"] .pt-mo`), 'a member renames themself from their own row\'s details, and has none on others\' rows');
   // search, filters and paging (#212)
   ok($$('#pt-filter button').map(b => b.textContent).join() === 'This team (4),No team (1),All (5)', 'the filters count This team, No team and All');
   $('#pt-filter [data-pf=none]').click(); await settle();

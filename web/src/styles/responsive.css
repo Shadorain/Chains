@@ -34,7 +34,7 @@
  .aps-nav>button{gap:var(--s2);padding:var(--s1) var(--s2);font-size:var(--t-sm)}
  .aps-pn{padding:var(--s3) var(--s4) var(--s5)}
  .aprow{grid-template-columns:minmax(0,1fr);gap:var(--s2)}
- .pt-person{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pt-who{grid-column:1/-1}
+ .pt-person{grid-template-columns:minmax(0,1fr) var(--ctl-sm)}.pt-person>:is(.pt-sel,.pt-join){grid-row:2;grid-column:1}
  .aps-ft{padding:var(--s3) var(--s4)}
  .grid.lbn .lr .nm{min-width:2.5em}
  .grid.lbn .lr:has([data-oo]) .nm{min-width:0}

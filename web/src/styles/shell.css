@@ -183,15 +183,22 @@
 .ckf .vkb{margin-left:var(--s2)}
 /* A Settings section's own heading (a section added for the old one-page Settings) is for screen readers only: its tab names it. */
 .aps-pn>h3:first-child{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-/* Settings > People & teams (#102): one list of teams and one of people, a row each with its controls. */
+/* Settings > People & teams (#102, #251): one list of teams and one of people. A row shows a name and its team; the rest
+   sits in a details panel under the row, opened by the row's more button. */
 .pt-h{margin:var(--s5) 0 var(--s2);font-size:var(--t-sm);font-weight:var(--w-bold)}
 .pt-list{display:flex;flex-direction:column;margin:0;padding:0;list-style:none;border:1px solid var(--line);border-radius:var(--r-2)}
-.pt-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:var(--s3);min-height:var(--ctl);padding:var(--s2) var(--s3)}
+.pt-row{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:var(--s3);min-height:var(--ctl);padding:var(--s2) var(--s3)}
 .pt-row+.pt-row{border-top:1px solid var(--line)}
-.pt-person{grid-template-columns:minmax(0,1fr) 160px 120px 128px}
+.pt-person{grid-template-columns:minmax(0,1fr) 180px var(--ctl-sm)}
+.pt-more{grid-column:1/-1;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:0 var(--s3);padding-bottom:var(--s2)}
+.pt-more .field{margin-top:var(--s2)}
+.pt-more .field>:is(input,.sel,.numf,.seg){display:flex;margin-top:var(--s1)}
+.pt-more .field>input{width:100%}
+.pt-wide{grid-column:1/-1}
+.pt-wide>.btn{margin-top:var(--s3)}
+.pt-new-open{margin:var(--s2) 0 0 calc(-1*var(--s3))}
 .pt-who{display:flex;flex-direction:column;gap:var(--s1);min-width:0}
 .pt-name{font-size:var(--t-md);font-weight:var(--w-medium);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.pt-row input.pt-name{--fh:var(--ctl-sm);font-weight:var(--w-medium)}
 .pt-meta{color:var(--mute);font-size:var(--t-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .pt-row .sel.pt-sel{--fh:var(--ctl-sm)}
 .pt-ro{color:var(--mute);font-size:var(--t-sm)}
@@ -204,9 +211,7 @@
 .pt-q{flex:1 1 220px}
 .pt-q input{width:100%}
 .pt-pager{display:flex;align-items:center;justify-content:flex-end;gap:var(--s2);margin-top:var(--s2)}
-.pt-map{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2)}
-.pt-map .pt-grp{--fh:var(--ctl-sm);flex:1 1 180px;min-width:0;font-size:var(--t-sm)}
-.pt-map .seg{max-width:100%;flex-wrap:wrap}
+.pt-more .seg{max-width:100%;flex-wrap:wrap}
 .pt-join{justify-self:start}
 .pt-inact .numf{margin-top:var(--s2)}
 /* Recent changes (#135): one line each, what happened and when. */
