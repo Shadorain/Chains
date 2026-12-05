@@ -44,6 +44,27 @@ export function setDefaultAllowance(con: Database, me: Person, n: number, ts: nu
   return true;
 }
 
+/** Whether a worked federal holiday goes back in the bank (#222): never ("off"), whenever someone marks it ("any",
+ * #208's rule and what a server that never chose keeps), or only once the date has passed and the person had no time
+ * off that day ("after": a full day worked). */
+export type Banking = "off" | "any" | "after";
+export const BANKINGS: readonly Banking[] = ["off", "any", "after"];
+const BANKING_KEY = "holiday_banking";
+
+export function banking(con: Database): Banking {
+  const r = con.query("SELECT value FROM team_settings WHERE key=?").get(BANKING_KEY) as { value: string } | null;
+  return BANKINGS.find(m => m === r?.value) ?? "any";
+}
+
+/** Set the banking rule (an admin's change, or a restore). Returns whether it changed. */
+export function setBanking(con: Database, me: Person, mode: Banking, ts: number): boolean {
+  const was = banking(con);
+  if (was === mode) return false;
+  con.query("INSERT INTO team_settings(key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value=excluded.value, rev=rev+1").run(BANKING_KEY, mode);
+  logTeamChange(con, me, "floating", "banking", null, { banking: was }, { banking: mode }, ts);
+  return true;
+}
+
 const allowanceOf = (con: Database, p: Person) => p.floating_allowance ?? defaultAllowance(con);
 
 /** `person`'s Holiday days on other days in `year`, leaving out the entry `skip` (one being changed). */
@@ -64,7 +85,9 @@ export function bank(con: Database, p: Person, year: number, skip = 0): Bank {
     .all(p.id, `${year}-%`) as { day: string; ts: number; name: string | null; proxy_name: string | null; login: string | null }[])
     .map(r => [r.day, { by: r.login ? display(r as unknown as Person) : "", at: r.ts }]));
   const fed = federal(con, year).map(h => ({ ...h, worked: worked.get(h.date) ?? null }));
-  const floating = allowanceOf(con, p), size = fed.length + floating, federal_used = fed.filter(h => !h.worked).length, other_used = otherIn(con, p.id, year, skip);
+  // With banking off (#222) a worked mark stays, but the day isn't back in the bank: every federal date counts.
+  const off = banking(con) === "off";
+  const floating = allowanceOf(con, p), size = fed.length + floating, federal_used = fed.filter(h => off || !h.worked).length, other_used = otherIn(con, p.id, year, skip);
   const used = federal_used + other_used;
   return { person_id: p.id, name: display(p), year, federal: fed, floating, own: p.floating_allowance !== null, size, federal_used, other_used, used, left: Math.max(0, size - used) };
 }
@@ -85,7 +108,7 @@ export function overBank(con: Database, p: Person, days: readonly DaySpec[], ski
   return null;
 }
 
-/** /api/floating: PUT /api/floating/default {allowance} (admins), PUT /api/floating/people/{id} {allowance or null}
+/** /api/floating: PUT /api/floating/default {allowance} (admins), PUT /api/floating/banking {mode} (admins, #222), PUT /api/floating/people/{id} {allowance or null}
  * (the person's PM or an admin; null goes back to the default). null for any other path. */
 export function routeFloating(method: string, p: string[], b: Dict, con: Database, me: Person | null): Reply | null {
   if (p[0] !== "floating") return null;
@@ -99,6 +122,13 @@ export function routeFloating(method: string, p: string[], b: Dict, con: Databas
     if (typeof n !== "number" || !Number.isInteger(n) || n < 0 || n > MAX) return bad();
     setDefaultAllowance(con, me, n, ts);
     return [{ allowance: n }, 200];
+  }
+  if (p.length === 2 && p[1] === "banking") {
+    if (!can(me, "admin", { team_id: null })) return err(403, "Only an admin can change Holiday banking");
+    const mode = BANKINGS.find(m => m === b.mode);
+    if (!mode) return err(400, `mode must be one of ${BANKINGS.join(", ")}`);
+    setBanking(con, me, mode, ts);
+    return [{ mode }, 200];
   }
   if (p.length === 3 && p[1] === "people") {
     const person = Number.isInteger(Number(p[2])) ? personById(con, Number(p[2])) : null;

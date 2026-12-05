@@ -8,7 +8,7 @@
 // this week and turns types off; the hours shown are remembered per person. Fed by the same `calendar` data.
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
-import { daysOff, longSpan, minTime, timeMin, WORK_FROM, WORK_TO, type DaySpec, type DayType } from '../../../shared/timeoff';
+import { daysOff, longSpan, minTime, offCount, timeMin, WORK_FROM, WORK_TO, type DaySpec, type DayType } from '../../../shared/timeoff';
 import { DOW, MON } from '../model/core';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { editOoo, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
@@ -212,7 +212,7 @@ export function OooWeek({ data, days, meId, adder, open }: { data: CalData; days
       <h4 className="om-h">People · this week</h4>
       <ul className="om-people" id="wk-people">{data.people.map(p => {
         const off = hidden.includes(p.id), mine = data.ooo.filter(o => o.person_id === p.id).flatMap(o => o.days.filter(d => d.day >= first && d.day <= last));
-        const nd = daysOff(mine).length, nh = mine.filter(d => d.type === 'ooo').reduce((n, d) => n + (timeMin(d.to)! - timeMin(d.from)!) / 60, 0);
+        const nd = offCount(mine), nh = mine.filter(d => d.type === 'ooo').reduce((n, d) => n + (timeMin(d.to)! - timeMin(d.from)!) / 60, 0);
         const sum = [nd ? `${nd}d` : '', nh ? hours(nh).replace(' ', '') : ''].filter(Boolean).join(' · ');
         return <li key={p.id}><button className={'om-p' + (off ? ' off' : '')} data-person={p.id} aria-pressed={!off}
           aria-label={`${p.name}${p.id === meId ? ' (you)' : ''}, ${sum ? `${nd} days off and ${hours(nh)} OOO` : 'no time off'} this week, ${off ? 'hidden' : 'shown'}`}

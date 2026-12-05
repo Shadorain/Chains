@@ -6,12 +6,13 @@
 // them; each row shows what's left this year, and from 1 November a reminder names who still has days to use.
 import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
-import { DAY_TYPES, daysOff, fmtTime, fullDay, hoursOf, minTime, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType } from '../../../shared/timeoff';
+import { DAY_TYPES, fmtTime, fullDay, hoursOf, minTime, offCount, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType, type Half } from '../../../shared/timeoff';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, sundayOf, type Bank, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
 import { FedCell, Pips } from './HolidayBank';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
+import { SubscribeDialog } from './Subscribe';
 import { checkPto, type PtoCheck } from '../state/timeoff';
 import { IconButton, Segmented } from '../ui/controls';
 import { DateField } from '../ui/DateField';
@@ -52,7 +53,7 @@ export function Ooo() {
   const data = calendar.use(), pick = calPick.use(), ps = people.use();
   // The week's first day picked, else today in this month (a phone starts there), else the 1st.
   const start = pick.view === 'week' && pick.month ? pick.week || (data?.today.startsWith(pick.month) ? data.today : pick.month + '-01') : '', wk = useWeekDays(ps?.me.id ?? 0, start);
-  const [form, setForm] = useState<Form | null>(null), [holOpen, setHolOpen] = useState(false);
+  const [form, setForm] = useState<Form | null>(null), [holOpen, setHolOpen] = useState(false), [subOpen, setSubOpen] = useState(false);
   const [drag, setDrag] = useState<{ person: number; a: string; b: string } | null>(null);
   // A drag ends wherever the button is let go, so the form opens from a window listener.
   useEffect(() => {
@@ -78,6 +79,7 @@ export function Ooo() {
       {teams.length > 1 ? <Select id="cal-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
       <span className="grow"></span>
+      <button className="btn" id="feed-btn" onClick={() => setSubOpen(true)}><Ico n="link" />Subscribe</button>
       <button className="btn" id="hol-btn" onClick={() => setHolOpen(true)}><Ico n="flag" />Holidays</button>
       <button className="btn pri" id="ooo-add" disabled={!mine.length} onClick={add}><Ico n="plus" />Add time off</button>
     </div>
@@ -90,6 +92,7 @@ export function Ooo() {
       : <Grid data={data} month={pick.month} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />}</div>
     <TypeLegend extra={pick.view === 'team' ? <span><span className="hb-pips" aria-hidden="true"><i className="hb-p fed"></i><i className="hb-p other"></i><i className="hb-p left"></i></span>Holiday bank: federal booked, Holiday on other days, left</span> : null} />
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
+    {subOpen ? <SubscribeDialog onClose={() => setSubOpen(false)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
   </section>;
 }
@@ -164,7 +167,7 @@ function Row({ p, you, bank, days, cls, hol, fed, worked, ooo, drag, setDrag, op
   const cells = [];
   // Days off this month (#209): PTO and Holiday working days, and federal holidays they didn't work.
   const inMonth = (d: string) => d >= isoDay(days[0]!) && d <= isoDay(days[days.length - 1]!);
-  const off = daysOff(ooo.flatMap(o => o.days.filter(x => inMonth(x.day)))).length + [...fed].filter(d => inMonth(d) && !worked.has(d)).length;
+  const off = offCount(ooo.flatMap(o => o.days.filter(x => inMonth(x.day)))) + [...fed].filter(d => inMonth(d) && !worked.has(d)).length;
   // A block sits over its days' cells, which keep their own shading: weekends and holidays inside it stay as they are.
   let under = 0;
   for (let i = 0; i < days.length; i++) {
@@ -200,6 +203,8 @@ function Row({ p, you, bank, days, cls, hol, fed, worked, ooo, drag, setDrag, op
 }
 
 const TYPE_CHOICES = DAY_TYPES.map(t => ({ v: t, label: TYPE_NAME[t] }));
+// Half-day PTO (#202): '' is the whole day.
+const HALF_CHOICES: { v: Half | ''; label: string }[] = [{ v: '', label: 'Full day' }, { v: 'am', label: 'Morning' }, { v: 'pm', label: 'Afternoon' }];
 // Quarter hours for OOO's from and to (#207): from 12:00 AM to 11:45 PM.
 const TIMES = Array.from({ length: 96 }, (_, i) => minTime(i * 15)).map(t => ({ v: t, l: fmtTime(t) }));
 
@@ -241,6 +246,9 @@ function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalP
   const row = (d: DaySpec, label: string) => <>
     <Segmented aria-label={`${label}, type`} attr="data-type" className="ooo-type" value={d.type} onPick={t => pick(d.day, t)} choices={TYPE_CHOICES} />
     {d.type === 'ooo' ? <Away d={d} label={label} set={setDay} usePto={() => pick(d.day, 'pto')} /> : null}
+    {/* A half an entry already has stays editable after an admin turns half days off. */}
+    {d.type === 'pto' && (data.half_days || d.half) ? <Segmented aria-label={`${label}, PTO for`} attr="data-half" className="ooo-half" value={d.half ?? ''}
+      onPick={h => setDay(h ? { day: d.day, type: 'pto', half: h } : { day: d.day, type: 'pto' })} choices={HALF_CHOICES} /> : null}
   </>;
   return <DialogShell open onClose={onClose} className="ooo-dlg" id="ooo-dlg" labelledBy="ooo-h" dismiss="form" dirty={dirty}>
     <h2 id="ooo-h">{title}</h2>
@@ -305,12 +313,12 @@ function Away({ d, label, set, usePto }: { d: DaySpec; label: string; set: (d: D
 /** The PTO balance check (#210): the projected balance on the first PTO day, accrual by then included, and what's
  * left after; short is a warning only, saving still works. The server works it out, as for the Time off tab. */
 function PtoNote({ person, days, entry }: { person: number; days: readonly DaySpec[]; entry: OooEntry | null }) {
-  const pto = days.filter(d => d.type === 'pto').map(d => d.day), k = `${person}:${pto.join()}`;
+  const pto = days.filter(d => d.type === 'pto').map(d => d.day), half = days.filter(d => d.half).map(d => d.day), k = `${person}:${pto.join()}:${half.join()}`;
   const [res, setRes] = useState<{ k: string; c: PtoCheck | null; name: string } | null>(null);
   useEffect(() => {
     if (!pto.length) return;
     let live = true;
-    checkPto(person, pto, entry?.id ?? null).then(r => { if (live) setRes({ k, c: r.check, name: r.name }) }).catch(() => { /* the check is advice only */ });
+    checkPto(person, pto, half, entry?.id ?? null).then(r => { if (live) setRes({ k, c: r.check, name: r.name }) }).catch(() => { /* the check is advice only */ });
     return () => { live = false };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- k stands for person and the PTO days
   }, [k]);

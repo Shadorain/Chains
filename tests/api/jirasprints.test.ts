@@ -72,6 +72,10 @@ describe("JiraSprintsTest", () => {
       const v = await ok("pat", "GET", `/api/velocity?team=${team}`);
       const priya = v.people.find((p: Json) => p.name === "Priya");
       expect(priya.sprints.map((s: Json) => s.completed_sp)).toEqual([8, 0]);
+      // With a Jira board the team's cadence makes no sprints of its own (DECISIONS 88).
+      const before = (await sprints()).length;
+      await ok("pat", "PUT", "/api/sprints/cadence", { team_id: team, weeks: 2, first: "2026-11-02", pattern: "Sprint {n}", first_n: 1, ahead: 3 });
+      expect((await sprints()).length).toBe(before);
       // Members see when it last synced, but not the PM's lists.
       const m = await ok("priya@example.mil", "GET", `/api/integrations/jira/sprints?team=${team}`);
       expect([m.ts, m.unmatched, m.can_sync]).toEqual([st.ts, [], false]);

@@ -12,7 +12,7 @@ import { logTeamChange } from "../changes";
 import { CFG } from "../config";
 import { tx } from "../db";
 import { display, personById } from "../people";
-import { capRow, MAX_DAYS, overlap, setCap, sprintById, sprintRec, type SprintRow } from "../sprints";
+import { capRow, MAX_DAYS, overlap, ownSprint, setCap, sprintById, sprintRec, type SprintRow } from "../sprints";
 import { err, type Reply } from "../routes";
 import { dayNum, isoDay } from "../../shared/dates";
 import { dumps, isDict, loads, lower, now, urlencode, BadValue, type Dict } from "../compat";
@@ -139,6 +139,8 @@ function apply(con: Database, team: number, board: string, list: JSprint[], by: 
       let id: number;
       if (hit.length) { // a sprint typed by hand for the same dates: link it, and let the PM accept any differences
         id = hit[0]!.id;
+        // A repeating sprint linked to Jira is Jira's now: a cadence change must not replace it.
+        ownSprint(con, hit[0]!, ts);
         con.query("UPDATE sprints SET ext_id=?, board_id=?, updated=?, rev=rev+1 WHERE id=?").run(j.id, board, ts, id);
         logTeamChange(con, by, "sprint", id, team, sprintRec(hit[0]!), sprintRec(sprintById(con, id)!), ts);
       } else {

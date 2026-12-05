@@ -4,13 +4,13 @@
 // an admin sets how many everyone gets a year, and a PM or admin gives one person a different number.
 import { useEffect, useState } from 'react';
 import { addDayOff, dropOverride, holidayYears, turnOff, wantYear, type YearHolidays } from '../state/holidays';
-import { calendar, setFloatDefault, setFloatOwn } from '../state/ooo';
+import { calendar, setBanking, setFloatDefault, setFloatOwn, type Banking } from '../state/ooo';
 import { toast } from '../state/store';
 import { people } from '../state/team';
 import { IconButton } from '../ui/controls';
 import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
-import { Checkbox, NumberField } from '../ui/fields';
+import { Checkbox, NumberField, Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { dayRange } from './Ooo';
 
@@ -83,6 +83,18 @@ const count = (v: string) => (/^\d+$/.test(v.trim()) && +v <= 50 ? +v : null);
 /** "1 floating holiday" / "2 floating holidays". */
 const floatN = (n: number) => `${n} floating ${n === 1 ? 'holiday' : 'holidays'}`;
 
+/** The Holiday banking rule (#222), as the admin picks it and as everyone reads it. */
+const BANKING_OPTS = [
+  { v: 'after', l: 'Bank full days, after they pass' },
+  { v: 'any', l: 'Bank any time' },
+  { v: 'off', l: "Don't bank" },
+] as const;
+const BANKING_HINT: Record<Banking, string> = {
+  after: 'A federal holiday someone worked goes back in their bank once the day has passed, if they had no time off that day.',
+  any: 'A federal holiday someone worked goes back in their bank; it can be marked worked at any time.',
+  off: "Federal holidays can't be marked worked: the bank is the floating holidays plus the federal days, taken on the day.",
+};
+
 /** The Holiday bank (#149, #208): the federal holidays plus floating holidays per year. Everyone's floating count (an
  * admin changes it) and, for the team the calendar shows, each person's, which their PM or an admin can set apart. */
 function Floating() {
@@ -95,6 +107,10 @@ function Floating() {
     {admin ? <div className="fl-set fl-all">Floating holidays per year
       <NumberField id="fl-default" min={0} max={50} value={String(def)} aria-label="Floating holidays per year for everyone"
         onCommit={v => { const n = count(v); if (n !== null && n !== def) run(setFloatDefault(n)) }} />for everyone</div> : null}
+    {admin && f ? <div className="fl-set fl-all">Worked federal holidays
+      <Select id="fl-banking" aria-label="Can a worked federal holiday go back in the bank?" value={f.banking} options={BANKING_OPTS}
+        onChange={v => { if (v !== f.banking) run(setBanking(v as Banking)) }} /></div> : null}
+    {f ? <p className="hint" id="fl-banking-hint">{BANKING_HINT[f.banking]}</p> : null}
     {set.length ? <ul className="pt-list" id="fl-people">{set.map(p => <li key={p.person_id} className="pt-row hol-row" data-person={p.person_id}>
       <span className="pt-who"><span className="pt-name">{p.name}</span><span className="pt-meta">{`${p.own ? floatN(p.floating) + ' a year, their own' : 'Same as everyone'} · ${p.used} of ${p.size} used in ${f!.year}`}</span></span>
       <span className="fl-set">

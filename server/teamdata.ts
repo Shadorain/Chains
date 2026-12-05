@@ -7,7 +7,8 @@ import type { Database } from "bun:sqlite";
 import { badDays, cleanDays, workingDays, type DaySpec } from "../shared/timeoff";
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
-import { defaultAllowance, setDefaultAllowance } from "./bank";
+import { banking, BANKINGS, defaultAllowance, setBanking, setDefaultAllowance } from "./bank";
+import { halfDays, setHalfDays } from "./modules";
 import { head, now, strip, type Dict } from "./compat";
 import { dateOrNull as day, err, type Reply } from "./routes";
 
@@ -23,7 +24,7 @@ export function exportTeamData(con: Database): Dict | null {
   const teams = all<Dict>("SELECT name, ext_id, grp AS \"group\", pm_grp AS pm_group, source FROM teams ORDER BY id");
   if (!people.length && !teams.length) return null;
   return {
-    format: FORMAT, teams, people, floating_default: defaultAllowance(con),
+    format: FORMAT, teams, people, floating_default: defaultAllowance(con), holiday_banking: banking(con), half_day_pto: halfDays(con),
     ooo: all<Dict>('SELECT p.login, o.start, o."end", o.note, o.kind, o.days FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id')
       .map(o => ({ ...o, days: o.days === null ? null : JSON.parse(o.days as string) as unknown })),
     holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
@@ -69,6 +70,11 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   // feature was off; the bank's default is 1 then, so only a number someone set (above 0) is taken from it.
   const fd = allowance(td.floating_default), bankFile = Array.isArray(td.holiday_worked);
   if (fd !== null && (bankFile || fd > 0) && setDefaultAllowance(con, me, fd, ts)) bump("floating", false);
+  // Holiday banking (#222): a file from before it has none, and the rule here stays.
+  const bk = BANKINGS.find(m => m === td.holiday_banking);
+  if (bk && setBanking(con, me, bk, ts)) bump("floating", false);
+  // Half-day PTO (#202): likewise; restored before the entries, which may have halves.
+  if (typeof td.half_day_pto === "boolean") setHalfDays(con, me, td.half_day_pto, ts);
   for (const t of list(td.teams)) {
     const name = text(t.name, 80);
     if (!name) { skipped++; continue }
@@ -201,7 +207,8 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
       bump("capacity", false);
     }
     // Keep anyway (#106) as the file has it: set, changed, or (none in the file) taken back.
-    const ack = typeof c.ack_ooo_days === "number" && Number.isInteger(c.ack_ooo_days) ? c.ack_ooo_days : null;
+    // Half days (#202) make it a multiple of 0.5.
+    const ack = typeof c.ack_ooo_days === "number" && Number.isInteger(c.ack_ooo_days * 2) ? c.ack_ooo_days : null;
     const had = (con.query("SELECT ack_ooo_days FROM capacity_ack WHERE sprint_id=? AND person_id=?").get(sid, pid) as { ack_ooo_days: number } | null)?.ack_ooo_days ?? null;
     if (ack !== had) {
       if (ack === null) con.query("DELETE FROM capacity_ack WHERE sprint_id=? AND person_id=?").run(sid, pid);

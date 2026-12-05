@@ -268,6 +268,13 @@ those semantics.
   month changes, and `overridesOf()` feeds the same `holidays()` and
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
+- **Calendar feed** (#205, decision 85; `server/feed.ts`, `surfaces/Subscribe.tsx`):
+  `feed_tokens` holds the SHA-256 of one random token per person (`hashOldTokens()` hashes any stored plain). `http.ts` answers
+  `GET /feed/<token>.ics` before the sign-in check; `feedFor()` finds the
+  owner and `ics()` writes their team's entries (runs of same-type whole days
+  as all-day events, each part-day OOO as a timed event converted from the
+  server's zone to UTC by `wallToUtc()`) and the team's holidays, folded at 75
+  octets. `/api/feed` is part of the Calendar module.
 - **Time off** (#210, decision 79; `shared/pto.ts`, `server/timeoff.ts`,
   `surfaces/TimeOff.tsx`, `state/timeoff.ts`): `ptoYear()` runs a person's
   year in day order (pay days from `payDays()` in `shared/dates.ts` add the
@@ -314,6 +321,20 @@ those semantics.
   `KINDS.capacity` (record id `sprint:person`). On the page,
   `state/sprints.ts` loads the list and the picked sprint's table whenever
   `people` loads, so it is live like OOO; `calTab` picks the Calendar tab.
+- **Repeating sprints** (#203, decision 83; `shared/cadence.ts`): one
+  `sprint_cadence` row per team; `slotsFor()` gives the running slot and the
+  next `ahead`. `fillCadence()` runs on `GET /api/sprints` and on
+  `PUT /api/sprints/cadence`, inserting missing slots (`cadence_start`) unless
+  `sprint_cadence_skip` holds them or another sprint shares a day, and calls
+  `copyPlanned()`. `PATCH`/`DELETE` on a made sprint, or an SP change in it
+  (`ownSprint()`), skip its slot; a changed cadence deletes unstarted made
+  sprints first and keeps every skip. Logged as `KINDS.cadence`.
+- **Suggested planned SP** (#204, decision 84; `shared/capacity.ts`):
+  `people.capacity_pct` (null = 100). `sprintTable()` rows add `days` and
+  `capacity_pct`; `GET /api/capacity` adds `sp_per_day` from `spPerDay()`
+  for editors (members get neither `capacity_pct` nor the rate). The page
+  computes `suggestSp()`/`suggestWhy()` per row and sends accepted ones
+  through `setSp()`.
 - **Capacity flags** (#106, decision 68): `capacityFlag()` in
   `server/sprints.ts` is the one rule: available = full SP (`base_sp`, else
   `planned_sp`) − days off (PTO and Holiday working days), never below 0; `open` when planned is
@@ -593,7 +614,14 @@ selectors) and rewrites every reference to it.
 - **Link tags** are off by default (`tagsOn`, *Link tags* or **T**,
   `planner.tags`). Off, only selected-chain links show tags; others keep the
   markup in `geo.lines[i].th` and `tgShow()` adds it on hover of `.lnh` or
-  `.tgh`. A link ending inside a collapsed row draws to that row without a tag.
+  `.tgh`.
+- **Collapsed rows hide their lines** (#240, decision 80): `mapLinks()` skips a
+  link with an end inside a collapsed objective, feature or top section (`!vis`:
+  `anc()` maps that end to the collapsed row) unless it's on the selected
+  item's chain (rank > 0), which draws to the collapsed row without a tag.
+  Skipped links are counted per row (`HidLinks`, out and in, with the other
+  ends' labels) and the row shows `.lhc`, a link icon and the count, whose
+  `data-tog` expands it. Gate lines, summary bars and placed markers stay.
 - **Dependency lines** are on by default (`linesOn`, *Dependency lines* or
   **L**, map only, `planner.lines`, `'0'` off). Off, `layoutMap()` skips
   (doesn't hide) every link `off()` rejects: all of them, except a selected
@@ -773,7 +801,13 @@ selectors) and rewrites every reference to it.
   dependency line (`.lnh` via `lineLink()` in `mapDrag.ts`, or its tag), a step
   header (`.ch[data-step]`), a plan or release in the sidebar, a release marker
   or list row, and empty map space. Deleting goes through a submenu, a second
-  deliberate step; plan actions open the plan first.
+  deliberate step; plan actions open the plan first. A map row's *Add ›* (#219)
+  adds a task, feature, objective, milestone or external above or below the
+  row: `addSpot()` in `model/addAt.ts` works out where (a group and an index
+  among `groupRows()`, re-pointing the `after` of placed milestones around it)
+  or why not, `addAt()` creates and places it in one `mutate()`, and the
+  highlighted option draws the row-drag drop line (`addLine()` in `mapDrag.ts`)
+  where `addPreview()` finds it on a copy of the plan.
 - **Re-rendering panels**: React updates the drawer, menus, summary, History,
   Releases and the Integrations cards in place, so focus, the caret, a value
   being typed, scroll and open `<details>` survive a re-render. Give list
@@ -829,6 +863,27 @@ selectors) and rewrites every reference to it.
 - CSV: downloads start with a BOM and prefix cells starting `= + - @` with
   `'`; import strips that quote. Import dates are M/D/Y unless the first part
   can't be a month (then D/M/Y); imported links that would loop are dropped.
+- Import's preview (#186, `model/importPick.ts`, `surfaces/ImportPick.tsx`):
+  `buildImport()` without `pick` builds every row and maps each row to its item
+  (`rowItem`) and the rows it waits on (`rowDeps`); `impTree()` lays that out in
+  plan order and `impResults()` says New / Updates / No change on a copy of the
+  plan. The ticks (row indexes, dialog state only) go back in as `pick`: every
+  row's item is still made so a picked row lands where it would, then only
+  picked items and the items above them are kept; the ones kept only to place
+  others are `ctx` and never updated, and links with one end unpicked are cut
+  (`cut`). With every row ticked the dialog passes no `pick`, so the import is
+  the same as before.
+- Placing imported rows (#239): `ImportSrc.place` says where a task with no
+  feature and a feature with no objective go: an item already in the plan
+  (`{id}`) or a group made up by name (`{name}`, `auto`); `Built.loose` says
+  whether any row needed it, so the dialog shows those choices only then.
+  `ImportSrc.under` holds the parents picked per row in the preview (a plan
+  item `{id, type}` or another row's item `{row}`), applied only when the type
+  fits. An imported item's parent may therefore be a plan id; `impTree()` puts
+  such items at the top. `impMatch()` also matches an objective or feature by
+  name anywhere in the plan when exactly one has it (live sync too), and
+  reports a name on several as `amb`; the dialog keeps the rows under such a
+  group unticked (`Pick a feature`) until a parent is picked for them.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
   `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
   (map Rows: `prio` or Breakdown), `planner.mapzoom`,
