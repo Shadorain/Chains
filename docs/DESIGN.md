@@ -64,7 +64,8 @@ them.
 | Links | `--FS` ink, `--SS` teal, `--FF` violet, `--SF` plum | link type colours; none is blue, so a line never reads as in-progress work |
 | Roles | `--plan`/`--planb` timeline bars, `--hover` hover tint, `--scrim` dialog backdrop, `--shade` shadow colour, `--logo` the mark's ground | |
 | Feature colours | `--pal-1` … `--pal-10` | `PAL` as CSS, for the legend and the custom-colour wheel |
-| Person colours | `--who-1` … `--who-9`, `--on-who-N`, `--who-x-N` | A person's OOO bars and dot in the Calendar, by person id (`whoColor`); feature palette hues without Slate, the same in both themes; the label white or dark text, whichever reaches 4.5:1; floating stripes mix away from the label |
+| Person colours | `--who-1` … `--who-9` | A person's dot in the Calendar, by person id (`whoColor`); feature palette hues without Slate, the same in both themes |
+| Time off types | `--tt-pto`, `--tt-hol`, `--tt-ooo`, `--on-tt`; `--tt-*-soft` and `--tt-*-ink` | PTO (blue) and Holiday (pink) day blocks with white labels, part-day OOO a dashed violet pill; the soft ground and ink for chips; the same in every calendar view |
 | Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar: Indigo grounds under Slate borders and text, taken from the dark steps because `.rail` is `color-scheme:dark` in both themes |
 | Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px, `--s7` 32px | padding, margin, gap |
@@ -159,9 +160,9 @@ a brown flood), an at-risk chip is solid on that tint instead of dashed
 `--pick` ground with accent text, the demo banner's text is yellow
 (`--demo-ink`), the sample note is a plain band (`--note`), and the rail turns
 neutral Slate 1 with a hairline edge instead of navy. Solid fills stay on step 9
-for the main action only. In the Calendar, OOO blocks take `--ooo` (Indigo 5)
-with an Indigo 9 border and floating holidays `--ooo-fl` (Grass 5), so they sit
-on the grid; weekends are Slate 5, and the balance's numbers are `--fl-num` ink.
+for the main action only. In the Calendar, time off types keep their colours in both themes (white
+labels reach 4.5:1 on each), the OOO pill's ground and holidays take a stronger
+step; weekends are Slate 5, and the balance's numbers are `--fl-num` ink.
 
 Menus, the legend, dialogs and side panels redefine `--bg`, `--pane` and
 `--chrome` to `--raised` and `--raised2`, so in dark mode they sit a step

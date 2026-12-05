@@ -2,15 +2,16 @@
 // lists load (on sign-in, on a demo switch, and when the team change counter moves, #135), so it is live the same
 // way; null without a sign-in. What each person may change comes from the server (`can_edit`), which enforces it.
 import { dayNum, isoDay, weekday } from '../../../shared/dates';
+import type { DaySpec, DayType } from '../../../shared/timeoff';
 import { api, ApiError } from './api';
 import { K, LS } from './prefs';
 import { cell } from './cell';
 import { toast } from './store';
 import { moduleOn, people } from './team';
 
-/** workdays: the server's count of working days in it (weekends and the team's holidays don't count). */
-export type OooKind = 'ooo' | 'floating';
-export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; kind: OooKind; rev: number; workdays: number }
+/** workdays: the server's count of working days in it (weekends and the team's holidays don't count); days: each of
+ * them with its type (#207). */
+export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; days: DaySpec[]; rev: number; workdays: number }
 /** Floating holidays (#149) in a year: allowance, used and left; own: the person's own allowance is set, not
  * everyone's; can_set: `me` may change it (their PM or an admin). */
 export interface FloatBalance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean; can_set: boolean }
@@ -97,7 +98,8 @@ async function change<T>(method: string, url: string, body: unknown, person: num
   await loadOoo();
   return r;
 }
-interface OooFields { start: string; end: string; note: string; kind: OooKind }
+/** days: each working day's type; type: the type of any it leaves out (all of them when there is no days). */
+interface OooFields { start: string; end: string; note: string; days: DaySpec[]; type: DayType }
 export const addOoo = (person_id: number, f: OooFields) => change<OooEntry>('POST', '/api/ooo', { person_id, ...f }, person_id);
 export const editOoo = (o: OooEntry, f: Partial<OooFields>) => change<OooEntry>('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
 export const deleteOoo = (o: OooEntry) => change<unknown>('DELETE', '/api/ooo/' + o.id, { rev: o.rev }, o.person_id);

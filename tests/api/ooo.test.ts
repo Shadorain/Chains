@@ -1,6 +1,7 @@
 // OooTest: the shared OOO calendar (#103) with demo sign-in's sample people: who sees and changes whose OOO, the
 // change log and revisions (#135), and the sample OOO.
 import { describe, expect, test } from "bun:test";
+import { holidays, isWorkday } from "../../shared/dates";
 import { ADA, demoServer, inOrder, MO, NIA, PAT, removeDir, request, SAM, startServer, stopServer, tempDir, type Json } from "./helpers";
 
 describe("OooTest", () => {
@@ -16,7 +17,9 @@ describe("OooTest", () => {
       dp = (await as(ADA, "GET", "/api/me")).team.id;
       const h = await as(MO, "GET", "/api/health");
       const r = await as(MO, "GET", `/api/ooo?from=${h.today}&to=${h.today}`);
-      expect([r.team_id, r.today, r.out_today]).toEqual([dp, h.today, 1]);
+      // Sam's sample starts today: out only when today is a working day (#207: a PTO or Holiday day today).
+      const out = isWorkday(h.today, holidays(+h.today.slice(0, 4)).map(x => x.date)) ? 1 : 0;
+      expect([r.team_id, r.today, r.out_today]).toEqual([dp, h.today, out]);
       expect(r.ooo.map((o: Json) => [o.person_id, o.start, o.note])).toEqual([[id[SAM], h.today, "Training"]]);
       // a row per member of the team; a member may edit only their own
       expect(r.people.map((p: Json) => [p.name, p.can_edit])).toEqual([["Ada Admin", false], ["Mo Member", true], ["Pat Manager", false], ["Sam Member", false]]);
@@ -50,12 +53,12 @@ describe("OooTest", () => {
       await as(ADA, "DELETE", `/api/ooo/${o.id}`, {});
       const h = await as(PAT, "GET", `/api/team/history?team=${dp}&limit=3`);
       expect(h.map((c: Json) => c.summary)).toEqual([
-        "Ada Admin removed Sam Member's OOO May 1, 2030 (Out sick)",
-        "Pat Manager changed Sam Member's OOO from May 1, 2030 (Sick) to May 1, 2030 (Out sick)",
-        "Pat Manager marked Sam Member out May 1, 2030 (Sick)",
+        "Ada Admin removed Sam Member's time off May 1, 2030 (Out sick)",
+        "Pat Manager changed Sam Member's time off from May 1, 2030 (Sick) to May 1, 2030 (Out sick)",
+        "Pat Manager marked Sam Member out May 1, 2030 (Sick): 1 PTO day",
       ]);
       const own = await as(PAT, "GET", `/api/team/history?team=${dp}&limit=10`);
-      expect(own.some((c: Json) => c.summary === "Mo Member marked themselves out Mar 4 to 8, 2030 (Vacation)")).toBe(true);
+      expect(own.some((c: Json) => c.summary === "Mo Member marked themselves out Mar 4 to 8, 2030 (Vacation): 5 PTO days")).toBe(true);
     },
 
     async test_5_people_only_see_their_own_team() {
@@ -84,7 +87,7 @@ describe("OooTest", () => {
       // "out today" counts the asker's own team, whichever team an admin is looking at: Sam (out today) is in Web now
       const day = (await as(ADA, "GET", "/api/health")).today;
       expect((await as(ADA, "GET", `/api/ooo?team=${web}&from=${day}&to=${day}`)).out_today).toBe(0);
-      expect((await as(SAM, "GET", `/api/ooo?from=${day}&to=${day}`)).out_today).toBe(1);
+      expect((await as(SAM, "GET", `/api/ooo?from=${day}&to=${day}`)).out_today).toBe(isWorkday(day, holidays(+day.slice(0, 4)).map(x => x.date)) ? 1 : 0);
     },
 
     async test_6_a_stale_rev_gets_409_with_the_current_record() {
@@ -103,6 +106,37 @@ describe("OooTest", () => {
       await bad({ start: "2030-07-01", end: "2030-07-01", note: 5 }, "note must be text");
       expect((await call(MO, "POST", "/api/ooo", { person_id: 9999, start: "2030-07-01", end: "2030-07-01" }))[0]).toBe(404);
       expect((await call(MO, "GET", "/api/ooo?from=2030-02-01&to=2030-01-01"))[0]).toBe(400);
+    },
+
+    async test_8_a_type_per_day() {
+      // Thu Jan 10 to Wed Jan 16, 2030: OOO for part of Thursday, Holiday on Wednesday, PTO on the rest; no weekend.
+      const ooo = { day: "2030-01-10", type: "ooo", from: "13:00", to: "15:30" };
+      const o = await as(MO, "POST", "/api/ooo", { start: "2030-01-10", end: "2030-01-16", note: "Family", days: [ooo, { day: "2030-01-16", type: "holiday" }] });
+      const types = (x: Json) => x.days.map((d: Json) => `${d.day.slice(8)} ${d.type}${d.from ? ` ${d.from}-${d.to}` : ""}`);
+      expect(types(o)).toEqual(["10 ooo 13:00-15:30", "11 pto", "14 pto", "15 pto", "16 holiday"]);
+      expect((await as(PAT, "GET", `/api/team/history?team=${dp}&limit=1`))[0].summary).toBe("Mo Member marked themselves out Jan 10 to 16, 2030 (Family): 3 PTO days, 1 Holiday, 2.5 h OOO");
+      // Moving it a week keeps each day's type; a longer end gives the new day the nearest day's type.
+      const m = await as(MO, "PATCH", `/api/ooo/${o.id}`, { start: "2030-01-17", end: "2030-01-23", rev: o.rev });
+      expect(types(m)).toEqual(["17 ooo 13:00-15:30", "18 pto", "22 pto", "23 holiday"]); // Jan 21 is MLK Day
+      const r = await as(MO, "PATCH", `/api/ooo/${o.id}`, { end: "2030-01-24", rev: m.rev });
+      expect(types(r).slice(-2)).toEqual(["23 holiday", "24 holiday"]);
+      const bad = async (days: Json[], msg: string) => expect(await call(MO, "PATCH", `/api/ooo/${o.id}`, { days, rev: r.rev })).toEqual([400, { error: msg }]);
+      await bad([{ day: "2030-01-19", type: "pto" }], "2030-01-19 isn't a working day of this entry");
+      await bad([{ day: "2030-01-17", type: "ooo", from: "15:00", to: "13:00" }], "OOO's from must be before its to");
+      await bad([{ day: "2030-01-17", type: "ooo", from: "13:10", to: "14:00" }], "OOO needs a from and a to time, HH:MM in 15-minute steps");
+      await bad([{ day: "2030-01-17", type: "ooo" }], "OOO needs a from and a to time, HH:MM in 15-minute steps");
+      await bad([{ day: "2030-01-17", type: "pto", from: "09:00", to: "12:00" }], "PTO is a whole day, with no times");
+      await bad([{ day: "2030-01-17", type: "sick" }], 'type must be "ooo", "pto" or "holiday"');
+      await bad([ooo, ooo].map(d => ({ ...d, day: "2030-01-17" })), "2030-01-17 is listed twice");
+      // Only whole days off reduce capacity: part-day OOO doesn't (1 working day = 1 SP).
+      const s = await as(PAT, "POST", "/api/sprints", { team_id: dp, name: "Types sprint", start: "2030-01-14", end: "2030-01-25" });
+      await as(PAT, "PATCH", `/api/capacity/${s.id}/${id[MO]}`, { planned_sp: 10 });
+      const row = async () => (await as(PAT, "GET", `/api/capacity?sprint=${s.id}`)).rows.find((x: Json) => x.person_id === id[MO]);
+      expect([(await row()).ooo_days, (await row()).available_sp]).toEqual([4, 6]); // Fri 18, Tue 22, Wed 23, Thu 24
+      const all = await as(MO, "PATCH", `/api/ooo/${o.id}`, { days: [], type: "pto", rev: r.rev });
+      expect([all.capacity.map((c: Json) => [c.from, c.to]), (await row()).ooo_days]).toEqual([[[6, 5]], 5]);
+      await as(MO, "DELETE", `/api/ooo/${o.id}`, {});
+      await as(PAT, "DELETE", `/api/sprints/${s.id}`, {});
     },
   }, test);
 

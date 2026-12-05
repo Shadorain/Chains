@@ -1,15 +1,16 @@
 // Floating holidays (#149): a number of days off each person gets per calendar year, use it or lose it. An admin sets
 // everyone's allowance (stored in team_settings; 0, the default, keeps the feature hidden) and a team's PM or an admin
-// may give one person a different number (people.floating_allowance; null means the default). A day is marked as an OOO
-// entry of kind "floating"; only its working days count (weekends and the team's holidays never do), counted in the
-// year they fall in, and the server refuses an entry that would use more than is left. The balance starts again on
+// may give one person a different number (people.floating_allowance; null means the default). Each Holiday-type day of
+// a time off entry (#207) uses one, counted in the year it falls in; while the feature is on, the server refuses an
+// entry that would use more than is left. The balance starts again on
 // 1 January: nothing carries over. Shared team data (#135): changes are logged and live.
 import type { Database } from "bun:sqlite";
-import { today, workdays } from "../shared/dates";
+import { today } from "../shared/dates";
+import type { DaySpec } from "../shared/timeoff";
 import { can, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
-import { teamHolidays } from "./holidays";
+import { daysOf, type OooRow } from "./ooo";
 import { display, personById } from "./people";
 import { now, type Dict } from "./compat";
 import { err, type Reply } from "./routes";
@@ -23,7 +24,7 @@ CREATE TABLE IF NOT EXISTS team_settings(key TEXT PRIMARY KEY, value TEXT NOT NU
 const MAX = 50;
 const DEFAULT_KEY = "floating_default";
 
-const days = (n: number) => `${n} floating ${n === 1 ? "holiday" : "holidays"}`;
+const nDays = (n: number) => `${n} floating ${n === 1 ? "holiday" : "holidays"}`;
 
 /** The allowance everyone gets per year, unless their own is set; 0 when no admin has set one. */
 export function defaultAllowance(con: Database): number {
@@ -45,12 +46,12 @@ export const floatingOn = (con: Database) => defaultAllowance(con) > 0 || !!con.
 
 const allowanceOf = (con: Database, p: Person) => p.floating_allowance ?? defaultAllowance(con);
 
-/** Floating days `person` has used in `year`: the working days of their floating entries that fall in it, leaving out
- * the entry `skip` (one being changed). */
+/** Floating days `person` has used in `year`: their Holiday days in it, leaving out the entry `skip` (one being
+ * changed). */
 function usedIn(con: Database, person: number, year: number, skip = 0): number {
-  const a = `${year}-01-01`, z = `${year}-12-31`, hol = teamHolidays(con, a, z);
-  const list = con.query(`SELECT start, "end" FROM ooo WHERE person_id=? AND kind='floating' AND start<=? AND "end">=? AND id!=?`).all(person, z, a, skip) as { start: string; end: string }[];
-  return list.reduce((n, o) => n + workdays(o.start < a ? a : o.start, o.end > z ? z : o.end, hol), 0);
+  const a = `${year}-01-01`, z = `${year}-12-31`;
+  const list = con.query(`SELECT * FROM ooo WHERE person_id=? AND start<=? AND "end">=? AND id!=?`).all(person, z, a, skip) as OooRow[];
+  return list.reduce((n, o) => n + daysOf(con, o).filter(d => d.type === "holiday" && d.day >= a && d.day <= z).length, 0);
 }
 
 interface Balance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean }
@@ -61,16 +62,16 @@ export function balance(con: Database, p: Person, year: number): Balance {
   return { person_id: p.id, name: display(p), allowance, used, left: Math.max(0, allowance - used), own: p.floating_allowance !== null };
 }
 
-/** 400 when marking `start`–`end` as floating would use more than `p` has left in a year it touches. `skip`: the entry
- * being changed, whose days are given back first. */
-export function overAllowance(con: Database, p: Person, start: string, end: string, skip: number): Reply | null {
-  const hol = teamHolidays(con, start, end), allowance = allowanceOf(con, p);
-  for (let y = +start.slice(0, 4); y <= +end.slice(0, 4); y++) {
-    const a = `${y}-01-01`, z = `${y}-12-31`, need = workdays(start < a ? a : start, end > z ? z : end, hol);
-    if (!need) continue;
+/** 400 when the Holiday days among `days` would use more floating holidays than `p` has left in a year they touch, while
+ * the feature is on. `skip`: the entry being changed, whose days are given back first. */
+export function overAllowance(con: Database, p: Person, days: readonly DaySpec[], skip: number): Reply | null {
+  if (!floatingOn(con)) return null;
+  const allowance = allowanceOf(con, p), years = new Map<number, number>();
+  for (const d of days) if (d.type === "holiday") years.set(+d.day.slice(0, 4), (years.get(+d.day.slice(0, 4)) ?? 0) + 1);
+  for (const [y, need] of years) {
     if (allowance === 0) return err(400, `${display(p)} has no floating holidays in ${y}`);
     const left = Math.max(0, allowance - usedIn(con, p.id, y, skip));
-    if (need > left) return err(400, `That would use ${days(need)} in ${y}, but ${display(p)} has ${left} of ${allowance} left`);
+    if (need > left) return err(400, `That would use ${nDays(need)} in ${y}, but ${display(p)} has ${left} of ${allowance} left`);
   }
   return null;
 }

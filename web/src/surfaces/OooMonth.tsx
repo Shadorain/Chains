@@ -1,13 +1,13 @@
 // The OOO tab's Month view (#191, decision 65): weeks as rows from Sunday to Saturday like Google Calendar's month,
-// the days of the months either side in grey. Each OOO entry is a bar in its person's colour across its days, labelled
-// "first name · note", continuing on the next week's row with square ends; bars stack in lanes, longer and earlier on
+// the days of the months either side in grey. Each entry is a bar across its days coloured by type day by day (#207:
+// PTO and Holiday solid, part-day OOO a dashed chip with its time), with the person's dot and first name and the note, continuing on the next week's row with square ends; bars stack in lanes, longer and earlier on
 // top, and a day with more than fit shows "+N more", listing everyone out that day. The people panel gives each
-// person's colour and working days out this month, and hides or shows their bars; holidays and floating holidays can
-// be turned off. Editing is the Team view's: click or Enter opens a bar, right-click its menu, dragging across days
+// person's colour and days off this month, and hides or shows their bars; holidays and each type can be turned off. Editing is the Team view's: click or Enter opens a bar, right-click its menu, dragging across days
 // adds OOO, and dragging a bar or its ends moves or resizes it (oooDrag.ts). Fed by the same `calendar` data.
 import * as PO from '@radix-ui/react-popover';
 import { Fragment, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
-import { dayNum, holidayDates, holidays, isoDay, weekday, workdays } from '../../../shared/dates';
+import { dayNum, holidays, isoDay, weekday } from '../../../shared/dates';
+import { DAY_TYPES, daysOff, type DayType } from '../../../shared/timeoff';
 import { DOW, MON, pl } from '../model/core';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { monthWeeks, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
@@ -16,12 +16,10 @@ import { CheckRow } from '../ui/controls';
 import { inFlow, usePopClass } from '../ui/menus';
 import { addMonth, dayRange, type Form } from './Ooo';
 import { dayAtCells, oooDrag, pressBlock, withDrag } from './oooDrag';
+import { daysLabel, TYPE_NAME, TypeSegs } from './oooTypes';
 
 /** A person's colour, the same wherever the Calendar shows them: a --who-N token by id. */
-const whoN = (id: number) => (id - 1) % 9 + 1;
-export const whoColor = (id: number) => `var(--who-${whoN(id)})`;
-/** A bar's colour, label colour and the stripes' mix, as custom properties. */
-const whoVars = (id: number) => ({ '--who': whoColor(id), '--on-who': `var(--on-who-${whoN(id)})`, '--who-x': `var(--who-x-${whoN(id)})` });
+export const whoColor = (id: number) => `var(--who-${(id - 1) % 9 + 1})`;
 /** Bar lanes shown in a week before the rest count as "+N more". */
 const LANES = 3;
 const SUN_FIRST = [6, 0, 1, 2, 3, 4, 5];
@@ -29,6 +27,7 @@ const monthDayAt = dayAtCells(() => [...document.querySelectorAll<HTMLElement>('
 const firstName = (p: CalPerson) => p.name.split(' ')[0] || p.name;
 const json = <T,>(k: string, d: T): T => { try { return (JSON.parse(LS.get(k) ?? 'null') as T | null) ?? d } catch { return d } };
 
+type Show = Record<'hol' | DayType, boolean>;
 type Drag = { person: number; a: string; b: string } | null;
 interface Seg { o: OooEntry; s: number; e: number; lane: number }
 
@@ -36,24 +35,26 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
   data: CalData; month: string; meId: number; adder: number | null; drag: Drag; setDrag: (d: Drag) => void; open: (f: Form) => void;
 }) {
   const [hidden, setHidden] = useState<number[]>(() => json(K.oooHide(meId), []));
-  const [show, setShow] = useState<{ hol: boolean; fl: boolean }>(() => ({ hol: true, fl: true, ...json(K.oooShow(meId), {}) }));
+  const [show, setShow] = useState<Show>(() => ({ hol: true, pto: true, holiday: true, ooo: true, ...json(K.oooShow(meId), {}) }));
   const pv = oooDrag.use(), ov = overridesOf(holidayYears.use());
   const [from, to] = monthWeeks(month), lo = dayNum(from)!, hi = dayNum(to)!, m1 = month + '-01';
   const mEnd = isoDay(dayNum(addMonth(month, 1) + '-01')! - 1), popCls = usePopClass('menu om-pop');
   const hol = new Map([...new Set([from.slice(0, 4), to.slice(0, 4)])].flatMap(y => holidays(+y, ov)).map(h => [h.date, h.name]));
   const byId = new Map(data.people.map(p => [p.id, p]));
   const hide = (ids: number[]) => { setHidden(ids); LS.set(K.oooHide(meId), JSON.stringify(ids)) };
-  const setShown = (s: { hol: boolean; fl: boolean }) => { setShow(s); LS.set(K.oooShow(meId), JSON.stringify(s)) };
+  const setShown = (s: Show) => { setShow(s); LS.set(K.oooShow(meId), JSON.stringify(s)) };
   // A bar being dragged is drawn at its new days, even after the drag turned the month; one that would overlap
   // stays put (the Team view's rule).
-  const shown = withDrag(data.ooo, pv).filter(o => byId.has(o.person_id) && !hidden.includes(o.person_id) && (show.fl || o.kind !== 'floating'));
+  // Types turned off in the panel leave their days out; an entry with none left isn't drawn.
+  const shown = withDrag(data.ooo, pv).filter(o => byId.has(o.person_id) && !hidden.includes(o.person_id))
+    .map(o => ({ ...o, days: o.days.filter(d => show[d.type]) })).filter(o => o.days.length);
   const [da, db] = drag && drag.person === adder ? (drag.a < drag.b ? [drag.a, drag.b] : [drag.b, drag.a]) : ['', ''];
   const outOn = (d: string) => shown.filter(o => o.start <= d && o.end >= d);
   const weeks: number[] = [];
   for (let w = lo; w <= hi; w += 7) weeks.push(w);
-  const monthHol = holidayDates(m1, mEnd, ov);
-  const daysOut = (pid: number) => data.ooo.filter(o => o.person_id === pid && o.start <= mEnd && o.end >= m1)
-    .reduce((n, o) => n + workdays(o.start < m1 ? m1 : o.start, o.end > mEnd ? mEnd : o.end, monthHol), 0);
+  // Days off: PTO and Holiday working days in the month; part-day OOO isn't one (#207).
+  const daysOut = (pid: number) => data.ooo.filter(o => o.person_id === pid)
+    .reduce((n, o) => n + daysOff(o.days).filter(d => d.day >= m1 && d.day <= mEnd).length, 0);
 
   return <div className={'om' + (drag ? ' adding' : '')}>
     <div className="om-cal" id="ooo-month" role="group" aria-label={`Out of office, ${MON[+month.slice(5) - 1]} ${month.slice(0, 4)}, by week`}>
@@ -61,11 +62,11 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
       {weeks.map(week)}
     </div>
     <aside className="om-side" aria-label="People and what to show">
-      <h4 className="om-h">People</h4>
+      <h4 className="om-h">People · days off</h4>
       <ul className="om-people" id="om-people">{data.people.map(p => {
         const off = hidden.includes(p.id), n = daysOut(p.id);
         return <li key={p.id}><button className={'om-p' + (off ? ' off' : '')} data-person={p.id} aria-pressed={!off}
-          aria-label={`${p.name}${p.id === meId ? ' (you)' : ''}, ${pl(n, 'working day')} out this month, ${off ? 'hidden' : 'shown'}`}
+          aria-label={`${p.name}${p.id === meId ? ' (you)' : ''}, ${pl(n, 'day')} off this month, ${off ? 'hidden' : 'shown'}`}
           onClick={() => hide(off ? hidden.filter(x => x !== p.id) : [...hidden, p.id])}>
           <span className="who-dot" style={{ background: whoColor(p.id) }}></span>
           <span className="om-pn">{p.name}{p.id === meId ? <span className="ooo-you"> (you)</span> : null}</span>
@@ -75,7 +76,7 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
       <h4 className="om-h">Show</h4>
       <div className="om-shows">
         <CheckRow cls="om-show" id="om-hol" checked={show.hol} onChange={v => setShown({ ...show, hol: v })} inner={<><span className="om-sw hol"></span>Holidays</>} />
-        <CheckRow cls="om-show" id="om-fl" checked={show.fl} onChange={v => setShown({ ...show, fl: v })} inner={<><span className="om-sw fl"></span>Floating holidays</>} />
+        {DAY_TYPES.map(t => <CheckRow key={t} cls="om-show" id={'om-' + t} checked={show[t]} onChange={v => setShown({ ...show, [t]: v })} inner={<><i className={'tt-sw ' + t}></i>{t === 'ooo' ? 'OOO (part day)' : TYPE_NAME[t]}</>} />)}
       </div>
     </aside>
   </div>;
@@ -102,8 +103,8 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
     const d = isoDay(n), name = show.hol ? hol.get(d) : undefined, inMonth = d.startsWith(month), first = d.endsWith('-01');
     const cls = ['om-day', !inMonth && 'out', weekday(n) > 4 && 'wk', name && 'hol', d === data.today && 'tdy', d >= da && d <= db && 'drag'].filter(Boolean).join(' ');
     const out = outOn(d);
-    const lbl = `${DOW[weekday(n)]}, ${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}${d === data.today ? ', today' : ''}${name ? ', ' + name : ''}${out.length ? `, ${out.length} out` : ''}${adder !== null ? '. Enter adds OOO' : ''}`;
-    // Mouse only, as in the Team view: on touch the page scrolls, and Add OOO is the way in.
+    const lbl = `${DOW[weekday(n)]}, ${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}${d === data.today ? ', today' : ''}${name ? ', ' + name : ''}${out.length ? `, ${out.length} out` : ''}${adder !== null ? '. Enter adds time off' : ''}`;
+    // Mouse only, as in the Team view: on touch the page scrolls, and Add time off is the way in.
     const down = (e: RPointerEvent) => { if (adder !== null && e.button === 0 && e.pointerType === 'mouse') { e.preventDefault(); setDrag({ person: adder, a: d, b: d }) } };
     return <Fragment key={d}>
       <div className={cls} data-date={d} style={{ gridColumn: col }} role="button" tabIndex={0} aria-label={lbl}
@@ -132,16 +133,16 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
 
   function bar(seg: Seg, w: number) {
     const { o } = seg, p = byId.get(o.person_id)!, real = data.ooo.find(x => x.id === o.id) ?? pv!.o;
-    const fh = o.kind === 'floating', note = o.note || (fh ? 'Floating' : 'OOO');
-    const what = fh ? 'Floating holiday' + (o.note ? ` (${o.note})` : '') : o.note || 'Out of office';
-    const lbl = `${p.name}, ${what}, ${dayRange(o.start, o.end)}, ${pl(o.workdays, 'working day')}`;
+    const lbl = `${p.name}: ${o.note ? o.note + ', ' : ''}${dayRange(o.start, o.end)}. ${daysLabel(o.days)}`;
     const cl = dayNum(o.start)! < w, cr = dayNum(o.end)! > w + 6;
-    const cls = 'om-bar' + (fh ? ' fl' : '') + (cl ? ' cl' : '') + (cr ? ' cr' : '') + (pv?.id === o.id ? (pv.bad ? ' dragging bad' : ' dragging') : '');
-    const style = { gridColumn: `${seg.s - w + 1} / ${seg.e - w + 2}`, gridRow: seg.lane + 2, ...whoVars(p.id) } as CSSProperties;
-    const txt = <><span className="om-nm">{firstName(p)}</span><span className="om-note">{' · ' + note}</span></>;
-    if (!p.can_edit) return <span key={o.id} className={cls + ' ro'} style={style} data-ooo={o.id} data-kind={o.kind} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>;
+    const cls = 'om-bar' + (cl ? ' cl' : '') + (cr ? ' cr' : '') + (pv?.id === o.id ? (pv.bad ? ' dragging bad' : ' dragging') : '');
+    // Coloured by type, day by day (#207); the person is the dot in their colour and their first name.
+    const style = { gridColumn: `${seg.s - w + 1} / ${seg.e - w + 2}`, gridRow: seg.lane + 2, gridTemplateColumns: `repeat(${seg.e - seg.s + 1}, 1fr)` } as CSSProperties;
+    const lead = <><span className="who-dot" style={{ background: whoColor(p.id) }}></span><span className="om-nm">{firstName(p)}</span></>;
+    const txt = <TypeSegs days={o.days} lo={seg.s} hi={seg.e} label={o.note} time lead={lead} />;
+    if (!p.can_edit) return <span key={o.id} className={cls + ' ro'} style={style} data-ooo={o.id} role="img" tabIndex={0} aria-label={lbl}>{txt}</span>;
     const whose = p.id === meId ? 'your' : `${p.name}'s`;
-    return <button key={o.id} className={cls + ' mv'} style={style} data-ooo={o.id} data-kind={o.kind} aria-label={lbl + '. Change or delete'}
+    return <button key={o.id} className={cls + ' mv'} style={style} data-ooo={o.id} aria-label={lbl + '. Change or delete'}
       onPointerDown={e => pressBlock(e, real, whose, monthDayAt)} onClick={() => open({ person: p.id, start: real.start, end: real.end, entry: real })}>
       {cl ? null : <span className="ooo-h l" data-edge="start" aria-hidden="true"></span>}{txt}{cr ? null : <span className="ooo-h r" data-edge="end" aria-hidden="true"></span>}
     </button>;

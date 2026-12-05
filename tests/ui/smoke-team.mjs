@@ -4,7 +4,7 @@
 //   cd tests/ui && npm ci --ignore-scripts && node smoke-team.mjs
 // Server: as smoke.mjs (bun run server/main.ts after building web/dist, or PLANNER_SERVER_CMD).
 import {JSDOM} from 'jsdom';
-import {startServer, fields, instrument, settle, saved} from './lib.mjs';
+import {startServer, fields, instrument, settle, saved, until} from './lib.mjs';
 
 let server, origin;
 const MO = 'mo@demo.example', PAT = 'pat@demo.example', SAM = 'sam@demo.example', NIA = 'new@demo.example';
@@ -50,8 +50,10 @@ async function page(who, html) {
   // The page checks for others' changes on a timer and at once when it becomes visible again.
   const refresh = async () => {d.dispatchEvent(new w.Event('visibilitychange')); await settle()};
   const row = id => $(`#ooo-grid tr[data-person="${id}"]`);
-  const block = (id, text) => [...(row(id)?.querySelectorAll('.ooo-b') ?? [])].find(b => b.textContent === text);
-  return {w, d, $, $$, ptr, typeTo, commit, pick, refresh, row, block, close: () => w.close()};
+  // A block by its note (#207: on its first whole-day piece), or the one starting on a day.
+  const block = (id, text) => [...(row(id)?.querySelectorAll('.ooo-b') ?? [])].find(b => b.querySelector('.tt-l')?.textContent === '· ' + text);
+  const blockOn = (id, day) => row(id)?.querySelector(`td[data-date="${day}"] .ooo-b`);
+  return {w, d, $, $$, ptr, typeTo, commit, pick, refresh, row, block, blockOn, close: () => w.close()};
 }
 
 try {
@@ -85,9 +87,12 @@ try {
   // the Calendar button (#103)
   const kids = [...$('.rail-ft').children], cal = $('#cal-btn');
   ok(cal && kids.indexOf(cal) + 1 === kids.findIndex(k => k.contains($('#acct-btn'))), 'the Calendar button sits directly above your name');
-  ok(cal.getAttribute('aria-label') === 'Calendar, 1 out today', 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
+  // Sam's sample Training starts today; on a weekend or holiday it has no working day today, so nobody is out.
+  const workToday = new Date(today + 'T00:00:00Z').getUTCDay() % 6 !== 0 && !(await api(MO, 'GET', 'holidays?year=' + today.slice(0, 4))).holidays.some(h => h.date === today);
+  const outN = workToday ? 1 : 0;
+  ok(cal.getAttribute('aria-label') === `Calendar, ${outN} out today`, 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
   cal.focus(); await settle();
-  ok($('.tip')?.textContent === '1 out today', 'its tooltip says "1 out today"');
+  ok($('.tip')?.textContent === `${outN} out today`, `its tooltip says "${outN} out today"`);
   cal.blur(); cal.click(); await settle();
   ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
   ok($('#cal-tab-ooo').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the OOO tab shows this month');
@@ -110,7 +115,7 @@ try {
 
   // adding with the form
   $('#ooo-add').click(); await settle();
-  ok($('#ooo-dlg') && !$('#ooo-who'), 'Add OOO opens a form; a member adds only their own');
+  ok($('#ooo-dlg') && $('#ooo-h').textContent === 'Add time off' && $('#ooo-add').textContent === 'Add time off' && !$('#ooo-who'), 'Add time off opens a form; a member adds only their own');
   // pop-ups opened from a dialog sit over it (#160): the date picker takes the dialog's layer, a picked day fills the
   // field and leaves the dialog open, and Esc closes the picker before the dialog
   const calBtn = () => $('#ooo-start').parentElement.querySelector('.datef-b[aria-label^="Choose date"]');
@@ -135,10 +140,10 @@ try {
   A.commit($('#ooo-start'), mon); A.commit($('#ooo-end'), wed); A.typeTo($('#ooo-note'), 'Vacation'); await settle();
   await clickBackdrop();
   ok($('#ooo-dlg.nudge') && $('.dlg-nudge')?.textContent === 'You have unsaved changes: Save or Cancel' && $('#ooo-note').value === 'Vacation', 'a click on the backdrop keeps a changed form open and says why');
-  ok($('#ooo-days').textContent.startsWith('3 working days'), 'the form counts working days: ' + $('#ooo-days').textContent);
+  ok($('#ooo-uses').textContent === 'This uses 3 PTO days' && $$('#ooo-daylist li').length === 3 && $('#ooo-setall [data-type=pto][aria-pressed=true]'), 'the form lists each day, PTO by default, and counts them: ' + $('#ooo-uses').textContent);
   $('#ooo-save').click(); await settle();
   const vac = A.block(ids[MO], 'Vacation');
-  ok(!$('#ooo-dlg') && vac && vac.closest('td').colSpan === 3, 'saving adds a block over the days');
+  ok(!$('#ooo-dlg') && vac && vac.style.getPropertyValue('--span') === '3' && vac.querySelector('.tt-seg.pto .tt-tag')?.textContent === 'PTO', 'saving adds a PTO block over the days');
 
   // adding by dragging
   const fri = days[days.indexOf(mon) + 4], thu = days[days.indexOf(mon) + 3], cell = x => A.row(ids[MO]).querySelector(`td[data-date="${x}"]`);
@@ -152,7 +157,7 @@ try {
 
   // editing and deleting
   A.block(ids[MO], 'Training').click(); await settle();
-  ok($('#ooo-h').textContent === 'Change Mo Member\'s OOO' && $('#ooo-del'), 'a click on my block opens it to change or delete');
+  ok($('#ooo-h').textContent === 'Change Mo Member\'s time off' && $('#ooo-del'), 'a click on my block opens it to change or delete');
   A.typeTo($('#ooo-note'), 'Course'); $('#ooo-save').click(); await settle();
   ok(A.block(ids[MO], 'Course') && !A.block(ids[MO], 'Training'), 'changing the note saves');
   A.block(ids[MO], 'Course').click(); await settle(); $('#ooo-del').click(); await settle();
@@ -171,13 +176,16 @@ try {
     ok($('#ooo-hint')?.textContent.endsWith('· 3 working days') && A.block(ids[MO], 'Vacation').closest('td').previousElementSibling?.dataset.date === at(1), 'while dragging, the block follows and a hint shows its days: ' + $('#ooo-hint')?.textContent);
     A.ptr(A.block(ids[MO], 'Vacation'), 'pointerup', {clientX: x(at(2))}); A.block(ids[MO], 'Vacation').click(); await settle();
     let v = await mine();
-    ok(v.start === at(2) && v.end === at(4) && !$('#ooo-dlg') && /^Moved your OOO to /.test($('#toast').textContent), 'letting go moves it two days, keeping its length, without opening the form');
+    ok(v.start === at(2) && v.end === at(4) && !$('#ooo-dlg') && /^Moved your time off to /.test($('#toast').textContent), 'letting go moves it two days, keeping its length, without opening the form');
+    // Its last day is a Holiday and the middle one part-day OOO, so Undo has types to put back.
+    await api(MO, 'PATCH', 'ooo/' + v.id, {rev: v.rev, days: [{day: at(2), type: 'pto'}, {day: at(3), type: 'ooo', from: '09:00', to: '10:00'}, {day: at(4), type: 'holiday'}]}); await A.refresh();
     await drag(A.block(ids[MO], 'Vacation').querySelector('.ooo-h.r'), at(4), at(3));
     v = await mine();
     ok(v.start === at(2) && v.end === at(3), 'dragging its right end shortens it by a day');
     $('#toast-act').click(); await settle();
     v = await mine();
-    ok(v.end === at(4), 'Undo in the toast puts the last day back');
+    ok(v.end === at(4) && v.days.map(d => d.type).join() === 'pto,ooo,holiday' && v.days[1].from === '09:00', 'Undo in the toast puts the last day back with every day\'s type: ' + v.days.map(d => d.type).join());
+    await api(MO, 'PATCH', 'ooo/' + v.id, {rev: v.rev, type: 'pto'}); await A.refresh(); v = await mine();
     const gap = await api(MO, 'POST', 'ooo', {start: at(7), end: at(7), note: 'Gap'}); await A.refresh();
     await drag(A.block(ids[MO], 'Vacation'), at(2), at(6), false);
     ok($('#ooo-hint.bad')?.textContent.startsWith('Overlaps') && A.block(ids[MO], 'Vacation').classList.contains('bad'), 'over another block of mine the hint turns red: ' + $('#ooo-hint')?.textContent);
@@ -206,7 +214,7 @@ try {
     await api(MO, 'DELETE', 'ooo/' + gap.id, {}); await A.refresh()}
 
   // the Month view (#191)
-  {const at = k => days[days.indexOf(mon) + k], box = d => $(`#ooo-month .om-day[data-date="${d}"]`), bar = t => $$('#ooo-month [data-ooo]').find(b => b.textContent === t);
+  {const at = k => days[days.indexOf(mon) + k], box = d => $(`#ooo-month .om-day[data-date="${d}"]`), bar = t => $$('#ooo-month [data-ooo]').find(b => `${b.querySelector('.om-nm')?.textContent} ${b.querySelector('.tt-l')?.textContent}` === t);
     const pt = d => {const i = $$('#ooo-month .om-day').indexOf(box(d)); return {clientX: 100 + (i % 7) * 30 + 15, clientY: 100 + Math.floor(i / 7) * 50 + 25}};
     $('#cal-view [data-view=month]').click(); await settle();
     ok($('#ooo-month') && !$('#ooo-grid') && bar('Mo · Vacation'), 'Month shows weeks with a bar for an existing entry');
@@ -226,7 +234,7 @@ try {
     let w = await ws();
     ok(w.start === at(10) && w.end === at(11), 'and letting go moves it a day, as in Team');
     A.ptr(bar('Mo · Workshop'), 'pointerdown', {clientX: 1, clientY: 1}); A.ptr(bar('Mo · Workshop'), 'pointerup'); bar('Mo · Workshop').click(); await settle();
-    ok($('#ooo-h')?.textContent === 'Change Mo Member\'s OOO', 'a click on a bar opens it');
+    ok($('#ooo-h')?.textContent === 'Change Mo Member\'s time off', 'a click on a bar opens it');
     $('#ooo-cancel').click(); await settle();
     $(`#om-people [data-person="${ids[MO]}"]`).click(); await settle();
     ok(!$$('#ooo-month [data-ooo]').some(b => b.textContent.startsWith('Mo ·')) && $(`#om-people [data-person="${ids[MO]}"]`).getAttribute('aria-pressed') === 'false', 'hiding a person hides their bars');
@@ -239,37 +247,66 @@ try {
     $('#cal-view [data-view=team]').click(); await settle();
     ok($('#ooo-grid'), 'Team is back')}
 
-  // marking a floating holiday (#149), with the form and with a right-click
+  // marking a Holiday day, a floating holiday (#149, #207), with the form and with a right-click
   const year = days[0].slice(0, 4), fday = days[days.indexOf(mon) + 9];
   $('#ooo-add').click(); await settle();
-  A.commit($('#ooo-start'), fday); A.commit($('#ooo-end'), fday); await A.pick($('#ooo-kind'), 'floating');
-  ok($('#ooo-fl-left')?.textContent === `Mo Member has 2 of 2 floating holidays left in ${year}. Unused days don't carry over.`, 'choosing Floating holiday says how many are left: ' + $('#ooo-fl-left')?.textContent);
+  A.commit($('#ooo-start'), fday); A.commit($('#ooo-end'), fday); await settle();
+  ok($('#ooo-one [data-type=pto][aria-pressed=true]') && !$('#ooo-daylist') && !$('#ooo-setall'), 'one day shows just its type, PTO to start with');
+  $('#ooo-one [data-type=holiday]').click(); await settle();
+  ok($('#ooo-fl-left')?.textContent === `Mo Member has 2 of 2 floating holidays left in ${year}. This uses 1.`, 'choosing Holiday says how many are left: ' + $('#ooo-fl-left')?.textContent);
   $('#ooo-save').click(); await settle();
-  const fl = A.block(ids[MO], 'Floating');
-  ok(fl && fl.dataset.kind === 'floating' && fl.classList.contains('fl') && fl.querySelector('svg') && /: Floating holiday, /.test(fl.getAttribute('aria-label')), 'a floating holiday shows with its own mark and says so');
+  const fl = A.blockOn(ids[MO], fday);
+  ok(fl?.querySelector('.tt-seg.holiday .tt-tag')?.textContent === 'HOL' && /1 Holiday/.test(fl.getAttribute('aria-label')), 'a Holiday day shows in its colour with a HOL tag and says so');
   ok(flText(A.row(ids[MO])) === `Floating: 1 of 2 left (${year})`, 'and the balance goes down: ' + flText(A.row(ids[MO])));
   $('#ooo-add').click(); await settle();
-  A.commit($('#ooo-start'), days[days.indexOf(mon) + 14]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 16]); await A.pick($('#ooo-kind'), 'floating');
+  A.commit($('#ooo-start'), days[days.indexOf(mon) + 14]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 16]); await settle();
+  $('#ooo-setall [data-type=holiday]').click(); await settle();
+  ok($$('#ooo-daylist [data-type=holiday][aria-pressed=true]').length === 3 && $('#ooo-fl-left.bad'), 'Set all makes every working day Holiday, and the form warns there aren\'t enough left');
   $('#ooo-save').click(); await settle();
-  ok(new RegExp(`^That would use [23] floating holidays in ${year}, but Mo Member has 1 of 2 left$`).test($('#ooo-err')?.textContent), 'marking more than is left is refused with a message: ' + $('#ooo-err')?.textContent);
+  ok(new RegExp(`^That would use [23] floating holidays in ${year}, but Mo Member has 1 of 2 left$`).test($('#ooo-err')?.textContent), 'booking more than is left is refused with a message: ' + $('#ooo-err')?.textContent);
   $('#ooo-cancel').click(); await settle();
   const cm = el => el.dispatchEvent(new A.w.MouseEvent('contextmenu', {bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 40}));
   cm(fl); await settle();
-  ok($('#cm [data-kind=floating] .cm-on') && $('#cm [data-kind=ooo]'), 'right-click on my block offers its type, Floating holiday ticked');
-  $('#cm [data-kind=ooo]').click(); await settle();
-  ok(A.block(ids[MO], 'OOO')?.dataset.kind === 'ooo' && flText(A.row(ids[MO])) === `Floating: 2 of 2 left (${year})`, 'Out of office in the menu turns it back into plain OOO');
-  cm(A.block(ids[MO], 'OOO')); await settle(); $('#cm [data-kind=floating]').click(); await settle();
-  ok(A.block(ids[MO], 'Floating')?.dataset.kind === 'floating' && flText(A.row(ids[MO])) === `Floating: 1 of 2 left (${year})`, 'and Floating holiday marks it again');
+  ok($('#cm [data-type=holiday] .cm-on') && $('#cm [data-type=pto]'), 'right-click on my block offers All PTO and All Holiday, Holiday ticked');
+  $('#cm [data-type=pto]').click(); await settle();
+  ok(A.blockOn(ids[MO], fday)?.querySelector('.tt-seg.pto') && flText(A.row(ids[MO])) === `Floating: 2 of 2 left (${year})`, 'All PTO in the menu turns it into PTO, giving the day back');
+  cm(A.blockOn(ids[MO], fday)); await settle(); $('#cm [data-type=holiday]').click(); await settle();
+  ok(A.blockOn(ids[MO], fday)?.querySelector('.tt-seg.holiday') && flText(A.row(ids[MO])) === `Floating: 1 of 2 left (${year})`, 'and All Holiday books it again');
+
+  // a type for each day (#207): PTO, part-day OOO with its times, and Holiday in one entry, across a weekend
+  {const at = k => days[days.indexOf(mon) + k], [f, sa, su, m, t] = [18, 19, 20, 21, 22].map(at), li = x => $(`#ooo-daylist li[data-day="${x}"]`);
+    $('#ooo-add').click(); await settle();
+    A.commit($('#ooo-start'), f); A.commit($('#ooo-end'), t); A.typeTo($('#ooo-note'), 'Family visit'); await settle();
+    ok($$('#ooo-daylist li').length === 5 && [sa, su].every(x => li(x).classList.contains('wk') && li(x).textContent.endsWith('Weekend · not counted')) && !li(sa).querySelector('button'), 'every day is listed; weekends are greyed out and not counted');
+    li(f).querySelector('[data-type=ooo]').click(); await settle();
+    ok(li(f).querySelector('[data-t=from]')?.getAttribute('aria-label') === `${A.$('#ooo-daylist li .ooo-dl').textContent}, away from` && li(f).querySelector('.ooo-hrs').textContent === '2 h', 'choosing OOO shows labelled from and to times');
+    await A.pick(li(f).querySelector('[data-t=to]'), '17:00'); await A.pick(li(f).querySelector('[data-t=from]'), '09:00');
+    ok(li(f).querySelector('.ooo-full')?.textContent.startsWith('That\'s a full day; use PTO instead?'), 'an OOO over the whole working day suggests PTO');
+    await A.pick(li(f).querySelector('[data-t=from]'), '13:00'); await A.pick(li(f).querySelector('[data-t=to]'), '15:30');
+    li(t).querySelector('[data-type=holiday]').click(); await settle();
+    ok($$('#ooo-uses .tt-chip').map(c => c.textContent).join('|') === '1 PTO day|1 Holiday|2.5 h OOO' && !li(f).querySelector('.ooo-full'), 'the live total counts PTO days, Holiday days and OOO hours: ' + $('#ooo-uses').textContent);
+    $('#ooo-save').click(); await settle();
+    const mixed = A.block(ids[MO], 'Family visit'), segs = [...(mixed?.querySelectorAll('.tt-seg') ?? [])].map(x => x.dataset.type).join();
+    ok(!$('#ooo-dlg') && mixed && segs === 'ooo,pto,holiday' && mixed.querySelector('.tt-seg.ooo .ico') && /OOO Fri .*, 1:00 PM to 3:30 PM/.test(mixed.getAttribute('aria-label')),
+      'the entry shows OOO as a clock pill, then PTO and Holiday blocks, and names the times: ' + segs);
+    ok(A.row(ids[MO]).querySelector(`td[data-date="${sa}"]`)?.classList.contains('wk'), 'the weekend inside it stays shaded');
+    mixed.click(); await settle();
+    ok(li(f)?.querySelector('[data-type=ooo][aria-pressed=true]') && li(f).querySelector('[data-t=to]').textContent === '3:30 PM' && li(t).querySelector('[data-type=holiday][aria-pressed=true]') && li(m).querySelector('[data-type=pto][aria-pressed=true]'),
+      'changing it shows each day\'s saved type and times');
+    $('#ooo-cancel').click(); await settle();
+    ok($$('#tt-legend span').map(x => x.textContent.split(' ')[0]).join() === 'PTO,Holiday,OOO,Holiday', 'the legend lists the three types and holidays');
+    const e = (await api(MO, 'GET', `ooo?from=${f}&to=${t}`)).ooo.find(o => o.note === 'Family visit');
+    await api(MO, 'DELETE', 'ooo/' + e.id, {rev: e.rev}); await A.refresh()}
 
   // a second person: the PM, live updates both ways (#135)
   const B = await page(PAT, html);
   B.$('#cal-btn').click(); await settle(); B.$('#cal-next').click(); await settle(); B.$('#cal-next').click(); await settle();
   ok(B.block(ids[MO], 'Vacation') && B.$$('#ooo-grid tr.can').length === 4, 'the PM sees Mo\'s OOO and can change anyone\'s in the team');
-  ok(B.$$('#ooo-grid .ooo-fl').length === 4 && B.block(ids[MO], 'Floating'), 'the PM sees everyone\'s floating holidays left, and Mo\'s floating day');
+  ok(B.$$('#ooo-grid .ooo-fl').length === 4 && B.blockOn(ids[MO], fday)?.querySelector('.tt-seg.holiday'), 'the PM sees everyone\'s floating holidays left, and Mo\'s Holiday day');
   ok(today.slice(5) >= '11-01' ? B.$('#fl-remind')?.textContent.endsWith(`Still to use by Dec 31: Ada Admin (2), Mo Member (2)${samLeft ? `, Sam Member (${samLeft})` : ''}.`) : !B.$('#fl-remind'),
     'from 1 November the PM sees who on the team still has days: ' + B.$('#fl-remind')?.textContent);
   B.$('#ooo-add').click(); await settle(); B.$('#ooo-who').click(); await settle();
-  ok(B.$('.sel-m')?.classList.contains('indlg'), 'the Who list in Add OOO opens over the dialog too');
+  ok(B.$('.sel-m')?.classList.contains('indlg'), 'the Who list in Add time off opens over the dialog too');
   esc(B); await settle(); esc(B); await settle();
   B.block(ids[MO], 'Vacation').click(); await settle();
   B.typeTo(B.$('#ooo-note'), 'Out sick'); B.$('#ooo-save').click(); await settle();
@@ -339,12 +376,24 @@ try {
   // the OOO tab's note: Mo adds a free working day in this sprint
   const spr = cur.sprint, busy = (await api(MO, 'GET', `ooo?from=${spr.start}&to=${spr.end}`)).ooo.filter(o => o.person_id === ids[MO]);
   const hols = new Set((await api(MO, 'GET', 'holidays?year=' + spr.start.slice(0, 4))).holidays.map(h => h.date));
-  const free = [...Array(14).keys()].map(k => new Date(Date.parse(spr.start + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10))
-    .find(x => x <= spr.end && x >= today && new Date(x + 'T00:00:00Z').getUTCDay() % 6 && !hols.has(x) && !busy.some(o => o.start <= x && o.end >= x));
+  // A free working day in the next sprint, which earlier steps leave alone, so its capacity has room to move whatever
+  // day of the week this runs.
+  const later = (await api(MO, 'GET', 'sprints')).sprints.filter(x => x.start > today), lastEnd = later.at(-1)?.end ?? spr.end;
+  const taken = (await api(MO, 'GET', `ooo?from=${today}&to=${lastEnd}`)).ooo.filter(o => o.person_id === ids[MO]);
+  for (const y of new Set([today.slice(0, 4), lastEnd.slice(0, 4)])) for (const h of (await api(MO, 'GET', 'holidays?year=' + y)).holidays) hols.add(h.date);
+  const free = [...Array(60).keys()].map(k => new Date(Date.parse(today + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10))
+    .find(x => later.some(z => z.start <= x && z.end >= x) && new Date(x + 'T00:00:00Z').getUTCDay() % 6 && !hols.has(x) && !taken.some(o => o.start <= x && o.end >= x) && !busy.some(o => o.start <= x && o.end >= x));
+  const inSpr = later.find(z => z.start <= free && z.end >= free);
   $('#cal-tab-ooo').click(); await settle();
-  $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), free); A.commit($('#ooo-end'), free); $('#ooo-save').click(); await saved();
+  $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), free); A.commit($('#ooo-end'), free); await settle(); $('#ooo-save').click(); await until(() => !$('#ooo-dlg') && $('#ooo-capnote'), 'the capacity note');
   const note = $('#ooo-capnote')?.textContent ?? '';
-  ok(note.startsWith(`This reduces your ${spr.name} capacity from `) && note.endsWith(' SP.'), 'adding OOO in a planned sprint says what it does to capacity: ' + note);
+  ok(note.startsWith(`This reduces your ${inSpr.name} capacity from `) && note.endsWith(' SP.'), 'adding OOO in a planned sprint says what it does to capacity: ' + note);
+  // Part-day OOO isn't a day off (#207): turning that day into OOO for an hour gives the SP back.
+  {const [, from, to] = note.match(/from ([\d.]+) to ([\d.]+) SP/);
+    $('#cal-today').click(); await settle(); if (!$(`#ooo-grid thead th[data-date="${free}"]`)) {$('#cal-next').click(); await settle()}
+    A.blockOn(ids[MO], free).click(); await settle(); $('#ooo-one [data-type=ooo]').click(); await settle(); $('#ooo-save').click(); await saved();
+    ok($('#ooo-capnote')?.textContent === `This raises your ${inSpr.name} capacity from ${to} to ${from} SP.` && A.blockOn(ids[MO], free)?.querySelector('.tt-seg.ooo'), 'turning it into part-day OOO raises capacity back: ' + $('#ooo-capnote')?.textContent);
+    A.blockOn(ids[MO], free).click(); await settle(); $('#ooo-one [data-type=pto]').click(); await settle(); $('#ooo-save').click(); await saved()}
   $('#cal-tab-cap').click(); await settle();
   await D.refresh();
   capRow(D, ids[MO]).querySelector('[data-act=keep]').click(); await settle();

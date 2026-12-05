@@ -60,30 +60,30 @@ describe("FloatingTest", () => {
     },
 
     async test_3_marking_floating_days_and_the_refusal() {
-      // Old-style entries without a type are plain OOO.
+      // Entries without a type are PTO on every working day (#207).
       const plain = await as(MO, "POST", "/api/ooo", { start: "2030-02-04", end: "2030-02-08" });
-      expect(plain.kind).toBe("ooo");
+      expect(plain.days.map((d: Json) => d.type)).toEqual(["pto", "pto", "pto", "pto", "pto"]);
       // Fri Mar 1 to Mon Mar 4, 2030: 2 working days (the weekend doesn't count) of Mo's 2.
-      const f = await as(MO, "POST", "/api/ooo", { start: "2030-03-01", end: "2030-03-04", kind: "floating" });
+      const f = await as(MO, "POST", "/api/ooo", { start: "2030-03-01", end: "2030-03-04", type: "holiday" });
       first = f.id;
       expect((await bal(MO, 2030))[MO]).toEqual([2, 2, 0]);
-      expect(await refused(MO, "POST", "/api/ooo", { start: "2030-05-06", end: "2030-05-06", kind: "floating" }, 400))
+      expect(await refused(MO, "POST", "/api/ooo", { start: "2030-05-06", end: "2030-05-06", type: "holiday" }, 400))
         .toBe("That would use 1 floating holiday in 2030, but Mo Member has 0 of 2 left");
-      // Turning plain OOO into a floating holiday is checked the same way.
-      await refused(MO, "PATCH", `/api/ooo/${plain.id}`, { kind: "floating", rev: plain.rev }, 400);
-      await refused(MO, "POST", "/api/ooo", { start: "2030-05-06", end: "2030-05-06", kind: "pto" }, 400);
+      // Turning PTO into Holiday days is checked the same way.
+      await refused(MO, "PATCH", `/api/ooo/${plain.id}`, { type: "holiday", rev: plain.rev }, 400);
+      await refused(MO, "POST", "/api/ooo", { start: "2030-05-06", end: "2030-05-06", type: "ooo" }, 400);
       // Shrinking it gives a day back; a holiday (Memorial Day, May 27 2030) uses none.
       await as(MO, "PATCH", `/api/ooo/${first}`, { end: "2030-03-01", rev: f.rev });
-      await as(MO, "POST", "/api/ooo", { start: "2030-05-27", end: "2030-05-27", kind: "floating" });
+      await as(MO, "POST", "/api/ooo", { start: "2030-05-27", end: "2030-05-27", type: "holiday" });
       expect((await bal(MO, 2030))[MO]).toEqual([2, 1, 1]);
-      const p = await as(MO, "PATCH", `/api/ooo/${plain.id}`, { end: "2030-02-04", kind: "floating", rev: plain.rev });
-      expect([p.kind, (await bal(MO, 2030))[MO]]).toEqual(["floating", [2, 2, 0]]);
+      const p = await as(MO, "PATCH", `/api/ooo/${plain.id}`, { end: "2030-02-04", type: "holiday", rev: plain.rev });
+      expect([p.days[0].type, (await bal(MO, 2030))[MO]]).toEqual(["holiday", [2, 2, 0]]);
       const log = (await as(ADA, "GET", "/api/team/history?limit=1"))[0].summary;
-      expect(log).toBe("Mo Member changed their floating holiday from Feb 4 to 8, 2030 to Feb 4, 2030");
+      expect(log).toBe("Mo Member changed their time off from Feb 4 to 8, 2030 to Feb 4, 2030");
       // With none left, a note change on a floating day still saves; it uses no more days.
       await as(PAT, "PUT", `/api/floating/people/${id[MO]}`, { allowance: 1 });
       const n = await as(MO, "PATCH", `/api/ooo/${p.id}`, { note: "Errands", rev: p.rev });
-      expect([n.note, n.kind]).toEqual(["Errands", "floating"]);
+      expect([n.note, n.days[0].type]).toEqual(["Errands", "holiday"]);
       await refused(MO, "PATCH", `/api/ooo/${p.id}`, { start: "2030-02-05", end: "2030-02-05", rev: n.rev }, 400);
       await as(PAT, "PUT", `/api/floating/people/${id[MO]}`, { allowance: 2 });
     },
@@ -92,9 +92,9 @@ describe("FloatingTest", () => {
       // Nothing carries over: 2031 starts at the full allowance, whatever 2030 used.
       expect((await bal(MO, 2031))[MO]).toEqual([2, 0, 2]);
       // An entry across New Year counts in each year it falls in: Mon Dec 30, 2030 in 2030 (none left there).
-      await refused(MO, "POST", "/api/ooo", { start: "2030-12-30", end: "2031-01-02", kind: "floating" }, 400);
+      await refused(MO, "POST", "/api/ooo", { start: "2030-12-30", end: "2031-01-02", type: "holiday" }, 400);
       // Jan 1 is a holiday: Thu Jan 2 and Fri Jan 3, 2031 use both of 2031's.
-      await as(MO, "POST", "/api/ooo", { start: "2031-01-01", end: "2031-01-03", kind: "floating" });
+      await as(MO, "POST", "/api/ooo", { start: "2031-01-01", end: "2031-01-03", type: "holiday" });
       expect([(await bal(MO, 2030))[MO], (await bal(MO, 2031))[MO], (await bal(MO, 2032))[MO]]).toEqual([[2, 2, 0], [2, 2, 0], [2, 0, 2]]);
     },
 
@@ -102,7 +102,7 @@ describe("FloatingTest", () => {
       const team = (await as(ADA, "GET", "/api/me")).team.id;
       const s = await as(PAT, "POST", "/api/sprints", { team_id: team, name: "Float sprint", start: "2032-03-01", end: "2032-03-12" });
       await as(PAT, "PATCH", `/api/capacity/${s.id}/${id[SAM]}`, { planned_sp: 10 });
-      const o = await as(SAM, "POST", "/api/ooo", { start: "2032-03-02", end: "2032-03-03", kind: "floating" });
+      const o = await as(SAM, "POST", "/api/ooo", { start: "2032-03-02", end: "2032-03-03", type: "holiday" });
       expect(o.capacity.map((c: Json) => [c.from, c.to])).toEqual([[10, 8]]);
       const row = (await as(PAT, "GET", `/api/capacity?sprint=${s.id}`)).rows.find((r: Json) => r.person_id === id[SAM]);
       expect([row.ooo_days, row.available_sp]).toEqual([2, 8]);
@@ -119,13 +119,14 @@ describe("FloatingTest", () => {
       expect(mo.people.map((p: Json) => [p.person_id, p.left])).toEqual([[id[MO], 2]]);
     },
 
-    async test_7_zero_hides_it_and_refuses_floating_days() {
+    async test_7_zero_hides_it_and_stops_counting() {
       await as(ADA, "PUT", "/api/floating/default", { allowance: 0 });
       await as(ADA, "PUT", `/api/floating/people/${id[MO]}`, { allowance: null });
       expect((await as(MO, "GET", "/api/ooo")).floating).toBe(null);
-      expect(await refused(SAM, "POST", "/api/ooo", { start: "2033-03-01", end: "2033-03-01", kind: "floating" }, 400)).toBe("Sam Member has no floating holidays in 2033");
-      // Days already marked stay floating holidays.
-      expect((await as(MO, "GET", "/api/ooo?from=2031-01-01&to=2031-01-31")).ooo.map((o: Json) => o.kind)).toEqual(["floating"]);
+      // With no allowance anywhere, Holiday days aren't limited (#207; the Holiday bank, #208, limits them).
+      expect((await as(SAM, "POST", "/api/ooo", { start: "2033-03-01", end: "2033-03-01", type: "holiday" })).days[0].type).toBe("holiday");
+      // Days already marked stay Holiday days.
+      expect((await as(MO, "GET", "/api/ooo?from=2031-01-01&to=2031-01-31")).ooo.map((o: Json) => o.days.map((d: Json) => d.type).join())).toEqual(["holiday,holiday"]);
     },
   }, test);
 });
