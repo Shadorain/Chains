@@ -57,7 +57,7 @@
    item's .msub line lines up under its label. */
 .menu [role^=menuitem]>.ico{color:var(--mute)}
 .menu:has([role^=menuitem]>:is(.ico,.cm-mk):first-child:not(.cm-on)) [role^=menuitem]:not(:has(>:is(.ico,.cm-mk):first-child:not(.cm-on)),.vck){padding-left:calc(var(--s3) + var(--ico-md) + var(--s3))}
-.menu [role^=menuitem]:has(>.ico:first-child:not(.cm-on)) .msub{padding-left:calc(var(--ico-md) + var(--s3))}
+.menu [role^=menuitem]:has(>:is(.ico,.cm-mk):first-child:not(.cm-on)) .msub{padding-left:calc(var(--ico-md) + var(--s3))}
 .menu .cm-mk{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--ico-md);height:var(--ico-md)}
 .menu .cm-mk>*{margin:0;--z:.85}
 .menu [role^=menuitem]:is(:hover,:focus-visible){background:var(--hover)}
@@ -314,3 +314,10 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .menu [role^=menuitem] .sub-chev,.menu [role^=menuitem] .cm-on{margin-left:auto}
 .menu [role^=menuitem].danger,.menu [role^=menuitem].danger>.ico{color:var(--red)}
 .menu [role^=menuitem][data-state=open]{background:var(--hover)}
+/* Add › on a map row (#219): Above | Below, a .seg whose two halves are menu items so the arrow keys reach them, and
+   where each option lands or why it can't, in full. */
+.menu .cm-seg{display:flex;margin:var(--s1) var(--s2)}
+.menu .cm-seg>[role^=menuitem]{flex:1;justify-content:center;min-height:calc(var(--ctl-sm) - 2px);padding:0 var(--s3);color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-medium)}
+.menu .cm-seg>[role^=menuitem]:is(:hover,[data-highlighted]){color:var(--ink)}
+.menu .cm-seg>[aria-checked=true]{background:var(--pick);color:var(--accent);box-shadow:inset 0 0 0 1px var(--pick-line)}
+.menu .msub.cm-at{white-space:normal}

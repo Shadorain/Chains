@@ -767,7 +767,13 @@ selectors) and rewrites every reference to it.
   dependency line (`.lnh` via `lineLink()` in `mapDrag.ts`, or its tag), a step
   header (`.ch[data-step]`), a plan or release in the sidebar, a release marker
   or list row, and empty map space. Deleting goes through a submenu, a second
-  deliberate step; plan actions open the plan first.
+  deliberate step; plan actions open the plan first. A map row's *Add ›* (#219)
+  adds a task, feature, objective, milestone or external above or below the
+  row: `addSpot()` in `model/addAt.ts` works out where (a group and an index
+  among `groupRows()`, re-pointing the `after` of placed milestones around it)
+  or why not, `addAt()` creates and places it in one `mutate()`, and the
+  highlighted option draws the row-drag drop line (`addLine()` in `mapDrag.ts`)
+  where `addPreview()` finds it on a copy of the plan.
 - **Re-rendering panels**: React updates the drawer, menus, summary, History,
   Releases and the Integrations cards in place, so focus, the caret, a value
   being typed, scroll and open `<details>` survive a re-render. Give list

@@ -20,6 +20,13 @@ const rowsIn = (C: Computed, id: string, g: string | null) => g === null ? (C.is
 export const markRows = (C: Computed, id: string, g: string | null) => rowsIn(C, id, g).filter(n => n.id !== id);
 /** Where a milestone or external shows: its group (groupOf) and its index among markRows(). */
 export const markAt = (C: Computed, id: string) => { const g = groupOf(C.map[id]!); return { g, k: rowsIn(C, id, g).indexOf(C.map[id]!) } };
+/** Where index k of rows R (a group's rows, or a top section's) puts a new row: "between 1.2.1 and 1.2.2", "first in
+ * 1.2", "after 3". root: R are the rows between objectives; gn names the group. */
+export function spotPh(C: Computed, R: Item[], k: number, root: boolean, gn: string) {
+  const a = R[k - 1], b = R[k];
+  if (a && b) return `between ${C.lbl[a.id]} and ${C.lbl[b.id]}`;
+  return root ? (a ? `after ${C.lbl[a.id]}` : b ? `before ${C.lbl[b.id]}` : 'between objectives') : a ? `last in ${gn}` : b ? `first in ${gn}` : `in ${gn}`;
+}
 /** Shows milestone or external id at index k of group g's rows (markRows), opening what hides it (#175). Only where its
  * row shows changes: its parent and `after` (S.items order only in its top section, so its code stays). The end of an
  * objective or feature with nothing else there stays without `after`, so it stays last as rows are added. */

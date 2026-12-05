@@ -850,6 +850,24 @@ try {
     {const tk = $('#grid a[href]'); if (tk) {const e2 = cm(tk); await settle(); ok(!e2.defaultPrevented && !$('#cm'), 'right-click on a ticket link keeps the browser menu')}}
     $('#undo').click(); await settle();
     ok(barOf('2.1.3'), 'Undo brings it back');
+    // Add › Above or Below on a row (#219)
+    {const codes = () => $$('#grid .labels>.lr').map(r => r.querySelector('.cd')?.textContent);
+      P0 = await pdata();
+      cm(rowOf('1.2.2')); await settle(); await sub('ins'); await pick('#cm-ins [data-ins=below]');
+      ok(/^Below 1\.2\.2 /.test($('#cm-ins .cm-hd').textContent) && $$('#cm-ins [data-add]').length === 5, 'Add › on a row offers Above or Below and five kinds (' + $('#cm-ins .cm-hd').textContent + ')');
+      await pick('#cm-ins [data-add=ms]');
+      P = await pdata(); const nm = P.items.find(i => !P0.items.some(j => j.id === i.id)), cs = codes();
+      ok(nm?.type === 'ms' && !nm.deps.length && rowOf(cs[cs.indexOf('1.2.2') + 1])?.dataset.id === nm.id, 'Add › Below › Milestone on 1.2.2 puts a milestone with no links right under it');
+      ok($('#qe') && d.activeElement === $('#q-name'), 'and opens it in quick edit, ready to name');
+      press('Escape', $('#q-name')); await settle(); $('#undo').click(); await settle();
+      P = await pdata(); ok(P.items.length === P0.items.length && !$(`#grid [data-id="${nm?.id}"]`), 'one Undo removes it');
+      const f12 = rowOf('1.2').dataset.id;
+      cm(rowOf('1.2')); await settle(); await sub('ins'); await pick('#cm-ins [data-ins=above]');
+      ok($('#cm-ins [data-add=task]').getAttribute('aria-disabled') === 'true' && /Use Below/.test($('#cm-ins [data-add=task]').textContent), 'Task above a feature row is greyed out with the reason');
+      await pick('#cm-ins [data-add=feat]');
+      ok(rowOf('1.3')?.dataset.id === f12 && /New feature/.test(rowOf('1.2').textContent) && isOpen() && d.activeElement === $('#f-name'), 'Add › Above › Feature on 1.2 puts a new feature before it, open in the panel');
+      $('#dr [data-act=close]').click(); $('#undo').click(); await settle();
+      ok(rowOf('1.2').dataset.id === f12, 'and Undo takes it away')}
     e = cm($('#ttl')); await settle();
     ok(!e.defaultPrevented && !$('#cm'), 'right-click in a text field keeps the browser menu');
     for (const c of ['2.1.1', '2.1.2']) {barOf(c).dispatchEvent(new w.MouseEvent('click', {bubbles: true, cancelable: true, shiftKey: true})); await settle()}
