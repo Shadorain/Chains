@@ -6,9 +6,9 @@
 // them; each row shows what's left this year, and from 1 November a reminder names who still has days to use.
 import { useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
-import { DAY_TYPES, fmtTime, fullDay, hoursOf, minTime, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType } from '../../../shared/timeoff';
+import { DAY_TYPES, daysOff, fmtTime, fullDay, hoursOf, minTime, OOO_FROM, OOO_TO, tally, timeMin, workingDays, type DaySpec, type DayType } from '../../../shared/timeoff';
 import { holidayYears, overridesOf } from '../state/holidays';
-import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, showView, type Bank, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
+import { addOoo, calendar, calPick, deleteOoo, editOoo, oooCapNote, showCal, sundayOf, type Bank, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
 import { FedCell, Pips } from './HolidayBank';
 import { people } from '../state/team';
 import { HolidaysDialog } from './Holidays';
@@ -18,9 +18,10 @@ import { DialogShell } from '../ui/Dialog';
 import { Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
-import { DOW, MONTHS, pl } from '../model/core';
+import { DOW, MON, MONTHS, pl } from '../model/core';
 import { dayAtCells, oooDrag, pressBlock, withDrag } from './oooDrag';
 import { OooMonth, whoColor } from './OooMonth';
+import { OooWeek, useWeekDays } from './OooWeek';
 import { dayName, daysFrom, daysLabel, hours, TypeLegend, TypeSegs, TYPE_NAME, usesText } from './oooTypes';
 
 const SHORT = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -30,6 +31,9 @@ export const dayRange = (a: string, b: string) => (a === b ? short(a) : `${short
 /** YYYY-MM moved by k months. */
 export const addMonth = (m: string, k: number) => { const [y, n] = m.split('-').map(Number); return new Date(Date.UTC(y!, n! - 1 + k, 1)).toISOString().slice(0, 7) };
 const monthLabel = (m: string) => `${MONTHS[+m.slice(5, 7) - 1]} ${m.slice(0, 4)}`;
+const md = (d: string) => `${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}`;
+/** "Nov 29 – Dec 5, 2026"; "Dec 4, 2026" for one day. */
+const weekLabel = (ds: string[]) => { const a = ds[0], b = ds[ds.length - 1]; return !a || !b ? '' : a === b ? `${md(a)}, ${a.slice(0, 4)}` : `${md(a)}${a.slice(0, 4) !== b.slice(0, 4) ? ', ' + a.slice(0, 4) : ''} – ${md(b)}, ${b.slice(0, 4)}` };
 /** The Team grid's day under the pointer: its header cells span the columns. */
 const teamDayAt = dayAtCells(() => [...document.querySelectorAll<HTMLElement>('#ooo-grid thead th[data-date]')]);
 
@@ -39,11 +43,14 @@ export function DragHint() {
   return pv ? <p className={'ooo-hint' + (pv.bad ? ' bad' : '')} id="ooo-hint" role="status">{pv.hint}</p> : null;
 }
 
-/** What the form edits: a new entry for a person, or an existing one. */
-export interface Form { person: number; start: string; end: string; entry: OooEntry | null }
+/** What the form edits: a new entry for a person, or an existing one; `days`: types to start a new one with (the Week
+ * view's drag in the hour grid gives OOO with its times). */
+export interface Form { person: number; start: string; end: string; entry: OooEntry | null; days?: DaySpec[] }
 
 export function Ooo() {
   const data = calendar.use(), pick = calPick.use(), ps = people.use();
+  // The week's first day picked, else today in this month (a phone starts there), else the 1st.
+  const start = pick.view === 'week' && pick.month ? pick.week || (data?.today.startsWith(pick.month) ? data.today : pick.month + '-01') : '', wk = useWeekDays(ps?.me.id ?? 0, start);
   const [form, setForm] = useState<Form | null>(null), [holOpen, setHolOpen] = useState(false);
   const [drag, setDrag] = useState<{ person: number; a: string; b: string } | null>(null);
   // A drag ends wherever the button is let go, so the form opens from a window listener.
@@ -58,13 +65,15 @@ export function Ooo() {
   const teams = me.role === 'admin' ? ps.teams : [];
   const add = () => { const own = mine.find(p => p.id === me.id) ?? mine[0]!; const d = pick.month === data.today.slice(0, 7) ? data.today : pick.month + '-01'; setForm({ person: own.id, start: d, end: d, entry: null }) };
   const adder = (mine.find(p => p.id === me.id) ?? mine[0])?.id ?? null;
+  const isWeek = pick.view === 'week', step = (n: number) => isoDay(dayNum(wk.days[0] ?? start)! + n);
+  const todayWk = wk.step === 7 ? sundayOf(data.today) : data.today;
   return <section className="ooo" aria-label="Out of office">
-    <div className="cal-bar" role="toolbar" aria-label="Month">
-      <IconButton icon="chev-left" className="quiet" id="cal-prev" label="Previous month" onClick={() => showCal({ month: addMonth(pick.month, -1) })} />
-      <h3 className="cal-month" id="cal-month" aria-live="polite">{monthLabel(pick.month)}</h3>
-      <IconButton icon="chev-right" className="quiet" id="cal-next" label="Next month" onClick={() => showCal({ month: addMonth(pick.month, 1) })} />
-      <button className="btn sm" id="cal-today" disabled={pick.month === data.today.slice(0, 7)} onClick={() => showCal({ month: data.today.slice(0, 7) })}>Today</button>
-      <Segmented id="cal-view" aria-label="View" attr="data-view" value={pick.view} onPick={showView} choices={[{ v: 'team', label: 'Team', tip: 'Everyone in rows, a column a day' }, { v: 'month', label: 'Month', tip: 'Weeks as rows, OOO as bars' }]} />
+    <div className="cal-bar" role="toolbar" aria-label={isWeek ? 'Week' : 'Month'}>
+      <IconButton icon="chev-left" className="quiet" id="cal-prev" label={isWeek ? 'Previous week' : 'Previous month'} onClick={() => showCal(isWeek ? { week: step(-wk.step) } : { month: addMonth(pick.month, -1) })} />
+      <h3 className="cal-month" id="cal-month" aria-live="polite">{isWeek ? weekLabel(wk.days) : monthLabel(pick.month)}</h3>
+      <IconButton icon="chev-right" className="quiet" id="cal-next" label={isWeek ? 'Next week' : 'Next month'} onClick={() => showCal(isWeek ? { week: step(wk.step) } : { month: addMonth(pick.month, 1) })} />
+      <button className="btn sm" id="cal-today" disabled={isWeek ? (wk.step === 7 ? sundayOf(wk.days[0] ?? data.today) === sundayOf(data.today) : wk.days.includes(data.today)) : pick.month === data.today.slice(0, 7)} onClick={() => showCal(isWeek ? { week: todayWk } : { month: data.today.slice(0, 7) })}>Today</button>
+      {isWeek && wk.step === 7 ? <Segmented id="wk-mode" aria-label="Days" attr="data-mode" value={wk.mode} onPick={wk.setMode} choices={[{ v: '7', label: '7 days', tip: 'Sunday to Saturday' }, { v: '5', label: 'Work week', tip: 'Monday to Friday' }]} /> : null}
       {teams.length > 1 ? <Select id="cal-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
       <span className="grow"></span>
@@ -74,8 +83,9 @@ export function Ooo() {
     {me.team_id === null && data.team_id === null ? <p className="hint" id="ooo-noteam">You are not on a team yet, so only your own days show. Ask your PM to add you to a team.</p> : null}
     <CapNote data={data} meId={me.id} />
     <Remind data={data} meId={me.id} />
-    <div className="ooo-wrap"><DragHint />{pick.view === 'month'
-      ? <OooMonth data={data} month={pick.month} meId={me.id} adder={adder} drag={drag} setDrag={setDrag} open={setForm} />
+    <div className="ooo-wrap">{isWeek ? null : <DragHint />}{isWeek
+      ? <OooWeek data={data} days={wk.days} meId={me.id} adder={adder} open={setForm} />
+      : pick.view === 'month' ? <OooMonth data={data} month={pick.month} meId={me.id} adder={adder} drag={drag} setDrag={setDrag} open={setForm} />
       : <Grid data={data} month={pick.month} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />}</div>
     <TypeLegend extra={pick.view === 'team' ? <span><span className="hb-pips" aria-hidden="true"><i className="hb-p fed"></i><i className="hb-p other"></i><i className="hb-p left"></i></span>Holiday bank: federal booked, Holiday on other days, left</span> : null} />
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
@@ -132,6 +142,7 @@ function Grid({ data, month, drag, setDrag, open, meId }: { data: CalData; month
           const th = <th key={n} scope="col" className={cls(n)} data-date={d} aria-label={lbl}><span className="ooo-dw">{DOW[weekday(n)]![0]}</span><span className="ooo-dn">{+d.slice(8)}</span></th>;
           return name ? <Tip key={n} tip={name}>{th}</Tip> : th;
         })}
+        <Tip tip="Days off this month: PTO, Holiday, and federal holidays not worked"><th scope="col" className="ooo-off" aria-label="Days off this month">Off</th></Tip>
       </tr></thead>
       <tbody>{data.people.map(p => <Row key={p.id} p={p} you={p.id === meId} bank={data.bank.people.find(b => b.person_id === p.id)} days={days} cls={cls} hol={hol} fed={fed} worked={new Set(data.worked.filter(w => w.person_id === p.id).map(w => w.day))} ooo={data.ooo.filter(o => o.person_id === p.id)} drag={drag?.person === p.id ? drag : null} setDrag={setDrag} open={open} />)}</tbody>
     </table>
@@ -150,6 +161,9 @@ function Row({ p, you, bank, days, cls, hol, fed, worked, ooo, drag, setDrag, op
   const pv = oooDrag.use(), shown = withDrag(ooo, pv, p.id);
   const whose = you ? 'your' : `${p.name}'s`;
   const cells = [];
+  // Days off this month (#209): PTO and Holiday working days, and federal holidays they didn't work.
+  const inMonth = (d: string) => d >= isoDay(days[0]!) && d <= isoDay(days[days.length - 1]!);
+  const off = daysOff(ooo.flatMap(o => o.days.filter(x => inMonth(x.day)))).length + [...fed].filter(d => inMonth(d) && !worked.has(d)).length;
   // A block sits over its days' cells, which keep their own shading: weekends and holidays inside it stay as they are.
   let under = 0;
   for (let i = 0; i < days.length; i++) {
@@ -180,6 +194,7 @@ function Row({ p, you, bank, days, cls, hol, fed, worked, ooo, drag, setDrag, op
     <th scope="row" className="ooo-who"><span className="ooo-nm"><span className="who-dot" style={{ background: whoColor(p.id) }}></span>{p.name}{you ? <span className="ooo-you"> (you)</span> : null}</span>
       {bank ? <Pips b={bank} /> : null}</th>
     {cells}
+    <td className="ooo-off" data-off={off}>{off ? `${off}d` : <span className="muted">0</span>}</td>
   </tr>;
 }
 
@@ -192,7 +207,7 @@ const TIMES = Array.from({ length: 96 }, (_, i) => minTime(i * 15)).map(t => ({ 
  * the team's holidays are listed but not counted. One working day shows just its type and, for OOO, the times. */
 function OooForm({ form, people: ps, data, onClose }: { form: Form; people: CalPerson[]; data: CalData; onClose: () => void }) {
   const [person, setPerson] = useState(form.person), [start, setStart] = useState(form.start), [end, setEnd] = useState(form.end);
-  const [specs, setSpecs] = useState<Record<string, DaySpec>>(() => Object.fromEntries((form.entry?.days ?? []).map(d => [d.day, d])));
+  const [specs, setSpecs] = useState<Record<string, DaySpec>>(() => Object.fromEntries((form.entry?.days ?? form.days ?? []).map(d => [d.day, d])));
   const [all, setAll] = useState<DayType>(() => { const t = form.entry?.days[0]?.type; return t && form.entry!.days.every(d => d.type === t) ? t : 'pto' });
   const [note, setNote] = useState(form.entry?.note ?? ''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
   const dirty = Object.keys(specs).length !== (form.entry?.days.length ?? 0) || (form.entry ? false : all !== 'pto') || person !== form.person || start !== form.start || end !== form.end || note !== (form.entry?.note ?? '');

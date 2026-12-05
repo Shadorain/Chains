@@ -6,7 +6,7 @@
 // adds OOO, and dragging a bar or its ends moves or resizes it (oooDrag.ts). Fed by the same `calendar` data.
 import * as PO from '@radix-ui/react-popover';
 import { Fragment, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
-import { dayNum, holidays, isoDay, weekday } from '../../../shared/dates';
+import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
 import { DAY_TYPES, daysOff, type DayType } from '../../../shared/timeoff';
 import { DOW, MON, pl } from '../model/core';
 import { holidayYears, overridesOf } from '../state/holidays';
@@ -39,7 +39,12 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
   const pv = oooDrag.use(), ov = overridesOf(holidayYears.use());
   const [from, to] = monthWeeks(month), lo = dayNum(from)!, hi = dayNum(to)!, m1 = month + '-01';
   const mEnd = isoDay(dayNum(addMonth(month, 1) + '-01')! - 1), popCls = usePopClass('menu om-pop');
-  const hol = new Map([...new Set([from.slice(0, 4), to.slice(0, 4)])].flatMap(y => holidays(+y, ov)).map(h => [h.date, h.name]));
+  const years = [...new Set([from.slice(0, 4), to.slice(0, 4)])];
+  const hol = new Map(years.flatMap(y => holidays(+y, ov)).map(h => [h.date, h.name]));
+  // Federal holidays (#208, #209) say how many of the people shown have them as Holiday, and who worked them.
+  const fedOff = new Set(ov.off ?? []), fed = new Set(years.flatMap(y => observed(+y)).map(h => h.date).filter(d => !fedOff.has(d)));
+  const seen = data.people.filter(p => !hidden.includes(p.id));
+  const workedOn = (d: string) => seen.filter(p => data.worked.some(w => w.day === d && w.person_id === p.id));
   const byId = new Map(data.people.map(p => [p.id, p]));
   const hide = (ids: number[]) => { setHidden(ids); LS.set(K.oooHide(meId), JSON.stringify(ids)) };
   const setShown = (s: Show) => { setShow(s); LS.set(K.oooShow(meId), JSON.stringify(s)) };
@@ -112,6 +117,8 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
         onKeyDown={e => { if ((e.key === 'Enter' || e.key === ' ') && adder !== null && e.target === e.currentTarget) { e.preventDefault(); open({ person: adder, start: d, end: d, entry: null }) } }}>
         <span className="om-dn">{first ? `${MON[+d.slice(5, 7) - 1]} 1` : +d.slice(8)}</span>
         {name ? <span className="om-hn">{name}</span> : null}
+        {name && fed.has(d) ? <span className="om-hc">{`Holiday for ${seen.length - workedOn(d).length} of ${seen.length}`}</span> : null}
+        {name && fed.has(d) ? workedOn(d).map(p => <span key={p.id} className="wk-worked om-wk" data-person={p.id}>{`${p.name.split(' ')[0] || p.name} working`}</span>) : null}
       </div>
       {more ? moreDay(d, col, more, out) : null}
     </Fragment>;

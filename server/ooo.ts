@@ -150,7 +150,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     // Who worked which federal holidays in the range (#208): working days for them, a plain cell on their row.
     const worked = ps.flatMap(x => [...workedDays(con, x.id, from, to)].map(d => ({ person_id: x.id, day: d })));
     return [{
-      team_id: team, today: day, from, to, out_today: out,
+      team_id: team, today: day, tz: CFG.timezone, from, to, out_today: out,
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
       // Each entry's working days: weekends and the person's holidays (#104, #208) don't count.
       ooo: list.map(o => ({ ...oooJson(con, o), workdays: workdays(o.start, o.end, personHolidays(con, o.person_id, o.start, o.end)) })),

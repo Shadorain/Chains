@@ -247,6 +247,13 @@ those semantics.
   `loadOoo()` then asks for `monthWeeks()` (Sunday before the 1st to the
   Saturday after the last) with `&year=`; it uses `pressBlock()` with its own
   `dayAt` over the day boxes.
+  Since #209 (decision 78) `calPick.view` is the Calendar tab (`team`,
+  `week`, `month`, `cap`; a stored `ooo` reads as `team`). The Week view is
+  `surfaces/OooWeek.tsx`: `useWeekDays()` gives the days shown (7, the work
+  week, or 3 or 1 on narrow windows) from `calPick.week`; `loadOoo()` asks
+  for two weeks from that Sunday. Its blocks move and resize with their own
+  pointer handlers (15-minute steps, a one-day entry may change day) and
+  save through `editOoo()`.
 - **Holidays** (#104, decision 66; `server/holidays.ts`, `web/src/state/holidays.ts`,
   `surfaces/Holidays.tsx`): the federal holidays are never stored. Both
   sides compute them with `shared/dates.ts` (`observed()`, `holidays()`),
