@@ -65,7 +65,7 @@ describe("TeamDataTest", () => {
       expect(td.floating_default).toBe(2);
       expect(td.ooo.filter((o: Json) => o.login === MO && o.days?.[0]?.type === "holiday").map((o: Json) => [o.start, o.days])).toEqual([["2027-03-02", [{ day: "2027-03-02", type: "holiday" }, { day: "2027-03-03", type: "holiday" }]]]);
       expect([td.sprints.length, td.capacity.length, td.holidays.length]).toEqual([10, 40, 1]);
-      expect(td.holiday_worked).toEqual([{ login: MO, day: "2027-07-05" }]);
+      expect(td.holiday_worked).toEqual([{ login: MO, day: "2027-07-05", by_login: MO, ts: expect.any(Number) }]);
       expect(td.ooo.length).toBeGreaterThan(3);
     },
 
@@ -116,7 +116,7 @@ describe("TeamDataTest", () => {
       expect(types).toEqual([["2027-03-02", "holiday,holiday"], ["2027-04-05", "pto"], ["2027-04-07", "holiday,holiday"]]);
     },
 
-    async test_3a2_an_older_file_keeps_the_floating_default_and_worked_days_keep_who() {
+    async test_3c_an_older_file_keeps_the_floating_default_and_worked_days_keep_who() {
       // Before the Holiday bank (#208) a file said 0 for "never set"; restoring it must not empty everyone's bank.
       const fd = async () => (await ok(onFresh(ROOT, "GET", "/api/ooo?from=2030-01-01&to=2030-01-01"))).bank.default;
       const was = await fd();
@@ -129,9 +129,10 @@ describe("TeamDataTest", () => {
       await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { floating_default: was, holiday_worked: [] } }));
       // Who marked a federal day worked, and when, come back as they were.
       const w = file.team_data.holiday_worked[0];
-      expect(w).toMatchObject({ login: MO, by_login: expect.any(String), ts: expect.any(Number) });
+      expect([w.login, w.by_login, typeof w.ts]).toEqual([MO, MO, "number"]);
       const mine = (await ok(onFresh(MO, "GET", `/api/ooo?from=${w.day.slice(0, 4)}-01-01&to=${w.day.slice(0, 4)}-01-01&year=${w.day.slice(0, 4)}`))).bank.people[0].federal.find((h: Json) => h.date === w.day);
-      expect(mine.worked.at).toBe(w.ts);
+      expect(mine.worked.at).toBeCloseTo(w.ts, 3);
+      expect(mine.worked.by.startsWith("Mo")).toBe(true);
     },
 
     async test_3b_kept_flags_follow_the_file() {
