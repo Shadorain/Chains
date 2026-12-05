@@ -22,7 +22,7 @@ interface Module {
 export const MODULES: Module[] = [
   { id: "calendar", name: "Calendar", description: "OOO, holidays, sprints and capacity, velocity and floating holidays.",
     paths: ["ooo", "holidays", "sprints", "capacity", "velocity", "floating", "timeoff"],
-    kinds: ["ooo", "holiday", "sprint", "capacity", "capacity_ack", "floating", "holiday_worked", "pto", "pto_settings"] },
+    kinds: ["ooo", "holiday", "sprint", "capacity", "capacity_ack", "cadence", "floating", "holiday_worked", "pto", "pto_settings"] },
 ];
 
 const key = (id: string) => "module." + id;

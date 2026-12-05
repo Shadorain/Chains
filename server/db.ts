@@ -160,6 +160,8 @@ export function initDb(): boolean {
     addColumn(c, "people", "proxy_name", "TEXT NOT NULL DEFAULT ''");
     // The full SP an accepted or edited flag was counted from (#106).
     addColumn(c, "capacity", "base_sp", "REAL");
+    // The cadence slot a repeating sprint was made for (#203); null on a sprint added by hand or edited since.
+    addColumn(c, "sprints", "cadence_start", "TEXT");
     // Floating holidays (#149): an OOO entry's type, and a person's own allowance (null: everyone's).
     addColumn(c, "ooo", "kind", "TEXT NOT NULL DEFAULT 'ooo'");
     addColumn(c, "people", "floating_allowance", "INTEGER");

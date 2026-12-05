@@ -574,6 +574,14 @@ try {
   ok($('#cap-ttl').textContent.startsWith(`Sprint ${nSprints + 1} · `) && capRow(A, ids[MO]).children[1].textContent === '12.5', 'the new sprint and its SP show on Mo\'s page without a reload');
   D.$('#cap-edit').click(); await settle(); D.$('#sp-del').click(); await settle();
   ok(!D.$('#sp-dlg') && (await api(PAT, 'GET', 'sprints')).sprints.length === nSprints, 'the PM deletes the sprint');
+  // repeating sprints (#203): the cadence carries on from the last sprint and makes the next three
+  D.$('#cap-repeat').click(); await settle();
+  ok(D.$('#cad-dlg') && D.$('#cad-pattern').value === 'Sprint {n}' && D.$('#cad-n').value === String(nSprints + 1) && /^Next: Sprint \d+ \(/.test(D.$('#cad-next').textContent), 'Repeat sprints follows the last sprint: ' + D.$('#cad-next').textContent);
+  D.$('#cad-save').click(); await settle();
+  const rep = await api(PAT, 'GET', 'sprints');
+  ok(!D.$('#cad-dlg') && rep.sprints.filter(s => s.repeats).map(s => s.name).join() === [1, 2, 3].map(k => `Sprint ${nSprints + k}`).join() && D.$('#cap-cadence'), 'saving a cadence makes the next three sprints');
+  await api(PAT, 'DELETE', 'sprints/cadence', {rev: rep.cadence.rev});
+  for (const s of rep.sprints.filter(x => x.repeats)) await api(PAT, 'DELETE', 'sprints/' + s.id, {});
   D.close();
   $('#cal-tab-team').click(); await settle();
 

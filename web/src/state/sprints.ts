@@ -1,6 +1,7 @@
 // The Calendar's sprints and story point capacity (#105), shared team data behind a sign-in only. Loaded whenever the
 // people lists load (on sign-in, on a demo switch, and when the team change counter moves, #135), so they are live the
 // same way; null without a sign-in. Who may change them comes from the server (`can_edit`), which enforces it.
+import type { Cadence } from '../../../shared/cadence';
 import { today } from '../../../shared/dates';
 import { api, ApiError } from './api';
 import { cell } from './cell';
@@ -9,11 +10,13 @@ import { toast } from './store';
 import { moduleOn, people } from './team';
 
 /** workdays: Mon–Fri from start to end, minus the team's holidays. ext_id and board_id: a tracker's ids, for later. */
-export interface Sprint { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; rev: number; workdays: number }
+export interface Sprint { id: number; team_id: number; name: string; start: string; end: string; ext_id: string | null; board_id: string | null; rev: number; workdays: number; repeats: boolean }
 /** A sprint's totals; flagged: people whose planned SP is above what's available and not kept (#106); completed_n: how
  * many people have completed SP entered (#107). */
 export interface Totals { planned_sp: number; available_sp: number; completed_sp: number; flagged: number; completed_n: number }
-export interface Sprints { team_id: number | null; can_edit: boolean; sprints: (Sprint & { totals: Totals })[] }
+/** The team's sprint cadence (#203): the server keeps the running sprint and the next `ahead` made. */
+export interface SprintCadence extends Cadence { team_id: number; rev: number }
+export interface Sprints { team_id: number | null; can_edit: boolean; cadence: SprintCadence | null; sprints: (Sprint & { totals: Totals })[] }
 /** One person's SP in a sprint; rev 0 until anything is set. ooo_days: their OOO working days in the sprint. From the
  * server's one rule (#106): available_sp (full SP less OOO days, never below 0; base_sp is the full SP when a flag was
  * accepted or edited) and flag: 'open' when planned is above available, 'ack' when the PM kept it anyway. */
@@ -76,6 +79,11 @@ export async function deleteSprint(s: Sprint) {
   await change('DELETE', '/api/sprints/' + s.id, { rev: s.rev }, s.name);
   if (capPick.get() === s.id) capPick.set(null);
 }
+/** Set the team's cadence (a new one, or a change: the repeating sprints that haven't started are made again). */
+export const setCadence = (team: number, c: Cadence, was: SprintCadence | null) =>
+  change('PUT', '/api/sprints/cadence', { team_id: team, ...c, rev: was?.rev ?? 0 }, 'the sprint cadence');
+/** Stop repeating; every sprint stays. */
+export const stopCadence = (c: SprintCadence) => change('DELETE', '/api/sprints/cadence', { team_id: c.team_id, rev: c.rev }, 'the sprint cadence');
 // One SP edit per row at a time: each waits for the one before and sends the rev that one's reply returned, so quick
 // edits (three ArrowUps) don't conflict with each other.
 const rowRev = new Map<string, number>(), rowQueue = new Map<string, Promise<void>>();

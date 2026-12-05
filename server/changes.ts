@@ -125,6 +125,11 @@ const KINDS: Record<string, Kind> = {
     if (a.start !== b.start || a.end !== b.end) parts.push(`moved ${String(a.name)} to ${span({ start: a.start, end: a.end })}`);
     return `${who} ${parts.join(" and ") || `changed ${String(a.name)}`}`;
   } },
+  // "Pat set 2-week sprints from Jan 5, 2027, named Sprint {n}, 3 ahead"; "Pat stopped repeating sprints"
+  cadence: { directory: false, describe: (who, _b, a) => {
+    if (!a) return `${who} stopped repeating sprints`;
+    return `${who} set ${String(a.weeks)}-week sprints from ${span({ start: a.first, end: a.first })}, named ${String(a.pattern)}, ${String(a.ahead)} ahead`;
+  } },
   // "Pat set Mo's planned SP in Sprint 14 from 8 to 10"
   capacity: { directory: false, describe: (who, b, a) => {
     const r = (a ?? b)!, sp = (v: unknown) => (typeof v === "number" ? String(v) : "none");

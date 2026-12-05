@@ -1,0 +1,72 @@
+// CadenceTest: repeating sprints (#203) with demo sign-in's sample team: a cadence makes the next sprints with the
+// right dates and names across months and years, copies planned SP forward, leaves edited and deleted sprints alone,
+// and a change only touches sprints that haven't started.
+import { describe, expect, test } from "bun:test";
+import { ADA, demoServer, inOrder, MO, PAT, type Json } from "./helpers";
+
+describe("CadenceTest", () => {
+  const { call, as } = demoServer();
+  const ours = (r: Json) => r.sprints.filter((s: Json) => s.start >= "2031-01-01").map((s: Json) => [s.name, s.start, s.end, s.repeats]);
+  let rev = 0;
+
+  inOrder({
+    async test_1_a_cadence_makes_the_next_sprints_across_a_year() {
+      const before = await as(PAT, "GET", "/api/sprints");
+      expect(before.cadence).toBeNull();
+      const last = before.sprints[before.sprints.length - 1];
+      const r = await as(PAT, "PUT", "/api/sprints/cadence", { weeks: 2, first: "2031-12-15", pattern: " Sprint {n} ", first_n: 40, ahead: 3 });
+      expect(r.cadence).toMatchObject({ weeks: 2, first: "2031-12-15", pattern: "Sprint {n}", first_n: 40, ahead: 3, rev: 1 });
+      rev = r.cadence.rev;
+      expect(ours(r)).toEqual([["Sprint 40", "2031-12-15", "2031-12-26", true], ["Sprint 41", "2031-12-29", "2032-01-09", true], ["Sprint 42", "2032-01-12", "2032-01-23", true]]);
+      // planned SP carried from the sprint before, as Copy planned SP does
+      const prev = await as(PAT, "GET", `/api/capacity?sprint=${last.id}`), s40 = await as(PAT, "GET", `/api/capacity?sprint=${r.sprints.find((s: Json) => s.name === "Sprint 40").id}`);
+      expect(s40.rows.map((x: Json) => x.planned_sp)).toEqual(prev.rows.map((x: Json) => x.planned_sp));
+      // looking again makes nothing new
+      expect(ours(await as(MO, "GET", "/api/sprints"))).toEqual(ours(r));
+      const h = await as(PAT, "GET", `/api/team/history?team=${r.team_id}&limit=20`);
+      expect(h.map((x: Json) => x.summary)).toContain("Pat Manager set 2-week sprints from Dec 15, 2031, named Sprint {n}, 3 ahead");
+    },
+
+    async test_2_edits_and_deletions_survive() {
+      const list = (await as(PAT, "GET", "/api/sprints")).sprints, by = (n: string) => list.find((s: Json) => s.name === n);
+      await as(PAT, "PATCH", `/api/sprints/${by("Sprint 41").id}`, { name: "Holiday sprint", rev: by("Sprint 41").rev });
+      await as(PAT, "DELETE", `/api/sprints/${by("Sprint 42").id}`, {});
+      expect(ours(await as(PAT, "GET", "/api/sprints"))).toEqual([["Sprint 40", "2031-12-15", "2031-12-26", true], ["Holiday sprint", "2031-12-29", "2032-01-09", false]]);
+    },
+
+    async test_3_a_change_only_touches_sprints_that_have_not_started() {
+      // three weeks from a Wednesday, over Feb 29, 2032; Sprint 40 (not started, unedited) goes, the edited one stays
+      const r = await as(ADA, "PUT", "/api/sprints/cadence", { team_id: (await as(PAT, "GET", "/api/sprints")).team_id, weeks: 3, first: "2032-02-18", pattern: "S{n}", first_n: 1, ahead: 2, rev });
+      expect(ours(r)).toEqual([["Holiday sprint", "2031-12-29", "2032-01-09", false], ["S1", "2032-02-18", "2032-03-09", true], ["S2", "2032-03-10", "2032-03-30", true]]);
+      rev = r.cadence.rev;
+      // a slot that would share a day with another sprint is left out
+      const w = await as(PAT, "PUT", "/api/sprints/cadence", { weeks: 1, first: "2032-01-05", pattern: "W{n}", ahead: 3, rev });
+      expect(ours(w).map((s: Json) => s[0])).toEqual(["Holiday sprint", "W2", "W3"]);
+      rev = w.cadence.rev;
+    },
+
+    async test_4_who_may_and_bad_cadences() {
+      const bad = async (who: string, body: Json, code: number, error: string) => {
+        const [c, r] = await call(who, "PUT", "/api/sprints/cadence", body);
+        expect([c, r.error]).toEqual([code, error]);
+      };
+      const ok = { weeks: 2, first: "2033-01-03", pattern: "Sprint {n}" };
+      await bad(MO, ok, 403, "Only an admin or the team's PM can change sprints and story points");
+      await bad(PAT, { ...ok, weeks: 5 }, 400, "weeks must be 1, 2, 3 or 4");
+      await bad(PAT, { ...ok, first: "2033-1-3" }, 400, "first must be a date, YYYY-MM-DD");
+      await bad(PAT, { ...ok, pattern: "Sprint" }, 400, "The name pattern needs {n} where the sprint number goes, like Sprint {n}");
+      await bad(PAT, { ...ok, ahead: 9 }, 400, "ahead must be a whole number from 1 to 6");
+      const [c, r] = await call(PAT, "PUT", "/api/sprints/cadence", { ...ok, rev: rev - 1 });
+      expect([c, r.error, r.updated_by]).toEqual([409, "conflict", "Pat Manager"]);
+    },
+
+    async test_5_stopping_keeps_every_sprint() {
+      const was = ours(await as(PAT, "GET", "/api/sprints"));
+      const r = await as(PAT, "DELETE", "/api/sprints/cadence", { rev });
+      expect(r.cadence).toBeNull();
+      expect(ours(r)).toEqual(was.map((s: Json[]) => [s[0], s[1], s[2], false]));
+      const h = await as(PAT, "GET", `/api/team/history?team=${r.team_id}&limit=1`);
+      expect(h[0].summary).toBe("Pat Manager stopped repeating sprints");
+    },
+  }, test);
+});
