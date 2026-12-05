@@ -358,7 +358,7 @@ try {
       const was = offOf();
       $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), hd); A.commit($('#ooo-end'), hd); await settle();
       $('#ooo-one [data-half=am]').click(); await settle();
-      ok($('#ooo-pto')?.textContent.startsWith('Uses 4 h (0.5 days)'), 'a morning uses 4 h of PTO: ' + $('#ooo-pto')?.textContent);
+      ok(/ − 4 h → /.test($('#ooo-pto')?.textContent ?? ''), 'a morning uses 4 h of PTO: ' + $('#ooo-pto')?.textContent);
       $('#ooo-save').click(); await settle();
       ok(A.blockOn(ids[MO], hd)?.querySelector('.tt-seg.pto.half-am')?.textContent === 'AM' && offOf() === was + 0.5, 'it shows as a half block, AM, and counts half a day off');
       A.blockOn(ids[MO], hd).click(); await settle(); $('#ooo-del').click(); await settle();
