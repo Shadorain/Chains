@@ -15,6 +15,7 @@ import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
 import { NumberField, Select } from '../ui/fields';
 import { Ico } from '../ui/Icon';
+import { Tip } from '../ui/Tip';
 import { dayRange } from './Ooo';
 import { Velocity } from './Velocity';
 import { pl } from '../model/core';
@@ -80,13 +81,15 @@ function JiraLine({ j, team }: { j: JiraSync; team: number }) {
 
 function Table({ t, first }: { t: CapTable; first: boolean }) {
   const s = t.sprint, edit = t.can_edit;
-  return <>
+  return <div className="cap-box">
     <div className="cap-hd">
       <div className="cap-ttl">
         <h3 id="cap-ttl">{sprintLabel(s)}</h3>
         <p className="cap-sum" id="cap-sum">Planned {t.totals.planned_sp} SP · Available {t.totals.available_sp} SP{t.totals.flagged ? <> · <span className="cap-flagged">{pl(t.totals.flagged, 'person', 'people')} flagged</span></> : null}{t.ended ? ' · Ended' : ''}</p>
       </div>
-      {edit ? <button className="btn sm" id="cap-copy" disabled={first} onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy planned SP from the previous sprint</button> : null}
+      {edit ? <Tip tip={first ? 'No sprint before this one to copy from' : 'Copy planned SP from the previous sprint'} wrap={first}>
+        <button className="btn sm" id="cap-copy" disabled={first} aria-label="Copy planned SP from the previous sprint" onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy last sprint's plan</button>
+      </Tip> : null}
     </div>
     <div className="cap-scroll">
       <table className="cap-t" id="cap-table" aria-labelledby="cap-ttl">
@@ -100,7 +103,7 @@ function Table({ t, first }: { t: CapTable; first: boolean }) {
         </tr></tfoot>
       </table>
     </div>
-  </>;
+  </div>;
 }
 
 function Row({ s, r, edit }: { s: Sprint; r: CapRow; edit: boolean }) {
@@ -120,14 +123,14 @@ function Row({ s, r, edit }: { s: Sprint; r: CapRow; edit: boolean }) {
     : <div className="cap-flag">
       <span className="cap-flag-t">{r.planned_sp} SP planned, {r.available_sp} available <span className="cap-flag-d">({days})</span></span>
       {edit ? <span className="cap-acts">
-        <button className="btn sm" data-act="accept" aria-label={`Accept ${r.available_sp} SP for ${r.name}`} onClick={() => setSp(s, r, 'planned_sp', r.available_sp, true).catch(fail)}>Accept</button>
-        <button className="btn sm quiet" data-act="edit" aria-label={`Edit ${r.name}'s planned SP`} onClick={e => (e.currentTarget.closest('tr')?.querySelector('input[data-k=planned_sp]') as HTMLInputElement | null)?.select()}>Edit</button>
-        {r.flag === 'open' ? <button className="btn sm quiet" data-act="keep" aria-label={`Keep ${r.planned_sp} SP for ${r.name} anyway`} onClick={() => keepAnyway(s, r, true).catch(fail)}>Keep anyway</button>
-          : <button className="btn sm quiet" data-act="unkeep" aria-label={`Flag ${r.name} again`} onClick={() => keepAnyway(s, r, false).catch(fail)}>Kept · undo</button>}
+        <button className="btn sm" data-act="accept" aria-label={`Accept ${r.available_sp} SP for ${r.name}`} onClick={() => setSp(s, r, 'planned_sp', r.available_sp, true).catch(fail)}><Ico n="check" />Accept</button>
+        <button className="btn sm quiet" data-act="edit" aria-label={`Edit ${r.name}'s planned SP`} onClick={e => (e.currentTarget.closest('tr')?.querySelector('input[data-k=planned_sp]') as HTMLInputElement | null)?.select()}><Ico n="pencil" />Edit</button>
+        {r.flag === 'open' ? <button className="btn sm quiet" data-act="keep" aria-label={`Keep ${r.planned_sp} SP for ${r.name} anyway`} onClick={() => keepAnyway(s, r, true).catch(fail)}><Ico n="flag" />Keep anyway</button>
+          : <button className="btn sm quiet" data-act="unkeep" aria-label={`Flag ${r.name} again`} onClick={() => keepAnyway(s, r, false).catch(fail)}><Ico n="undo" />Kept · undo</button>}
       </span> : r.flag === 'ack' ? <span className="cap-flag-d">Kept by the PM</span> : null}
     </div>;
   return <tr data-person={r.person_id} data-flag={r.flag || undefined} className={r.flag ? 'cap-' + r.flag : undefined}>
-    <th scope="row" className="cap-who">{r.name}{r.in_team ? null : <span className="ooo-you"> (moved team)</span>}</th>
+    <th scope="row" className="cap-who">{r.name}{r.in_team ? null : <span className="ooo-you"> (moved team)</span>}{r.flag === 'open' ? <span className="cap-chip"><Ico n="flag" />Short</span> : null}</th>
     <td>{field('planned_sp', 'Planned SP')}</td>
     <td className="cap-ooo">{r.ooo_days || '–'}</td>
     <td className="cap-av">{av}</td>
