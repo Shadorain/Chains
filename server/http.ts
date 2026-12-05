@@ -155,7 +155,8 @@ export function makeHandler(files: StaticFiles) {
     const method = req.method;
     const path = target(req.url);
     const res = await handleAny(req, server, method, path);
-    log(`"${method} ${path} HTTP/1.1" ${res.status} -`);
+    // A feed address is its own password (#205): keep it out of the log.
+    log(`"${method} ${path.startsWith("/feed/") ? "/feed/…" : path} HTTP/1.1" ${res.status} -`);
     return res;
   };
 

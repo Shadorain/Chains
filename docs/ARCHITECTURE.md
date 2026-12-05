@@ -269,7 +269,7 @@ those semantics.
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
 - **Calendar feed** (#205, decision 85; `server/feed.ts`, `surfaces/Subscribe.tsx`):
-  `feed_tokens` holds one random token per person. `http.ts` answers
+  `feed_tokens` holds the SHA-256 of one random token per person (`hashOldTokens()` hashes any stored plain). `http.ts` answers
   `GET /feed/<token>.ics` before the sign-in check; `feedFor()` finds the
   owner and `ics()` writes their team's entries (runs of same-type whole days
   as all-day events, each part-day OOO as a timed event converted from the

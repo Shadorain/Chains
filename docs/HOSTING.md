@@ -449,8 +449,10 @@ live in the browser's cookie.
   oauth2-proxy can set that header. A header that arrives twice is ignored.
 - **The calendar feed** (`/feed/…`, see step 4) is the one path oauth2-proxy
   lets through without a sign-in. It carries only time off and holidays, and
-  only for whoever holds its secret address; a new address or *Turn off* in
-  *Subscribe* stops the old one at once.
+  only for whoever holds its secret address; *Regenerate* or *Turn off* in
+  *Subscribe* stops the old one at once. Chains keeps only a hash of each
+  address and leaves it out of its log; oauth2-proxy's own request log
+  (`--request-logging=false` turns it off) still shows it.
 - **Sign out ends both sessions**, the proxy's and Keycloak's, so the next
   person at a shared computer has to type a password.
 - Chains keeps History of who changed what, and never sees passwords.

@@ -5,7 +5,7 @@
 // Calendar shows: their own team, or just themselves without one. PTO and Holiday days are all-day events, part-day
 // OOO timed events at its times in the server's time zone, written in UTC so every app reads them the same way.
 import type { Database } from "bun:sqlite";
-import { randomBytes } from "node:crypto";
+import { createHash, randomBytes } from "node:crypto";
 import { dayNum, holidays, isoDay, today } from "../shared/dates";
 import { hoursOf, type DaySpec } from "../shared/timeoff";
 import type { Person } from "./access";
@@ -14,39 +14,47 @@ import { moduleOn } from "./modules";
 import { overrides } from "./holidays";
 import { daysOf, type OooRow } from "./ooo";
 import { BY_NAME, display } from "./people";
-import { now, type Dict } from "./compat";
+import { now } from "./compat";
 import { err, type Reply } from "./routes";
 
+// `token` holds the token's SHA-256 (hex), so a copy of the database doesn't give anyone a working feed address.
 export const FEED_SCHEMA = `
 CREATE TABLE IF NOT EXISTS feed_tokens(
   person_id INTEGER PRIMARY KEY REFERENCES people(id) ON DELETE CASCADE, token TEXT NOT NULL UNIQUE, created REAL NOT NULL);
 `;
 
+const sha = (t: string) => createHash("sha256").update(t, "utf8").digest("hex");
+
+/** Tokens stored as they were before they were hashed become their hash, so their addresses keep working. */
+export function hashOldTokens(con: Database): void {
+  const old = con.query("SELECT person_id, token FROM feed_tokens WHERE length(token)=32").all() as { person_id: number; token: string }[];
+  for (const r of old) con.query("UPDATE feed_tokens SET token=? WHERE person_id=?").run(sha(r.token), r.person_id);
+}
+
 /** How far back and ahead the feed reaches, in days. */
 const BACK = 90, AHEAD = 366;
 const TOKEN = /^[A-Za-z0-9_-]{32}$/;
 
-const tokenOf = (con: Database, person: number) =>
-  (con.query("SELECT token, created FROM feed_tokens WHERE person_id=?").get(person) as { token: string; created: number } | null);
+const createdOf = (con: Database, person: number) =>
+  (con.query("SELECT created FROM feed_tokens WHERE person_id=?").get(person) as { created: number } | null)?.created ?? null;
 
-const feedJson = (t: { token: string; created: number } | null): Dict => (t ? { path: `/feed/${t.token}.ics`, created: t.created } : { path: null, created: null });
-
-/** /api/feed: GET your feed address (path null when you have none), POST a new one (the old one stops working), DELETE
- * turns it off. Only your own. null for any other path. */
+/** /api/feed: GET whether you have a feed address `{on, created, path: null}` (only its hash is kept, so it can't be
+ * shown again), POST a new one, the only time `path` is given (the old one stops working), DELETE turns it off. Only
+ * your own. null for any other path. */
 export function routeFeed(method: string, p: string[], con: Database, me: Person | null): Reply | null {
   if (p[0] !== "feed") return null;
   if (!me) return err(404, "The calendar feed needs a sign-in proxy (--trust-user-header)");
   if (p.length !== 1) return err(404, "Unknown endpoint");
-  if (method === "GET") return [feedJson(tokenOf(con, me.id)), 200];
+  if (method === "GET") { const c = createdOf(con, me.id); return [{ on: c !== null, created: c, path: null }, 200] }
   if (method === "POST") {
     const token = randomBytes(24).toString("base64url");
     con.query("INSERT INTO feed_tokens(person_id, token, created) VALUES (?, ?, ?) ON CONFLICT(person_id) DO UPDATE SET token=excluded.token, created=excluded.created")
-      .run(me.id, token, now());
-    return [feedJson(tokenOf(con, me.id)), 200];
+      .run(me.id, sha(token), now());
+    return [{ on: true, created: createdOf(con, me.id), path: `/feed/${token}.ics` }, 200];
   }
   if (method === "DELETE") {
     con.query("DELETE FROM feed_tokens WHERE person_id=?").run(me.id);
-    return [feedJson(null), 200];
+    return [{ on: false, created: null, path: null }, 200];
   }
   return err(404, "Unknown endpoint");
 }
@@ -56,7 +64,7 @@ export function feedFor(con: Database, file: string): string | null {
   if (!CFG.user_header || !file.endsWith(".ics")) return null;
   const token = file.slice(0, -4);
   if (!TOKEN.test(token) || !moduleOn(con, "calendar")) return null;
-  const me = con.query("SELECT people.* FROM feed_tokens JOIN people ON people.id=feed_tokens.person_id WHERE token=?").get(token) as Person | null;
+  const me = con.query("SELECT people.* FROM feed_tokens JOIN people ON people.id=feed_tokens.person_id WHERE token=?").get(sha(token)) as Person | null;
   return me ? ics(con, me, today(CFG.timezone)) : null;
 }
 
