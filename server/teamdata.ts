@@ -7,7 +7,7 @@ import type { Database } from "bun:sqlite";
 import { badDays, cleanDays, workingDays, type DaySpec } from "../shared/timeoff";
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
-import { defaultAllowance, setDefaultAllowance } from "./bank";
+import { banking, BANKINGS, defaultAllowance, setBanking, setDefaultAllowance } from "./bank";
 import { head, now, strip, type Dict } from "./compat";
 import { dateOrNull as day, err, type Reply } from "./routes";
 
@@ -23,7 +23,7 @@ export function exportTeamData(con: Database): Dict | null {
   const teams = all<Dict>("SELECT name, ext_id, grp AS \"group\", pm_grp AS pm_group, source FROM teams ORDER BY id");
   if (!people.length && !teams.length) return null;
   return {
-    format: FORMAT, teams, people, floating_default: defaultAllowance(con),
+    format: FORMAT, teams, people, floating_default: defaultAllowance(con), holiday_banking: banking(con),
     ooo: all<Dict>('SELECT p.login, o.start, o."end", o.note, o.kind, o.days FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id')
       .map(o => ({ ...o, days: o.days === null ? null : JSON.parse(o.days as string) as unknown })),
     holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
@@ -69,6 +69,9 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   // feature was off; the bank's default is 1 then, so only a number someone set (above 0) is taken from it.
   const fd = allowance(td.floating_default), bankFile = Array.isArray(td.holiday_worked);
   if (fd !== null && (bankFile || fd > 0) && setDefaultAllowance(con, me, fd, ts)) bump("floating", false);
+  // Holiday banking (#222): a file from before it has none, and the rule here stays.
+  const bk = BANKINGS.find(m => m === td.holiday_banking);
+  if (bk && setBanking(con, me, bk, ts)) bump("floating", false);
   for (const t of list(td.teams)) {
     const name = text(t.name, 80);
     if (!name) { skipped++; continue }
