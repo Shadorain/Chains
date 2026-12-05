@@ -455,7 +455,7 @@ try {
     $('#cal-tab-team').click(); await settle();
     $('#ooo-add').click(); await settle();
     const d = days[days.indexOf(mon) + 15]; A.commit($('#ooo-start'), d); A.commit($('#ooo-end'), d); await settle(); await settle();
-    ok(/^Uses 8 h \(1 day\)[.,] /.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
+    ok(/^\S+ on \w+ \d+: [\d.]+ h − 8 h → -?[\d.]+ h \d+% left/.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
     $('#ooo-cancel').click(); await settle()}
   B.close();
 
@@ -518,7 +518,7 @@ try {
   // OOO flags on capacity (#106): Mo's sample OOO next week is in this sprint, so the PM sees Mo flagged
   const cur = await api(PAT, 'GET', 'capacity?sprint=' + D.$('#cap-sprint').getAttribute('value'));
   const moAv = () => capRow(D, ids[MO]).querySelector('.cap-av').textContent;
-  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ SP planned, [\d.]+ available \(\d+ days? OOO\)/.test(moAv()), 'the PM sees Mo flagged with planned and available SP: ' + moAv());
+  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ available\d+ days? off/.test(moAv()), 'the PM sees Mo flagged with available SP and days off: ' + moAv());
   ok(D.$('#cap-sum').textContent === `Planned ${cur.totals.planned_sp} SP · Available ${cur.totals.available_sp} SP · ${cur.totals.flagged} ${cur.totals.flagged === 1 ? 'person' : 'people'} flagged`, 'the sprint line totals planned, available and flagged: ' + D.$('#cap-sum').textContent);
   ok(D.$('#cal-flags') && !$('#cal-flags') && !capRow(A, ids[MO]).querySelector('button'), 'the PM\'s Calendar button has a badge; a member gets none and no actions');
   // the OOO tab's note: Mo adds a free working day in this sprint
