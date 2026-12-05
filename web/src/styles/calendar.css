@@ -27,7 +27,7 @@
   .cal-month{min-width:0;padding:0 var(--s1)}
   .cal-bar>.plan-meta{order:9;flex-basis:100%}
   .cal-bar>.seg{order:8}
-  .plan-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
+  .ooo .plan-sum{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--s3)}
 }
 
 .ooo-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-2);background:var(--bg)}
