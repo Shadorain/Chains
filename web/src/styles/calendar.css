@@ -300,7 +300,7 @@
 .pto-sum{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--raised);font-size:var(--t-sm)}
 .pto-meter{display:flex;flex:1 1 calc(var(--s6) * 5);align-items:center;gap:var(--s2);min-width:calc(var(--s6) * 4)}
 .pto-pct{color:var(--mute);font-size:var(--t-xs);white-space:nowrap;font-variant-numeric:tabular-nums}
-.pto-bal{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pto-bal{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .pto-who{color:var(--mute)}
 .pto-bar{flex:1 1 calc(var(--s6) * 3);height:var(--s2);min-width:calc(var(--s6) * 2);border-radius:var(--r-full);background:var(--tt-pto-soft);overflow:hidden}
 .pto-bar i{display:block;height:100%;background:var(--tt-pto-ink)}
