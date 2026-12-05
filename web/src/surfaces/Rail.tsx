@@ -14,6 +14,7 @@ import { Ico } from '../ui/Icon';
 import { Pop } from '../ui/menus';
 import { Conn, MeHint, NameInput, ThemeSeg } from './shared';
 import { Tip } from '../ui/Tip';
+import { closeSettings, useSettingsRoute } from '../state/route';
 import { moduleOn, people } from '../state/team';
 import { NO_TEAM } from './People';
 import { CalendarButton } from './Calendar';
@@ -21,7 +22,8 @@ import { CalendarButton } from './Calendar';
 /** The Calendar button, behind a sign-in only (#103) and while its module is on (#181). */
 function CalendarEntry() {
   const calOn = moduleOn(people.use(), 'calendar'), on = useStore(s => s.v.calendar);
-  return calOn ? <CalendarButton on={on} /> : null;
+  // The Calendar button leaves Settings, even when the Calendar is what Settings was opened from.
+  return calOn ? <div className="rail-calw" onClickCapture={closeSettings}><CalendarButton on={on} /></div> : null;
 }
 
 /** A sidebar list row (plans, releases): one anatomy, one CSS rule (.rli). */
@@ -47,14 +49,14 @@ function NoTeam() {
 
 function Plans() {
   const plans = useStore(s => s.plans), arch = useStore(s => s.archList), showArch = useStore(s => s.showArch), cur = useStore(s => s.cur), calOn = useStore(s => s.v.calendar);
-  const myTeam = people.use()?.me.team_id ?? null;
+  const myTeam = people.use()?.me.team_id ?? null, setOn = useSettingsRoute() !== null;
   const [q, setQ] = useState('');
   const qv = q.trim().toLowerCase(), all = showArch ? arch : plans, list = all.filter(p => !qv || String(p.name).toLowerCase().includes(qv));
   // Behind a sign-in, the plans of your own team come first, under their own heading (#102).
   const mine = myTeam === null || showArch ? [] : list.filter(p => p.team === myTeam), rest = mine.length ? list.filter(p => p.team !== myTeam) : list;
-  const pick = (id: string) => { if (!cur || id !== cur.id) void openPlan(id); else setView({ railOpen: false, calendar: false }) };
+  const pick = (id: string) => { closeSettings(); if (!cur || id !== cur.id) void openPlan(id); else setView({ railOpen: false, calendar: false }) };
   const archL = showArch ? 'Back to plans' : 'Show archived plans';
-  const row = (p: PlanMeta) => <RailRow key={p.id} on={!!cur && p.id === cur.id && !calOn} data-plan={p.id} role="button" tabIndex={0} tip={p.name} dot="pdot" name={p.name || 'Untitled plan'} trail={ago(p.updated)}
+  const row = (p: PlanMeta) => <RailRow key={p.id} on={!!cur && p.id === cur.id && !calOn && !setOn} data-plan={p.id} role="button" tabIndex={0} tip={p.name} dot="pdot" name={p.name || 'Untitled plan'} trail={ago(p.updated)}
     onClick={() => pick(p.id)} onKeyDown={(e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); void openPlan(p.id) } }}
     extra={showArch ? <button className="btn sm pa" data-unarch={p.id} onClick={e => { e.stopPropagation(); void restorePlan(p.id) }}>Restore</button> : null} />;
   return <>
@@ -96,6 +98,12 @@ function Account({ openSettings }: { openSettings: () => void }) {
   </Pop>;
 }
 
+/** The gear: goes to the Settings page, and shows it is the page you are on. */
+function SettingsEntry({ openSettings }: { openSettings: () => void }) {
+  const on = useSettingsRoute() !== null;
+  return <IconButton icon="settings" className={'sm' + (on ? ' on' : '')} id="app-set" aria-current={on ? 'page' : undefined} label="Settings" tip="Settings for you, this browser and the server" onClick={openSettings} />;
+}
+
 const ROLE: Record<string, string> = { admin: 'admin', pm: 'PM', member: 'member' };
 /** Demo sign-in (--demo-users): who you are acting as, switchable between the sample people. */
 function DemoSwitch() {
@@ -120,7 +128,7 @@ export function Rail({ openSettings, openImport }: { openSettings: () => void; o
       <DemoSwitch />
       <CalendarEntry />
       <Account openSettings={openSettings} />
-      <IconButton icon="settings" className="sm" id="app-set" label="Settings" tip="Settings for you, this browser and the server" onClick={openSettings} />
+      <SettingsEntry openSettings={openSettings} />
     </div>
   </aside>;
 }
