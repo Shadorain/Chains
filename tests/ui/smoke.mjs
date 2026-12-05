@@ -1602,6 +1602,32 @@ try {
     $('#impclose').click(); await settle();
     ok(!$('#impd'), 'Cancel closes Import')}
 
+  // Import's preview (#186): tick the rows to import; a group ticks what's under it; Only new into this plan updates nothing
+  {const plan = async () => {await saved(); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data};
+    const csv = n => `Summary,Issue key,Issue Type,Parent,Status,Inward issue link (Blocks)\nAlpha,S-1,Epic,,To Do,\n${n},S-2,Story,S-1,To Do,\nA two,S-3,Story,S-1,Done,S-2\nBeta,S-4,Epic,,To Do,\nB one,S-5,Story,S-4,To Do,\n`;
+    const paste = async t => {$('#imp-file').click(); await settle(); $('#impx').value = t; $('#impparse').click(); await settle()};
+    const box = s => $(`#imprev button[aria-label^="Import ${s}"]`), on = s => box(s).getAttribute('aria-checked');
+    await paste(csv('A one'));
+    ok($$('#imprev tbody tr[data-imk]').length === 6 && /5 of 5 rows selected/.test($('#imcount').textContent) && [...$('#imprev tbody').querySelectorAll('tr[data-imk]')].every(r => r.querySelector('[role=checkbox]').getAttribute('aria-checked') === 'true'), 'the preview lists every row as the item it makes, all ticked');
+    box('S-2').click(); await settle();
+    ok(/Depends on S-2 \(not selected\)/.test($('#imprev .imw').textContent), 'a ticked row waiting on an unticked one is flagged');
+    $('#imprev .imw button').click(); await settle();
+    ok(on('S-2') === 'true' && !$('#imprev .imw'), 'Also select it ticks that row again');
+    box('S-3').click(); box('S-4').click(); await settle();
+    ok(on('S-4') === 'false' && on('S-5') === 'false' && on('S-1') === 'mixed', 'unticking a feature unticks its tasks; a partly ticked feature shows a dash');
+    ok(/^Will import 1 objective, 1 feature, 1 task, 0 links .* 3 rows not selected; 1 link to or from them will be skipped\.$/.test($('#impsum').textContent), 'the summary follows the ticks: ' + $('#impsum').textContent);
+    $('#impgo').click(); await saved();
+    const p = await plan();
+    ok(p.items.filter(i => i.key).map(i => i.key).sort().join() === 'S-1,S-2' && p.items.length === 3, 'only the ticked rows (and the objective above them) are imported');
+    await paste(csv('A one renamed')); await pick($('#im-dest'), 'cur');
+    const res = s => box(s).closest('tr').lastElementChild.textContent;
+    ok(res('S-1') === 'No change' && /^Updates /.test(res('S-2')) && res('S-3') === 'New', 'into this plan each row says New, Updates or No change');
+    $('#imnew').click(); await settle();
+    ok(!box('S-2') && on('S-3') === 'true' && on('S-1') === 'mixed' && / 0 already in this plan will be updated; 3 will be added\. 2 rows not selected/.test($('#impsum').textContent), 'Only new unticks and hides the rows already in the plan: ' + $('#impsum').textContent);
+    $('#impgo').click(); await saved();
+    const p2 = await plan(), by = k => p2.items.find(i => i.key === k);
+    ok(by('S-2').name === 'A one' && by('S-3').parent === by('S-1').id && by('S-5') && p2.items.length === 6, 'importing only the new rows updates nothing and puts them under the features already there')}
+
   // Undo and the L key reach the page when no field has focus
   {const before = $('#ttl').value; const t = $('#ttl'); t.focus(); setv(t, before + ' x'); t.blur(); await settle();
     d.body.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true, cancelable: true})); await settle();

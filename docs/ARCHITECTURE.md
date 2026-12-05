@@ -823,6 +823,16 @@ selectors) and rewrites every reference to it.
 - CSV: downloads start with a BOM and prefix cells starting `= + - @` with
   `'`; import strips that quote. Import dates are M/D/Y unless the first part
   can't be a month (then D/M/Y); imported links that would loop are dropped.
+- Import's preview (#186, `model/importPick.ts`, `surfaces/ImportPick.tsx`):
+  `buildImport()` without `pick` builds every row and maps each row to its item
+  (`rowItem`) and the rows it waits on (`rowDeps`); `impTree()` lays that out in
+  plan order and `impResults()` says New / Updates / No change on a copy of the
+  plan. The ticks (row indexes, dialog state only) go back in as `pick`: every
+  row's item is still made so a picked row lands where it would, then only
+  picked items and the items above them are kept; the ones kept only to place
+  others are `ctx` and never updated, and links with one end unpicked are cut
+  (`cut`). With every row ticked the dialog passes no `pick`, so the import is
+  the same as before.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
   `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
   (map Rows: `prio` or Breakdown), `planner.mapzoom`,
