@@ -10,10 +10,10 @@ import { dayNum, today, workdays } from "../shared/dates";
 import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
-import { teamHolidays } from "./holidays";
+import { federal, personHolidays, workedDays } from "./holidays";
 import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
-import { balance, defaultAllowance, floatingOn, overAllowance } from "./floating";
+import { bank, defaultAllowance, overBank } from "./bank";
 import { badDays, cleanDays, entryDays, shiftDays, workingDays, type DaySpec, type DayType } from "../shared/timeoff";
 import { head, now, strip, type Dict } from "./compat";
 import { dateArg, err, type Reply } from "./routes";
@@ -36,10 +36,10 @@ const MAX_DAYS = 366;
 const oooById = (con: Database, id: number) => con.query("SELECT * FROM ooo WHERE id=?").get(id) as OooRow | null;
 /** The type an entry saved before types (#207) has on every working day. */
 const legacy = (r: Pick<OooRow, "kind">): DayType => (r.kind === "floating" ? "holiday" : "pto");
-/** Each working day of `r` with its type; `hol`: the team's holidays over it, when the caller has them. */
-export const daysOf = (con: Database, r: OooRow, hol = teamHolidays(con, r.start, r.end)): DaySpec[] =>
-  entryDays(r.start, r.end, r.days === null ? null : JSON.parse(r.days) as DaySpec[], legacy(r), hol);
-const oooJson = (con: Database, r: OooRow, hol?: Set<string>): Dict => ({ id: r.id, person_id: r.person_id, start: r.start, end: r.end, note: r.note, days: daysOf(con, r, hol), rev: r.rev, updated: r.updated });
+/** Each working day of `r` with its type. Working days are the person's own (#208): a federal holiday they worked is one. */
+export const daysOf = (con: Database, r: OooRow): DaySpec[] =>
+  entryDays(r.start, r.end, r.days === null ? null : JSON.parse(r.days) as DaySpec[], legacy(r), personHolidays(con, r.person_id, r.start, r.end));
+const oooJson = (con: Database, r: OooRow): Dict => ({ id: r.id, person_id: r.person_id, start: r.start, end: r.end, note: r.note, days: daysOf(con, r), rev: r.rev, updated: r.updated });
 // What the change log keeps: whose it is, by name and team as they were then.
 const oooRec = (con: Database, r: OooRow, p: Person): Dict => ({ id: r.id, person_id: p.id, name: display(p), team_id: p.team_id, start: r.start, end: r.end, note: r.note, days: daysOf(con, r), rev: r.rev });
 
@@ -52,7 +52,7 @@ type Fields = { start: string; end: string; note: string; days: DaySpec[] };
  * `days` lists working days with their types; a working day it leaves out, or every one when there is no `days`,
  * takes `type` (PTO when not given). An edit that sends new dates without days keeps each day's type: a move
  * shifts them with the entry, a resize gives the new days the type of the nearest one. */
-function fields(con: Database, b: Dict, was: OooRow | null): Fields | Reply {
+function fields(con: Database, b: Dict, was: OooRow | null, person: number): Fields | Reply {
   const start = Object.hasOwn(b, "start") || !was ? dateArg(b.start, "start") : was.start;
   if (typeof start !== "string") return start;
   const end = Object.hasOwn(b, "end") || !was ? dateArg(b.end, "end") : was.end;
@@ -66,7 +66,7 @@ function fields(con: Database, b: Dict, was: OooRow | null): Fields | Reply {
   }
   const type = b.type ?? "pto";
   if (type !== "pto" && type !== "holiday") return err(400, 'type must be "pto" or "holiday" (OOO is given per day, with times)');
-  const hol = teamHolidays(con, start, end);
+  const hol = personHolidays(con, person, start, end);
   let days: DaySpec[];
   if (Object.hasOwn(b, "days")) {
     const bad = badDays(b.days, workingDays(start, end, hol));
@@ -102,17 +102,15 @@ function capacityMoved(con: Database, p: Person, from: string, to: string, befor
   });
 }
 
-/** Floating holidays (#149) for the calendar: the balances in `year` that `me` may see (their own; a PM's or admin's,
- * the team shown), and from 1 November of this year, who still has days left to use by 31 December. null while no
- * allowance is set anywhere, so the page hides the feature. */
-function floatingView(con: Database, me: Person, ps: Person[], year: number, day: string): Dict | null {
-  if (!floatingOn(con)) return null;
+/** The Holiday bank (#208) for the calendar: the banks in `year` that `me` may see (their own; a PM's or admin's, the
+ * team shown), and from 1 November of this year, who still has Holiday days left to use by 31 December. */
+function bankView(con: Database, me: Person, ps: Person[], year: number, day: string): Dict {
   const mine = ps.filter(x => x.id === me.id || can(me, "team", { team_id: x.team_id }));
   const thisYear = +day.slice(0, 4);
-  const left = day.slice(5) >= "11-01" ? mine.map(x => balance(con, x, thisYear)).filter(x => x.left > 0) : [];
+  const left = day.slice(5) >= "11-01" ? mine.map(x => bank(con, x, thisYear)).filter(x => x.left > 0) : [];
   return {
     year, default: defaultAllowance(con), can_set_default: me.role === "admin",
-    people: mine.map(x => ({ ...balance(con, x, year), can_set: can(me, "team", { team_id: x.team_id }) && (x.role !== "admin" || me.role === "admin") })),
+    people: mine.map(x => ({ ...bank(con, x, year), can_set: can(me, "team", { team_id: x.team_id }) && (x.role !== "admin" || me.role === "admin") })),
     reminder: left.length ? { year: thisYear, by: `${thisYear}-12-31`, people: left.map(x => ({ person_id: x.person_id, name: x.name, left: x.left })) } : null,
   };
 }
@@ -149,13 +147,14 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     // Out means a PTO or Holiday day today (#207): someone away for part of the day is still in.
     const out = new Set((con.query(`SELECT * FROM ooo WHERE person_id IN (${ownMarks}) AND start<=? AND "end">=?`).all(...own, day, day) as OooRow[])
       .filter(o => daysOf(con, o).some(d => d.day === day && d.type !== "ooo")).map(o => o.person_id)).size;
-    // Each entry's working days: weekends and the team's holidays (#104) don't count.
-    const hol = list.length ? teamHolidays(con, list[0]!.start, list.reduce((m, o) => (o.end > m ? o.end : m), list[0]!.end)) : new Set<string>();
+    // Who worked which federal holidays in the range (#208): working days for them, a plain cell on their row.
+    const worked = ps.flatMap(x => [...workedDays(con, x.id, from, to)].map(d => ({ person_id: x.id, day: d })));
     return [{
       team_id: team, today: day, from, to, out_today: out,
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
-      ooo: list.map(o => ({ ...oooJson(con, o, hol), workdays: workdays(o.start, o.end, hol) })),
-      floating: floatingView(con, me, ps, year, day),
+      // Each entry's working days: weekends and the person's holidays (#104, #208) don't count.
+      ooo: list.map(o => ({ ...oooJson(con, o), workdays: workdays(o.start, o.end, personHolidays(con, o.person_id, o.start, o.end)) })),
+      worked, bank: bankView(con, me, ps, year, day),
     }, 200];
   }
   if (p.length === 1 && method === "POST") {
@@ -163,9 +162,9 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     const person = typeof pid === "number" && Number.isInteger(pid) ? personById(con, pid) : null;
     if (!person) return err(404, "Person not found");
     if (!mayEdit(me, person)) return err(403, NOT_ALLOWED);
-    const f = fields(con, b, null);
+    const f = fields(con, b, null, person.id);
     if (Array.isArray(f)) return f;
-    const clash = overlap(con, person.id, f.start, f.end, 0) ?? overAllowance(con, person, f.days, 0);
+    const clash = overlap(con, person.id, f.start, f.end, 0) ?? overBank(con, person, f.days, 0);
     if (clash) return clash;
     const ts = now(), before = availableIn(con, person, f.start, f.end);
     const id = Number(con.query('INSERT INTO ooo(person_id, start, "end", note, days, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)')
@@ -174,6 +173,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     logTeamChange(con, me, "ooo", id, person.team_id, null, oooRec(con, r, person), ts);
     return [{ ...oooJson(con, r), capacity: capacityMoved(con, person, f.start, f.end, before) }, 201];
   }
+  if (p.length === 2 && p[1] === "worked" && (method === "POST" || method === "DELETE")) return worked(con, me, b, method === "POST");
   if (p.length !== 2) return err(404, "Unknown endpoint");
   const id = Number(p[1]);
   const r = Number.isInteger(id) ? oooById(con, id) : null;
@@ -191,17 +191,45 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(con, r, person), null, ts);
     return [{ deleted: r.id, capacity: capacityMoved(con, person, r.start, r.end, before) }, 200];
   }
-  const f = fields(con, b, r);
+  const f = fields(con, b, r, person.id);
   if (Array.isArray(f)) return f;
   const lo = f.start < r.start ? f.start : r.start, hi = f.end > r.end ? f.end : r.end, before = availableIn(con, person, lo, hi);
   const was = daysOf(con, r), days = JSON.stringify(f.days);
   if (f.start !== r.start || f.end !== r.end || f.note !== r.note || days !== JSON.stringify(was)) {
     // Only Holiday days the entry didn't have already can run out the allowance.
     const had = new Set(was.filter(d => d.type === "holiday").map(d => d.day));
-    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? (f.days.some(d => d.type === "holiday" && !had.has(d.day)) ? overAllowance(con, person, f.days, r.id) : null);
+    const clash = overlap(con, person.id, f.start, f.end, r.id) ?? (f.days.some(d => d.type === "holiday" && !had.has(d.day)) ? overBank(con, person, f.days, r.id) : null);
     if (clash) return clash;
     con.query('UPDATE ooo SET start=?, "end"=?, note=?, days=?, updated=?, rev=rev+1 WHERE id=?').run(f.start, f.end, f.note, days, ts, r.id);
     logTeamChange(con, me, "ooo", r.id, person.team_id, oooRec(con, r, person), oooRec(con, oooById(con, r.id)!, person), ts);
   }
   return [{ ...oooJson(con, oooById(con, r.id)!), capacity: capacityMoved(con, person, lo, hi, before) }, 200];
+}
+
+/** POST /api/ooo/worked {person_id, day}: the person worked that federal holiday (#208); it becomes a working day for
+ * them and goes back in their bank. DELETE takes it back ("took this day off after all"), which books it again, refused
+ * when their bank has no room. The person, their PM or an admin; logged with who and when. */
+function worked(con: Database, me: Person, b: Dict, on: boolean): Reply {
+  const pid = b.person_id ?? me.id;
+  const person = typeof pid === "number" && Number.isInteger(pid) ? personById(con, pid) : null;
+  if (!person) return err(404, "Person not found");
+  if (!mayEdit(me, person)) return err(403, NOT_ALLOWED);
+  const day = dateArg(b.day, "day");
+  if (typeof day !== "string") return day;
+  const h = federal(con, +day.slice(0, 4)).find(x => x.date === day);
+  if (!h) return err(400, "That day isn't a federal holiday");
+  // Inside an entry the day takes the entry's types; marking it either way would quietly change them.
+  if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(person.id, day, day)) return err(400, `${display(person)} has time off covering ${h.name}. Change the time off first.`);
+  const was = !!con.query("SELECT 1 FROM holiday_worked WHERE person_id=? AND day=?").get(person.id, day);
+  if (was === on) return err(400, on ? `${display(person)} already worked ${h.name}` : `${display(person)} has ${h.name} off already`);
+  if (!on) {
+    const bk = bank(con, person, +day.slice(0, 4));
+    if (!bk.left) return err(400, `${bk.name} has no Holiday days left in ${bk.year} (${bk.federal.length} federal + ${bk.floating} floating used), so ${h.name} can't be booked again. Take a Holiday off another day first.`);
+  }
+  const ts = now(), before = availableIn(con, person, day, day);
+  if (on) con.query("INSERT INTO holiday_worked(person_id, day, by, ts) VALUES (?, ?, ?, ?)").run(person.id, day, me.id, ts);
+  else con.query("DELETE FROM holiday_worked WHERE person_id=? AND day=?").run(person.id, day);
+  const rec = { person_id: person.id, name: display(person), team_id: person.team_id, day, holiday: h.name };
+  logTeamChange(con, me, "holiday_worked", `${person.id}:${day}`, person.team_id, on ? null : rec, on ? rec : null, ts);
+  return [{ ...bank(con, person, +day.slice(0, 4)), worked: on, capacity: capacityMoved(con, person, day, day, before) }, 200];
 }

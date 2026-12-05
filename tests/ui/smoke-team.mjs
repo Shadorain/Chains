@@ -62,7 +62,7 @@ try {
   const ids = Object.fromEntries((await api(MO, 'GET', 'people')).map(p => [p.login, p.id]));
   const today = (await api(MO, 'GET', 'health')).today;
   // Sam's sample floating day (#149) is this year's unless the seed fell in last year.
-  const samLeft = (await api(PAT, 'GET', 'ooo')).floating.people.find(p => p.person_id === ids[SAM]).left;
+  const samLeft = (await api(PAT, 'GET', 'ooo')).bank.people.find(p => p.person_id === ids[SAM]).left;
   const A = await page(MO, html);
   const {$, $$} = A;
 
@@ -97,10 +97,10 @@ try {
   ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
   ok($('#cal-tab-ooo').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the OOO tab shows this month');
   ok($$('#ooo-grid tbody tr').map(r => r.querySelector('.ooo-nm').textContent).join() === 'Ada Admin,Mo Member (you),Pat Manager,Sam Member', 'one row per person in my team');
-  // floating holidays (#149): my balance under my name, and from 1 November the reminder
-  const flText = r => r.querySelector('.ooo-fl')?.textContent;
-  ok(flText(A.row(ids[MO])) === `Floating: 2 of 2 left (${today.slice(0, 4)})` && !flText(A.row(ids[SAM])), 'my row shows my floating holidays left; a member sees no one else\'s: ' + flText(A.row(ids[MO])));
-  ok(today.slice(5) >= '11-01' ? $('#fl-remind')?.textContent === `2 floating holidays left, use by Dec 31. They don't carry over to ${+today.slice(0, 4) + 1}.` : !$('#fl-remind'),
+  // the Holiday bank (#208): my pips and what's left under my name, and from 1 November the reminder
+  const flText = r => r.querySelector('.hb-n')?.textContent;
+  ok(flText(A.row(ids[MO])) === '2 left' && A.row(ids[MO]).querySelectorAll('.hb-p.fed').length >= 11 && !flText(A.row(ids[SAM])), 'my row shows my Holiday bank: federal days booked and 2 left; a member sees no one else\'s: ' + flText(A.row(ids[MO])));
+  ok(today.slice(5) >= '11-01' ? $('#fl-remind')?.textContent === `2 Holiday days left, use by Dec 31. They don't carry over to ${+today.slice(0, 4) + 1}.` : !$('#fl-remind'),
     'from 1 November a reminder says how many are left to use by Dec 31: ' + $('#fl-remind')?.textContent);
   ok($$('#ooo-grid thead th.wk').length >= 8 && $('#ooo-grid thead th.tdy')?.dataset.date === today, 'weekends are shaded and today is marked');
   ok(A.block(ids[SAM], 'Training'), 'the sample OOO shows: Sam is out today');
@@ -253,25 +253,47 @@ try {
   A.commit($('#ooo-start'), fday); A.commit($('#ooo-end'), fday); await settle();
   ok($('#ooo-one [data-type=pto][aria-pressed=true]') && !$('#ooo-daylist') && !$('#ooo-setall'), 'one day shows just its type, PTO to start with');
   $('#ooo-one [data-type=holiday]').click(); await settle();
-  ok($('#ooo-fl-left')?.textContent === `Mo Member has 2 of 2 floating holidays left in ${year}. This uses 1.`, 'choosing Holiday says how many are left: ' + $('#ooo-fl-left')?.textContent);
+  ok($('#ooo-bank')?.textContent === `Uses 1 of Mo's Holiday days: 2 left → 1 left in ${year}.`, 'choosing Holiday says what it does to the bank: ' + $('#ooo-bank')?.textContent);
   $('#ooo-save').click(); await settle();
   const fl = A.blockOn(ids[MO], fday);
   ok(fl?.querySelector('.tt-seg.holiday .tt-tag')?.textContent === 'HOL' && /1 Holiday/.test(fl.getAttribute('aria-label')), 'a Holiday day shows in its colour with a HOL tag and says so');
-  ok(flText(A.row(ids[MO])) === `Floating: 1 of 2 left (${year})`, 'and the balance goes down: ' + flText(A.row(ids[MO])));
+  ok(flText(A.row(ids[MO])) === '1 left' && A.row(ids[MO]).querySelectorAll('.hb-p.other').length === 1, 'and the bank goes down, a pink pip for it: ' + flText(A.row(ids[MO])));
   $('#ooo-add').click(); await settle();
   A.commit($('#ooo-start'), days[days.indexOf(mon) + 14]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 16]); await settle();
   $('#ooo-setall [data-type=holiday]').click(); await settle();
-  ok($$('#ooo-daylist [data-type=holiday][aria-pressed=true]').length === 3 && $('#ooo-fl-left.bad'), 'Set all makes every working day Holiday, and the form warns there aren\'t enough left');
+  ok($$('#ooo-daylist [data-type=holiday][aria-pressed=true]').length === 3 && $('#ooo-bank.bad'), 'Set all makes every working day Holiday, and the form warns there aren\'t enough left');
   $('#ooo-save').click(); await settle();
-  ok(new RegExp(`^That would use [23] floating holidays in ${year}, but Mo Member has 1 of 2 left$`).test($('#ooo-err')?.textContent), 'booking more than is left is refused with a message: ' + $('#ooo-err')?.textContent);
+  ok(new RegExp(`^That would use [23] Holiday days in ${year}, but Mo Member has 1 left \\(\\d+ federal \\+ 2 floating\\)`).test($('#ooo-err')?.textContent), 'booking more than is left is refused with a message: ' + $('#ooo-err')?.textContent);
   $('#ooo-cancel').click(); await settle();
   const cm = el => el.dispatchEvent(new A.w.MouseEvent('contextmenu', {bubbles: true, cancelable: true, button: 2, clientX: 40, clientY: 40}));
   cm(fl); await settle();
   ok($('#cm [data-type=holiday] .cm-on') && $('#cm [data-type=pto]'), 'right-click on my block offers All PTO and All Holiday, Holiday ticked');
   $('#cm [data-type=pto]').click(); await settle();
-  ok(A.blockOn(ids[MO], fday)?.querySelector('.tt-seg.pto') && flText(A.row(ids[MO])) === `Floating: 2 of 2 left (${year})`, 'All PTO in the menu turns it into PTO, giving the day back');
+  ok(A.blockOn(ids[MO], fday)?.querySelector('.tt-seg.pto') && flText(A.row(ids[MO])) === '2 left', 'All PTO in the menu turns it into PTO, giving the day back');
   cm(A.blockOn(ids[MO], fday)); await settle(); $('#cm [data-type=holiday]').click(); await settle();
-  ok(A.blockOn(ids[MO], fday)?.querySelector('.tt-seg.holiday') && flText(A.row(ids[MO])) === `Floating: 1 of 2 left (${year})`, 'and All Holiday books it again');
+  ok(A.blockOn(ids[MO], fday)?.querySelector('.tt-seg.holiday') && flText(A.row(ids[MO])) === '1 left', 'and All Holiday books it again');
+
+  // a federal holiday on my row (#208): booked as Holiday, marked worked from its pop-up and taken back
+  {const fc = () => A.row(ids[MO]).querySelector('td[data-fed]'), fd = fc()?.dataset.date;
+    ok(fc()?.dataset.fed === 'booked' && fc().textContent === 'HOL' && fc().querySelector('button').getAttribute('aria-label').endsWith('Mo Member: booked as Holiday. Details'), 'a federal holiday shows on my row as booked Holiday');
+    fc().querySelector('button').click(); await settle();
+    ok($('.hb-pop')?.textContent.includes('Booked as Holiday automatically (federal). Uses 1 of Mo\'s ') && $('#hb-act')?.textContent === 'Worked this day', 'its pop-up says it uses a bank day and offers Worked this day');
+    $('#hb-act').click(); await settle();
+    ok(fc()?.dataset.fed === 'worked' && fc().querySelector('.hb-c.worked') && !fc().classList.contains('hol') && flText(A.row(ids[MO])) === '2 left', 'Worked makes it a plain working day for me, back in my bank');
+    $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), fd); A.commit($('#ooo-end'), fd); await settle();
+    ok($('#ooo-one'), 'a worked federal day can be booked like any working day'); $('#ooo-cancel').click(); await settle();
+    fc().querySelector('button').click(); await settle();
+    ok($('#hb-act')?.textContent === 'Took this day off after all', 'its pop-up offers to take it off after all'); $('#hb-act').click(); await settle();
+    ok(fc()?.dataset.fed === 'booked' && flText(A.row(ids[MO])) === '1 left', 'and that books it again');
+    // An empty bank: the form says so before saving.
+    await api(PAT, 'PUT', 'floating/people/' + ids[MO], {allowance: 0}); await A.refresh();
+    $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), days[days.indexOf(mon) + 15]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 15]); await settle();
+    $('#ooo-one [data-type=holiday]').click(); await settle();
+    ok($('#ooo-bank.bad')?.textContent.startsWith(`Mo Member has no Holiday days left in ${year} (`), 'with the bank empty, choosing Holiday says so: ' + $('#ooo-bank')?.textContent);
+    $('#ooo-save').click(); await settle();
+    ok($('#ooo-err')?.textContent.endsWith('Pick PTO instead, or a PM can free one by marking a federal day as worked.'), 'and saving is refused');
+    $('#ooo-cancel').click(); await settle();
+    await api(PAT, 'PUT', 'floating/people/' + ids[MO], {allowance: null}); await A.refresh()}
 
   // a type for each day (#207): PTO, part-day OOO with its times, and Holiday in one entry, across a weekend
   {const at = k => days[days.indexOf(mon) + k], [f, sa, su, m, t] = [18, 19, 20, 21, 22].map(at), li = x => $(`#ooo-daylist li[data-day="${x}"]`);
@@ -294,7 +316,7 @@ try {
     ok(li(f)?.querySelector('[data-type=ooo][aria-pressed=true]') && li(f).querySelector('[data-t=to]').textContent === '3:30 PM' && li(t).querySelector('[data-type=holiday][aria-pressed=true]') && li(m).querySelector('[data-type=pto][aria-pressed=true]'),
       'changing it shows each day\'s saved type and times');
     $('#ooo-cancel').click(); await settle();
-    ok($$('#tt-legend span').map(x => x.textContent.split(' ')[0]).join() === 'PTO,Holiday,OOO,Holiday', 'the legend lists the three types and holidays');
+    ok($$('#tt-legend > span').map(x => x.textContent.split(' ')[0]).join() === 'PTO,Holiday,OOO,Federal,Federal,Holiday', 'the legend lists the three types, federal holidays booked and worked, and the bank');
     const e = (await api(MO, 'GET', `ooo?from=${f}&to=${t}`)).ooo.find(o => o.note === 'Family visit');
     await api(MO, 'DELETE', 'ooo/' + e.id, {rev: e.rev}); await A.refresh()}
 
@@ -302,7 +324,7 @@ try {
   const B = await page(PAT, html);
   B.$('#cal-btn').click(); await settle(); B.$('#cal-next').click(); await settle(); B.$('#cal-next').click(); await settle();
   ok(B.block(ids[MO], 'Vacation') && B.$$('#ooo-grid tr.can').length === 4, 'the PM sees Mo\'s OOO and can change anyone\'s in the team');
-  ok(B.$$('#ooo-grid .ooo-fl').length === 4 && B.blockOn(ids[MO], fday)?.querySelector('.tt-seg.holiday'), 'the PM sees everyone\'s floating holidays left, and Mo\'s Holiday day');
+  ok(B.$$('#ooo-grid .hb').length === 4 && B.blockOn(ids[MO], fday)?.querySelector('.tt-seg.holiday'), 'the PM sees everyone\'s Holiday bank, and Mo\'s Holiday day');
   ok(today.slice(5) >= '11-01' ? B.$('#fl-remind')?.textContent.endsWith(`Still to use by Dec 31: Ada Admin (2), Mo Member (2)${samLeft ? `, Sam Member (${samLeft})` : ''}.`) : !B.$('#fl-remind'),
     'from 1 November the PM sees who on the team still has days: ' + B.$('#fl-remind')?.textContent);
   B.$('#ooo-add').click(); await settle(); B.$('#ooo-who').click(); await settle();

@@ -12,7 +12,7 @@ import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
 import { Checkbox, NumberField } from '../ui/fields';
 import { Ico } from '../ui/Icon';
-import { dayRange, floatDays } from './Ooo';
+import { dayRange } from './Ooo';
 
 const WD = new Intl.DateTimeFormat('en-US', { weekday: 'short', timeZone: 'UTC' });
 const when = (d: string) => `${WD.format(new Date(d + 'T00:00:00Z'))}, ${dayRange(d, d)}`;
@@ -80,23 +80,26 @@ function AddDay({ year, onDirty }: { year: number; onDirty: (d: boolean) => void
 /** A whole number from 0 to 50 typed in, or null. */
 const count = (v: string) => (/^\d+$/.test(v.trim()) && +v <= 50 ? +v : null);
 
-/** Floating holidays (#149): everyone's yearly allowance (an admin changes it; 0 turns the feature off) and, for the
- * team the calendar shows, each person's, which their PM or an admin can set apart from everyone's. */
+/** "1 floating holiday" / "2 floating holidays". */
+const floatN = (n: number) => `${n} floating ${n === 1 ? 'holiday' : 'holidays'}`;
+
+/** The Holiday bank (#149, #208): the federal holidays plus floating holidays per year. Everyone's floating count (an
+ * admin changes it) and, for the team the calendar shows, each person's, which their PM or an admin can set apart. */
 function Floating() {
-  const cal = calendar.use(), me = people.use()?.me, f = cal?.floating ?? null;
-  const admin = me?.role === 'admin', def = f?.default ?? 0, set = f?.people.filter(p => p.can_set) ?? [];
+  const cal = calendar.use(), me = people.use()?.me, f = cal?.bank ?? null;
+  const admin = me?.role === 'admin', def = f?.default ?? 1, set = f?.people.filter(p => p.can_set) ?? [];
   if (!admin && !set.length) return null;
   return <>
-    <h3 className="pt-h" id="fl-h">Floating holidays</h3>
-    <p className="hint">Days off each person gets per calendar year, to use when they like. Unused days are lost on 1 January.</p>
-    {admin ? <div className="fl-set fl-all">Everyone gets
+    <h3 className="pt-h" id="fl-h">Holiday bank</h3>
+    <p className="hint">Each person's Holiday days per calendar year: the federal holidays above, booked automatically (someone who works one gets it back), plus floating holidays to take any day. Unused days are lost on 1 January. Closure days are off for everyone and don't use the bank.</p>
+    {admin ? <div className="fl-set fl-all">Floating holidays per year
       <NumberField id="fl-default" min={0} max={50} value={String(def)} aria-label="Floating holidays per year for everyone"
-        onCommit={v => { const n = count(v); if (n !== null && n !== def) run(setFloatDefault(n)) }} />a year{def ? null : ', so floating holidays are off'}</div> : null}
+        onCommit={v => { const n = count(v); if (n !== null && n !== def) run(setFloatDefault(n)) }} />for everyone</div> : null}
     {set.length ? <ul className="pt-list" id="fl-people">{set.map(p => <li key={p.person_id} className="pt-row hol-row" data-person={p.person_id}>
-      <span className="pt-who"><span className="pt-name">{p.name}</span><span className="pt-meta">{`${p.own ? floatDays(p.allowance) + ' a year, their own' : 'Same as everyone'} · ${p.used} used in ${f!.year}`}</span></span>
+      <span className="pt-who"><span className="pt-name">{p.name}</span><span className="pt-meta">{`${p.own ? floatN(p.floating) + ' a year, their own' : 'Same as everyone'} · ${p.used} of ${p.size} used in ${f!.year}`}</span></span>
       <span className="fl-set">
-        <NumberField min={0} max={50} value={String(p.allowance)} aria-label={`${p.name}'s floating holidays per year`}
-          onCommit={v => { const n = count(v); if (n !== null && n !== p.allowance) run(setFloatOwn(p.person_id, n)) }} />
+        <NumberField min={0} max={50} value={String(p.floating)} aria-label={`${p.name}'s floating holidays per year`}
+          onCommit={v => { const n = count(v); if (n !== null && n !== p.floating) run(setFloatOwn(p.person_id, n)) }} />
         {p.own ? <IconButton icon="reset" className="sm" label={`Give ${p.name} the same as everyone`} onClick={() => run(setFloatOwn(p.person_id, null))} /> : null}
       </span>
     </li>)}</ul> : null}

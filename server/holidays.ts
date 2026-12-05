@@ -14,6 +14,9 @@ CREATE TABLE IF NOT EXISTS holiday_overrides(
   id INTEGER PRIMARY KEY AUTOINCREMENT, date TEXT NOT NULL, name TEXT NOT NULL DEFAULT '',
   kind TEXT NOT NULL CHECK(kind IN ('off', 'add')), created_by INTEGER, created REAL NOT NULL,
   rev INTEGER NOT NULL DEFAULT 1, UNIQUE(date, kind));
+CREATE TABLE IF NOT EXISTS holiday_worked(
+  person_id INTEGER NOT NULL REFERENCES people(id) ON DELETE CASCADE, day TEXT NOT NULL, by INTEGER, ts REAL NOT NULL,
+  PRIMARY KEY(person_id, day));
 `;
 
 interface OverrideRow { id: number; date: string; name: string; kind: "off" | "add"; created_by: number | null; created: number; rev: number }
@@ -28,6 +31,29 @@ function overrides(con: Database, from: string, to: string): HolidayOverrides {
 
 /** The team's holiday dates from `from` to `to`: the observed federal ones and the admins' changes. For working days. */
 export const teamHolidays = (con: Database, from: string, to: string): Set<string> => holidayDates(from, to, overrides(con, from, to));
+
+/** The federal holidays in `year` the admins haven't turned off: each one is in everyone's Holiday bank (#208). */
+export function federal(con: Database, year: number): Holiday[] {
+  const off = new Set(overrides(con, `${year}-01-01`, `${year}-12-31`).off);
+  return observed(year).filter(h => !off.has(h.date));
+}
+
+/** The federal holidays `person` worked from `from` to `to` (#208): working days for them, back in their bank. A row
+ * for a date that is no longer a federal holiday (an admin turned it off) means nothing. */
+export function workedDays(con: Database, person: number, from: string, to: string): Set<string> {
+  const rows = con.query("SELECT day FROM holiday_worked WHERE person_id=? AND day>=? AND day<=?").all(person, from, to) as { day: string }[];
+  if (!rows.length) return new Set();
+  const fed = new Set<string>();
+  for (let y = +from.slice(0, 4); y <= +to.slice(0, 4); y++) for (const h of federal(con, y)) fed.add(h.date);
+  return new Set(rows.map(r => r.day).filter(d => fed.has(d)));
+}
+
+/** `person`'s days off for everyone from `from` to `to`: the team's holidays less the federal ones they worked. */
+export function personHolidays(con: Database, person: number, from: string, to: string): Set<string> {
+  const hol = teamHolidays(con, from, to), worked = workedDays(con, person, from, to);
+  for (const d of worked) hol.delete(d);
+  return hol;
+}
 
 /** /api/holidays. null for any other path. */
 export function routeHolidays(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, me: Person | null): Reply | null {

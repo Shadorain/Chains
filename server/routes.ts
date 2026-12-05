@@ -4,7 +4,7 @@ import { dayNum, today } from "../shared/dates";
 import { CFG, VERSION } from "./config";
 import { DEMO_PEOPLE, DEMO_TEAM } from "./demo";
 import type { Person } from "./access";
-import { routeFloating } from "./floating";
+import { routeFloating } from "./bank";
 import { offPath, routeModules } from "./modules";
 import { routeHolidays } from "./holidays";
 import { routeOoo } from "./ooo";

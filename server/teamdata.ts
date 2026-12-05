@@ -7,7 +7,7 @@ import type { Database } from "bun:sqlite";
 import { badDays, cleanDays, workingDays, type DaySpec } from "../shared/timeoff";
 import { ROLES, type Person } from "./access";
 import { logTeamChange } from "./changes";
-import { defaultAllowance, setDefaultAllowance } from "./floating";
+import { defaultAllowance, setDefaultAllowance } from "./bank";
 import { head, now, strip, type Dict } from "./compat";
 import { dateOrNull as day, err, type Reply } from "./routes";
 
@@ -27,6 +27,7 @@ export function exportTeamData(con: Database): Dict | null {
     ooo: all<Dict>('SELECT p.login, o.start, o."end", o.note, o.kind, o.days FROM ooo o JOIN people p ON p.id=o.person_id ORDER BY o.id')
       .map(o => ({ ...o, days: o.days === null ? null : JSON.parse(o.days as string) as unknown })),
     holidays: all("SELECT date, name, kind FROM holiday_overrides ORDER BY date, kind"),
+    holiday_worked: all("SELECT p.login, w.day, b.login by_login, w.ts FROM holiday_worked w JOIN people p ON p.id=w.person_id LEFT JOIN people b ON b.id=w.by ORDER BY w.day, p.id"),
     sprints: all('SELECT t.name team, s.name, s.start, s."end", s.ext_id, s.board_id FROM sprints s JOIN teams t ON t.id=s.team_id ORDER BY s.team_id, s.start'),
     capacity: all(`SELECT t.name team, s.start, s."end", p.login, c.planned_sp, c.base_sp, c.completed_sp, c.ext_id, a.ack_ooo_days
       FROM capacity c JOIN sprints s ON s.id=c.sprint_id JOIN teams t ON t.id=s.team_id JOIN people p ON p.id=c.person_id
@@ -34,11 +35,11 @@ export function exportTeamData(con: Database): Dict | null {
   };
 }
 
-type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks" | "floating", { added: number; updated: number }>;
+type Count = Record<"teams" | "people" | "ooo" | "holidays" | "sprints" | "capacity" | "acks" | "floating" | "worked", { added: number; updated: number }>;
 const LABELS: [keyof Count, string, string][] = [
   ["people", "person", "people"], ["teams", "team", "teams"], ["ooo", "OOO entry", "OOO entries"], ["holidays", "holiday change", "holiday changes"],
   ["sprints", "sprint", "sprints"], ["capacity", "capacity row", "capacity rows"], ["acks", "kept flag", "kept flags"],
-  ["floating", "floating holiday allowance", "floating holiday allowances"],
+  ["floating", "floating holiday allowance", "floating holiday allowances"], ["worked", "federal holiday worked", "federal holidays worked"],
 ];
 
 const list = (v: unknown): Dict[] => (Array.isArray(v) ? v.filter((x): x is Dict => !!x && typeof x === "object" && !Array.isArray(x)) : []);
@@ -56,7 +57,10 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
   const personId = (login: unknown) => (typeof login === "string" ? (con.query("SELECT id FROM people WHERE login=?").get(login) as { id: number } | null)?.id ?? null : null);
 
   const allowance = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 50 ? v : null);
-  if (allowance(td.floating_default) !== null && setDefaultAllowance(con, me, allowance(td.floating_default)!, ts)) bump("floating", false);
+  // A file from before the Holiday bank (#208; it has no holiday_worked) wrote 0 for "never set", which meant the
+  // feature was off; the bank's default is 1 then, so only a number someone set (above 0) is taken from it.
+  const fd = allowance(td.floating_default), bankFile = Array.isArray(td.holiday_worked);
+  if (fd !== null && (bankFile || fd > 0) && setDefaultAllowance(con, me, fd, ts)) bump("floating", false);
   for (const t of list(td.teams)) {
     const name = text(t.name, 80);
     if (!name) { skipped++; continue }
@@ -102,6 +106,14 @@ function restoreTeamData(con: Database, me: Person, td: Dict): Dict {
     if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(pid, end, start)) { skipped++; continue }
     con.query('INSERT INTO ooo(person_id, start, "end", note, kind, days, created_by, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(pid, start, end, note, kind, days, me.id, ts, ts);
     bump("ooo", true);
+  }
+  // Federal holidays people worked (#208): added when missing; one only here stays.
+  for (const w of list(td.holiday_worked)) {
+    const pid = personId(w.login), d = day(w.day);
+    if (pid === null || !d) { skipped++; continue }
+    // Who marked it and when travel too; a file without them (or someone not here) records the restorer, now.
+    const by = personId(w.by_login) ?? me.id, at = typeof w.ts === "number" && Number.isFinite(w.ts) ? w.ts : ts;
+    if (con.query("INSERT INTO holiday_worked(person_id, day, by, ts) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING").run(pid, d, by, at).changes) bump("worked", true);
   }
   for (const h of list(td.holidays)) {
     const date = day(h.date), name = text(h.name, 80) ?? "";

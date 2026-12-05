@@ -54,6 +54,8 @@ describe("TeamDataTest", () => {
       const mo = (await ok(onDemo(ADA, "GET", "/api/people"))).find((p: Json) => p.login === MO).id;
       await ok(onDemo(PAT, "PUT", `/api/floating/people/${mo}`, { allowance: 3 }));
       await ok(onDemo(MO, "POST", "/api/ooo", { start: "2027-03-02", end: "2027-03-03", type: "holiday" }));
+      // The Holiday bank (#208): a federal holiday Mo worked travels too.
+      await ok(onDemo(MO, "POST", "/api/ooo/worked", { day: "2027-07-05" }));
       file = await ok(onDemo(ADA, "GET", "/api/export"));
       const td = file.team_data;
       expect(td.format).toBe(1);
@@ -63,6 +65,7 @@ describe("TeamDataTest", () => {
       expect(td.floating_default).toBe(2);
       expect(td.ooo.filter((o: Json) => o.login === MO && o.days?.[0]?.type === "holiday").map((o: Json) => [o.start, o.days])).toEqual([["2027-03-02", [{ day: "2027-03-02", type: "holiday" }, { day: "2027-03-03", type: "holiday" }]]]);
       expect([td.sprints.length, td.capacity.length, td.holidays.length]).toEqual([10, 40, 1]);
+      expect(td.holiday_worked).toEqual([{ login: MO, day: "2027-07-05", by_login: MO, ts: expect.any(Number) }]);
       expect(td.ooo.length).toBeGreaterThan(3);
     },
 
@@ -71,9 +74,10 @@ describe("TeamDataTest", () => {
       expect((await ok(onFresh(ROOT, "GET", "/api/export"))).team_data).toMatchObject({ teams: [], people: [{ login: ROOT, role: "admin" }], sprints: [] });
       const r = await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: file.team_data }));
       const ooo = file.team_data.ooo.length;
-      expect(r.summary).toBe(`5 people, 1 team, ${ooo} OOO entries, 1 holiday change, 10 sprints, 40 capacity rows, 1 floating holiday allowance`);
-      const fl = (await ok(onFresh(MO, "GET", "/api/ooo?from=2027-03-01&to=2027-03-31"))).floating;
-      expect([fl.default, fl.people.map((b: Json) => [b.allowance, b.used, b.left, b.own])]).toEqual([2, [[3, 2, 1, true]]]);
+      expect(r.summary).toBe(`5 people, 1 team, ${ooo} OOO entries, 1 holiday change, 10 sprints, 40 capacity rows, 1 floating holiday allowance, 1 federal holiday worked`);
+      // 12 federal dates in 2027 (New Year 2028 is observed on Dec 31) + Mo's 3 floating; 11 booked (one worked) + 2 Holiday days.
+      const bk = (await ok(onFresh(MO, "GET", "/api/ooo?from=2027-03-01&to=2027-03-31"))).bank;
+      expect([bk.default, bk.people.map((b: Json) => [b.floating, b.used, b.left, b.own])]).toEqual([2, [[3, 13, 2, true]]]);
       expect([r.people, r.teams, r.skipped]).toEqual([{ added: 5, updated: 0 }, { added: 1, updated: 0 }, 0]);
       expect(await snapshot(onFresh, ROOT)).toEqual(await snapshot(onDemo, ADA));
       const h = await ok(onFresh(ROOT, "GET", "/api/team/history?limit=1"));
@@ -110,6 +114,25 @@ describe("TeamDataTest", () => {
       expect(r.ooo.added).toBe(2);
       const types = (await ok(onFresh(MO, "GET", "/api/ooo?from=2027-03-01&to=2027-04-30"))).ooo.map((o: Json) => [o.start, o.days.map((d: Json) => d.type).join()]);
       expect(types).toEqual([["2027-03-02", "holiday,holiday"], ["2027-04-05", "pto"], ["2027-04-07", "holiday,holiday"]]);
+    },
+
+    async test_3c_an_older_file_keeps_the_floating_default_and_worked_days_keep_who() {
+      // Before the Holiday bank (#208) a file said 0 for "never set"; restoring it must not empty everyone's bank.
+      const fd = async () => (await ok(onFresh(ROOT, "GET", "/api/ooo?from=2030-01-01&to=2030-01-01"))).bank.default;
+      const was = await fd();
+      expect(was).toBeGreaterThan(0);
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { floating_default: 0 } }));
+      expect(await fd()).toBe(was);
+      // A bank-era file (it has holiday_worked) means what it says, 0 included.
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { floating_default: 0, holiday_worked: [] } }));
+      expect(await fd()).toBe(0);
+      await ok(onFresh(ROOT, "POST", "/api/team/restore", { team_data: { floating_default: was, holiday_worked: [] } }));
+      // Who marked a federal day worked, and when, come back as they were.
+      const w = file.team_data.holiday_worked[0];
+      expect([w.login, w.by_login, typeof w.ts]).toEqual([MO, MO, "number"]);
+      const mine = (await ok(onFresh(MO, "GET", `/api/ooo?from=${w.day.slice(0, 4)}-01-01&to=${w.day.slice(0, 4)}-01-01&year=${w.day.slice(0, 4)}`))).bank.people[0].federal.find((h: Json) => h.date === w.day);
+      expect(mine.worked.at).toBeCloseTo(w.ts, 3);
+      expect(mine.worked.by.startsWith("Mo")).toBe(true);
     },
 
     async test_3b_kept_flags_follow_the_file() {

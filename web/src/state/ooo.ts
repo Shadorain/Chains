@@ -12,17 +12,21 @@ import { moduleOn, people } from './team';
 /** workdays: the server's count of working days in it (weekends and the team's holidays don't count); days: each of
  * them with its type (#207). */
 export interface OooEntry { id: number; person_id: number; start: string; end: string; note: string; days: DaySpec[]; rev: number; workdays: number }
-/** Floating holidays (#149) in a year: allowance, used and left; own: the person's own allowance is set, not
- * everyone's; can_set: `me` may change it (their PM or an admin). */
-export interface FloatBalance { person_id: number; name: string; allowance: number; used: number; left: number; own: boolean; can_set: boolean }
-/** The balances `me` may see for the month's year, and from 1 November who still has days to use by `by`. null while
- * no allowance is set anywhere, which hides the feature. */
-export interface Floating {
-  year: number; default: number; can_set_default: boolean; people: FloatBalance[];
+/** A federal holiday in someone's Holiday bank (#208): booked, or worked (who marked it, and when, in seconds). */
+export interface FedDay { date: string; name: string; worked: { by: string; at: number } | null }
+/** A person's Holiday bank in a year: the federal holidays plus `floating` (`own`: their own count, not everyone's);
+ * used = federal booked + Holiday on other days; can_set: `me` may change their floating count. */
+export interface Bank {
+  person_id: number; name: string; year: number; federal: FedDay[]; floating: number; own: boolean; size: number;
+  federal_used: number; other_used: number; used: number; left: number; can_set: boolean;
+}
+/** The banks `me` may see for the month's year, and from 1 November who still has days to use by `by`. */
+export interface Banks {
+  year: number; default: number; can_set_default: boolean; people: Bank[];
   reminder: { year: number; by: string; people: { person_id: number; name: string; left: number }[] } | null;
 }
 export interface CalPerson { id: number; name: string; role: string; can_edit: boolean }
-export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; floating: Floating | null }
+export interface CalData { team_id: number | null; today: string; from: string; to: string; out_today: number; people: CalPerson[]; ooo: OooEntry[]; worked: { person_id: number; day: string }[]; bank: Banks }
 
 /** The OOO tab's views (#191): Team, a person-by-day grid, and Month, weeks as rows like Google Calendar's. */
 export type CalView = 'team' | 'month';
@@ -50,7 +54,7 @@ export async function loadOoo(): Promise<void> {
     return;
   }
   const t = team === undefined || team === null ? '' : '&team=' + team;
-  // The Month view loads its first and last weeks too; the floating balances stay the month's year.
+  // The Month view loads its first and last weeks too; the banks stay the month's year.
   const [from, to] = calPick.get().view === 'month' ? monthWeeks(month) : [`${month}-01`, monthEnd(month)];
   const r = await api<CalData>('GET', `/api/ooo?from=${from}&to=${to}&year=${month.slice(0, 4)}${t}`);
   if (n === asked) calendar.set(r);
@@ -104,7 +108,12 @@ export const addOoo = (person_id: number, f: OooFields) => change<OooEntry>('POS
 export const editOoo = (o: OooEntry, f: Partial<OooFields>) => change<OooEntry>('PATCH', '/api/ooo/' + o.id, { ...f, rev: o.rev }, o.person_id);
 export const deleteOoo = (o: OooEntry) => change<unknown>('DELETE', '/api/ooo/' + o.id, { rev: o.rev }, o.person_id);
 
-/** Floating holidays (#149): everyone's yearly allowance (admins), or one person's (their PM or an admin; null goes
- * back to everyone's). */
+/** Floating holidays per year in the Holiday bank (#149, #208): everyone's (admins), or one person's (their PM or an
+ * admin; null goes back to everyone's). */
 export async function setFloatDefault(allowance: number) { await api('PUT', '/api/floating/default', { allowance }); await loadOoo() }
 export async function setFloatOwn(person: number, allowance: number | null) { await api('PUT', '/api/floating/people/' + person, { allowance }); await loadOoo() }
+
+/** Mark a federal holiday worked for `person` (#208), or take that back (it's booked as Holiday again). Errors reach
+ * the caller; the calendar and capacity reload. */
+export const markWorked = (person: number, day: string, worked: boolean) =>
+  change<unknown>(worked ? 'POST' : 'DELETE', '/api/ooo/worked', { person_id: person, day }, person);
