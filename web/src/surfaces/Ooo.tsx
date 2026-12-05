@@ -317,8 +317,13 @@ function PtoNote({ person, days, entry }: { person: number; days: readonly DaySp
   if (!pto.length || !res || res.k !== k || !res.c) return null;
   const c = res.c, first = res.name.split(' ')[0], on = `${MON[+c.on.slice(5, 7) - 1]} ${+c.on.slice(8)}`, h = (n: number) => `${Math.round(n * 10) / 10} h`;
   const days_ = `${c.hours / 8} ${c.hours === 8 ? 'day' : 'days'}`;
-  if (c.short) return <p className="ooo-bank bad" id="ooo-pto" role="status">{`Uses ${h(c.hours)} (${days_}), but ${first} will have only `}<b>{h(c.before)}</b>{` by ${on}: `}<b>{`short by ${h(c.short)}`}</b>{'. You can still save; it shows as Short in Time off.'}</p>;
-  return <p className="ooo-bank" id="ooo-pto" role="status">{`Uses ${h(c.hours)} (${days_}). ${first} will have `}<b>{h(c.before)}</b>{` on ${on} → `}<b>{h(c.after)}</b>{' left after.'}</p>;
+  const keep = c.before > 0 ? Math.max(0, Math.min(1, c.after / c.before)) : 0;
+  return <div className={'pto-sum' + (c.short ? ' bad' : '')} id="ooo-pto" role="status">
+    <span className="pto-uses">{`Uses ${h(c.hours)} (${days_})`}</span>{' '}
+    <span className="pto-bal"><span className="pto-who">{`${first} on ${on}:`}</span>{' '}<b>{h(c.before)}</b>{' → '}<b>{h(c.after)}</b>{' left'}</span>
+    <span className="pto-bar" aria-hidden="true"><i style={{ width: `${keep * 100}%` }}></i></span>
+    {c.short ? <span className="pto-warn"><Ico n="alert" />{` Short by ${h(c.short)}. You can still save; it shows as Short in Time off.`}</span> : null}
+  </div>;
 }
 
 function BankNote({ data, person, days, entry }: { data: CalData; person: number; days: readonly DaySpec[]; entry: OooEntry | null }) {
