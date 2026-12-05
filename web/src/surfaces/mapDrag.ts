@@ -5,7 +5,7 @@
 // the store changes once, when a drag ends. Auto-scroll by an edge keeps going on animation frames. installMap() wires it all to #board and returns the cleanup.
 import { TOGK, TYPES, link } from '../model/core';
 import { downOf, groupOf, lvlOf, prioPut, ROOT, rowsVisible } from '../model/compute';
-import { gateTxt, markAt, markRows, placeMark } from '../model/items';
+import { gateTxt, markAt, markRows, placeMark, spotPh } from '../model/items';
 import type { Computed, Item, LinkType, Nudge, Plan, Row } from '../model/types';
 import { addItem } from '../state/actions';
 import { hsBusyWhen, hsGet, hsSet } from '../state/hscroll';
@@ -79,11 +79,8 @@ function rowSlots(S: Plan, C: Computed, it: Item, rows: Row[], RH: number): Slot
 /** A milestone's or external's row group's outline level (#175): 0 for its top section and between objectives. */
 const markLv = (C: Computed, g: string | null) => g === null || g === ROOT ? 0 : C.map[g]?.type === 'obj' ? 1 : 2;
 /** Where index k of group g's rows puts milestone or external it: "between 1.2.1 and 1.2.2", "first in 1.2", "after 3". */
-function markPh(C: Computed, it: Item, g: string | null, k: number) {
-  const R = markRows(C, it.id, g), a = R[k - 1], b = R[k], gn = g === null ? (it.type === 'ms' ? 'Milestones' : 'External dependencies') : C.lbl[g];
-  if (a && b) return `between ${C.lbl[a.id]} and ${C.lbl[b.id]}`;
-  return g === ROOT ? (a ? `after ${C.lbl[a.id]}` : b ? `before ${C.lbl[b.id]}` : 'between objectives') : a ? `last in ${gn}` : b ? `first in ${gn}` : `in ${gn}`;
-}
+const markPh = (C: Computed, it: Item, g: string | null, k: number) =>
+  spotPh(C, markRows(C, it.id, g), k, g === ROOT, g === null ? (it.type === 'ms' ? 'Milestones' : 'External dependencies') : C.lbl[g]!);
 /** Milestones and externals (#175): at each edge of a row, a spot in the row's group, and in an objective or feature
  * right under its row (its end when it's collapsed). Rows of the other kind's top section offer none. */
 function markSlots(S: Plan, C: Computed, it: Item, rows: Row[], RH: number, pad: (lv: number) => number): Slots {
@@ -507,6 +504,17 @@ function sizing(kx: K) {
 let geoNow: (() => Geo) | null = null;
 /** The link a drawn line (data-li) stands for: the item that waits (id) and the one it waits on (from). */
 export function lineLink(li: number) { const g = geoNow?.().lines[li]; return g ? { id: g.n.id, from: g.l.id } : null }
+/** The right-click Add › insertion line (#219): the row drop line, in the accent, where a new item would show: under
+ * Work breakdown row prev, else over row next, indented to outline level lv. Returns its removal. */
+export function addLine(prev: string | null, next: string | null, lv: number, txt: string) {
+  const G = geoNow?.(), lab = document.querySelector<HTMLElement>('#grid .labels'); if (!G || !lab) return () => {};
+  const row = (id: string | null) => id ? lab.querySelector<HTMLElement>(`:scope>.lr:is([data-id="${id}"],[data-tog="${id}"])`) : null, a = row(prev), b = row(next);
+  if (!a && !b) return () => {};
+  const ln = document.createElement('div'), sp = document.createElement('span');
+  ln.className = 'rdl add'; ln.style.cssText = `top:${a ? a.offsetTop + a.offsetHeight : b!.offsetTop}px;left:${rowPad(lv, G.W, vw().mapZ)}px`;
+  sp.textContent = txt; ln.appendChild(sp); lab.appendChild(ln);
+  return () => ln.remove();
+}
 export function installMap(x: MapCtx): () => void {
   geoNow = x.geo;
   const { board } = x, ac = new AbortController(), on = <E extends Event>(t: EventTarget, type: string, f: (e: E) => void, o: AddEventListenerOptions = {}) => t.addEventListener(type, f as EventListener, { ...o, signal: ac.signal });
