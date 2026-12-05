@@ -78,7 +78,7 @@ function Table({ t, first }: { t: CapTable; first: boolean }) {
         <button className="btn sm" id="cap-suggest" disabled={rate == null} aria-pressed={sug} onClick={() => setSug(!sug)}><Ico n="info" />Suggest</button>
       </Tip> : null}
       {edit ? <Tip tip={first ? 'No sprint before this one to copy from' : 'Copy planned SP from the previous sprint'} wrap={first}>
-        <button className="btn sm" id="cap-copy" disabled={first} aria-label="Copy planned SP from the previous sprint" onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy last sprint's plan</button>
+        <button className="btn sm" id="cap-copy" disabled={first} aria-label="Copy last sprint's plan: planned SP from the previous sprint" onClick={() => copyForward(s).catch((e: Error) => toast(e.message))}><Ico n="copy" />Copy last sprint's plan</button>
       </Tip> : null}
     </div>
     {sug && rate != null ? <div className="cap-sug" id="cap-sug" role="status">
@@ -114,10 +114,10 @@ function Row({ s, r, edit, sug }: { s: Sprint; r: CapRow; edit: boolean; sug: { 
     };
     return <NumberField className="cap-n" value={r[k] === null ? '' : String(r[k])} min={0} max={999} step={0.5} aria-label={`${label}, ${r.name}`} data-k={k} onCommit={commit} />;
   };
-  const days = `${r.ooo_days} ${r.ooo_days === 1 ? 'day' : 'days'} OOO`;
+  const days = `${r.ooo_days} ${r.ooo_days === 1 ? 'day' : 'days'} off`;
   const av = r.flag === '' ? sp(r.available_sp)
     : <div className="cap-flag">
-      <span className="cap-flag-t">{r.planned_sp} SP planned, {r.available_sp} available <span className="cap-flag-d">({days})</span></span>
+      <Tip tip={`${r.planned_sp} SP planned, ${r.available_sp} available after ${days}`}><span className="cap-flag-t" tabIndex={0}>{r.available_sp} available<span className="cap-flag-d">{days}</span></span></Tip>
       {edit ? <span className="cap-acts">
         <button className="btn sm" data-act="accept" aria-label={`Accept ${r.available_sp} SP for ${r.name}`} onClick={() => setSp(s, r, 'planned_sp', r.available_sp, true).catch(fail)}><Ico n="check" />Accept</button>
         <button className="btn sm quiet" data-act="edit" aria-label={`Edit ${r.name}'s planned SP`} onClick={e => (e.currentTarget.closest('tr')?.querySelector('input[data-k=planned_sp]') as HTMLInputElement | null)?.select()}><Ico n="pencil" />Edit</button>

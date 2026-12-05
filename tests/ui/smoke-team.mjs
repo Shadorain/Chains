@@ -344,6 +344,26 @@ try {
     fc().querySelector('button').click(); await settle();
     ok($('#hb-act')?.textContent === 'Took this day off after all', 'its pop-up offers to take it off after all'); $('#hb-act').click(); await settle();
     ok(fc()?.dataset.fed === 'booked' && flText(A.row(ids[MO])) === '1 left', 'and that books it again');
+    // Holiday banking off (#222): the pop-up says why and offers nothing; the server refuses too.
+    await api('ada@demo.example', 'PUT', 'floating/banking', {mode: 'off'}); await A.refresh();
+    fc().querySelector('button').click(); await settle();
+    ok(!$('#hb-act') && $('#hb-why')?.textContent.startsWith("Federal holidays can't be banked here"), 'with banking off, the pop-up explains and has no Worked this day');
+    ok((await api(MO, 'POST', 'ooo/worked', {day: fd})).error?.startsWith("Federal holidays can't be banked on this server"), 'and the server refuses marking it worked');
+    A.w.dispatchEvent(new A.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); await settle();
+    await api('ada@demo.example', 'PUT', 'floating/banking', {mode: 'any'}); await A.refresh();
+    // Half-day PTO (#202): hidden until an admin allows it; then a morning shows as a half block and counts half a day.
+    {const hd = days[days.indexOf(mon) + 15], offOf = () => +A.row(ids[MO]).querySelector('td.ooo-off').dataset.off;
+      $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), hd); A.commit($('#ooo-end'), hd); await settle();
+      ok($('#ooo-one') && !$('#ooo-one [data-half]'), 'with half days off, a PTO day has no Morning or Afternoon'); $('#ooo-cancel').click(); await settle();
+      await api('ada@demo.example', 'PATCH', 'modules/calendar', {half_day_pto: true}); await A.refresh();
+      const was = offOf();
+      $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), hd); A.commit($('#ooo-end'), hd); await settle();
+      $('#ooo-one [data-half=am]').click(); await settle();
+      ok(/ − 4 h → /.test($('#ooo-pto')?.textContent ?? ''), 'a morning uses 4 h of PTO: ' + $('#ooo-pto')?.textContent);
+      $('#ooo-save').click(); await settle();
+      ok(A.blockOn(ids[MO], hd)?.querySelector('.tt-seg.pto.half-am')?.textContent === 'AM' && offOf() === was + 0.5, 'it shows as a half block, AM, and counts half a day off');
+      A.blockOn(ids[MO], hd).click(); await settle(); $('#ooo-del').click(); await settle();
+      await api('ada@demo.example', 'PATCH', 'modules/calendar', {half_day_pto: false}); await A.refresh()}
     // An empty bank: the form says so before saving.
     await api(PAT, 'PUT', 'floating/people/' + ids[MO], {allowance: 0}); await A.refresh();
     $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), days[days.indexOf(mon) + 15]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 15]); await settle();
@@ -436,7 +456,7 @@ try {
     $('#cal-tab-team').click(); await settle();
     $('#ooo-add').click(); await settle();
     const d = days[days.indexOf(mon) + 15]; A.commit($('#ooo-start'), d); A.commit($('#ooo-end'), d); await settle(); await settle();
-    ok(/^Uses 8 h \(1 day\) \S+ on \w+ \d+: [\d.]+ h → -?[\d.]+ h left/.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
+    ok(/^\S+ on \w+ \d+: [\d.]+ h − 8 h → -?[\d.]+ h \d+% left/.test($('#ooo-pto')?.textContent), 'booking PTO shows the projected balance on that day: ' + $('#ooo-pto')?.textContent);
     $('#ooo-cancel').click(); await settle()}
   B.close();
 
@@ -499,7 +519,7 @@ try {
   // OOO flags on capacity (#106): Mo's sample OOO next week is in this sprint, so the PM sees Mo flagged
   const cur = await api(PAT, 'GET', 'capacity?sprint=' + D.$('#cap-sprint').getAttribute('value'));
   const moAv = () => capRow(D, ids[MO]).querySelector('.cap-av').textContent;
-  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ SP planned, [\d.]+ available \(\d+ days? OOO\)/.test(moAv()), 'the PM sees Mo flagged with planned and available SP: ' + moAv());
+  ok(capRow(D, ids[MO]).classList.contains('cap-open') && /^[\d.]+ available\d+ days? off/.test(moAv()) && capRow(D, ids[MO]).querySelector('input[data-k=planned_sp]').value === String(cur.rows.find(r => r.person_id === ids[MO]).planned_sp), 'the PM sees Mo flagged with available SP and days off: ' + moAv());
   ok(D.$('#cap-sum').textContent === `Planned ${cur.totals.planned_sp} SP · Available ${cur.totals.available_sp} SP · ${cur.totals.flagged} ${cur.totals.flagged === 1 ? 'person' : 'people'} flagged`, 'the sprint line totals planned, available and flagged: ' + D.$('#cap-sum').textContent);
   ok(D.$('#cal-flags') && !$('#cal-flags') && !capRow(A, ids[MO]).querySelector('button'), 'the PM\'s Calendar button has a badge; a member gets none and no actions');
   // the OOO tab's note: Mo adds a free working day in this sprint

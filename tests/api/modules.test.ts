@@ -3,7 +3,7 @@
 import { describe, expect, test } from "bun:test";
 import { ADA, demoServer, inOrder, MO, PAT, removeDir, request, runServer, startServer, stopServer, tempDir, type Json } from "./helpers";
 
-const CAL = { id: "calendar", name: "Calendar", description: expect.any(String) };
+const CAL = { id: "calendar", name: "Calendar", description: expect.any(String), options: { half_day_pto: false } };
 
 describe("ModulesTest", () => {
   const { call, as, seq } = demoServer();
@@ -18,7 +18,7 @@ describe("ModulesTest", () => {
 
     async test_2_only_an_admin_switches() {
       for (const who of [PAT, MO]) {
-        expect(await call(who, "PATCH", "/api/modules/calendar", { on: false })).toEqual([403, { error: "Only an admin can turn modules on or off" }]);
+        expect(await call(who, "PATCH", "/api/modules/calendar", { on: false })).toEqual([403, { error: "Only an admin can change modules" }]);
       }
       expect((await call(ADA, "PATCH", "/api/modules/calendar", { on: "no" }))[0]).toBe(400);
       expect((await call(ADA, "PATCH", "/api/modules/poker", { on: false }))[0]).toBe(404);

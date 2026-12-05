@@ -68,7 +68,7 @@ them.
 | Time off types | `--tt-pto`, `--tt-hol`, `--tt-ooo`, `--on-tt`; `--tt-*-soft` and `--tt-*-ink` | PTO (blue) and Holiday (pink) day blocks with white labels, part-day OOO a dashed violet pill; the soft ground and ink for chips; the same in every calendar view |
 | Holiday bank | `--hb-fed`, `--hb-left` | The bank's pips (#208): a federal date booked (amber) and a day left; Holiday on another day uses `--tt-hol` |
 | Rail | `--rail --railhi --railon --railline --railmute --railink --railstrong --railfield --railacc --brand --brandhi` | the dark sidebar: Indigo grounds under Slate borders and text, taken from the dark steps because `.rail` is `color-scheme:dark` in both themes |
-| Glyphs | `--chk` check mask, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
+| Glyphs | `--chk` check mask, `--dash` the same for a partly ticked box, `--chev` select chevron (per theme) | CSS-drawn sprite glyphs |
 | Spacing | `--s1` 2px, `--s2` 4px, `--s3` 8px, `--s4` 12px, `--s5` 16px, `--s6` 24px, `--s7` 32px | padding, margin, gap |
 | Radius | `--r-1` 4px small marks and tags, `--r-2` 6px controls, fields, callouts, `--r-3` 8px menus, dialogs, frames, `--r-full` dots and pills | corners |
 | Type | `--t-xs` 12, `--t-sm` 13, `--t-md` 14 (body), `--t-lg` 16 (inputs, headings), `--t-xl` 20 (title, dialog heading); `--font`, `--mono` | font sizes |
@@ -451,8 +451,9 @@ tall. `defaultValue` makes it uncontrolled (integration cards read it back by
 `<Checkbox checked onChange>` on `@radix-ui/react-checkbox`: a `button` with
 `role="checkbox"` and `aria-checked`, drawn as the field checkbox (`--edge`
 border, `--solid` fill and `--on-solid` check when on). `role="switch"` with
-class `.tgl` makes the integration switch. Use it through `CheckRow` unless it
-stands alone.
+class `.tgl` makes the integration switch. `checked="indeterminate"` draws a
+partly ticked group (`--dash` on the `--solid` fill, `aria-checked="mixed"`);
+a click on it ticks. Use it through `CheckRow` unless it stands alone.
 
 ### Number field `.numf`
 `<NumberField value min max step onInput onCommit>`: a text input with
@@ -534,6 +535,16 @@ starts with `icn('chev-right','cv')`, turned down while open; the browser's
 marker is hidden. In the editor's sections the title is a `.edl` span that never
 wraps; only the muted summary after it is cut short.
 
+### Import preview `.imtb` / `.imv` (#186)
+`surfaces/ImportPick.tsx`: a toolbar (`.imtb`: `.srch`, the file's types as a
+`Select`, *Hide done* and *Only new* as `.btn` toggles with `aria-pressed`,
+*Select all*/*none*), then the file's rows as a `.gt` table in its own scroll
+box (`.imv`, at most `--imp-h` tall, head sticky), one row per item in plan
+order. A row is a standalone `Checkbox` (dash when partly ticked), a `.gcar`
+button to fold a group, the name indented `--imp-ind` per level, and the type
+as the Quick find marks (status glyph or sprite icon). A ticked row waiting on
+an unticked one gets an `.imw` line under it in `--late` with *Also select it*.
+
 ### Integration card `.icard` / lock bar `.ilock`
 *Settings* > *Modules & Integrations* (`surfaces/Integrations.tsx`, decision 41). The admin lock is one
 `.ilock` bar: a state chip, one muted line, then the token field and Unlock
@@ -604,7 +615,7 @@ upload, download, search, archive, history, settings, more, user, filter, undo,
 view, zoom-in, zoom-out, info, maximize, minimize, x, check, chev-down/-up/-left/-right,
 grip, map, grid, gantt, flag, calendar, link, copy, sun, moon, monitor, server,
 alert, menu, tree, rank, trash, pencil, rename, folder-open, status, unfold,
-fold, clock, unlink, reset, swap. Add a new one as a
+fold, clock, unlink, reset, swap, arrow-up, arrow-down. Add a new one as a
 `<symbol>` in the same style. Icons replace text stand-ins (×, ▾, ✓, ←); status
 glyphs below are data marks, not icons.
 

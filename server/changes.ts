@@ -19,6 +19,7 @@ CREATE INDEX IF NOT EXISTS ix_team_changes_record ON team_changes(kind, record_i
 `;
 
 const ROLE_AS: Record<string, string> = { admin: "an admin", pm: "a PM", member: "a member" };
+const BANKING_LABEL: Record<string, string> = { off: "off", any: "any time", after: "full days, after the date passes" };
 
 /** A kind of shared record. Directory kinds (the people and teams lists) are seen by everyone signed in; the rest only
  * by the record's team (canSee). describe() words one change for History. */
@@ -110,9 +111,11 @@ const KINDS: Record<string, Kind> = {
     ].filter(Boolean);
     return `${who} changed the team's PTO settings${parts.length ? ": " + parts.join(", ") : ""}`;
   } },
+  // "Ada set Holiday banking to full days, after the date passes" (#222);
   // "Ada set everyone's floating holidays to 2 a year"; "Pat gave Mo 3 floating holidays a year"
   floating: { directory: true, describe: (who, _b, a) => {
     const n = (x: Dict | null) => Number(x?.allowance ?? 0);
+    if (typeof a?.banking === "string") return `${who} set Holiday banking to ${BANKING_LABEL[a.banking] ?? a.banking}`;
     const name = typeof a?.name === "string" ? a.name : "";
     if (!name) return `${who} set everyone's floating holidays to ${n(a)} a year`;
     if (a?.allowance === null) return `${who} put ${name} back on everyone's floating holidays`;
@@ -152,8 +155,9 @@ const KINDS: Record<string, Kind> = {
     if (a?.changed === false) return `${who} restored an export file with nothing new` + (typeof a.skipped === "number" && a.skipped ? ` (${a.skipped} skipped)` : "");
     return `${who} restored ${typeof a?.summary === "string" ? a.summary : "team data"} from an export file`;
   } },
-  // A module turned on or off (#181): "Ada turned off the Calendar".
-  module: { directory: true, describe: (who, _b, a) => `${who} ${a?.on ? "turned on" : "turned off"} the ${String(a?.name)}` },
+  // A module turned on or off (#181): "Ada turned off the Calendar"; or its option (#202): "Ada turned on half-day PTO".
+  module: { directory: true, describe: (who, _b, a) =>
+    typeof a?.half_day_pto === "boolean" ? `${who} turned ${a.half_day_pto ? "on" : "off"} half-day PTO` : `${who} ${a?.on ? "turned on" : "turned off"} the ${String(a?.name)}` },
   // Holidays apply to everyone, so everyone signed in sees their changes. "Ada turned off Columbus Day (Oct 12, 2026)"
   holiday: { directory: true, describe: (who, b, a) => {
     const r = (a ?? b)!, day = DAY.format(new Date(String(r.date) + "T00:00:00Z")), name = String(r.name);

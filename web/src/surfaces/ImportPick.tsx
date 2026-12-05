@@ -1,0 +1,107 @@
+// The Import dialog's preview (#186): every row of the file as the item it will make, laid out as the plan's tree, each
+// with a box that picks it for the import, and the search, filters and Select all/none above. The tree and the tick
+// rules are in model/importPick.ts; Import.tsx holds the ticks, since Import reads them.
+import { memo, useMemo, useState, type CSSProperties, type Dispatch, type SetStateAction } from 'react';
+import { KIND } from '../model/core';
+import { setTicks, tickState, untickOnly, type PNode, type Ticks } from '../model/importPick';
+import { Checkbox, Select } from '../ui/fields';
+import { Ico } from '../ui/Icon';
+
+/** What importing into the open plan does to a node's item (k '' when importing into a new plan, or for a row that
+ * makes nothing); code names the item it updates. */
+export interface Res { k: 'new' | 'upd' | 'same' | ''; code: string }
+interface Act { tick: (i: number, v: boolean) => void; fold: (k: string) => void; also: (i: number) => void }
+
+const GLYPH: Partial<Record<string, string>> = { task: 'dot', ms: 'dia', ext: 'xq' };
+/** The item's mark: the map's status glyph for a task, milestone or external, the sprite's icon for a group. */
+function Mark({ n }: { n: PNode }) {
+  if (n.type === 'obj' || n.type === 'feat') return <Ico n={n.type === 'obj' ? 'tree' : 'gantt'} />;
+  const g = n.type && GLYPH[n.type];
+  return g ? <span className={`${g} ${n.type === 'ms' && n.status === 'done' ? 'reached' : n.status}`}></span> : null;
+}
+
+const Row = memo(function Row({ n, i, st, open, res, warn, wn, act }: {
+  n: PNode; i: number; st: number; open: boolean | null; res: Res | null; warn: string; wn: number; act: Act;
+}) {
+  const what = [n.key, n.name].filter(Boolean).join(' ');
+  return <>
+    <tr className={n.type ?? 'none'} data-imk={n.k}>
+      <td className="imck">{n.type
+        ? <Checkbox checked={st === 2 ? true : st === 1 ? 'indeterminate' : false} onChange={v => act.tick(i, v)} aria-label={open === null ? `Import ${what}` : `Import ${what} and everything under it`} />
+        : <Checkbox checked={false} disabled aria-label={`Row ${+n.k.slice(1) + 2} of the file has no name and makes nothing`} />}</td>
+      <td className="imkey">{n.key}</td>
+      <td className="imnm" style={{ '--d': n.depth } as CSSProperties}>
+        {open === null ? <span className="gcar"></span>
+          : <button type="button" className="gcar imcar" aria-expanded={open} aria-label={`${open ? 'Collapse' : 'Expand'} ${n.name}`} onClick={() => act.fold(n.k)}><Ico n={open ? 'chev-down' : 'chev-right'} /></button>}
+        {n.type ? n.name : <span className="muted">No name: not imported</span>}</td>
+      <td className="imty"><Mark n={n} />{n.type ? KIND[n.type] : ''}{n.ftype ? <span className="muted">{` · ${n.ftype}`}</span> : null}</td>
+      <td>{n.under}</td><td>{n.fstatus}</td><td>{n.owner}</td><td>{n.due}</td>
+      {res ? <td className="imres">{res.k === 'new' ? <span className="chip ok">New</span> : res.k === 'upd' ? `Updates ${res.code}` : res.k === 'same' ? <span className="muted">No change</span> : null}</td> : null}
+    </tr>
+    {warn ? <tr className="imw"><td></td><td colSpan={res ? 8 : 7}><Ico n="alert" />{`Depends on ${warn} (not selected)`}<button type="button" className="lnk inl" onClick={() => act.also(i)}>{wn === 1 ? 'Also select it' : 'Also select them'}</button></td></tr> : null}
+  </>;
+});
+
+/** The rows (by node index) that ticked rows of node i wait on and that aren't ticked. */
+function waits(n: PNode, on: ReadonlySet<number>, rowDeps: readonly number[][]) {
+  return [...new Set(n.rows.filter(r => on.has(r)).flatMap(r => rowDeps[r]!).filter(d => !on.has(d)))];
+}
+
+export function ImportPick({ nodes, T, setT, res, rowDeps, need }: {
+  nodes: readonly PNode[]; T: Ticks; setT: Dispatch<SetStateAction<Ticks>>; res: readonly Res[] | null; rowDeps: readonly number[][]; need: (j: number) => boolean;
+}) {
+  const [q, setQ] = useState(''), [ty, setTy] = useState(''), [hideDone, setHideDone] = useState(false), [onlyNew, setOnlyNew] = useState(false);
+  const [shut, setShut] = useState<ReadonlySet<string>>(new Set());
+  // Only new means something only while importing into this plan.
+  if (onlyNew && !res) setOnlyNew(false);
+  const rowNode = useMemo(() => { const a: number[] = []; nodes.forEach((n, i) => { for (const r of n.rows) a[r] = i }); return a }, [nodes]);
+  const types = useMemo(() => [...new Set(nodes.map(n => n.ftype).filter(Boolean))], [nodes]);
+  const st = useMemo(() => tickState(nodes, T.on), [nodes, T.on]);
+  // hits: the rows the search and filters find (Select all and none act on them); shown: those and the groups above
+  // them, less what's under a collapsed group.
+  const { shown, hits, filt } = useMemo(() => {
+    const ql = q.trim().toLowerCase(), filt = !!(ql || ty || hideDone || onlyNew), vis = nodes.map(() => false), hits: number[] = [];
+    const match = (n: PNode, i: number) => n.type && !n.rows.length ? !filt
+      : (!ql || n.key.toLowerCase().includes(ql) || n.name.toLowerCase().includes(ql)) && (!ty || n.ftype === ty) && !(hideDone && n.done) && !(onlyNew && res?.[i]?.k !== 'new');
+    for (let i = nodes.length - 1; i >= 0; i--) {
+      const n = nodes[i]!; if (match(n, i)) { vis[i] = true; if (n.rows.length) hits.push(i) }
+      if (vis[i] && n.par >= 0) vis[n.par] = true;
+    }
+    const shown: number[] = [];
+    for (let i = 0; i < nodes.length; i++) if (vis[i]) { shown.push(i); if (shut.has(nodes[i]!.k)) i = nodes[i]!.end - 1 }
+    return { shown, hits: hits.reverse(), filt };
+  }, [nodes, q, ty, hideDone, onlyNew, res, shut]);
+  const act = useMemo<Act>(() => ({
+    tick: (i, v) => setT(T => setTicks(nodes, T, [i], v, need, true)),
+    fold: k => setShut(s => { const n = new Set(s); if (!n.delete(k)) n.add(k); return n }),
+    also: i => setT(T => setTicks(nodes, T, waits(nodes[i]!, T.on, rowDeps).map(d => rowNode[d]!), true, need)),
+  }), [nodes, need, setT, rowDeps, rowNode]);
+  const all = (v: boolean) => setT(T => setTicks(nodes, T, hits, v, need));
+  const doneOnly = (i: number) => nodes.slice(i, nodes[i]!.end).every(x => !x.rows.length || x.done);
+  const pickDone = (v: boolean) => { setHideDone(v); if (v) setT(T => setTicks(nodes, T, nodes.flatMap((n, i) => n.done && doneOnly(i) ? [i] : []), false, need)) };
+  const pickNew = (v: boolean) => { setOnlyNew(v); if (v && res) setT(T => untickOnly(nodes, T, nodes.flatMap((n, i) => n.rows.length && res[i]!.k !== 'new' ? [i] : []))) };
+  const tot = nodes.reduce((s, n) => s + n.rows.length, 0), sel = nodes.reduce((s, n) => s + n.rows.filter(r => T.on.has(r)).length, 0);
+  const label = (d: number) => { const x = nodes[rowNode[d]!]!; return x.key || x.name };
+  return <>
+    <div className="imtb" role="group" aria-label="Rows to import">
+      <span className="srch"><Ico n="search" /><input id="imq" type="search" placeholder="Find by key or name" aria-label="Find rows by key or name" autoComplete="off" value={q} onChange={e => setQ(e.target.value)} /></span>
+      {types.length > 1 ? <Select id="imtype" aria-label="Type in the file" value={ty} onChange={setTy} options={[{ v: '', l: 'All types' }, ...types.map(t => ({ v: t, l: t }))]} /> : null}
+      {nodes.some(n => n.done) ? <button type="button" className="btn" id="imdone" aria-pressed={hideDone} onClick={() => pickDone(!hideDone)}>Hide done</button> : null}
+      {res ? <button type="button" className="btn" id="imnew" aria-pressed={onlyNew} onClick={() => pickNew(!onlyNew)}>Only new</button> : null}
+      <button type="button" className="btn" id="imall" onClick={() => all(true)}>{filt ? 'Select shown' : 'Select all'}</button>
+      <button type="button" className="btn" id="imnone" onClick={() => all(false)}>{filt ? 'Unselect shown' : 'Select none'}</button>
+    </div>
+    <p className="hint" id="imcount" role="status">{`${sel} of ${tot} rows selected${filt ? `, ${hits.length} match` : ''}.`}</p>
+    <div className="imv">
+      <table className="gt imgt" id="imprev">
+        <thead><tr><th className="imck"><span className="vh">Import</span></th><th>Key</th><th>Name</th><th>Type</th><th>Goes under</th><th>Status</th><th>Owner</th><th>Due</th>{res ? <th>Result</th> : null}</tr></thead>
+        <tbody>{shown.map(i => {
+          const n = nodes[i]!, w = st[i] ? waits(n, T.on, rowDeps) : [];
+          return <Row key={n.k} n={n} i={i} st={st[i]!} open={n.end > i + 1 ? !shut.has(n.k) : null} res={res ? res[i]! : null} act={act} wn={w.length}
+            warn={w.length ? w.slice(0, 3).map(label).join(', ') + (w.length > 3 ? ` and ${w.length - 3} more` : '') : ''} />;
+        })}</tbody>
+      </table>
+      {shown.length ? null : <p className="empty">No rows match.</p>}
+    </div>
+  </>;
+}

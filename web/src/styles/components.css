@@ -57,7 +57,7 @@
    item's .msub line lines up under its label. */
 .menu [role^=menuitem]>.ico{color:var(--mute)}
 .menu:has([role^=menuitem]>:is(.ico,.cm-mk):first-child:not(.cm-on)) [role^=menuitem]:not(:has(>:is(.ico,.cm-mk):first-child:not(.cm-on)),.vck){padding-left:calc(var(--s3) + var(--ico-md) + var(--s3))}
-.menu [role^=menuitem]:has(>.ico:first-child:not(.cm-on)) .msub{padding-left:calc(var(--ico-md) + var(--s3))}
+.menu [role^=menuitem]:has(>:is(.ico,.cm-mk):first-child:not(.cm-on)) .msub{padding-left:calc(var(--ico-md) + var(--s3))}
 .menu .cm-mk{flex:none;display:inline-flex;align-items:center;justify-content:center;width:var(--ico-md);height:var(--ico-md)}
 .menu .cm-mk>*{margin:0;--z:.85}
 .menu [role^=menuitem]:is(:hover,:focus-visible){background:var(--hover)}
@@ -221,7 +221,7 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 @media(pointer:coarse){.datef{--db:var(--ctl-sm)}.dcal th,.dcal td{width:var(--ctl)}.dcal td{height:var(--ctl)}}
 :where(input[type=search])::-webkit-search-cancel-button{opacity:.6;cursor:pointer}
 /* Checkbox (.ck, a Radix button with role=checkbox, ui/fields.tsx) and radio: the same --edge border, the accent when on,
-   with the sprite's check (or a dot) in --onfill. */
+   with the sprite's check (or a dot) in --onfill; a partly ticked group (indeterminate) shows --dash instead. */
 :where(.ck,input[type=radio]){-webkit-appearance:none;appearance:none;flex:none;padding:0;display:inline-grid;place-content:center;width:16px;height:16px;margin:0;border:1.5px solid var(--edge);border-radius:var(--r-1);background:var(--bg);vertical-align:-.2em;cursor:pointer;transition:background-color var(--dur),border-color var(--dur)}
 :where(input[type=radio]){border-radius:var(--r-full)}
 :where(.ck)::before{content:'';width:12px;height:12px;background:var(--on-solid);-webkit-mask:var(--chk) center/contain no-repeat;mask:var(--chk) center/contain no-repeat;transform:scale(0);transition:transform var(--dur)}
@@ -229,6 +229,8 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 :where(.ck,input[type=radio]):hover{border-color:var(--mute)}
 :where(.ck[data-state=checked],input[type=radio]:checked){border-color:var(--solid);background:var(--solid)}
 :where(.ck[data-state=checked],input[type=radio]:checked)::before{transform:none}
+:where(.ck[data-state=indeterminate]){border-color:var(--solid);background:var(--solid)}
+:where(.ck[data-state=indeterminate])::before{-webkit-mask-image:var(--dash);mask-image:var(--dash);transform:none}
 :where(.ck,input[type=radio]):disabled{opacity:.45;cursor:not-allowed}
 /* File input: its button is a .btn; the file name beside it is muted. */
 :where(input[type=file]){max-width:100%;color:var(--mute);font-size:var(--t-sm)}
@@ -314,3 +316,10 @@ html.drdrag,html.drdrag *{cursor:col-resize!important;user-select:none}
 .menu [role^=menuitem] .sub-chev,.menu [role^=menuitem] .cm-on{margin-left:auto}
 .menu [role^=menuitem].danger,.menu [role^=menuitem].danger>.ico{color:var(--red)}
 .menu [role^=menuitem][data-state=open]{background:var(--hover)}
+/* Add › on a map row (#219): Above | Below, a .seg whose two halves are menu items so the arrow keys reach them, and
+   where each option lands or why it can't, in full. */
+.menu .cm-seg{display:flex;margin:var(--s1) var(--s2)}
+.menu .cm-seg>[role^=menuitem]{flex:1;justify-content:center;min-height:calc(var(--ctl-sm) - 2px);padding:0 var(--s3);color:var(--mute);font-size:var(--t-sm);font-weight:var(--w-medium)}
+.menu .cm-seg>[role^=menuitem]:is(:hover,[data-highlighted]){color:var(--ink)}
+.menu .cm-seg>[aria-checked=true]{background:var(--pick);color:var(--accent);box-shadow:inset 0 0 0 1px var(--pick-line)}
+.menu .msub.cm-at{white-space:normal}

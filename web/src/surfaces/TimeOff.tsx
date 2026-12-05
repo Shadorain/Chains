@@ -145,9 +145,12 @@ function Ledger({ row, data, onAdjust }: { row: TimeOffRow; data: Data; onAdjust
       })}</tbody>
     </table>
     <div className="to-hbline" id="to-hb">
-      <p>{`Holiday bank: ${hb.used} of ${hb.size} used, ${hb.left} left (${hb.federal_used} federal, ${hb.other_used} Holiday on other days).`}</p>
-      <p data-hb="taken">{`Federal taken: ${hb.federal.filter(f => !f.worked).map(f => `${md(f.date)} ${f.name}`).join(', ') || 'none'}.`}</p>
-      <p data-hb="worked">{`Federal worked: ${hb.federal.filter(f => f.worked).map(f => `${md(f.date)} ${f.name}`).join(', ') || 'none'}.`}</p>
+      <p className="to-hbsum"><b>Holiday bank</b><span className="to-chip">{`${hb.used} of ${hb.size} used`}</span><span className={'to-chip' + (hb.left <= 0 ? ' neg' : '')}>{`${hb.left} left`}</span>
+        <span className="muted">{`${hb.federal_used} federal · ${hb.other_used} on other days`}</span></p>
+      {(['taken', 'worked'] as const).map(k => { const fs = hb.federal.filter(f => !!f.worked === (k === 'worked')); return <div key={k} className="to-hbrow" data-hb={k}>
+        <span className="to-hbk">{k === 'taken' ? 'Federal taken' : 'Federal worked'}</span>
+        {fs.length ? <ul className="to-chips">{fs.map(f => <li key={f.date} className="to-chip">{k === 'worked' ? <Ico n="check" /> : null}{`${md(f.date)} ${f.name}`}</li>)}</ul> : <span className="muted">none</span>}
+      </div> })}
     </div>
     {row.can_edit ? <div className="btns">
       <button className="btn sm" id="to-adjust" onClick={() => onAdjust('adjust')}><Ico n="plus" />Adjustment</button>

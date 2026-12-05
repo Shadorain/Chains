@@ -7,7 +7,7 @@
 import * as PO from '@radix-ui/react-popover';
 import { Fragment, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
-import { DAY_TYPES, daysOff, type DayType } from '../../../shared/timeoff';
+import { DAY_TYPES, offCount, type DayType } from '../../../shared/timeoff';
 import { DOW, MON, pl } from '../model/core';
 import { holidayYears, overridesOf } from '../state/holidays';
 import { monthWeeks, type CalData, type CalPerson, type OooEntry } from '../state/ooo';
@@ -59,7 +59,7 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
   for (let w = lo; w <= hi; w += 7) weeks.push(w);
   // Days off: PTO and Holiday working days in the month; part-day OOO isn't one (#207).
   const daysOut = (pid: number) => data.ooo.filter(o => o.person_id === pid)
-    .reduce((n, o) => n + daysOff(o.days).filter(d => d.day >= m1 && d.day <= mEnd).length, 0);
+    .reduce((n, o) => n + offCount(o.days.filter(d => d.day >= m1 && d.day <= mEnd)), 0);
 
   return <div className={'om' + (drag ? ' adding' : '')}>
     <div className="om-cal" id="ooo-month" role="group" aria-label={`Out of office, ${MON[+month.slice(5) - 1]} ${month.slice(0, 4)}, by week`}>
