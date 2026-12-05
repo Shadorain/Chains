@@ -587,7 +587,14 @@ selectors) and rewrites every reference to it.
 - **Link tags** are off by default (`tagsOn`, *Link tags* or **T**,
   `planner.tags`). Off, only selected-chain links show tags; others keep the
   markup in `geo.lines[i].th` and `tgShow()` adds it on hover of `.lnh` or
-  `.tgh`. A link ending inside a collapsed row draws to that row without a tag.
+  `.tgh`.
+- **Collapsed rows hide their lines** (#240, decision 80): `mapLinks()` skips a
+  link with an end inside a collapsed objective, feature or top section (`!vis`:
+  `anc()` maps that end to the collapsed row) unless it's on the selected
+  item's chain (rank > 0), which draws to the collapsed row without a tag.
+  Skipped links are counted per row (`HidLinks`, out and in, with the other
+  ends' labels) and the row shows `.lhc`, a link icon and the count, whose
+  `data-tog` expands it. Gate lines, summary bars and placed markers stay.
 - **Dependency lines** are on by default (`linesOn`, *Dependency lines* or
   **L**, map only, `planner.lines`, `'0'` off). Off, `layoutMap()` skips
   (doesn't hide) every link `off()` rejects: all of them, except a selected
