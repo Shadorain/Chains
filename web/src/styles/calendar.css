@@ -43,6 +43,10 @@
 .tt-seg{display:flex;align-items:center;gap:var(--s1);min-width:0;height:100%;margin:0 var(--s1);padding:0 var(--s2);border-radius:var(--r-1);overflow:hidden;white-space:nowrap;font-size:var(--t-xs);font-weight:var(--w-medium);line-height:1}
 .tt-seg.pto{background:var(--tt-pto);color:var(--on-tt)}
 .tt-seg.holiday{background:var(--tt-hol);color:var(--on-tt)}
+/* Half-day PTO (#202): the soft PTO tint with its ink, and the half it covers filled solid along the bottom. */
+.tt-seg.pto.half-am,.tt-seg.pto.half-pm{background:var(--tt-pto-soft) no-repeat bottom/100% calc(var(--s2) + var(--s1));color:var(--tt-pto-ink);box-shadow:inset 0 0 0 1px var(--tt-pto)}
+.tt-seg.pto.half-am{background-image:linear-gradient(to right,var(--tt-pto) 50%,transparent 50%)}
+.tt-seg.pto.half-pm{background-image:linear-gradient(to right,transparent 50%,var(--tt-pto) 50%)}
 .tt-seg.ooo{border:1px dashed var(--tt-ooo);border-radius:var(--r-full);background:var(--tt-ooo-soft);color:var(--tt-ooo-ink)}
 .tt-seg.ooo.dot{justify-self:center;justify-content:center;width:calc(var(--ctl) - 2*var(--s2));margin:0;padding:0}
 .tt-seg .ico{flex:none;width:12px;height:12px}
@@ -148,11 +152,12 @@
 /* The sprint line, its copy action and the table share one width, so the action sits at the table's edge. */
 .cap-box{width:fit-content;max-width:100%}
 .cap-t td.cap-av:has(.cap-flag){width:auto;min-width:var(--cap-flag);white-space:normal}
-.cap-flag{display:flex;flex-direction:column;align-items:flex-end;gap:var(--s1)}
+.cap-flag{display:flex;align-items:center;justify-content:flex-end;gap:var(--s3)}
+.cap-flag-t{display:flex;flex-direction:column;align-items:flex-end;line-height:1.25;white-space:nowrap}
 .cap-open .cap-flag-t{color:var(--late);font-weight:var(--w-medium)}
 .cap-ack .cap-flag-t{color:var(--mute)}
-.cap-flag-d{color:var(--mute);font-weight:var(--w-regular)}
-.cap-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:var(--s1)}
+.cap-flag-d{color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-regular)}
+.cap-acts{display:flex;flex-wrap:nowrap;gap:var(--s1)}
 .cap-acts .btn .ico{font-size:var(--ico-sm)}
 .rail-cal .rlt:has(.cal-badge){display:flex;align-items:center;gap:var(--s1)}
 .cal-badge{display:inline-block;min-width:1.6em;line-height:1.6;padding:0 var(--s1);border-radius:var(--r-full);background:var(--late);color:var(--onfill);font-size:var(--t-xs);font-weight:var(--w-bold);text-align:center}
@@ -287,6 +292,7 @@
 .hb-c{display:block;width:100%;height:calc(var(--ctl) - 2*var(--s2));padding:0;border:0;border-radius:var(--r-1);background:none;color:var(--cal-holink);font:inherit;font-size:var(--t-xs);font-weight:var(--w-bold);cursor:pointer;overflow:hidden}
 .hb-c:hover,.hb-c[data-state=open]{box-shadow:inset 0 0 0 1px var(--cal-holink)}
 .hb-c.worked{border:1px dashed var(--cal-holink);border-radius:var(--r-full);font-weight:var(--w-medium)}
+.hb-c.worked.off{border-color:var(--mute);color:var(--mute)}
 .hb-pop{width:min(300px,calc(100vw - 16px));padding:var(--s4)}
 .hb-h{margin:0 0 var(--s2);font-weight:var(--w-bold)}
 .hb-t{margin:0 0 var(--s3);font-size:var(--t-sm)}
@@ -297,8 +303,9 @@
 /* Add time off's PTO check (#221): what the booking uses, the balance before → after, a bar of what's left, and a
    warning line when it goes below zero. */
 .pto-sum{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s1) var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--raised);font-size:var(--t-sm)}
-.pto-uses{padding:0 var(--s2);border-radius:var(--r-full);background:var(--tt-pto-soft);color:var(--tt-pto-ink);font-weight:var(--w-medium);white-space:nowrap}
-.pto-bal{white-space:nowrap;font-variant-numeric:tabular-nums}
+.pto-meter{display:flex;flex:1 1 calc(var(--s6) * 5);align-items:center;gap:var(--s2);min-width:calc(var(--s6) * 4)}
+.pto-pct{color:var(--mute);font-size:var(--t-xs);white-space:nowrap;font-variant-numeric:tabular-nums}
+.pto-bal{min-width:0;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
 .pto-who{color:var(--mute)}
 .pto-bar{flex:1 1 calc(var(--s6) * 3);height:var(--s2);min-width:calc(var(--s6) * 2);border-radius:var(--r-full);background:var(--tt-pto-soft);overflow:hidden}
 .pto-bar i{display:block;height:100%;background:var(--tt-pto-ink)}
@@ -419,7 +426,13 @@
 .tt-seg.none{border:1px dashed var(--line);color:var(--mute)}
 .to-nt{color:var(--mute);font-style:italic;text-align:center}
 .to-changed{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s2);margin:0 0 var(--s2);padding:var(--s2) var(--s3);border-radius:var(--r-2);background:var(--late-soft);color:var(--late);font-size:var(--t-sm)}
-.to-hbline p{margin:0 0 var(--s1)}
+.to-hbsum,.to-hbrow{display:flex;flex-wrap:wrap;align-items:baseline;gap:var(--s1) var(--s2);margin:0 0 var(--s2)}
+.to-hbsum b{color:var(--ink)}
+.to-hbk{flex:none;min-width:calc(var(--s6) * 4);color:var(--mute);font-size:var(--t-xs);font-weight:var(--w-medium)}
+.to-chips{display:flex;flex:1;flex-wrap:wrap;gap:var(--s1);margin:0;padding:0;list-style:none}
+.to-chip{display:inline-flex;align-items:center;gap:var(--s1);padding:0 var(--s2);border:1px solid var(--line);border-radius:var(--r-full);background:var(--raised);color:var(--ink);font-size:var(--t-xs);white-space:nowrap}
+.to-chip .ico{color:var(--ok)}
+.to-chip.neg{border-color:var(--late);color:var(--late)}
 .om-hc{flex-basis:100%;color:var(--cal-holink);font-size:var(--t-xs)}
 .om-day:has(.om-hc){flex-wrap:wrap;align-content:flex-start}
 .wk-scroll:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}

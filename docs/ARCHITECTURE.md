@@ -595,7 +595,14 @@ selectors) and rewrites every reference to it.
 - **Link tags** are off by default (`tagsOn`, *Link tags* or **T**,
   `planner.tags`). Off, only selected-chain links show tags; others keep the
   markup in `geo.lines[i].th` and `tgShow()` adds it on hover of `.lnh` or
-  `.tgh`. A link ending inside a collapsed row draws to that row without a tag.
+  `.tgh`.
+- **Collapsed rows hide their lines** (#240, decision 80): `mapLinks()` skips a
+  link with an end inside a collapsed objective, feature or top section (`!vis`:
+  `anc()` maps that end to the collapsed row) unless it's on the selected
+  item's chain (rank > 0), which draws to the collapsed row without a tag.
+  Skipped links are counted per row (`HidLinks`, out and in, with the other
+  ends' labels) and the row shows `.lhc`, a link icon and the count, whose
+  `data-tog` expands it. Gate lines, summary bars and placed markers stay.
 - **Dependency lines** are on by default (`linesOn`, *Dependency lines* or
   **L**, map only, `planner.lines`, `'0'` off). Off, `layoutMap()` skips
   (doesn't hide) every link `off()` rejects: all of them, except a selected
@@ -775,7 +782,13 @@ selectors) and rewrites every reference to it.
   dependency line (`.lnh` via `lineLink()` in `mapDrag.ts`, or its tag), a step
   header (`.ch[data-step]`), a plan or release in the sidebar, a release marker
   or list row, and empty map space. Deleting goes through a submenu, a second
-  deliberate step; plan actions open the plan first.
+  deliberate step; plan actions open the plan first. A map row's *Add ›* (#219)
+  adds a task, feature, objective, milestone or external above or below the
+  row: `addSpot()` in `model/addAt.ts` works out where (a group and an index
+  among `groupRows()`, re-pointing the `after` of placed milestones around it)
+  or why not, `addAt()` creates and places it in one `mutate()`, and the
+  highlighted option draws the row-drag drop line (`addLine()` in `mapDrag.ts`)
+  where `addPreview()` finds it on a copy of the plan.
 - **Re-rendering panels**: React updates the drawer, menus, summary, History,
   Releases and the Integrations cards in place, so focus, the caret, a value
   being typed, scroll and open `<details>` survive a re-render. Give list
@@ -831,6 +844,16 @@ selectors) and rewrites every reference to it.
 - CSV: downloads start with a BOM and prefix cells starting `= + - @` with
   `'`; import strips that quote. Import dates are M/D/Y unless the first part
   can't be a month (then D/M/Y); imported links that would loop are dropped.
+- Import's preview (#186, `model/importPick.ts`, `surfaces/ImportPick.tsx`):
+  `buildImport()` without `pick` builds every row and maps each row to its item
+  (`rowItem`) and the rows it waits on (`rowDeps`); `impTree()` lays that out in
+  plan order and `impResults()` says New / Updates / No change on a copy of the
+  plan. The ticks (row indexes, dialog state only) go back in as `pick`: every
+  row's item is still made so a picked row lands where it would, then only
+  picked items and the items above them are kept; the ones kept only to place
+  others are `ctx` and never updated, and links with one end unpicked are cut
+  (`cut`). With every row ticked the dialog passes no `pick`, so the import is
+  the same as before.
 - Per-viewer `LS` keys, never in plan data (prefix kept by decision 24):
   `planner.user`, `planner.last`, `planner.flt.<planId>`, `planner.rows.<planId>`
   (map Rows: `prio` or Breakdown), `planner.mapzoom`,

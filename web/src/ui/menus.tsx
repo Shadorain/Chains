@@ -69,8 +69,9 @@ export function Pop(p: Common & { role?: string; labelledBy?: string; data?: Par
 }
 
 // ------------------------------------------------------------------ context menus (surfaces/ContextMenus.tsx)
-/** A context menu item, as Item: a <button role=menuitem>; onSelect runs as the menu closes. */
-export function CtxItem({ onSelect, disabled, children, ...rest }: { onSelect?: () => void; disabled?: boolean; children: ReactNode } & Partial<Record<`data-${string}` | 'id' | 'className' | 'title' | 'aria-label', string>>) {
+/** A context menu item, as Item: a <button role=menuitem>; onSelect runs as the menu closes. onFocus and onBlur follow
+ * its highlight, by pointer or keys. */
+export function CtxItem({ onSelect, disabled, children, ...rest }: { onSelect?: () => void; disabled?: boolean; children: ReactNode; onFocus?: () => void; onBlur?: () => void } & Partial<Record<`data-${string}` | 'id' | 'className' | 'title' | 'aria-label', string>>) {
   return <CM.Item asChild disabled={disabled} onSelect={onSelect}><button {...rest} aria-disabled={disabled ? 'true' : undefined}>{children}</button></CM.Item>;
 }
 export const CtxSep = () => <CM.Separator asChild><hr /></CM.Separator>;

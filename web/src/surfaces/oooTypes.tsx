@@ -4,7 +4,7 @@
 // entry stay as they are.
 import type { ReactNode } from 'react';
 import { dayNum, isoDay, weekday } from '../../../shared/dates';
-import { longSpan, shortSpan, tally, type DaySpec, type DayType } from '../../../shared/timeoff';
+import { longSpan, shortSpan, tally, type DaySpec, type DayType, type Half } from '../../../shared/timeoff';
 import { DOW, MON } from '../model/core';
 import { Ico } from '../ui/Icon';
 
@@ -29,14 +29,17 @@ export const dayName = (d: string) => `${DOW[weekday(dayNum(d)!)]!.slice(0, 3)} 
 /** Each OOO day as "Thu Jan 14, 1:00 PM to 3:30 PM", for labels and tips. */
 export const oooTimes = (days: readonly DaySpec[]) => days.filter(d => d.type === 'ooo').map(d => `${dayName(d.day)}, ${longSpan(d.from!, d.to!)}`);
 
-/** What a block says on hover and to a screen reader, after whose and when: its days by type and any OOO times. */
+/** What a block says on hover and to a screen reader, after whose and when: its days by type, any half days (#202)
+ * and any OOO times. */
 export function daysLabel(days: readonly DaySpec[]): string {
   const t = oooTimes(days), u = usesText(days, ', ');
-  return [u || 'no working days', ...(t.length ? [`OOO ${t.join('; ')}`] : [])].join('. ');
+  const h = days.filter(d => d.half).map(d => `${dayName(d.day)} ${HALF_NAME[d.half!]}`);
+  return [u || 'no working days', ...(h.length ? [`Half-day PTO ${h.join('; ')}`] : []), ...(t.length ? [`OOO ${t.join('; ')}`] : [])].join('. ');
 }
+export const HALF_NAME: Record<Half, string> = { am: 'morning', pm: 'afternoon' };
 
-/** A run drawn as one piece: whole days of one type over consecutive days, or one OOO day. */
-export interface Run { s: number; e: number; type: DayType; from?: string; to?: string }
+/** A run drawn as one piece: whole days of one type over consecutive days, or one OOO or half PTO day. */
+export interface Run { s: number; e: number; type: DayType; from?: string; to?: string; half?: Half }
 
 /** The runs of `days` from day number `lo` to `hi`. */
 export function runs(days: readonly DaySpec[], lo: number, hi: number): Run[] {
@@ -45,8 +48,8 @@ export function runs(days: readonly DaySpec[], lo: number, hi: number): Run[] {
     const n = dayNum(d.day)!;
     if (n < lo || n > hi) continue;
     const last = out[out.length - 1];
-    if (d.type !== 'ooo' && last && last.type === d.type && last.e === n - 1) last.e = n;
-    else out.push(d.type === 'ooo' ? { s: n, e: n, type: 'ooo', from: d.from, to: d.to } : { s: n, e: n, type: d.type });
+    if (d.type !== 'ooo' && !d.half && last && last.type === d.type && !last.half && last.e === n - 1) last.e = n;
+    else out.push(d.type === 'ooo' ? { s: n, e: n, type: 'ooo', from: d.from, to: d.to } : d.half ? { s: n, e: n, type: d.type, half: d.half } : { s: n, e: n, type: d.type });
   }
   return out;
 }
@@ -57,15 +60,15 @@ export function runs(days: readonly DaySpec[], lo: number, hi: number): Run[] {
 export function TypeSegs({ days, lo, hi, label, time, lead }: { days: readonly DaySpec[]; lo: number; hi: number; label?: string; time: boolean; lead?: ReactNode }) {
   const rs = runs(days, lo, hi), first = rs.findIndex(r => r.type !== 'ooo');
   // An entry with no working days here (a weekend, a holiday) still names itself.
-  if (!rs.length) return <span className="tt-seg none" style={{ gridColumn: '1 / -1' }}>{lead}{label ? <span className="tt-l">{'· ' + label}</span> : null}</span>;
+  if (!rs.length) return <span className="tt-seg none" style={{ gridColumn: '1 / -1' }}>{lead}{label ? <span className="tt-l">{(lead ? '· ' : '') + label}</span> : null}</span>;
   return <>{rs.map((r, i) => {
     const col = { gridColumn: `${r.s - lo + 1} / ${r.e - lo + 2}` };
     if (r.type === 'ooo') {
       return <span key={r.s} className={'tt-seg ooo' + (time ? '' : ' dot')} style={col} data-type="ooo">
         <Ico n="clock" />{time ? <span className="tt-t">{lead}{shortSpan(r.from!, r.to!)}</span> : null}</span>;
     }
-    return <span key={r.s} className={'tt-seg ' + r.type} style={col} data-type={r.type}>
-      {r.type === 'pto' ? null : <b className="tt-tag">{TYPE_TAG[r.type]}</b>}{lead}{i === first && label ? <span className="tt-l">{(r.type === 'pto' && !lead ? '' : '· ') + label}</span> : null}
+    return <span key={r.s} className={'tt-seg ' + r.type + (r.half ? ' half-' + r.half : '')} style={col} data-type={r.type} data-half={r.half}>
+      {r.half ? <b className="tt-tag">{r.half.toUpperCase()}</b> : r.type === 'pto' ? null : <b className="tt-tag">{TYPE_TAG[r.type]}</b>}{lead}{i === first && label ? <span className="tt-l">{(r.type === 'pto' && !lead && !r.half ? '' : '· ') + label}</span> : null}
     </span>;
   })}</>;
 }

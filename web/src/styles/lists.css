@@ -86,6 +86,25 @@ html.gtdrag,html.gtdrag *{cursor:cell!important}
 .imex{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .impp{margin-top:var(--s3)}
 .impp>summary{color:var(--accent);font-weight:var(--w-medium)}
+/* Import's preview (#186): a toolbar (search, filters, Select all/none), then the file's rows as a .gt table in its own
+   scroll box, its head sticky; names indent by tree level (--d), a ticked row waiting on an unticked one gets an .imw
+   line under it. */
+.imtb{display:flex;flex-wrap:wrap;align-items:center;gap:var(--s3);margin-top:var(--s5)}
+.imtb .srch{flex:1 1 14em;min-width:10em}
+.imtb>.sel{width:auto;min-width:9em}
+/* --stk is the page's sticky offset (app bar and toolbar); the preview's head sticks to the top of its own box. */
+.imv{--stk:0px;max-height:min(var(--imp-h),60vh);overflow:auto;margin-top:var(--s2);border:1px solid var(--hair);border-radius:var(--r-3);background:var(--bg)}
+.imgt{width:100%}
+.imgt .imck{width:1px;padding-right:0}
+.imgt .imkey{color:var(--mute);font-variant-numeric:tabular-nums}
+.imgt .imnm{padding-left:calc(var(--s3) + var(--imp-ind)*var(--d,0))}
+.imcar{padding:0;border:0;background:none;font:inherit}
+.imcar:hover{color:var(--ink)}
+.imty>:is(.ico,.dot,.dia,.xq){margin:0 var(--s2) 0 0;vertical-align:-.15em;color:var(--mute)}
+.imgt tr.none td{color:var(--mute)}
+.imgt tr.imw td{height:auto;max-width:none;padding:var(--s2) var(--s3);white-space:normal;color:var(--late);font-size:var(--t-sm)}
+.imw .ico{margin-right:var(--s2);vertical-align:-.15em}
+.imw .lnk{margin-left:var(--s3);color:var(--accent);font-weight:var(--w-medium)}
 
 /* ======================================================================= quick find and keyboard shortcuts (find.js) */
 .qf-dlg{width:min(640px,100%);max-height:70vh}
