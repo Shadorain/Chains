@@ -20,6 +20,7 @@ import { Ico } from '../ui/Icon';
 import { Tip } from '../ui/Tip';
 import { dayRange } from './Ooo';
 import { Velocity } from './Velocity';
+import { WhosOut } from './WhosOut';
 import { pl } from '../model/core';
 
 /** "Sprint 14 · Jan 5 to Jan 16 · 9 working days". */
@@ -45,6 +46,7 @@ export function Capacity() {
       {list.can_edit ? <button className="btn pri" id="cap-add" onClick={() => setForm({ sprint: null })}><Ico n="plus" />Add sprint</button> : null}
     </div>
     {list.cadence ? <p className="hint" id="cap-cadence">{cadenceLabel(list.cadence)}</p> : null}
+    <WhosOut o={cal.out_soon} today={cal.today} />
     {team === null ? <p className="hint" id="cap-noteam">You are not on a team yet, so there are no sprints to show. Ask your PM to add you to a team.</p>
       : !list.sprints.length ? <p className="hint" id="cap-empty">{list.can_edit ? 'Add your team\'s first sprint to plan its story points.' : 'Your PM hasn\'t added any sprints yet.'}</p>
       : table ? <><Table key={table.sprint.id} t={table} first={i === 0} /><Velocity list={list} today={cal.today} /></> : null}

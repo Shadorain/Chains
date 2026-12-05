@@ -98,7 +98,8 @@ try {
   const outN = workToday ? 1 : 0;
   ok(cal.getAttribute('aria-label') === `Calendar, ${outN} out today`, 'its label says how many are out today: ' + cal.getAttribute('aria-label'));
   cal.focus(); await settle();
-  ok($('.tip')?.textContent === `${outN} out today`, `its tooltip says "${outN} out today"`);
+  ok($('.tip')?.textContent.startsWith(`${outN} out today`), `its tooltip says "${outN} out today"`);
+  ok($('.tip #cal-tip-out')?.textContent.length > 0, "and lists who's out in the next two weeks: " + $('.tip #cal-tip-out')?.textContent);
   cal.blur(); cal.click(); await settle();
   ok($('#calendar') && !$('#views') && cal.getAttribute('aria-current') === 'page', 'Calendar replaces the plan in the main area');
   ok($('#cal-tab-team').getAttribute('aria-selected') === 'true' && $('#cal-month').textContent === `${MONTHS[+today.slice(5, 7) - 1]} ${today.slice(0, 4)}`, 'the Team tab shows this month');
@@ -510,6 +511,8 @@ try {
   $('#cal-tab-cap').click(); await settle();
   const capRow = (P, pid) => P.$(`#cap-table tr[data-person="${pid}"]`);
   ok($('#cal-tab-cap').getAttribute('aria-selected') === 'true' && $$('#cap-table tbody tr').length === 4, 'the Capacity tab shows a row per person in the sprint');
+  {const o = (await api(MO, 'GET', 'ooo')).out_soon, li = $$('#who-out li').map(x => x.textContent);
+    ok($('#who-out') && li.length === o.people.reduce((k, p) => k + p.spans.length, 0) + o.holidays.length && (li.length || $('#who-out-none')?.textContent === "Everyone's in for the next two weeks."), "Capacity starts with who's out in the next two weeks: " + li.join(' | '));}
   ok(/^Sprint \d+ · .+ · \d+ working days?$/.test($('#cap-ttl').textContent), 'the sprint shows its working days: ' + $('#cap-ttl').textContent);
   ok(!$('#cap-table input') && !$('#cap-add') && $('#cap-ro'), 'a member sees the table but can\'t change it');
   const moOoo = (await api(MO, 'GET', 'capacity?sprint=' + $('#cap-sprint').getAttribute('value'))).rows.find(r => r.person_id === ids[MO]).ooo_days;

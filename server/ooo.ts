@@ -6,11 +6,12 @@
 // the row as it is now, and every change is logged in team_changes in the request's transaction. Only behind a
 // sign-in, like people and teams.
 import type { Database } from "bun:sqlite";
-import { dayNum, today, workdays } from "../shared/dates";
+import { dayNum, holidays, isoDay, today, workdays } from "../shared/dates";
+import { spans, workWindow } from "../shared/whosout";
 import { can, canSee, type Person } from "./access";
 import { logTeamChange } from "./changes";
 import { CFG } from "./config";
-import { federal, personHolidays, workedDays } from "./holidays";
+import { federal, overrides, personHolidays, teamHolidays, workedDays } from "./holidays";
 import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
 import { bank, banking, defaultAllowance, overBank } from "./bank";
@@ -132,6 +133,21 @@ function rows(con: Database, me: Person, team: number | null): Person[] {
   return con.query(`SELECT * FROM people WHERE team_id=? ORDER BY ${BY_NAME}`).all(team) as Person[];
 }
 
+/** Who's out (#206) in `ps` over the next ten working days from `day`: each person with whole days off (PTO and Holiday)
+ * as stretches, today's absentees first, and the team's holidays in the window. Working days are the team's: a
+ * federal holiday someone works isn't in the window. */
+function outSoon(con: Database, ps: Person[], day: string): Dict {
+  const work = workWindow(day, teamHolidays(con, day, isoDay(dayNum(day)! + 30))), to = work[work.length - 1]!;
+  const ids = ps.map(x => x.id), rows = con.query(`SELECT * FROM ooo WHERE person_id IN (${ids.map(() => "?").join(",")}) AND start<=? AND "end">=?`).all(...ids, to, day) as OooRow[];
+  const off = new Map<number, string[]>();
+  for (const o of rows) for (const d of daysOf(con, o)) if (d.type !== "ooo") off.set(o.person_id, [...off.get(o.person_id) ?? [], d.day]);
+  const people = ps.flatMap(x => { const s = spans(off.get(x.id) ?? [], work); return s.length ? [{ person_id: x.id, name: display(x), spans: s }] : [] });
+  // Out today first, then by when they're next out, then by name (the order ps came in).
+  people.sort((a, b) => Number(b.spans[0]!.start === day) - Number(a.spans[0]!.start === day) || a.spans[0]!.start.localeCompare(b.spans[0]!.start));
+  const hol = [...new Set([day.slice(0, 4), to.slice(0, 4)])].flatMap(y => holidays(+y, overrides(con, `${y}-01-01`, `${y}-12-31`))).filter(h => h.date >= day && h.date <= to);
+  return { from: work[0], to, people, holidays: hol };
+}
+
 /** /api/ooo. null for any other path. */
 export function routeOoo(method: string, p: string[], q: Map<string, string>, b: Dict, con: Database, me: Person | null): Reply | null {
   if (p[0] !== "ooo") return null;
@@ -161,7 +177,7 @@ export function routeOoo(method: string, p: string[], q: Map<string, string>, b:
     // Who worked which federal holidays in the range (#208): working days for them, a plain cell on their row.
     const worked = ps.flatMap(x => [...workedDays(con, x.id, from, to)].map(d => ({ person_id: x.id, day: d })));
     return [{
-      team_id: team, today: day, tz: CFG.timezone, from, to, out_today: out,
+      team_id: team, today: day, tz: CFG.timezone, from, to, out_today: out, out_soon: outSoon(con, own === ids ? ps : rows(con, me, me.team_id), day),
       people: ps.map(x => ({ id: x.id, name: display(x), role: x.role, can_edit: mayEdit(me, x) })),
       // Each entry's working days: weekends and the person's holidays (#104, #208) don't count.
       ooo: list.map(o => ({ ...oooJson(con, o), workdays: workdays(o.start, o.end, personHolidays(con, o.person_id, o.start, o.end)) })),
