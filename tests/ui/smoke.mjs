@@ -1622,7 +1622,7 @@ try {
     ok(rows.length === 11 && row('Profile page')[col('Parent')] === iid('Account portal') && row('Account portal')[col('Issue Type')] === 'Epic' && row('Customer self-service')[col('Issue Type')] === 'Initiative' && blk('Login page') === [iid('Profile page'), iid('Invoice list')].sort().join() && row('Login page')[col('Assignee')] === 'Priya Shah' && row('Login page')[col('Due date')] === '2027-01-15' && row('Login page')[col('Fix Version/s')] === 'R1' && row('Invoice list')[col('Status')] === 'Blocked', 'the Jira download parses back: Issue Id/Parent hierarchy, Blocks links, assignee, due date, Fix Version');
     ok(jd.name === 'relyk-chains-jira-export-jira.csv', 'More > Download for Jira (CSV) saves ' + jd.name);
     await drop(jd.text, 'jira-again.csv'); await toCur();
-    ok(/10 already in this plan will be updated; 0 will be added/.test($('#impsum').textContent), 'importing the Jira download into the same plan matches every item: ' + $('#impsum').textContent);
+    ok($('#impsum').textContent === 'Nothing new to add. 10 already in this plan will be updated.', 'importing the Jira download into the same plan matches every item: ' + $('#impsum').textContent);
     $('#impgo').click(); await saved();
     const p2 = await plan();
     ok(JSON.stringify(p2.items) === JSON.stringify(p.items) && p2.releases.length === 2, 'and changes nothing');
@@ -1630,9 +1630,41 @@ try {
     const sp = await plan(), sd = await grab('jira'), srows = parseCSV(sd.text), sh = srows[0], lab = srows.filter(r => r.some((v, i) => sh[i] === 'Labels' && v === 'relyk-milestone')).length;
     ok(lab === sp.items.filter(i => i.type === 'ms').length && srows.some(r => /-- Relyk Chains --\n[^]*\(SS/.test(r[sh.indexOf('Description')])), 'milestones go out labelled and SS links as description text');
     await drop(sd.text, 'sample-jira.csv'); await toCur();
-    ok(new RegExp(`${sp.items.length} already in this plan will be updated; 0 will be added`).test($('#impsum').textContent), 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
+    ok($('#impsum').textContent === `Nothing new to add. ${sp.items.length} already in this plan will be updated.`, 'the sample plan round-trips through the Jira download without duplicates: ' + $('#impsum').textContent);
     $('#impclose').click(); await settle();
     ok(!$('#impd'), 'Cancel closes Import')}
+
+  // Import into this plan (#239): a tasks-only file goes in the feature selected in the plan, or one picked, with no
+  // objective or feature made up; a row's Goes under can be changed; one Undo takes the import back
+  {const plan = async () => {await saved(); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data};
+    const p0 = await plan(), fid = n => p0.items.find(i => i.name === n).id, groups = p => p.items.filter(i => i.type === 'obj' || i.type === 'feat').length;
+    $(`#grid .labels [data-id="${fid('Source connectors')}"]`).click(); await settle();
+    $('#imp-file').click(); await settle(); $('#impx').value = 'Summary,Status\nPoller,To Do\nRetry,Done\n'; $('#impparse').click(); await settle();
+    ok($('#im-featname') && !$('#im-feat'), 'into a new plan, tasks with no feature go in a new feature named in the dialog');
+    await pick($('#im-dest'), 'cur');
+    ok($('#im-feat')?.value === 'f:' + fid('Source connectors') && !$('#im-featname') && !$('#im-obj') && !$('#im-objname'), 'into this plan they go in the feature selected in the plan, and no objective is asked for');
+    ok($('#impsum').textContent === 'Will add 2 tasks to 1.2 Source connectors. No objectives or features created.', 'the summary says where they go: ' + $('#impsum').textContent);
+    const under = () => $('#imprev [aria-label="Retry goes under"]');
+    await pick(under(), 'f:' + fid('Query service'));
+    ok(/^Will add 2 tasks\. No objectives or features created\.$/.test($('#impsum').textContent) && under().textContent === '2.1 Query service', 'a row can go under another feature: ' + $('#impsum').textContent);
+    $('#impgo').click(); await saved();
+    const p = await plan(), by = n => p.items.find(i => i.name === n);
+    ok(by('Poller').parent === fid('Source connectors') && by('Retry').parent === fid('Query service') && groups(p) === groups(p0), 'the tasks land in the features picked; no objective or feature is made');
+    d.body.dispatchEvent(new w.KeyboardEvent('keydown', {key: 'z', ctrlKey: true, bubbles: true, cancelable: true}));
+    ok((await plan()).items.length === p0.items.length, 'one Undo takes the import back')}
+
+  // A feature name on two of the plan's features (#239): its rows ask for a pick and stay unticked until one is made
+  {const plan = async () => {await saved(); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data};
+    const paste = async t => {$('#imp-file').click(); await settle(); $('#impx').value = t; $('#impparse').click(); await settle()};
+    await paste('Summary,Issue key,Issue Type,Objective\nTwin,T-1,Epic,A\nTwin,T-2,Epic,B\n'); $('#impgo').click(); await saved();
+    const p = await plan(), t2 = p.items.find(i => i.key === 'T-2').id;
+    await paste('Summary,Feature\nLoose,Twin\n'); await pick($('#im-dest'), 'cur');
+    const box = () => $('#imprev tr[data-imk="r0"] [role=checkbox]'), under = () => $('#imprev [aria-label="Loose goes under"]');
+    ok(box().disabled && box().getAttribute('aria-checked') === 'false' && under().textContent === 'Pick a feature' && $('#impgo').disabled, 'a row under a name two features share asks for a pick and stays unticked');
+    await pick(under(), 'f:' + t2);
+    ok(box().getAttribute('aria-checked') === 'true' && !$('#impgo').disabled && /^Will add 1 task to 2\.1 Twin\./.test($('#impsum').textContent), 'picking a feature ticks it: ' + $('#impsum').textContent);
+    $('#impgo').click(); await saved();
+    const q = await plan(); ok(q.items.find(i => i.name === 'Loose').parent === t2 && q.items.length === p.items.length + 1, 'and it goes there, with nothing else made')}
 
   // Import's preview (#186): tick the rows to import; a group ticks what's under it; Only new into this plan updates nothing
   {const plan = async () => {await saved(); return (await api('plans/' + $('#plans .rli.on').dataset.plan)).data};
@@ -1655,7 +1687,7 @@ try {
     const res = s => box(s).closest('tr').lastElementChild.textContent;
     ok(res('S-1') === 'No change' && /^Updates /.test(res('S-2')) && res('S-3') === 'New', 'into this plan each row says New, Updates or No change');
     $('#imnew').click(); await settle();
-    ok(!box('S-2') && on('S-3') === 'true' && on('S-1') === 'mixed' && / 0 already in this plan will be updated; 3 will be added\. 2 rows not selected/.test($('#impsum').textContent), 'Only new unticks and hides the rows already in the plan: ' + $('#impsum').textContent);
+    ok(!box('S-2') && on('S-3') === 'true' && on('S-1') === 'mixed' && /^Will add 1 feature and 2 tasks\. 2 rows not selected/.test($('#impsum').textContent), 'Only new unticks and hides the rows already in the plan: ' + $('#impsum').textContent);
     $('#impgo').click(); await saved();
     const p2 = await plan(), by = k => p2.items.find(i => i.key === k);
     ok(by('S-2').name === 'A one' && by('S-3').parent === by('S-1').id && by('S-5') && p2.items.length === 6, 'importing only the new rows updates nothing and puts them under the features already there')}

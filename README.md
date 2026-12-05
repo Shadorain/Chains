@@ -166,9 +166,11 @@ pick the file. The app recognises a Jira export and fills in the column choices:
 | Issue key | ticket key |
 | Description | notes |
 
-Issues with no epic go under *Ungrouped*. Before you import, the dialog lists
-what it will create and what it will leave out and why, such as Sprint,
-Priority, estimates and other link types, which have no place in a plan.
+Into a new plan, issues with no epic go in a new feature (*Ungrouped* unless
+you name it) and epics with no parent in a new objective (named after the
+file unless you name it). Before you import, the dialog lists what it will
+create and what it will leave out and why, such as Sprint, Priority, estimates
+and other link types, which have no place in a plan.
 
 **Choosing rows.** Under the column choices, the dialog lists every row of the
 file as the item it will become (objective, feature or task), grouped as in the
@@ -180,7 +182,8 @@ name*, the file's types (Epic, Story, Bug…) and *Hide done* narrow the list;
 while they do, *Select shown* and *Unselect shown* act on the rows shown. *Hide
 done* also unticks done rows. A ticked row that depends on an unticked one says so, with
 *Also select it*; links to unticked rows are skipped and the summary counts
-them.
+them. Each row's *Goes under* is a list: pick another feature (for a task) or
+objective (for a feature), from the plan or from the file.
 
 **Importing again.** Choose *Import into* > *This plan* to bring a newer export
 into a plan you already have. Items are matched by ticket key (or, for files
@@ -191,6 +194,18 @@ are not in the file are left alone.
 Into this plan, each row says *New*, *Updates 1.2.3* or *No change*, and *Only
 new* unticks and hides the rows already in the plan, so nothing there changes.
 A new row whose feature is already in the plan still goes under it.
+
+**Adding to a plan.** Into this plan, a feature or objective the file names
+goes into the plan's one with the same ticket key, or the same name when only
+one has it, wherever it sits; nothing new is made for it. When the file has tasks with
+no feature, *Tasks with no feature go in* offers the plan's features first
+(the feature selected in the plan, if any, is picked) or a new feature you
+name; *Features with no objective go in* does the same for objectives. They
+show only when the file has such rows. A name that two of the plan's features
+share can't be placed on its own: its rows say *Pick a feature* and stay
+unticked until you pick one. The summary says where things go, for example
+*Will add 12 tasks to 1.2 Source connectors. No objectives or features
+created.* One Undo takes the whole import back.
 
 **To Jira.** *More* > *Download for Jira (CSV)* saves
 `relyk-chains-<plan name>-jira.csv` for Jira's CSV importer. Rows come parents

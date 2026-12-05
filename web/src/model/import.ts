@@ -111,13 +111,21 @@ export function guessMap(head: string[]): FieldMap {
 /** A Jira export names Issue Type and Issue key or Issue id. */
 export const isJira = (head: string[]) => { const lh = head.map(h => h.toLowerCase()); return lh.includes('issue type') && (lh.includes('issue key') || lh.includes('issue id')) };
 
-/** pick: the file rows to import (indexes into rows); without it every row is. */
-export interface ImportSrc { head: string[]; rows: Rows; m: FieldMap; objName: string; pick?: ReadonlySet<number> }
+/** Where rows that name no parent go (#239): an item already in the plan (its id) or a new one by name. feat: tasks
+ * with no feature; obj: features with no objective, the new feature for feat included. */
+export interface Place { feat: { id: string } | { name: string }; obj: { id: string } | { name: string } }
+/** A parent picked for one row in the preview: an item already in the plan (its id and type) or the item another row of
+ * the file makes. Applied only when it fits the row (an objective for a feature, a feature for a task). */
+export type Under = { id: string; type: 'obj' | 'feat' } | { row: number };
+/** pick: the file rows to import (indexes into rows); without it every row is. under: rows' picked parents. */
+export interface ImportSrc { head: string[]; rows: Rows; m: FieldMap; place: Place; pick?: ReadonlySet<number>; under?: ReadonlyMap<number, Under> }
 export interface Built {
   items: ImpItem[]; rels: Release[]; nl: number; miss: number; cut: number; sub: number; multiRel: number; skip: string[]; hasSt: boolean;
   counts: Record<'obj' | 'feat' | 'task' | 'ms' | 'ext', number>;
   /** Row → the id of the item it makes ('' for none), and → the rows it waits on (links from the file, picked or not). */
   rowItem: string[]; rowDeps: number[][];
+  /** Whether some row (picked or not) went where place says: a task with no feature, a feature with no objective. */
+  loose: { feat: boolean; obj: boolean };
 }
 /** One column's cell of row r for field f ('' when the field has no column). */
 export const cell = (r: string[], m: FieldMap, f: string) => m[f]! < 0 ? '' : String(r[m[f]!] ?? '').trim();
@@ -132,9 +140,9 @@ export const rowDone = (r: string[], m: FieldMap) => (m.status! >= 0 || m.cat! >
 /**
  * Plan items from the file's rows. With pick, only picked rows make items: a row not picked makes one only when a
  * picked row sits under it (marked ctx, as are the groups the import makes up: it places them and is never updated),
- * and links to or from it are cut.
+ * and links to or from it are cut. An item's parent may be an item already in the plan, from place or under.
  */
-export function buildImport({ m, rows, head, objName, pick }: ImportSrc): Built {
+export function buildImport({ m, rows, head, place, pick, under }: ImportSrc): Built {
   const on = (ri: number) => !pick || pick.has(ri);
   const cols = (f: string) => m[f]! < 0 ? [] : IMULTI.has(f) ? head.map((h, i) => h === head[m[f]!] ? i : -1).filter(i => i >= 0) : [m[f]!];
   const vals = (r: string[], f: string) => cols(f).map(i => String(r[i] ?? '').trim()).filter(Boolean);
@@ -157,19 +165,25 @@ export function buildImport({ m, rows, head, objName, pick }: ImportSrc): Built 
   const keyed = (it: ImpItem, r: string[]) => { it.key = val(r, 'key'); const id = val(r, 'rid'); if (id) it.rid = id; return it };
   // auto marks groups made up by the import (not rows), dropped when importing into a plan that already has all their items.
   const obj = (name: string) => { const k = name.toLowerCase(); let o = objBy.get(k); if (!o) { o = mk(nid(), 'obj', null, name); o.auto = true; items.push(o); objBy.set(k, o) } return o };
-  const group = (k: string, o: ImpItem, name: string) => { let f = featBy.get(k); if (!f) { f = mk(nid(), 'feat', o.id, name); f.auto = true; items.push(f); featBy.set(k, f) } return f };
+  const group = (k: string, oid: string, name: string) => { let f = featBy.get(k); if (!f) { f = mk(nid(), 'feat', oid, name); f.auto = true; items.push(f); featBy.set(k, f) } return f.id };
+  const loose = { feat: false, obj: false };
+  const objOf = (r: string[]) => { const v = val(r, 'objective'); if (v) return obj(v).id; loose.obj = true; return 'id' in place.obj ? place.obj.id : obj(place.obj.name).id };
+  // Row ri's picked parent, when it is of type t.
+  const picked = (ri: number, t: 'obj' | 'feat') => { const u = under?.get(ri); if (!u) return ''; if ('row' in u) { const x = rowItem[u.row]; return x?.type === t ? x.id : '' } return u.type === t ? u.id : '' };
   rows.forEach((r, ri) => { if (lvl[ri] !== 'obj') return; const o = keyed(obj(val(r, 'name')), r); delete o.auto; o.owner = val(r, 'owner'); o.notes = notes(r); rowItem[ri] = o });
   rows.forEach((r, ri) => {
     if (lvl[ri] !== 'feat') return; const nm = val(r, 'name'), po = rowItem[pr[ri]!];
-    const f = keyed(mk(nid(), 'feat', (po?.type === 'obj' ? po : obj(val(r, 'objective') || objName)).id, nm, { owner: val(r, 'owner'), notes: notes(r), rel: relOf(r, ri) }), r); items.push(f); rowItem[ri] = f; featBy.set(nm.toLowerCase(), f);
+    const f = keyed(mk(nid(), 'feat', picked(ri, 'obj') || (po?.type === 'obj' ? po.id : objOf(r)), nm, { owner: val(r, 'owner'), notes: notes(r), rel: relOf(r, ri) }), r); items.push(f); rowItem[ri] = f; featBy.set(nm.toLowerCase(), f);
   });
-  const featFor = (r: string[], ri: number): ImpItem => {
+  const featFor = (r: string[], ri: number): string => {
+    const u = picked(ri, 'feat'); if (u) return u;
     const p = rowItem[pr[ri]!];
-    if (p?.type === 'feat') return p; if (p?.type === 'task') return items.find(x => x.id === p.parent)!; if (p?.type === 'obj') return group('\n' + p.id, p, 'Ungrouped');
-    const fv = val(r, 'feature'), fr = rowItem[rowBy.get(fv.toLowerCase()) ?? -1]; if (fr?.type === 'feat') return fr;
-    const fname = fv || 'Ungrouped'; return group(fname.toLowerCase(), obj(val(r, 'objective') || objName), fname);
+    if (p?.type === 'feat') return p.id; if (p?.type === 'task') return p.parent!; if (p?.type === 'obj') return group('\n' + p.id, p.id, 'Ungrouped');
+    const fv = val(r, 'feature'), fr = rowItem[rowBy.get(fv.toLowerCase()) ?? -1]; if (fr?.type === 'feat') return fr.id;
+    if (fv) return group(fv.toLowerCase(), objOf(r), fv);
+    loose.feat = true; return 'id' in place.feat ? place.feat.id : group(place.feat.name.toLowerCase(), objOf(r), place.feat.name);
   };
-  const task = (r: string[], ri: number) => { const t = keyed(mk(nid(), 'task', featFor(r, ri).id, val(r, 'name'), { owner: val(r, 'owner'), status: hasSt ? st(r) : 'todo', startBy: pdate(val(r, 'startBy')), due: pdate(val(r, 'due')), startedOn: pdate(val(r, 'startedOn')), doneOn: pdate(val(r, 'doneOn')), notes: notes(r), rel: relOf(r, ri) }), r); items.push(t); rowItem[ri] = t };
+  const task = (r: string[], ri: number) => { const t = keyed(mk(nid(), 'task', featFor(r, ri), val(r, 'name'), { owner: val(r, 'owner'), status: hasSt ? st(r) : 'todo', startBy: pdate(val(r, 'startBy')), due: pdate(val(r, 'due')), startedOn: pdate(val(r, 'startedOn')), doneOn: pdate(val(r, 'doneOn')), notes: notes(r), rel: relOf(r, ri) }), r); items.push(t); rowItem[ri] = t };
   // Sub-tasks go after the tasks they belong to and join the same feature: the plan has three levels.
   let sub = 0;
   rows.forEach((r, ri) => { if (lvl[ri] === 'task' && lvl[pr[ri]!] !== 'task') task(r, ri) });
@@ -226,29 +240,33 @@ export function buildImport({ m, rows, head, objName, pick }: ImportSrc): Built 
   const used = new Set(IFIELDS.flatMap(([f]) => cols(f))), skip = [...new Set(head.filter((h, i) => h && !used.has(i)))];
   // A ctx item made by a row isn't counted: it only places others (groups made up are, as without pick).
   const n = (t: string) => kept.filter(i => i.type === t && (!i.ctx || i.auto)).length;
-  return { items: kept, rels: rl, nl, miss, cut, sub, multiRel, skip, hasSt, counts: { obj: n('obj'), feat: n('feat'), task: n('task'), ms: n('ms'), ext: n('ext') }, rowItem: rows.map((_, ri) => rowItem[ri]?.id ?? ''), rowDeps };
+  return { items: kept, rels: rl, nl, miss, cut, sub, multiRel, skip, hasSt, counts: { obj: n('obj'), feat: n('feat'), task: n('task'), ms: n('ms'), ext: n('ext') }, rowItem: rows.map((_, ri) => rowItem[ri]?.id ?? ''), rowDeps, loose };
 }
 
-export interface Matched { idm: Record<string, string>; upd: [Item, ImpItem][]; add: ImpItem[] }
+/** amb: the imported objectives and features left unmatched because more than one in the plan has their name. */
+export interface Matched { idm: Record<string, string>; upd: [Item, ImpItem][]; add: ImpItem[]; amb: Set<string> }
 // Pairs imported items with items already in plan P, so importing the same file again updates instead of duplicating:
-// by Relyk Chains id (from the Jira download), then ticket key, then same type, parent and name when neither has a key.
-// A ctx item only places what's under it: matched, it isn't updated.
+// by Relyk Chains id (from the Jira download), then ticket key, then same type, parent and name when neither has a key;
+// an objective or feature then also by name anywhere in the plan, when only one has it (#239), so what's under it lands
+// there. A ctx item only places what's under it: matched, it isn't updated.
 function impMatch(P: Plan, b: Built): Matched {
-  const idm: Record<string, string> = {}, upd: [Item, ImpItem][] = [], used = new Set<string>(), k = (i: Item) => String(i.key || '').trim().toLowerCase(), nm = (i: Item) => i.name.trim().toLowerCase(); let add: ImpItem[] = [];
+  const idm: Record<string, string> = {}, upd: [Item, ImpItem][] = [], used = new Set<string>(), amb = new Set<string>(), k = (i: Item) => String(i.key || '').trim().toLowerCase(), nm = (i: Item) => i.name.trim().toLowerCase(); let add: ImpItem[] = [];
   for (const it of b.items) {
-    const p = it.parent ? idm[it.parent] || it.parent : null, ok = (e: Item) => e.type === it.type && !used.has(e.id);
-    const e = (it.rid && P.items.find(e => ok(e) && e.id === it.rid)) || (k(it) && P.items.find(e => ok(e) && k(e) === k(it))) || P.items.find(e => ok(e) && e.parent === p && nm(e) === nm(it) && !(k(e) && k(it)));
+    const p = it.parent ? idm[it.parent] || it.parent : null, ok = (e: Item) => e.type === it.type && !used.has(e.id), named = (e: Item) => ok(e) && nm(e) === nm(it) && !(k(e) && k(it));
+    let e = (it.rid && P.items.find(e => ok(e) && e.id === it.rid)) || (k(it) && P.items.find(e => ok(e) && k(e) === k(it))) || P.items.find(e => named(e) && e.parent === p);
+    if (!e && (it.type === 'obj' || it.type === 'feat')) { const all = P.items.filter(named); if (all.length === 1) e = all[0]; else if (all.length) amb.add(it.id) }
     if (e) { idm[it.id] = e.id; used.add(e.id); if (!it.ctx) upd.push([e, it]) } else add.push(it);
   }
   for (const t of ['feat', 'obj']) { const has = new Set(add.map(i => i.parent)); add = add.filter(i => !((i.auto || i.ctx) && i.type === t && !has.has(i.id))) }
-  return { idm, upd, add };
+  return { idm, upd, add, amb };
 }
-/** What importing b into plan P does to each of b's items: its match in P ('' for none) and whether applying it
- * changes that item (the preview's Result column). Works on copies; P and b are left as they are. */
+/** What importing b into plan P does to each of b's items: its match in P ('' for none), whether applying it changes
+ * that item (the preview's Result column), and whether its name is on more than one item in P. Works on copies; P and
+ * b are left as they are. */
 export function impResults(P: Plan, b: Built) {
   const Q = JSON.parse(JSON.stringify(P)) as Plan, c = JSON.parse(JSON.stringify(b)) as Built, x = impApply(Q, c), now = new Map(Q.items.map(i => [i.id, i]));
-  const was = new Map(P.items.map(i => [i.id, JSON.stringify(i)])), out = new Map<string, { e: string; same: boolean }>();
-  for (const it of c.items) { const e = x.idm[it.id] ?? ''; out.set(it.id, { e, same: !!e && was.get(e) === JSON.stringify(now.get(e)) }) }
+  const was = new Map(P.items.map(i => [i.id, JSON.stringify(i)])), out = new Map<string, { e: string; same: boolean; amb: boolean }>();
+  for (const it of c.items) { const e = x.idm[it.id] ?? ''; out.set(it.id, { e, same: !!e && was.get(e) === JSON.stringify(now.get(e)), amb: x.amb.has(it.id) }) }
   return out;
 }
 // Adds an import to plan P (inside mutate() for the open plan). Matched items get the file's non-empty values and any new links; they are not moved.
@@ -270,11 +288,26 @@ export function impApply(P: Plan, b: Built): Matched {
   return x;
 }
 
-/** The preview's summary line (impPreview), with the match counts when importing into plan P. left: the rows not picked. */
-export function impSummary(b: Built, P: Plan | null, left = 0) {
-  const c = b.counts;
-  let s = `${left ? 'Will import' : 'Found'} ${pl(c.obj, 'objective')}, ${pl(c.feat, 'feature')}, ${pl(c.task, 'task')}${c.ms ? ', ' + pl(c.ms, 'milestone') : ''}${c.ext ? ', ' + pl(c.ext, 'external') : ''}, ${pl(b.nl, 'link')} and ${pl(b.rels.length, 'release')}.`;
-  if (P) { const x = impMatch(P, b); s += ` ${x.upd.length} already in this plan will be updated; ${x.add.length} will be added.` }
+/**
+ * The preview's summary line (impPreview). Into plan P it says what will be added and where (lbl: the plan's item
+ * labels, "1.2"), and how many items already there will be updated. left: the rows not picked.
+ */
+export function impSummary(b: Built, P: Plan | null, left = 0, lbl: Readonly<Record<string, string>> = {}) {
+  let s: string;
+  if (P) {
+    const x = impMatch(P, b), n = (t: string) => x.add.filter(i => i.type === t).length, id = (v: string) => x.idm[v] || v;
+    const to = new Set(x.add.filter(i => i.type === 'task').map(i => id(i.parent!))), dest = to.size === 1 ? P.items.find(i => to.has(i.id)) : undefined;
+    const nl = x.add.reduce((s, i) => s + i.deps.length, 0) + x.upd.reduce((s, [e, it]) => s + it.deps.filter(l => id(l.id) !== e.id && !e.deps.some(d => d.id === id(l.id))).length, 0);
+    const rels = b.rels.filter(r => !P.releases.some(q => q.name.trim().toLowerCase() === r.name.toLowerCase())).length;
+    const what = [pl(n('obj'), 'objective'), pl(n('feat'), 'feature'), pl(n('task'), 'task') + (dest ? ` to ${[lbl[dest.id], dest.name].filter(Boolean).join(' ')}` : ''),
+      pl(n('ms'), 'milestone'), pl(n('ext'), 'external'), pl(nl, 'link'), pl(rels, 'release')].filter(w => !w.startsWith('0 '));
+    const list = what.length > 1 ? `${what.slice(0, -1).join(', ')} and ${what[what.length - 1]}` : what[0];
+    s = list ? `Will add ${list}.${n('obj') || n('feat') ? '' : ' No objectives or features created.'}` : 'Nothing new to add.';
+    if (x.upd.length) s += ` ${x.upd.length} already in this plan will be updated.`;
+  } else {
+    const c = b.counts;
+    s = `${left ? 'Will import' : 'Found'} ${pl(c.obj, 'objective')}, ${pl(c.feat, 'feature')}, ${pl(c.task, 'task')}${c.ms ? ', ' + pl(c.ms, 'milestone') : ''}${c.ext ? ', ' + pl(c.ext, 'external') : ''}, ${pl(b.nl, 'link')} and ${pl(b.rels.length, 'release')}.`;
+  }
   if (left) s += ` ${pl(left, 'row')} not selected${b.cut ? `; ${pl(b.cut, 'link')} to or from them will be skipped` : ''}.`;
   return s;
 }
