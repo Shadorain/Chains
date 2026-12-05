@@ -515,6 +515,17 @@ try {
   ok(A.d.activeElement?.id === 'hol-close' && !$('.tip'), 'the Holidays dialog opens with focus on Close and no tooltip');
   {const ov = $('#hol-dlg').parentElement; A.ptr(ov, 'pointerdown', {pointerType: 'touch'}); A.ptr(ov, 'click', {pointerType: 'touch'}); await settle()}
   ok(!$('#hol-dlg'), 'a tap on the backdrop closes Holidays, which has nothing to lose');
+  // Subscribe (#205): your own feed address, a new one revokes the old.
+  $('#feed-btn').click(); await until(() => $('#feed-new'), 'the Subscribe dialog');
+  ok($('#feed-dlg') && $('#feed-none') && $('#feed-new').textContent === 'Make my address', 'Subscribe starts with no feed address');
+  $('#feed-new').click(); await until(() => $('#feed-url'), 'the feed address');
+  const feedUrl = $('#feed-url').value, feedRes = await fetch(feedUrl);
+  ok(/\/feed\/[\w-]{32}\.ics$/.test(feedUrl) && feedRes.status === 200 && (await feedRes.text()).startsWith('BEGIN:VCALENDAR'), 'Make my address gives a feed that loads without a sign-in: ' + feedUrl);
+  $('#feed-new').click(); await until(() => $('#feed-url')?.value !== feedUrl, 'a new feed address');
+  ok((await fetch(feedUrl)).status === 404, 'a new address turns the old one off');
+  $('#feed-off').click(); await until(() => $('#feed-none'), 'the feed turned off');
+  $('#feed-close').click(); await settle();
+  ok(!$('#feed-dlg'), 'Close closes Subscribe');
   const C = await page('ada@demo.example', html);
   C.$('#cal-btn').click(); await settle(); await december(C);
   C.$('#hol-btn').click(); await settle();
