@@ -1,6 +1,6 @@
 // The Calendar (#101): shown in the main area instead of the plan when the sidebar's Calendar button is picked
 // (view state `calendar`, never plan data); picking a plan switches back. Behind a sign-in only. Tabs (#209): Team
-// (#103), Week, Month (#191), Time off (#210) and Capacity (#105); the last one used is remembered per person in this browser.
+// (#103), Week, Month (#191), Year (#223), Time off (#210) and Capacity (#105); the last one used is remembered per person in this browser.
 import type { KeyboardEvent } from 'react';
 import { calendar, calPick, showView } from '../state/ooo';
 import { sprints } from '../state/sprints';
@@ -13,7 +13,7 @@ import { AppBarStart } from './Main';
 import { Ooo } from './Ooo';
 import { TimeOff } from './TimeOff';
 
-const TABS = [['team', 'Team'], ['week', 'Week'], ['month', 'Month'], ['timeoff', 'Time off'], ['cap', 'Capacity']] as const;
+const TABS = [['team', 'Team'], ['week', 'Week'], ['month', 'Month'], ['year', 'Year'], ['timeoff', 'Time off'], ['cap', 'Capacity']] as const;
 
 export function Calendar() {
   const tab = calPick.use().view;

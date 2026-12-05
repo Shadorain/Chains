@@ -5,7 +5,7 @@
 // person's colour and days off this month, and hides or shows their bars; holidays and each type can be turned off. Editing is the Team view's: click or Enter opens a bar, right-click its menu, dragging across days
 // adds OOO, and dragging a bar or its ends moves or resizes it (oooDrag.ts). Fed by the same `calendar` data.
 import * as PO from '@radix-ui/react-popover';
-import { Fragment, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
+import { Fragment, useEffect, useState, type CSSProperties, type PointerEvent as RPointerEvent } from 'react';
 import { dayNum, holidays, isoDay, observed, weekday } from '../../../shared/dates';
 import { DAY_TYPES, daysOff, type DayType } from '../../../shared/timeoff';
 import { DOW, MON, pl } from '../model/core';
@@ -27,15 +27,55 @@ const monthDayAt = dayAtCells(() => [...document.querySelectorAll<HTMLElement>('
 const firstName = (p: CalPerson) => p.name.split(' ')[0] || p.name;
 const json = <T,>(k: string, d: T): T => { try { return (JSON.parse(LS.get(k) ?? 'null') as T | null) ?? d } catch { return d } };
 
-type Show = Record<'hol' | DayType, boolean>;
+export type Show = Record<'hol' | DayType, boolean>;
+type Panel = ReturnType<typeof usePanel>;
+
+/** The people panel's choices (#191), shared by Month and Year (#223): who is hidden, and whether holidays and each
+ * type show; remembered per person in this browser. */
+export function usePanel(meId: number) {
+  const [hidden, setHidden] = useState<number[]>(() => json(K.oooHide(meId), []));
+  const [show, setShow] = useState<Show>(() => ({ hol: true, pto: true, holiday: true, ooo: true, ...json(K.oooShow(meId), {}) }));
+  const hide = (ids: number[]) => { setHidden(ids); LS.set(K.oooHide(meId), JSON.stringify(ids)) };
+  const setShown = (s: Show) => { setShow(s); LS.set(K.oooShow(meId), JSON.stringify(s)) };
+  return { hidden, show, hide, setShown };
+}
+
+/** Each person's colour and days off in the `span` shown, a button hiding or showing them; then what to show. */
+export function PeoplePanel({ data, meId, panel: { hidden, show, hide, setShown }, daysOut, span }: { data: CalData; meId: number; panel: Panel; daysOut: (pid: number) => number; span: 'month' | 'year' }) {
+  return <aside className="om-side" aria-label="People and what to show">
+    <h4 className="om-h">People · days off</h4>
+    <ul className="om-people" id="om-people">{data.people.map(p => {
+      const off = hidden.includes(p.id), n = daysOut(p.id);
+      return <li key={p.id}><button className={'om-p' + (off ? ' off' : '')} data-person={p.id} aria-pressed={!off}
+        aria-label={`${p.name}${p.id === meId ? ' (you)' : ''}, ${pl(n, 'day')} off this ${span}, ${off ? 'hidden' : 'shown'}`}
+        onClick={() => hide(off ? hidden.filter(x => x !== p.id) : [...hidden, p.id])}>
+        <span className="who-dot" style={{ background: whoColor(p.id) }}></span>
+        <span className="om-pn">{p.name}{p.id === meId ? <span className="ooo-you"> (you)</span> : null}</span>
+        <span className="om-pd">{n}d</span>
+      </button></li>;
+    })}</ul>
+    <h4 className="om-h">Show</h4>
+    <div className="om-shows">
+      <CheckRow cls="om-show" id="om-hol" checked={show.hol} onChange={v => setShown({ ...show, hol: v })} inner={<><span className="om-sw hol"></span>Holidays</>} />
+      {DAY_TYPES.map(t => <CheckRow key={t} cls="om-show" id={'om-' + t} checked={show[t]} onChange={v => setShown({ ...show, [t]: v })} inner={<><i className={'tt-sw ' + t}></i>{t === 'ooo' ? 'OOO (part day)' : TYPE_NAME[t]}</>} />)}
+    </div>
+  </aside>;
+}
+
+/** A day to focus once the Month view shows it: the Year view's click opens Month there (#223). */
+export const focusDay = { d: '' };
+
 type Drag = { person: number; a: string; b: string } | null;
 interface Seg { o: OooEntry; s: number; e: number; lane: number }
 
 export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
   data: CalData; month: string; meId: number; adder: number | null; drag: Drag; setDrag: (d: Drag) => void; open: (f: Form) => void;
 }) {
-  const [hidden, setHidden] = useState<number[]>(() => json(K.oooHide(meId), []));
-  const [show, setShow] = useState<Show>(() => ({ hol: true, pto: true, holiday: true, ooo: true, ...json(K.oooShow(meId), {}) }));
+  const panel = usePanel(meId), { hidden, show } = panel;
+  useEffect(() => {
+    const el = focusDay.d && document.querySelector<HTMLElement>(`#ooo-month .om-day[data-date="${focusDay.d}"]`);
+    if (el) { focusDay.d = ''; el.focus() }
+  });
   const pv = oooDrag.use(), ov = overridesOf(holidayYears.use());
   const [from, to] = monthWeeks(month), lo = dayNum(from)!, hi = dayNum(to)!, m1 = month + '-01';
   const mEnd = isoDay(dayNum(addMonth(month, 1) + '-01')! - 1), popCls = usePopClass('menu om-pop');
@@ -46,8 +86,6 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
   const seen = data.people.filter(p => !hidden.includes(p.id));
   const workedOn = (d: string) => seen.filter(p => data.worked.some(w => w.day === d && w.person_id === p.id));
   const byId = new Map(data.people.map(p => [p.id, p]));
-  const hide = (ids: number[]) => { setHidden(ids); LS.set(K.oooHide(meId), JSON.stringify(ids)) };
-  const setShown = (s: Show) => { setShow(s); LS.set(K.oooShow(meId), JSON.stringify(s)) };
   // A bar being dragged is drawn at its new days, even after the drag turned the month; one that would overlap
   // stays put (the Team view's rule).
   // Types turned off in the panel leave their days out; an entry with none left isn't drawn.
@@ -66,24 +104,7 @@ export function OooMonth({ data, month, meId, adder, drag, setDrag, open }: {
       <div className="om-dows" aria-hidden="true">{SUN_FIRST.map(i => <span key={i}>{DOW[i]!.slice(0, 3)}</span>)}</div>
       {weeks.map(week)}
     </div>
-    <aside className="om-side" aria-label="People and what to show">
-      <h4 className="om-h">People · days off</h4>
-      <ul className="om-people" id="om-people">{data.people.map(p => {
-        const off = hidden.includes(p.id), n = daysOut(p.id);
-        return <li key={p.id}><button className={'om-p' + (off ? ' off' : '')} data-person={p.id} aria-pressed={!off}
-          aria-label={`${p.name}${p.id === meId ? ' (you)' : ''}, ${pl(n, 'day')} off this month, ${off ? 'hidden' : 'shown'}`}
-          onClick={() => hide(off ? hidden.filter(x => x !== p.id) : [...hidden, p.id])}>
-          <span className="who-dot" style={{ background: whoColor(p.id) }}></span>
-          <span className="om-pn">{p.name}{p.id === meId ? <span className="ooo-you"> (you)</span> : null}</span>
-          <span className="om-pd">{n}d</span>
-        </button></li>;
-      })}</ul>
-      <h4 className="om-h">Show</h4>
-      <div className="om-shows">
-        <CheckRow cls="om-show" id="om-hol" checked={show.hol} onChange={v => setShown({ ...show, hol: v })} inner={<><span className="om-sw hol"></span>Holidays</>} />
-        {DAY_TYPES.map(t => <CheckRow key={t} cls="om-show" id={'om-' + t} checked={show[t]} onChange={v => setShown({ ...show, [t]: v })} inner={<><i className={'tt-sw ' + t}></i>{t === 'ooo' ? 'OOO (part day)' : TYPE_NAME[t]}</>} />)}
-      </div>
-    </aside>
+    <PeoplePanel data={data} meId={meId} panel={panel} daysOut={daysOut} span="month" />
   </div>;
 
   function week(w: number) {
