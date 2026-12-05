@@ -85,7 +85,9 @@ export function bank(con: Database, p: Person, year: number, skip = 0): Bank {
     .all(p.id, `${year}-%`) as { day: string; ts: number; name: string | null; proxy_name: string | null; login: string | null }[])
     .map(r => [r.day, { by: r.login ? display(r as unknown as Person) : "", at: r.ts }]));
   const fed = federal(con, year).map(h => ({ ...h, worked: worked.get(h.date) ?? null }));
-  const floating = allowanceOf(con, p), size = fed.length + floating, federal_used = fed.filter(h => !h.worked).length, other_used = otherIn(con, p.id, year, skip);
+  // With banking off (#222) a worked mark stays, but the day isn't back in the bank: every federal date counts.
+  const off = banking(con) === "off";
+  const floating = allowanceOf(con, p), size = fed.length + floating, federal_used = fed.filter(h => off || !h.worked).length, other_used = otherIn(con, p.id, year, skip);
   const used = federal_used + other_used;
   return { person_id: p.id, name: display(p), year, federal: fed, floating, own: p.floating_allowance !== null, size, federal_used, other_used, used, left: Math.max(0, size - used) };
 }

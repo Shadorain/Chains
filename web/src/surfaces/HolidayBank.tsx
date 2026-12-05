@@ -37,14 +37,17 @@ export function FedCell({ p, day, name, worked, bank, cls }: { p: CalPerson; day
   const why = worked || !p.can_edit ? '' : mode === 'off' ? "Federal holidays can't be banked here, so this day stays booked as Holiday."
     : early ? `It can be marked worked once ${name} has passed, if ${first} had no time off that day.` : '';
   const c = (worked ? (cls ?? '').replace(/\bhol\b/, '').trim() : cls) || undefined;
-  const lbl = `${name}, ${p.name}: ${worked ? 'worked, a working day' : 'booked as Holiday'}`;
-  return <td className={'fed ' + (c ?? '')} data-date={day} data-tip={name} data-fed={worked ? 'worked' : 'booked'}>
+  // Banking off (#222): a worked mark stays but the day isn't back in the bank, so it shows greyed.
+  const stale = worked && mode === 'off';
+  const lbl = `${name}, ${p.name}: ${stale ? 'worked, banking is off' : worked ? 'worked, a working day' : 'booked as Holiday'}`;
+  return <td className={'fed ' + (c ?? '')} data-date={day} data-tip={stale ? `${name} · Banking is off` : name} data-fed={worked ? 'worked' : 'booked'}>
     <PO.Root open={open} onOpenChange={o => { setOpen(o); setErr('') }}>
-      <PO.Trigger asChild><button className={'hb-c' + (worked ? ' worked' : '')} aria-label={lbl + '. Details'}>{worked ? <Ico n="check" /> : 'HOL'}</button></PO.Trigger>
+      <PO.Trigger asChild><button className={'hb-c' + (worked ? ' worked' : '') + (stale ? ' off' : '')} aria-label={lbl + '. Details'}>{worked ? <Ico n="check" /> : 'HOL'}</button></PO.Trigger>
       <PO.Portal><PO.Content className={popCls} role="dialog" aria-label={`${name} · ${p.name}`} side="bottom" align="center" sideOffset={4} collisionPadding={8} style={inFlow('popover')}>
         <p className="hb-h">{`${name} · ${p.name}`}</p>
         {worked
-          ? <p className="hb-t">{`${first} worked this day${fd?.worked?.by ? ` (marked by ${fd.worked.by})` : ''}, so it's a working day and back in ${first}'s Holiday bank.`}</p>
+          ? <p className="hb-t">{stale ? `${first} worked this day${fd?.worked?.by ? ` (marked by ${fd.worked.by})` : ''}. Banking is off, so it isn't back in ${first}'s Holiday bank.`
+            : `${first} worked this day${fd?.worked?.by ? ` (marked by ${fd.worked.by})` : ''}, so it's a working day and back in ${first}'s Holiday bank.`}</p>
           : <p className="hb-t">{`Booked as Holiday automatically (federal).${bank ? ` Uses 1 of ${first}'s ${bank.size} Holiday days.` : ''}`}</p>}
         {err ? <p className="ferr" role="alert">{err}</p> : null}
         <div className="btns">
