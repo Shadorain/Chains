@@ -465,3 +465,30 @@
 .who-out li.now{font-weight:var(--w-medium)}
 .who-out .hint{margin:0}
 .cal-tip-out{display:block;margin-top:var(--s1)}
+
+/* The Year view (#223): twelve small months beside the people panel, three or four across, one column on a phone. Day
+   tints step up with the share of the people shown who are off; part-day OOO only is the lighter OOO tint. */
+.oy-cal{display:grid;grid-template-columns:repeat(auto-fill,minmax(196px,1fr));gap:var(--s4)}
+.oy-m{padding:var(--s3);border:1px solid var(--line);border-radius:var(--r-2);background:var(--raised)}
+.oy-mh{margin:0 0 var(--s2);font-size:var(--t-sm);font-weight:var(--w-medium)}
+.oy-g{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px}
+.oy-dow{color:var(--mute);font-size:var(--t-xs);text-align:center}
+.oy-d{aspect-ratio:1;min-width:0;margin:0;padding:0;border:0;border-radius:var(--r-1);background:none;color:var(--ink);font:inherit;font-size:var(--t-xs);font-variant-numeric:tabular-nums;cursor:pointer}
+.oy-d:hover{box-shadow:inset 0 0 0 1px var(--ink)}
+.oy-d.wk{background:var(--cal-wk);color:var(--mute)}
+.oy-d.part{background:var(--tt-ooo-soft);color:var(--tt-ooo-ink)}
+.oy-d.l1{background:var(--tt-pto-soft);color:var(--tt-pto-ink)}
+.oy-d.l2,.oy-sw.l2{background:var(--oy-mid);color:var(--oy-mid-ink)}
+.oy-d.l3{background:var(--tt-pto);color:var(--on-tt)}
+.oy-d.l4{background:var(--oy-max);color:var(--oy-max-ink);font-weight:var(--w-bold)}
+.oy-d.hol{box-shadow:inset 0 -3px var(--cal-holink)}
+.oy-d.tdy{position:relative;z-index:1;outline:2px solid var(--accent);outline-offset:1px;font-weight:var(--w-bold)}
+.oy-d:focus-visible{position:relative;z-index:2;outline:var(--focus);outline-offset:1px;box-shadow:0 0 0 1px var(--raised)}
+.oy-d.tdy:focus-visible{outline-color:var(--ink)}
+.oy-cal{grid-column:1}
+.oy-key{grid-column:1/-1}
+.oy-sw{display:inline-block;width:14px;height:14px;border:1px solid var(--line);border-radius:var(--r-1)}
+.oy-sw.part{background:var(--tt-ooo-soft)}.oy-sw.l1{background:var(--tt-pto-soft)}.oy-sw.l3{background:var(--tt-pto)}.oy-sw.l4{background:var(--oy-max)}
+.oy-sw.hol{border:0;border-bottom:3px solid var(--cal-holink);border-radius:0}
+.oy-sw.tdy{border:2px solid var(--accent)}
+@media(max-width:600px){.oy-cal{grid-template-columns:minmax(0,1fr)}.oy-d{aspect-ratio:auto;height:var(--ctl-xs)}}

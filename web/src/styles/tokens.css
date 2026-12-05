@@ -73,6 +73,9 @@
  --tt-pto-soft:light-dark(var(--indigo-3),var(--indigo-4));--tt-pto-ink:var(--indigo-11);
  --tt-hol-soft:light-dark(#fde6f3,#3b1530);--tt-hol-ink:light-dark(#a8206f,#f39bd0);
  --tt-ooo-soft:light-dark(var(--violet-3),var(--violet-4));--tt-ooo-ink:var(--violet-11);
+ /* The Year view's (#223) middle tint step, between -soft and --tt-pto; its ink is 4.5:1 or more in both themes. */
+ --oy-mid:light-dark(var(--indigo-5),var(--indigo-6));--oy-mid-ink:var(--indigo-12);
+ --oy-max:light-dark(var(--indigo-12),var(--indigo-11));--oy-max-ink:light-dark(var(--on-tt),var(--indigo-1));
  /* The Holiday bank's pips (#208): a federal date booked (amber, the federal holidays' hue), Holiday on another day
     (--tt-hol) and a day left (a neutral step). */
  --pay:var(--amber-12);--hb-fed:var(--amber-9);--hb-left:light-dark(var(--slate-6),var(--slate-7));

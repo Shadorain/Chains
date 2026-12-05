@@ -254,6 +254,35 @@ try {
     $('#cal-tab-team').click(); await settle();
     ok($('#ooo-grid'), 'Team is back')}
 
+  // the Year view (#223): twelve small months tinted by who is out; a day lists them and opens Month there
+  {const yr = today.slice(0, 4), mo = () => $$('#ooo-year .oy-d[data-out]').find(d => d.dataset.tip.includes('Mo Member'));
+    const was = $('#cal-month').textContent;
+    $('#cal-tab-year').click(); await settle(); $('#cal-today').click(); await settle();
+    ok($$('#ooo-year .oy-m').length === 12 && $('#cal-month').textContent === yr && A.w.localStorage.getItem('planner.oooview.' + ids[MO]) === 'year', 'Year is a tab showing twelve months, remembered for me');
+    ok($$('#ooo-year .oy-d').length === (+yr % 4 ? 365 : 366) && $(`#ooo-year .oy-d[data-date="${today}"]`).classList.contains('tdy'), 'every day of the year, today ringed');
+    {const tab = $$('#ooo-year .oy-d').filter(d => d.tabIndex === 0), k = key => {A.w.document.activeElement.dispatchEvent(new A.w.KeyboardEvent('keydown', {key, bubbles: true, cancelable: true}))}, add = n => new Date(Date.parse(today + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+      ok(tab.length === 1 && tab[0].dataset.date === today, 'only today is in the tab order');
+      tab[0].focus(); k('ArrowUp'); await settle(); k('ArrowLeft'); await settle();
+      ok(A.w.document.activeElement?.dataset.date === add(-8) && $$('#ooo-year .oy-d').filter(d => d.tabIndex === 0).length === 1, 'arrow keys move by week and day, and the tab stop follows');
+      k('PageUp'); await settle();
+      ok(A.w.document.activeElement?.dataset.date?.slice(5, 7) === String(+add(-8).slice(5, 7) - 1 || 12).padStart(2, '0') || add(-8).slice(5, 7) === '01', 'Page Up goes back a month');
+      k('Home'); await settle();
+      ok(A.w.document.activeElement?.dataset.date?.endsWith('-01'), 'Home goes to the 1st')}
+    ok(!$('#tt-legend') && $$('#oy-key .oy-sw').length === 7, 'Year has its own key instead of the type legend');
+    const d = mo();
+    ok(d && /\bl[1-4]\b/.test(d.className), 'a day Mo is off is tinted and lists Mo');
+    $(`#om-people [data-person="${ids[MO]}"]`).click(); await settle();
+    ok(!mo(), 'hiding Mo in the people panel takes Mo out of the year');
+    $(`#om-people [data-person="${ids[MO]}"]`).click(); await settle();
+    $('#cal-next').click(); await settle();
+    ok($('#cal-month').textContent === String(+yr + 1) && !$('#ooo-year .tdy'), 'Next goes to next year');
+    $('#cal-today').click(); await settle();
+    const day = mo().dataset.date; mo().click(); await settle();
+    ok($('#cal-tab-month').getAttribute('aria-selected') === 'true' && A.w.document.activeElement?.dataset.date === day, 'clicking a day opens Month at that day');
+    // back to the month the Week view's steps expect
+    $('#cal-tab-team').click(); await settle(); $('#cal-today').click(); await settle();
+    for (let i = 0; i < 24 && $('#cal-month').textContent !== was; i++) {$('#cal-next').click(); await settle()}}
+
   // the Week view (#209): a tab of its own, hours down the side; drag to add OOO, move it, and change its end
   {const col = d => $(`#ooo-week .wk-col[data-date="${d}"]`), y = h => h * 40, wed = days[days.indexOf(mon) + 16];
     const cx = () => 100 + $$('#ooo-week .wk-col').indexOf(col(wed)) * 30 + 15;
@@ -363,6 +392,10 @@ try {
       ok(/ − 4 h → /.test($('#ooo-pto')?.textContent ?? ''), 'a morning uses 4 h of PTO: ' + $('#ooo-pto')?.textContent);
       $('#ooo-save').click(); await settle();
       ok(A.blockOn(ids[MO], hd)?.querySelector('.tt-seg.pto.half-am')?.textContent === 'AM' && offOf() === was + 0.5, 'it shows as a half block, AM, and counts half a day off');
+      $('#cal-tab-year').click(); await settle();
+      {const yd = $(`#ooo-year .oy-d[data-date="${hd}"]`);
+        ok(yd?.dataset.tip.includes('Mo Member (half-day PTO)') && /\bl1\b/.test(yd.className) && $(`#om-people [data-person="${ids[MO]}"] .om-pd`).textContent.endsWith('.5d'), 'Year: the morning is half-day PTO, the lightest tint, and half a day in the year: ' + yd?.dataset.tip)}
+      $('#cal-tab-team').click(); await settle();
       A.blockOn(ids[MO], hd).click(); await settle(); $('#ooo-del').click(); await settle();
       await api('ada@demo.example', 'PATCH', 'modules/calendar', {options: {half_day_pto: false}}); await A.refresh()}
     // An empty bank: the form says so before saving.
