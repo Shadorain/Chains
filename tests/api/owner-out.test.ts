@@ -39,7 +39,7 @@ describe("OwnerOutTest", () => {
       expect(await call(ADA, "PATCH", "/api/modules/calendar", { options: { owner_out: "no" } })).toEqual([400, { error: "owner_out must be true or false" }]);
       expect(await call(ADA, "PATCH", "/api/modules/calendar", { options: { poker: true } })).toEqual([400, { error: "Calendar has no option poker" }]);
       const m = await as(ADA, "PATCH", "/api/modules/calendar", { options: { owner_out: false } });
-      expect(m.options).toEqual([{ id: "owner_out", name: "Flag tasks whose owner is out", on: false }]);
+      expect(m.options.find((o: Json) => o.id === "owner_out")).toEqual({ id: "owner_out", name: "Flag tasks whose owner is out", on: false });
       expect(await as(MO, "GET", "/api/ooo/out")).toMatchObject({ on: false, people: [], out: [] });
       const log = (await as(ADA, "GET", "/api/team/history?limit=1")).map((c: Json) => c.summary);
       expect(log).toEqual(['Ada Admin turned off "Flag tasks whose owner is out" in the Calendar']);

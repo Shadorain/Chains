@@ -69,7 +69,8 @@ describe('import matches import.js', () => {
     const one = P.items.find(i => i.key === 'K-2')!, two = P.items.find(i => i.key === 'K-3')!;
     one.ownerId = 7; two.ownerId = 8;
     im.impApply(P, im.buildImport(src(csv('Cy', 'Bo'), 'X')));
-    expect([one.owner, one.ownerId, two.owner, two.ownerId]).toEqual(['Cy', undefined, 'Bo', 8]);
+    expect([one.owner, two.owner, two.ownerId]).toEqual(['Cy', 'Bo', 8]);
+    expect('ownerId' in one).toBe(false);
   });
 
   test('impApply() into the sample plan from its own Jira download changes nothing', () => {

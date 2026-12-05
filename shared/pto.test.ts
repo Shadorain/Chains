@@ -85,6 +85,14 @@ describe("ptoCheck", () => {
     const r = ptoCheck({ ...base, joined: "2026-11-01" }, days("2026-12-01", 3))!;
     expect([r.before, r.after, r.short]).toEqual([13.34, -10.66, 10.66]);
   });
+
+  test("a half day (#202) takes 4 h and counts as half a day", () => {
+    const inp = { ...base, pto: [{ id: 7, start: "2026-12-14", end: "2026-12-16", note: "", days: days("2026-12-14", 3), half: ["2026-12-16"] }] };
+    expect(ptoCheck(inp, days("2026-12-21", 2), 0, ["2026-12-22"])).toEqual({ on: "2026-12-21", hours: 12, before: r2(129.41 + 4), after: r2(129.41 + 4 - 12), short: 0 });
+    const y = ptoYear(inp);
+    expect([y.taken + y.booked, y.taken_days + y.booked_days]).toEqual([20, 2.5]);
+    expect(y.lines.find(l => l.kind === "pto" || l.kind === "booked")!.label).toMatch(/^PTO · 2\.5 days/);
+  });
 });
 
 function r2(n: number) { return Math.round(n * 100) / 100 }

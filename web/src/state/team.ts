@@ -13,8 +13,8 @@ export interface Person { id: number; login: string; name: string; team_id: numb
 export interface Team { id: number; name: string; size: number; rev: number; group: string | null; pm_group: string | null; source: 'chains' | 'group'; follows: boolean; can: ('rename' | 'delete' | 'map')[] }
 /** Who People & teams lists (#212); groups: the server reads sign-in groups, so teams can follow them. */
 export interface ListSettings { inactive_days: number; mapped_only: boolean; groups: boolean }
-/** A module (#181) and whether it is in use; locked: the server turned it off, so Settings can't turn it on. */
-/** options: settings within the module an admin switches (#200). */
+/** A module (#181) and whether it is in use; locked: the server turned it off, so Settings can't turn it on; options:
+ * settings within it an admin switches (#200, #202). */
 export interface Module { id: string; name: string; description: string; on: boolean; locked: boolean; options: { id: string; name: string; on: boolean }[] }
 export interface People { me: Person; team: Team | null; canCreateTeam: boolean; teams: Team[]; modules: Module[]; settings: ListSettings }
 /** One page of GET /api/people?limit= (#212). counts are before the search. */

@@ -7,8 +7,10 @@ import { dayNum, isoDay, weekday } from "./dates";
 
 export type DayType = "ooo" | "pto" | "holiday";
 export const DAY_TYPES: readonly DayType[] = ["ooo", "pto", "holiday"];
-/** One working day of an entry; `from` and `to` only for OOO. */
-export interface DaySpec { day: string; type: DayType; from?: string; to?: string }
+/** One working day of an entry; `from` and `to` only for OOO; `half` only for PTO (#202): a morning or an afternoon
+ * off, 4 h and half a day. */
+export interface DaySpec { day: string; type: DayType; from?: string; to?: string; half?: Half }
+export type Half = "am" | "pm";
 
 /** The working day a part-day OOO is measured against: from 9 AM to 5 PM. */
 export const WORK_FROM = "09:00", WORK_TO = "17:00";
@@ -58,15 +60,18 @@ export function workingDays(start: string, end: string, hol: ReadonlySet<string>
 /** Each working day of an entry from `start` to `end` with its type. `stored`: the days saved with it, or null for an
  * entry saved before types (#207), whose working days are all `legacy` (Out of office → PTO, Floating holiday →
  * Holiday). A working day `stored` doesn't list (a resize, or a holiday turned off since) takes the type and times of
- * the nearest day it does, the earlier one on a tie; stored days that are no longer working days drop out. */
+ * the nearest day it does, the earlier one on a tie, as a whole day (a half, #202, stays on its own day); stored days
+ * that are no longer working days drop out. */
 export function entryDays(start: string, end: string, stored: readonly DaySpec[] | null, legacy: DayType, hol: ReadonlySet<string>): DaySpec[] {
   const work = workingDays(start, end, hol);
   if (!stored) return work.map(day => ({ day, type: legacy }));
   const by = new Map(stored.map(s => [s.day, s]));
   const nums = stored.map(s => dayNum(s.day)!);
   return work.map(day => {
-    const s = by.get(day) ?? nearest(dayNum(day)!);
-    return s ? copy(s, day) : { day, type: legacy };
+    const own = by.get(day);
+    if (own) return copy(own, day);
+    const s = nearest(dayNum(day)!);
+    return s ? copy({ ...s, half: undefined }, day) : { day, type: legacy };
   });
   function nearest(n: number): DaySpec | undefined {
     let best = -1;
@@ -75,7 +80,8 @@ export function entryDays(start: string, end: string, stored: readonly DaySpec[]
   }
 }
 
-const copy = (s: DaySpec, day: string): DaySpec => (s.type === "ooo" ? { day, type: "ooo", from: s.from, to: s.to } : { day, type: s.type });
+const copy = (s: DaySpec, day: string): DaySpec =>
+  s.type === "ooo" ? { day, type: "ooo", from: s.from, to: s.to } : s.type === "pto" && s.half ? { day, type: "pto", half: s.half } : { day, type: s.type };
 
 /** `days` moved by `k` days, each keeping its type and times. */
 export const shiftDays = (days: readonly DaySpec[], k: number): DaySpec[] => days.map(s => copy(s, isoDay(dayNum(s.day)! + k)));
@@ -83,11 +89,17 @@ export const shiftDays = (days: readonly DaySpec[], k: number): DaySpec[] => day
 /** The whole days off among `days`: PTO and Holiday. Part-day OOO isn't a day off. */
 export const daysOff = (days: readonly DaySpec[]) => days.filter(s => s.type !== "ooo");
 
-/** What an entry uses: PTO days, Holiday days and hours of part-day OOO. */
+/** How much of a day off a day is: 1 for PTO and Holiday, 0.5 for half-day PTO (#202), 0 for part-day OOO. */
+export const dayWeight = (s: DaySpec) => (s.type === "ooo" ? 0 : s.half ? 0.5 : 1);
+
+/** Days off among `days`, halves counted as 0.5. */
+export const offCount = (days: readonly DaySpec[]) => days.reduce((n, s) => n + dayWeight(s), 0);
+
+/** What an entry uses: PTO days (halves as 0.5), Holiday days and hours of part-day OOO. */
 export function tally(days: readonly DaySpec[]): { pto: number; holiday: number; oooHours: number } {
   let pto = 0, holiday = 0, oooHours = 0;
   for (const s of days) {
-    if (s.type === "pto") pto++;
+    if (s.type === "pto") pto += dayWeight(s);
     else if (s.type === "holiday") holiday++;
     else oooHours += hoursOf(s.from!, s.to!);
   }
@@ -95,13 +107,14 @@ export function tally(days: readonly DaySpec[]): { pto: number; holiday: number;
 }
 
 /** Why `days` can't be saved for an entry from `start` to `end` with working days `work`, or '' when they can: each
- * is a working day in the range, listed once, of a known type; OOO has a from before its to, PTO and Holiday no times. */
+ * is a working day in the range, listed once, of a known type; OOO has a from before its to, PTO and Holiday no times,
+ * and only PTO may be a half ("am" or "pm"). */
 export function badDays(days: unknown, work: readonly string[]): string {
   if (!Array.isArray(days)) return "days must be a list";
   const ok = new Set(work), seen = new Set<string>();
   for (const s of days as unknown[]) {
     if (!s || typeof s !== "object") return "each day must be {day, type}";
-    const { day, type, from, to } = s as Record<string, unknown>;
+    const { day, type, from, to, half } = s as Record<string, unknown>;
     if (typeof day !== "string" || dayNum(day) === null) return "day must be a date, YYYY-MM-DD";
     if (!ok.has(day)) return `${day} isn't a working day of this entry`;
     if (seen.has(day)) return `${day} is listed twice`;
@@ -114,6 +127,7 @@ export function badDays(days: unknown, work: readonly string[]): string {
     } else if (from !== undefined || to !== undefined) {
       return `${type === "pto" ? "PTO" : "Holiday"} is a whole day, with no times`;
     }
+    if (half !== undefined && (type !== "pto" || (half !== "am" && half !== "pm"))) return type === "pto" ? 'half must be "am" or "pm"' : "Only PTO can be a half day";
   }
   return "";
 }

@@ -1,5 +1,6 @@
 // Settings > Modules & Integrations, the modules half (#181): one row per module with its switch. Admins switch them;
-// everyone else sees them read only. Modules are about people, so without a sign-in there is nothing to switch.
+// everyone else sees them read only. Modules are about people, so without a sign-in there is nothing to switch. The
+// Calendar's card also holds its option, half-day PTO (#202).
 import { useState } from 'react';
 import { useStore } from '../state/hooks';
 import { people, setModule, setModuleOption, type Module } from '../state/team';
@@ -7,6 +8,7 @@ import { CheckRow } from '../ui/controls';
 import { Checkbox } from '../ui/fields';
 
 const OPT_HINT: Record<string, string> = {
+  half_day_pto: 'A PTO day can be a morning or an afternoon: 4 h of PTO and half a day (0.5 SP) off capacity. Holidays stay whole days.',
   owner_out: 'Tasks due or in progress while their owner has PTO or a Holiday show Owner out on the map, the grid and the Gantt. Each plan can turn it off in Plan settings.',
 };
 
