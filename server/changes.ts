@@ -45,6 +45,8 @@ const KINDS: Record<string, Kind> = {
         : `moved ${n} from ${team(b.team_id)} to ${team(a.team_id)}`));
     }
     if (a.role !== b.role) out.push(n => `made ${n} ${ROLE_AS[String(a.role)] ?? String(a.role)}`);
+    // Records from before #204 have no capacity_pct: 100.
+    if ((a.capacity_pct ?? 100) !== (b.capacity_pct ?? 100)) out.push(n => `set ${n === "them" ? "their" : n + "'s"} capacity to ${Number(a.capacity_pct ?? 100)}%`);
     const parts = out.map((f, i) => f(i === 0 ? String(a.name) : "them"));
     return `${who} ${parts.join(" and ") || `changed ${String(a.name)}`}`;
   } },

@@ -80,6 +80,7 @@ try {
   $('#ap-tab-people').dispatchEvent(new A.w.MouseEvent('mousedown', {bubbles: true, button: 0})); await settle();
   ok(/^You are a member in Data platform/.test($('#pt-you')?.textContent ?? '') && $$('#pt-people [data-person]').length === 4, 'People & teams lists my team and says who you are');
   ok(!$('#pt-people .pt-sel[role=combobox]') && !$('#pt-log'), 'a member can\'t change teams or roles and sees no change log');
+  ok(!$('#pt-people [data-cap]'), 'a member sees no one\'s capacity %');
   // search, filters and paging (#212)
   ok($$('#pt-filter button').map(b => b.textContent).join() === 'This team (4),No team (1),All (5)', 'the filters count This team, No team and All');
   $('#pt-filter [data-pf=none]').click(); await settle();
@@ -582,6 +583,17 @@ try {
   ok(!D.$('#cad-dlg') && rep.sprints.filter(s => s.repeats).map(s => s.name).join() === [1, 2, 3].map(k => `Sprint ${nSprints + k}`).join() && D.$('#cap-cadence'), 'saving a cadence makes the next three sprints');
   await api(PAT, 'DELETE', 'sprints/cadence', {rev: rep.cadence.rev});
   for (const s of rep.sprints.filter(x => x.repeats)) await api(PAT, 'DELETE', 'sprints/' + s.id, {});
+  // suggested planned SP (#204): Suggest shows a Use button per changed plan with how it was worked out; Dismiss changes nothing
+  const plans0 = planned(D);
+  D.$('#cap-suggest').click(); await settle();
+  const use = D.$('#cap-table [data-act=use]');
+  ok(D.$('#cap-sug') && (!use || /^Use [\d.]+ SP for .+: \d+ days? × [\d.]+ × [\d.]+ SP\/day ≈ [\d.]+$/.test(use.getAttribute('aria-label'))), 'Suggest explains each suggestion: ' + use?.getAttribute('aria-label'));
+  D.$('#cap-sug-x').click(); await settle();
+  ok(!D.$('#cap-sug') && planned(D) === plans0, 'dismissing the suggestions leaves the plan as it was');
+  D.$('#cap-suggest').click(); await settle(); D.$('#cap-sug-all').click(); await settle();
+  D.$('#cap-suggest').click(); await settle();
+  ok(!D.$('#cap-table [data-act=use]') && D.$('#cap-sug-all').disabled, 'Accept all puts every suggestion in the plan');
+  D.$('#cap-sug-x').click(); await settle();
   D.close();
   $('#cal-tab-team').click(); await settle();
 

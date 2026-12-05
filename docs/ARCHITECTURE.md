@@ -321,6 +321,12 @@ those semantics.
   `sprint_cadence_skip` holds them or another sprint shares a day, and calls
   `copyPlanned()`. `PATCH`/`DELETE` on a made sprint skip its slot; a changed
   cadence deletes unstarted made sprints first. Logged as `KINDS.cadence`.
+- **Suggested planned SP** (#204, decision 84; `shared/capacity.ts`):
+  `people.capacity_pct` (null = 100). `sprintTable()` rows add `days` and
+  `capacity_pct`; `GET /api/capacity` adds `sp_per_day` from `spPerDay()`
+  for editors (members get neither `capacity_pct` nor the rate). The page
+  computes `suggestSp()`/`suggestWhy()` per row and sends accepted ones
+  through `setSp()`.
 - **Capacity flags** (#106, decision 68): `capacityFlag()` in
   `server/sprints.ts` is the one rule: available = full SP (`base_sp`, else
   `planned_sp`) − days off (PTO and Holiday working days), never below 0; `open` when planned is

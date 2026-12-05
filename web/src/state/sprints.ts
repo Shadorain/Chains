@@ -20,9 +20,13 @@ export interface Sprints { team_id: number | null; can_edit: boolean; cadence: S
 /** One person's SP in a sprint; rev 0 until anything is set. ooo_days: their OOO working days in the sprint. From the
  * server's one rule (#106): available_sp (full SP less OOO days, never below 0; base_sp is the full SP when a flag was
  * accepted or edited) and flag: 'open' when planned is above available, 'ack' when the PM kept it anyway. */
-export interface CapRow { person_id: number; name: string; in_team: boolean; planned_sp: number | null; base_sp: number | null; completed_sp: number | null; ext_id: string | null; rev: number; ooo_days: number; available_sp: number | null; flag: '' | 'open' | 'ack' }
+export interface CapRow { person_id: number; name: string; in_team: boolean; planned_sp: number | null; base_sp: number | null; completed_sp: number | null; ext_id: string | null; rev: number; ooo_days: number; available_sp: number | null; flag: '' | 'open' | 'ack';
+  /** Working days in the sprint less days off, and default capacity % (#204; capacity_pct for the PM and admins only). */
+  days: number; capacity_pct?: number }
 /** ended: the sprint is over, so it shows the numbers but no flags. */
-export interface CapTable { sprint: Sprint; ended: boolean; can_edit: boolean; rows: CapRow[]; totals: Totals }
+/** sp_per_day (#204, the PM and admins only): the team's SP per available day at full capacity, recently; null with
+ * no completed SP to go on. */
+export interface CapTable { sprint: Sprint; ended: boolean; can_edit: boolean; rows: CapRow[]; totals: Totals; sp_per_day?: number | null }
 
 export const sprints = cell<Sprints | null>(null);
 /** The sprint picked on the Capacity tab; null: the current one. */

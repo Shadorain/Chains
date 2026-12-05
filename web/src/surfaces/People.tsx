@@ -66,6 +66,9 @@ function PersonRow({ p, data }: { p: Person; data: P }) {
         options={[{ v: '', l: 'No team' }, ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : <span className="pt-sel pt-ro">{teamName}</span>}
     {may('role') ? <Select className="pt-sel" aria-label={`Role for ${p.name}`} value={p.role} onChange={v => run(editPerson(p, { role: v as Role }))}
       options={roles.map(r => ({ v: r, l: ROLE_LABEL[r] }))} /> : <span className="pt-sel pt-ro">{ROLE_LABEL[p.role]}</span>}
+    {may('capacity') ? <NumberField className="pt-cap" value={String(p.capacity_pct ?? 100)} min={1} max={100} step={5} aria-label={`Capacity % for ${p.name}`} data-cap={p.id}
+      title="Default capacity: the share of each working day this person spends on the team's sprints"
+      onCommit={v => { const n = Number(v); if (Number.isInteger(n) && n >= 1 && n <= 100 && n !== p.capacity_pct) run(editPerson(p, { capacity_pct: n })); else if (!(Number.isInteger(n) && n >= 1 && n <= 100)) toast('Capacity is a whole percent from 1 to 100.') }} /> : <span className="pt-cap"></span>}
   </li>;
 }
 

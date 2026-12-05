@@ -14,6 +14,7 @@ import { head, now, strip, type Dict } from "./compat";
 import { personHolidays, teamHolidays, workedDays } from "./holidays";
 import { daysOf, type OooRow } from "./ooo";
 import { daysOff } from "../shared/timeoff";
+import { perDay } from "../shared/capacity";
 import { CADENCE_WEEKS, MAX_AHEAD, slotsFor, type Cadence } from "../shared/cadence";
 import { dateArg, err, type Reply } from "./routes";
 
@@ -141,10 +142,13 @@ function sprintTable(con: Database, s: SprintRow): Dict {
   const rows = ps.map(p => {
     const c = caps.get(p.id) ?? null;
     // A federal holiday the person worked (#208) is a working day for them: one more SP than the team's sprint.
-    const off = oooDays(blocks.filter(o => o.person_id === p.id).map(o => ({ from: o.start, to: o.end })), s.start, s.end, personHolidays(con, p.id, s.start, s.end));
+    const hol = personHolidays(con, p.id, s.start, s.end);
+    const off = oooDays(blocks.filter(o => o.person_id === p.id).map(o => ({ from: o.start, to: o.end })), s.start, s.end, hol);
     const worked = workedDays(con, p.id, s.start, s.end).size, net = off - worked;
     return { person_id: p.id, name: display(p), in_team: p.team_id === s.team_id, planned_sp: c?.planned_sp ?? null, base_sp: c?.base_sp ?? null, completed_sp: c?.completed_sp ?? null,
-      ext_id: c?.ext_id ?? null, rev: c?.rev ?? 0, ooo_days: off, worked_days: worked, ...capacityFlag(c?.planned_sp ?? null, c?.base_sp ?? null, net, acks.get(p.id) ?? null, ended) };
+      ext_id: c?.ext_id ?? null, rev: c?.rev ?? 0, ooo_days: off, worked_days: worked,
+      // Their working days in the sprint less days off, and their default capacity (#204): what a suggestion uses.
+      days: workdays(s.start, s.end, hol) - off, capacity_pct: p.capacity_pct ?? 100, ...capacityFlag(c?.planned_sp ?? null, c?.base_sp ?? null, net, acks.get(p.id) ?? null, ended) };
   });
   const sum = (k: "planned_sp" | "completed_sp" | "available_sp") => rows.reduce((n, r) => n + (r[k] ?? 0), 0);
   return { sprint: sprintJson(con, s), ended, rows,
@@ -262,8 +266,8 @@ export function routeSprints(method: string, p: string[], q: Map<string, string>
   if (p.length === 1 && method === "GET") {
     // Members see everyone's planned SP and OOO days, but only their own completed SP (and the team's total).
     const t = sprintTable(con, s) as { rows: Dict[] };
-    if (!edit) for (const r of t.rows) if (r.person_id !== me.id) r.completed_sp = null;
-    return [{ ...t, can_edit: edit }, 200];
+    if (!edit) for (const r of t.rows) { delete r.capacity_pct; if (r.person_id !== me.id) r.completed_sp = null }
+    return [{ ...t, can_edit: edit, ...(edit ? { sp_per_day: spPerDay(con, s) } : {}) }, 200];
   }
   const ack = p.length === 4 && p[3] === "ack";
   if (ack ? method !== "POST" && method !== "DELETE" : p.length !== 3 || (p[2] === "copy" ? method !== "POST" : method !== "PATCH")) return err(404, "Unknown endpoint");
@@ -417,6 +421,23 @@ function keepAnyway(con: Database, me: Person, s: SprintRow, p: Person, on: bool
     logTeamChange(con, me, "capacity_ack", `${s.id}:${p.id}`, s.team_id, rec(was?.ack_ooo_days ?? null), rec(next), now());
   }
   return [row(), 200];
+}
+
+/** How many ended sprints a suggestion's rate looks back over (#204), as the velocity average does (#107). */
+const RATE_SPRINTS = 3;
+
+/** The team's SP completed per available person-day at full capacity (#204), over its last RATE_SPRINTS ended sprints
+ * before `s` with completed SP entered; null with none. Uses each person's capacity % today. */
+function spPerDay(con: Database, s: SprintRow): number | null {
+  const rows: { completed_sp: number | null; days: number; capacity_pct: number }[] = [];
+  let n = 0;
+  for (const p of con.query('SELECT * FROM sprints WHERE team_id=? AND "end"<? AND start<? ORDER BY start DESC').all(s.team_id, today(CFG.timezone), s.start) as SprintRow[]) {
+    const t = sprintTable(con, p) as { rows: typeof rows };
+    if (!t.rows.some(r => r.completed_sp !== null)) continue;
+    rows.push(...t.rows);
+    if (++n === RATE_SPRINTS) break;
+  }
+  return perDay(rows);
 }
 
 /** How many ended sprints velocity looks back over (#107). */

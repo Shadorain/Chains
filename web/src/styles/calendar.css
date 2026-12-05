@@ -132,6 +132,10 @@
 .cap-t :is(th,td):not(.cap-who){width:var(--cap-num)}
 .cap-n{width:100%;min-width:calc(var(--cap-num) - 2*var(--s3))}
 .cap-n>input{text-align:right}
+/* Suggested planned SP (#204): a bar above the table while asked for, and a Use button beside each changed plan. */
+.cap-sug{display:flex;align-items:center;flex-wrap:wrap;gap:var(--s2) var(--s3);margin-bottom:var(--s3);padding:var(--s2) var(--s3);border:1px solid var(--accent-line);border-radius:var(--r-2);background:var(--accent-soft);font-size:var(--t-sm)}
+.cap-plan{display:flex;align-items:center;gap:var(--s1)}
+.cap-plan .cap-n{flex:1}
 .cap-ooo,.cap-av{color:var(--mute)}
 #cap-ro{margin-top:var(--s3)}
 @media(max-width:600px){.cap-t{--cal-who:var(--cal-who-sm)}}

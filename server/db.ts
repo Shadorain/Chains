@@ -162,6 +162,8 @@ export function initDb(): boolean {
     addColumn(c, "capacity", "base_sp", "REAL");
     // The cadence slot a repeating sprint was made for (#203); null on a sprint added by hand or edited since.
     addColumn(c, "sprints", "cadence_start", "TEXT");
+    // A person's default capacity in percent (#204); null is 100.
+    addColumn(c, "people", "capacity_pct", "INTEGER");
     // Floating holidays (#149): an OOO entry's type, and a person's own allowance (null: everyone's).
     addColumn(c, "ooo", "kind", "TEXT NOT NULL DEFAULT 'ooo'");
     addColumn(c, "people", "floating_allowance", "INTEGER");
