@@ -120,16 +120,16 @@ function Tabs({ view }: { view: View }) {
 }
 
 function Filter({ C, v }: { C: Computed; v: ViewState }) {
-  const on = fltOn(v.flt), c: Record<string, number> = {}; C.order.forEach(t => { c[C.eff[t.id]!] = (c[C.eff[t.id]!] || 0) + 1 });
+  const ooOn = useStore(s => !!s.ownerOut?.on && s.plan.S.ownerOut !== false), on = fltOn(v.flt, ooOn), c: Record<string, number> = {}; C.order.forEach(t => { c[C.eff[t.id]!] = (c[C.eff[t.id]!] || 0) + 1 });
   const hideSet = (k: string, show: boolean) => { const h = new Set(v.flt.hide); if (show) h.delete(k); else h.add(k); setFlt({ ...v.flt, hide: FST.map(f => f[0]).filter(x => h.has(x)) }) };
   const pick = (p: string) => setFlt({ ...v.flt, hide: p === 'done' ? ['done'] : p === 'stuck' ? ['ready', 'doing', 'done'] : [], owner: p === 'all' ? false : v.flt.owner });
-  const oo = useStore(s => s.plan.oo), ooOn = useStore(s => !!s.ownerOut?.on && s.plan.S.ownerOut !== false);
+  const oo = useStore(s => s.plan.oo);
   const rv = v.view === 'rel';
   return <Pop id="flt" className="menu fl" label="Filter by status"
-    trigger={<button className="btn quiet" id="flt-btn" aria-haspopup="true" aria-pressed={on} hidden={rv} disabled={rv}><Ico n="filter" /><span className="tbl">{on ? `Filter (${v.flt.hide.length + (v.flt.owner ? 1 : 0)})` : 'Filter'}</span><Ico n="chev-down" c="cv" /></button>}>
+    trigger={<button className="btn quiet" id="flt-btn" aria-haspopup="true" aria-pressed={on} hidden={rv} disabled={rv}><Ico n="filter" /><span className="tbl">{on ? `Filter (${v.flt.hide.length + (v.flt.owner && ooOn ? 1 : 0)})` : 'Filter'}</span><Ico n="chev-down" c="cv" /></button>}>
     <p className="fh">Show tasks that are</p>
     {FST.map(([k, l]) => <CheckRow key={k} cls="fo" data-fs={k} checked={!v.flt.hide.includes(k)} onChange={on => hideSet(k, on)} inner={<><span className={'dot ' + k}></span><span className="fl1">{l}</span><span className="fc">{c[k] || 0}</span></>} />)}
-    {ooOn || v.flt.owner ? <CheckRow cls="fo" data-fs="owner" checked={!!v.flt.owner} onChange={on => setFlt({ ...v.flt, owner: on })} inner={<><span className="fl1">Owner out</span><span className="fc">{oo.size}</span></>} /> : null}
+    {ooOn ? <CheckRow cls="fo" data-fs="owner" checked={!!v.flt.owner} onChange={on => setFlt({ ...v.flt, owner: on })} inner={<><span className="fl1">Owner out</span><span className="fc">{oo.size}</span></>} /> : null}
     <div className="fq" role="group" aria-label="Quick picks"><button className="btn sm" data-fp="done" onClick={() => pick('done')}>Hide done</button><button className="btn sm" data-fp="stuck" onClick={() => pick('stuck')}>Blocked and waiting</button><button className="btn sm" data-fp="all" disabled={!on} onClick={() => pick('all')}>Show all</button></div>
     <p className="fn">Hiding done work also hides reached milestones and delivered external items. The item you have open always shows.</p>
     <p className="fh">On the map</p>

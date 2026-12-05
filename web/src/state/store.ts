@@ -79,7 +79,7 @@ export const ZMIN = .5, ZMAX = 2, ZSTEPS = [.5, .67, .75, .8, .9, 1, 1.1, 1.25, 
 export const zClamp = (v: number) => Number.isFinite(v) ? Math.min(ZMAX, Math.max(ZMIN, v)) : 1;
 
 function computeAll(S: Plan, v: ViewState, d: OwnerOutData | null = state.ownerOut) {
-  const oo = ownerOutTips(S, d), R = recalc(S, { ...v, oo });
+  const oo = ownerOutTips(S, d), R = recalc(S, { ...v, oo, ooOn: !!d?.on && S.ownerOut !== false });
   return { plan: { S, C: R.C, oo }, v: { ...v, sel: R.sel, selRel: R.selRel, relPage: R.relPage, relHide: R.relHide } };
 }
 

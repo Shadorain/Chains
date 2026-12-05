@@ -214,6 +214,8 @@ export function impApply(P: Plan, b: Built): Matched {
   const inh = (it: ImpItem, par: string | null) => { if (it.type === 'task' && it.rel && (P.items.find(i => i.id === par) || x.add.find(i => i.id === par))?.rel === it.rel) it.rel = '' };
   for (const [e, it] of x.upd) {
     fix(it); inh(it, e.parent); e.name = it.name;
+    // A new owner text no longer means the person picked before (#200).
+    if (it.owner && it.owner !== e.owner) delete e.ownerId;
     for (const f of ['owner', 'notes', 'due', 'startBy', 'startedOn', 'doneOn', 'key', 'rel'] as const) if (it[f]) e[f] = it[f];
     // A file only says whether an external is delivered, so a not-delivered row keeps its finer state (committed, at risk…).
     if (b.hasSt && e.type !== 'obj' && e.type !== 'feat' && !(e.type === 'ext' && it.status === 'pending' && e.status !== 'delivered')) e.status = it.status;

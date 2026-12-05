@@ -96,4 +96,6 @@ export interface ViewCtx {
   relHide: string | null; relPage: string | null;
   /** The tasks whose owner is out, for the filter (#200). */
   oo?: ReadonlyMap<string, string>;
+  /** Owner out is on for the plan; a saved Owner out filter is off otherwise. */
+  ooOn?: boolean;
 }

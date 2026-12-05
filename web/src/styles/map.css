@@ -55,8 +55,9 @@ html.tzdrag,html.tzdrag *{cursor:row-resize!important;user-select:none}
 .tkl:hover{text-decoration-thickness:2px}
 .lr:has(.idk){overflow:hidden}
 .lr .nm{flex:1 1 auto;min-width:min(7em,40%);overflow:hidden;text-overflow:ellipsis}
-/* Owner out (#200) next to a date flag: the name gives way so both fit. */
-.lr:has([data-oo]) .nm{min-width:2em}
+/* Owner out (#200): the name gives way, and a date flag beside it is its compact dot, so both fit. */
+.lr:has([data-oo]) .nm,.lr.pm:has([data-oo]) .nm{min-width:0}
+.lr:has([data-oo]) .chip.late:not([data-oo]){width:10px;height:10px;min-height:0;padding:0;border-radius:var(--r-full);font-size:0;background:currentColor}
 /* One meta per row (owner, note or state). It never shrinks to a stub: it keeps ~6ch or the narrow column hides it. */
 .lr .ow{flex:0 1 auto;min-width:6ch;max-width:8em;overflow:hidden;text-overflow:ellipsis;font-size:calc(var(--t-xs)*var(--z,1));color:var(--mute);font-weight:var(--w-regular)}
 .lr>.chip{flex:none}

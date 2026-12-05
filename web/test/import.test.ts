@@ -62,6 +62,16 @@ describe('import matches import.js', () => {
     const mine = run(im, { ...core.blank(), items: [] }), theirs = clone(run(old.Import, { ...old.Core.blank(), items: [] }));
     expect(canon(mine, mine.P.items, mine.P.releases)).toEqual(canon(theirs, theirs.P.items, theirs.P.releases));
   });
+  test('impApply() with a new owner drops the person picked before; the same owner keeps them (#200)', () => {
+    const csv = (o1: string, o2: string) => im.parseCSV(`Summary,Issue key,Issue Type,Assignee\nE,K-1,Epic,\nOne,K-2,Story,${o1}\nTwo,K-3,Story,${o2}\n`);
+    const P: Plan = { ...core.blank(), items: [] };
+    im.impApply(P, im.buildImport(src(csv('Ann', 'Bo'), 'X')));
+    const one = P.items.find(i => i.key === 'K-2')!, two = P.items.find(i => i.key === 'K-3')!;
+    one.ownerId = 7; two.ownerId = 8;
+    im.impApply(P, im.buildImport(src(csv('Cy', 'Bo'), 'X')));
+    expect([one.owner, one.ownerId, two.owner, two.ownerId]).toEqual(['Cy', undefined, 'Bo', 8]);
+  });
+
   test('impApply() into the sample plan from its own Jira download changes nothing', () => {
     const old = classic(), S = smp(), rows = im.parseCSV(jiraOf(S));
     const P = clone(S), x = im.impApply(P, im.buildImport(src(rows, 'X')));

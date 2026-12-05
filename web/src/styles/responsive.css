@@ -37,6 +37,7 @@
  .pt-person{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.pt-who{grid-column:1/-1}
  .aps-ft{padding:var(--s3) var(--s4)}
  .grid.lbn .lr .nm{min-width:2.5em}
+ .grid.lbn .lr:has([data-oo]) .nm{min-width:0}
  .rr{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.rn{grid-column:1/-1}.rr .rf{white-space:normal}
  .smry .asof{display:inline}
  .pb{flex:1 1 90px;width:auto;max-width:200px}
