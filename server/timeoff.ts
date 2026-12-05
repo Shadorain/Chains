@@ -54,10 +54,13 @@ export function inputFor(con: Database, p: Person, year: number, day = today(CFG
   const s = settingsOf(con, p.team_id), y0 = `${year}-01-01`, y1 = `${year}-12-31`;
   const rows = con.query('SELECT * FROM ooo WHERE person_id=? AND start<=? AND "end">=? ORDER BY start').all(p.id, y1, y0) as OooRow[];
   const pto = rows.map(r => ({ id: r.id, start: r.start, end: r.end, note: r.note, days: daysOf(con, r).filter(d => d.type === "pto").map(d => d.day) })).filter(x => x.days.length);
+  const ledger = con.query("SELECT id, day, kind, hours, note FROM pto_ledger WHERE person_id=? AND day BETWEEN ? AND ? ORDER BY day, id").all(p.id, y0, y1) as LedgerEntry[];
+  // A year still to come starts from this year's projected carryover, until its own is recorded or entered.
+  if (year > +day.slice(0, 4) && year - 1 >= +s.start.slice(0, 4) && !ledger.some(l => l.day === y0 && (l.kind === "carry" || l.kind === "start")))
+    ledger.unshift({ id: 0, day: y0, kind: "carry", hours: ptoYear(inputFor(con, p, year - 1, day)).carries, note: "projected" });
   return {
-    year, today: day, rates: s.rates, carry: s.carry, joined: joinedOf(con, p.id), pto,
+    year, today: day, rates: s.rates, carry: s.carry, joined: joinedOf(con, p.id), pto, ledger,
     own: con.query("SELECT from_day AS 'from', rate FROM pto_rates WHERE person_id=? ORDER BY from_day").all(p.id) as RateFrom[],
-    ledger: con.query("SELECT id, day, kind, hours, note FROM pto_ledger WHERE person_id=? AND day BETWEEN ? AND ? ORDER BY day, id").all(p.id, y0, y1) as LedgerEntry[],
   };
 }
 
@@ -213,7 +216,7 @@ function personSettings(con: Database, me: Person, id: number, b: Dict, day: str
   if (b.start_balance !== undefined) {
     if (!hoursOk(b.start_balance)) return err(400, "start_balance must be a number of hours, to 2 decimals");
     const s = settingsOf(con, person.team_id), at = +s.start.slice(0, 4) === year ? s.start : `${year}-01-01`;
-    con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, 'start', ?, 'per HR', ?, ?) ON CONFLICT(person_id, day, kind) WHERE kind IN ('start', 'set', 'carry', 'payout') DO UPDATE SET hours=excluded.hours, by=excluded.by, ts=excluded.ts").run(person.id, at, b.start_balance, me.id, ts);
+    con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) VALUES (?, ?, 'start', ?, '', ?, ?) ON CONFLICT(person_id, day, kind) WHERE kind IN ('start', 'set', 'carry', 'payout') DO UPDATE SET hours=excluded.hours, by=excluded.by, ts=excluded.ts").run(person.id, at, b.start_balance, me.id, ts);
     changes.start_balance = b.start_balance; changes.day = at;
   }
   if (!Object.keys(changes).length) return err(400, "Nothing to change: send rate, joined or start_balance");

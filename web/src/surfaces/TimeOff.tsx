@@ -1,0 +1,240 @@
+// The Calendar's Time off tab (#210): a row per person with PTO in hours (days underneath: 8 h a day) and their
+// Holiday bank (#208) for the year, a team total, the December payout banner, and a person's ledger with + Adjustment
+// and Set balance from HR…; PTO settings… for the team's PM or an admin, and Download CSV of the table and the ledgers.
+// Every number comes from /api/timeoff (shared/pto.ts); a member sees only their own row. Below zero is orange with
+// Short, a warning only.
+import { useState, type ReactNode } from 'react';
+import { lineDays } from '../../../shared/pto';
+import { calPick, showCal } from '../state/ooo';
+import { people } from '../state/team';
+import { addLedger, savePerson, saveSettings, loadTimeOff, timeOff, toYear, type TimeOff as Data, type TimeOffRow } from '../state/timeoff';
+import { toast } from '../state/store';
+import { IconButton } from '../ui/controls';
+import { DateField } from '../ui/DateField';
+import { DialogShell } from '../ui/Dialog';
+import { Select } from '../ui/fields';
+import { Ico } from '../ui/Icon';
+import { MON, pl } from '../model/core';
+
+const h1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
+const d1 = (n: number, hpd: number) => `${(Math.round(n / hpd * 10) / 10).toFixed(1)} d`;
+const md = (d: string) => `${MON[+d.slice(5, 7) - 1]} ${+d.slice(8)}`;
+const signed = (n: number) => (n > 0 ? '+' : n < 0 ? '−' : '') + h1(Math.abs(n));
+const num = (s: string) => { const t = s.trim().replace('−', '-'); return t !== '' && Number.isFinite(+t) ? Math.round(+t * 100) / 100 : null };
+
+/** An hours cell with its days underneath; below zero orange with "Short". */
+function Hours({ n, hpd, sign, short, days }: { n: number; hpd: number; sign?: boolean; short?: boolean; days?: number }) {
+  const neg = n < 0;
+  return <td className={'to-n' + (neg && short ? ' neg' : '')}>
+    <span className="to-h">{sign ? signed(n) : (neg ? '−' : '') + h1(Math.abs(n))}{short && neg ? <span className="to-short">Short</span> : null}</span>
+    <span className="to-d">{days !== undefined ? `${days} d` : d1(n, hpd)}</span>
+  </td>;
+}
+
+export function TimeOff() {
+  const data = timeOff.use(), ps = people.use(), pick = calPick.use();
+  const [sel, setSel] = useState<number | null>(null), [dlg, setDlg] = useState<null | { k: 'adjust' | 'set'; row: TimeOffRow } | { k: 'settings' }>(null);
+  if (!data || !ps) return <p className="muted">Loading time off…</p>;
+  const me = ps.me, teams = me.role === 'admin' ? ps.teams : [], hpd = data.settings.day_hours;
+  const row = data.rows.find(r => r.person_id === sel) ?? (data.rows.length === 1 ? data.rows[0] : undefined);
+  const thisYear = +data.today.slice(0, 4);
+  return <section className="to" aria-label="Time off">
+    <div className="cal-bar" role="toolbar" aria-label="Year">
+      <IconButton icon="chev-left" className="quiet" id="to-prev" label="Previous year" onClick={() => toYear.set(data.year - 1)} />
+      <h3 className="cal-month" id="to-year" aria-live="polite">{data.year}</h3>
+      <IconButton icon="chev-right" className="quiet" id="to-next" label="Next year" onClick={() => toYear.set(data.year + 1)} />
+      <span className="to-pays" id="to-pays">{`${data.paydays.done} of ${data.paydays.total} pay days so far${data.paydays.next ? ' · next ' + md(data.paydays.next) : ''}`}</span>
+      <span className="grow"></span>
+      {data.can_edit ? <button className="btn" id="to-settings" onClick={() => setDlg({ k: 'settings' })}><Ico n="gear" />PTO settings…</button> : null}
+      <button className="btn" id="to-csv" onClick={() => download(data)}><Ico n="download" />Download CSV</button>
+      {teams.length > 1 ? <Select id="to-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
+        options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
+    </div>
+    {data.banner ? <div className="ooo-capnote to-banner" role="status" id="to-banner"><Ico n="info" />
+      <span>{`Year end in ${pl(data.banner.days_left, 'day')}: `}<b>{pl(data.banner.people, 'person', 'people')}</b>{` ${data.banner.people === 1 ? 'is' : 'are'} projected over ${data.settings.carry} h and will have `}<b>{`${h1(data.banner.payout)} h`}</b>{' paid out on Dec 31. Booking PTO before then lowers the payout.'}</span>
+    </div> : null}
+    <div className="to-scroll">
+      <table className="to-t" id="to-table" aria-label={`Time off ${data.year}`}>
+        <thead>
+          <tr className="to-grp"><th rowSpan={2} scope="col" className="to-who">Person</th><th colSpan={9} scope="colgroup">PTO (hours)</th><th colSpan={2} scope="colgroup" className="to-hb">Holiday bank (days)</th></tr>
+          <tr>
+            {[['Start', 'Jan 1'], ['Rate', 'per pay day'], ['Accrued', 'to date'], ['Taken', ''], ['Balance', 'now'], ['Booked', '(future)'], ['Projected', 'Dec 31'], ['Paid out', `(over ${data.settings.carry})`], ['Carries', `to ${data.year + 1}`]]
+              .map(([a, b]) => <th key={a} scope="col" className="to-n">{a}<br />{b}</th>)}
+            <th scope="col" className="to-n to-hb">{`Used / ${row?.holiday.size ?? data.rows[0]?.holiday.size ?? ''}`}</th><th scope="col" className="to-n">Left</th>
+          </tr>
+        </thead>
+        <tbody>{data.rows.map(r => <tr key={r.person_id} data-person={r.person_id} className={r.person_id === row?.person_id ? 'on' : undefined}>
+          <th scope="row" className="to-who"><button className="to-pick" aria-pressed={r.person_id === row?.person_id} aria-label={`${r.name}: show the ledger`} onClick={() => setSel(r.person_id)}>
+            {r.name}{r.person_id === me.id ? <span className="ooo-you"> (you)</span> : null}</button>
+            {r.joined && r.joined.slice(0, 4) === String(data.year) ? <span className="to-sub">started {md(r.joined)}</span> : null}
+            {r.neg_carry ? <span className="to-sub to-flag" data-flag="neg">{`Started ${data.year} below zero`}</span> : null}</th>
+          <Hours n={r.start} hpd={hpd} />
+          <td className="to-n"><span className="to-h">{r.rate.toFixed(2)}{r.custom ? <span className="to-custom">Custom</span> : null}</span></td>
+          <td className="to-n"><span className="to-h">{signed(r.accrued)}</span></td>
+          <Hours n={-r.taken} hpd={hpd} days={r.taken_days} />
+          <Hours n={r.balance} hpd={hpd} short />
+          <Hours n={-r.booked} hpd={hpd} days={r.booked_days} />
+          <Hours n={r.projected} hpd={hpd} short />
+          <td className={'to-n' + (r.payout > 0 ? ' pay' : '')}>{r.payout > 0 ? h1(r.payout) : '—'}</td>
+          <td className={'to-n' + (r.carries < 0 ? ' neg' : '')}>{(r.carries < 0 ? '−' : '') + h1(Math.abs(r.carries))}</td>
+          <td className="to-n to-hb">{r.holiday.used}</td>
+          <td className={'to-n' + (r.holiday.left <= 0 ? ' neg' : '')}><b>{r.holiday.left}</b></td>
+        </tr>)}</tbody>
+        {data.totals ? <tfoot><tr>
+          <th scope="row" className="to-who">{`Team (${data.rows.length})`}</th>
+          <td className="to-n">{h1(data.totals.start)}</td><td></td><td className="to-n">{signed(data.totals.accrued)}</td><td className="to-n">{signed(-data.totals.taken)}</td>
+          <td className="to-n">{h1(data.totals.balance)}</td><td className="to-n">{signed(-data.totals.booked)}</td><td className="to-n">{h1(data.totals.projected)}</td>
+          <td className="to-n pay">{h1(data.totals.payout)}</td><td className="to-n">{h1(data.totals.carries)}</td><td className="to-hb"></td><td></td>
+        </tr></tfoot> : null}
+      </table>
+    </div>
+    <div className="to-panels">
+      {row ? <Ledger row={row} data={data} onAdjust={k => setDlg({ k, row })} /> : <p className="hint" id="to-hint">Click a person to see their ledger.</p>}
+      {row ? <YearEnd row={row} data={data} /> : null}
+    </div>
+    <p className="hint to-legend"><b>Accrued</b>: pay days so far this year × the person&apos;s rate. <b>Taken</b>: PTO days up to today × {hpd} h. <b>Booked</b>: PTO on the calendar after today. <b>Projected Dec 31</b>: balance now + pay days still to come − booked. <b>Paid out</b>: anything over {data.settings.carry} h on Dec 31; <b>Carries to {data.year + 1}</b> is the rest. Orange: below zero (a warning only).{data.year < thisYear ? ' A past year reads at Dec 31.' : ''}</p>
+    {dlg?.k === 'settings' ? <Settings data={data} team={pick.team === undefined ? data.team_id : pick.team} onClose={() => setDlg(null)} />
+      : dlg ? <LedgerDialog kind={dlg.k} row={dlg.row} today={data.today} year={data.year} onClose={() => setDlg(null)} /> : null}
+  </section>;
+}
+
+function Ledger({ row, data, onAdjust }: { row: TimeOffRow; data: Data; onAdjust: (k: 'adjust' | 'set') => void }) {
+  const hb = row.holiday;
+  return <section className="to-panel" id="to-ledger" aria-labelledby="to-ledger-h">
+    <h4 id="to-ledger-h"><b>{`${row.name} · PTO ${data.year}`}</b></h4>
+    <table className="to-l">
+      <tbody>{row.lines.map((l, i) => {
+        const strong = l.kind === 'today' || l.kind === 'projected' || l.kind === 'carry';
+        return <tr key={`${l.kind}${l.day}${i}`} data-kind={l.kind} className={strong ? 'strong' : undefined}>
+          <td className="to-ld">{l.kind === 'today' ? 'Today' : lineDays(l)}</td>
+          <td>{l.kind === 'pto' || l.kind === 'booked' ? <span className="tt-tag to-tag">{l.label.replace(' (booked)', '')}</span> : l.label}{l.note ? <span className="to-note">{` ${l.note}`}</span> : null}{l.kind === 'booked' ? <span className="muted"> (booked)</span> : null}</td>
+          <td className={'to-n' + (l.hours !== null && l.hours < 0 ? (strong ? ' neg' : ' minus') : l.kind === 'accrual' || l.kind === 'to_accrue' ? ' plus' : '')}>
+            {l.hours === null ? '' : `${strong || l.kind === 'start' || l.kind === 'set' ? (l.hours < 0 ? '−' : '') + Math.abs(l.hours).toFixed(2) : (l.hours > 0 ? '+' : '−') + Math.abs(l.hours).toFixed(2)} h`}
+            {strong && l.hours !== null && l.hours < 0 ? <span className="to-short">Short</span> : null}</td>
+        </tr>;
+      })}</tbody>
+    </table>
+    <p className="to-hbline" id="to-hb">{`Holiday bank: ${hb.federal_used} federal booked${hb.federal.some(f => f.worked) ? ` (${hb.federal.filter(f => f.worked).map(f => f.name).join(', ')} worked)` : ''}, ${hb.other_used} Holiday on other days, ${hb.left} of ${hb.size} left.`}</p>
+    {row.can_edit ? <div className="btns">
+      <button className="btn sm" id="to-adjust" onClick={() => onAdjust('adjust')}><Ico n="plus" />Adjustment</button>
+      <button className="btn sm" id="to-set" onClick={() => onAdjust('set')}>Set balance from HR…</button>
+    </div> : null}
+  </section>;
+}
+
+function YearEnd({ row, data }: { row: TimeOffRow; data: Data }) {
+  const y = data.year, line = (a: ReactNode, b: ReactNode, c: ReactNode, cls?: string) => <tr className={cls}><td className="to-ld">{a}</td><td>{b}</td><td className="to-n">{c}</td></tr>;
+  return <section className="to-panel" id="to-yearend" aria-labelledby="to-ye-h">
+    <h4 id="to-ye-h"><b>{`${row.name} · year end`}</b></h4>
+    <table className="to-l"><tbody>
+      {line(`Dec 31, ${y}`, 'Projected balance', `${row.projected.toFixed(2)} h`)}
+      {row.payout > 0 ? line(`Dec 31, ${y}`, `Paid out: over the ${data.settings.carry} h carryover limit`, <span className="pay">{`−${row.payout.toFixed(2)} h`}</span>) : null}
+      {line(`Jan 1, ${y + 1}`, 'Starting balance (carried over)', `${row.carries.toFixed(2)} h`, 'strong')}
+    </tbody></table>
+    <p className="hint">{row.carries < 0 ? `A balance below zero carries into ${y + 1} as is, flagged in January. ` : ''}The payout is recorded in the ledger on Dec 31, so the PM has the number for payroll. The new year&apos;s starting balance is set automatically and can still be corrected from HR.</p>
+  </section>;
+}
+
+/** + Adjustment (hours with a note) or Set balance from HR… (the balance as of a day). */
+function LedgerDialog({ kind, row, today, year, onClose }: { kind: 'adjust' | 'set'; row: TimeOffRow; today: string; year: number; onClose: () => void }) {
+  const first = String(year) === today.slice(0, 4) ? today : `${year}-12-31`;
+  const [day, setDay] = useState(first), [hours, setHours] = useState(''), [note, setNote] = useState(''), [err, setErr] = useState(''), [busy, setBusy] = useState(false);
+  const dirty = day !== first || hours !== '' || note !== '';
+  const save = async () => {
+    const h = num(hours);
+    if (h === null || (kind === 'adjust' && h === 0)) { setErr(kind === 'adjust' ? 'Enter the hours to add, or a negative number to take some away.' : 'Enter the balance in hours.'); return }
+    if (kind === 'adjust' && !note.trim()) { setErr('Say what the adjustment is for.'); return }
+    setBusy(true); setErr('');
+    try { await addLedger(row.person_id, kind, day, h, note.trim()); toast(kind === 'adjust' ? `Adjusted ${row.name}'s PTO` : `Set ${row.name}'s PTO balance`); onClose() } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
+  };
+  return <DialogShell open onClose={onClose} className="ooo-dlg" id="to-dlg" labelledBy="to-dlg-h" dismiss="form" dirty={dirty}>
+    <h2 id="to-dlg-h">{kind === 'adjust' ? `PTO adjustment for ${row.name}` : `Set ${row.name}'s balance from HR`}</h2>
+    <form onSubmit={e => { e.preventDefault(); void save() }}>
+      <div className="ooo-dates">
+        <DateField id="to-day" label={kind === 'adjust' ? 'Day' : 'Balance as of'} value={day} clearable={false} onChange={setDay} />
+        <label className="field">{kind === 'adjust' ? 'Hours (negative to take away)' : 'Balance in hours'}<input id="to-hours" inputMode="decimal" value={hours} onChange={e => setHours(e.target.value)} /></label>
+      </div>
+      <label className="field">{kind === 'adjust' ? 'What for' : 'Note (optional)'}<input id="to-note" maxLength={120} value={note} onChange={e => setNote(e.target.value)} /></label>
+      <p className="hint">{kind === 'adjust' ? 'Added to the balance on that day; it shows in the ledger and History.' : 'The balance at the end of that day; accrual and PTO after it count on from there.'}</p>
+      {err ? <p className="ferr" id="to-err" role="alert">{err}</p> : null}
+      <div className="btns"><span className="grow"></span>
+        <button type="button" className="btn" id="to-cancel" onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn pri" id="to-save" disabled={busy}>Save</button>
+      </div>
+    </form>
+  </DialogShell>;
+}
+
+/** PTO settings: the team's default rate, the day starting balances apply from and the carryover limit; per person a
+ * starting balance for the year shown, their own rate (or the team's) and a start date. Changing a rate applies from
+ * the next pay day. */
+function Settings({ data, team, onClose }: { data: Data; team: number | null; onClose: () => void }) {
+  const s = data.settings, init = () => Object.fromEntries(data.rows.map(r => [r.person_id, { start: r.start.toFixed(2), rate: r.custom ? r.rate.toFixed(2) : '', joined: r.joined ?? '' }]));
+  const [rate, setRate] = useState(s.rate.toFixed(2)), [carry, setCarry] = useState(String(s.carry)), [start, setStart] = useState(s.start);
+  const [per, setPer] = useState(init), [err, setErr] = useState(''), [busy, setBusy] = useState(false), was = init();
+  const dirty = rate !== s.rate.toFixed(2) || carry !== String(s.carry) || start !== s.start || JSON.stringify(per) !== JSON.stringify(was);
+  const set = (id: number, k: 'start' | 'rate' | 'joined', v: string) => setPer({ ...per, [id]: { ...per[id]!, [k]: v } });
+  const save = async () => {
+    const r = num(rate), c = num(carry);
+    if (r === null || r < 0) { setErr('The default rate must be hours per pay day.'); return }
+    if (c === null || c < 0) { setErr('The carryover limit must be hours, 0 or more.'); return }
+    setBusy(true); setErr('');
+    try {
+      if (r !== s.rate || c !== s.carry || start !== s.start) await saveSettings(team, { ...(r !== s.rate ? { rate: r } : {}), ...(c !== s.carry ? { carry: c } : {}), ...(start !== s.start ? { start } : {}) });
+      for (const row of data.rows) {
+        const a = per[row.person_id]!, b = was[row.person_id]!, ch: { rate?: number | null; joined?: string | null; start_balance?: number } = {};
+        if (a.start !== b.start) { const v = num(a.start); if (v === null) throw new Error(`${row.name}: the starting balance must be hours`); ch.start_balance = v }
+        if (a.rate !== b.rate) { const v = a.rate.trim() ? num(a.rate) : null; if (a.rate.trim() && v === null) throw new Error(`${row.name}: the rate must be hours per pay day`); ch.rate = v }
+        if (a.joined !== b.joined) ch.joined = a.joined || null;
+        if (Object.keys(ch).length) await savePerson(row.person_id, data.year, ch);
+      }
+      await loadTimeOff();
+      onClose();
+    } catch (e) { setErr((e as Error).message); await loadTimeOff() } finally { setBusy(false) }
+  };
+  return <DialogShell open onClose={onClose} className="ooo-dlg to-set-dlg" id="to-set-dlg" labelledBy="to-set-h" dismiss="form" dirty={dirty}>
+    <h2 id="to-set-h">{`PTO settings · ${data.year}`}</h2>
+    <p className="hint">{`Pay days: the 15th and the last day of the month (24 a year). 1 PTO day = ${s.day_hours} h.`}</p>
+    <form onSubmit={e => { e.preventDefault(); void save() }}>
+      <div className="to-set3">
+        <label className="field">Default rate (h per pay day)<input id="to-rate" inputMode="decimal" value={rate} onChange={e => setRate(e.target.value)} /></label>
+        <DateField id="to-start" label="Starting balances on" value={start} clearable={false} onChange={setStart} />
+        <label className="field">Carryover limit (h; the rest paid out Dec 31)<input id="to-carry" inputMode="decimal" value={carry} onChange={e => setCarry(e.target.value)} /></label>
+      </div>
+      <div className="to-scroll">
+        <table className="to-l to-people" id="to-people">
+          <thead><tr><th scope="col">Person</th><th scope="col">{`Start ${data.year} (h)`}</th><th scope="col">Own rate (h)</th><th scope="col">Started</th></tr></thead>
+          <tbody>{data.rows.map(r => { const v = per[r.person_id]!; return <tr key={r.person_id} data-person={r.person_id}>
+            <th scope="row">{r.name}</th>
+            <td><input className="to-in" inputMode="decimal" aria-label={`${r.name}: starting balance`} disabled={!r.can_edit} value={v.start} onChange={e => set(r.person_id, 'start', e.target.value)} /></td>
+            <td><input className="to-in" inputMode="decimal" aria-label={`${r.name}: own rate, blank for the default`} placeholder={s.rate.toFixed(2)} disabled={!r.can_edit} value={v.rate} onChange={e => set(r.person_id, 'rate', e.target.value)} />
+              {v.rate ? <span className="to-custom">Custom</span> : null}</td>
+            <td><DateField id={`to-joined-${r.person_id}`} aria-label={`${r.name}: start date`} value={v.joined} disabled={!r.can_edit} onChange={x => set(r.person_id, 'joined', x)} /></td>
+          </tr> })}</tbody>
+        </table>
+      </div>
+      <p className="hint">A person who starts mid-year accrues from their start date. Changing a rate applies from the next pay day; past accrual is kept.</p>
+      {err ? <p className="ferr" id="to-set-err" role="alert">{err}</p> : null}
+      <div className="btns"><span className="grow"></span>
+        <button type="button" className="btn" id="to-set-cancel" onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn pri" id="to-set-save" disabled={busy}>Save</button>
+      </div>
+    </form>
+  </DialogShell>;
+}
+
+/** The table and every ledger as one CSV, from the numbers the server gave. */
+function download(d: Data) {
+  const q = (v: unknown) => { const s = v === null || v === undefined ? '' : String(v); return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s };
+  const rows = [
+    ['Person', 'Start Jan 1 (h)', 'Rate per pay day (h)', 'Custom rate', 'Accrued (h)', 'Taken (h)', 'Taken (days)', 'Balance now (h)', 'Booked (h)', 'Booked (days)', 'Projected Dec 31 (h)', `Paid out over ${d.settings.carry} (h)`, `Carries to ${d.year + 1} (h)`, 'Holiday used', 'Holiday bank', 'Holiday left'],
+    ...d.rows.map(r => [r.name, r.start, r.rate, r.custom ? 'yes' : '', r.accrued, r.taken, r.taken_days, r.balance, r.booked, r.booked_days, r.projected, r.payout, r.carries, r.holiday.used, r.holiday.size, r.holiday.left]),
+    [],
+    ['Ledger', 'From', 'To', 'Entry', 'Note', 'Hours'],
+    ...d.rows.flatMap(r => r.lines.map(l => [r.name, l.day, l.to ?? '', l.kind === 'today' ? 'Balance today' : l.label, l.note ?? '', l.hours ?? ''])),
+  ];
+  const blob = new Blob([rows.map(r => r.map(q).join(',')).join('\n') + '\n'], { type: 'text/csv' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `time-off-${d.year}.csv`; a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href));
+}

@@ -268,6 +268,16 @@ those semantics.
   month changes, and `overridesOf()` feeds the same `holidays()` and
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
+- **Time off** (#210, decision 79; `shared/pto.ts`, `server/timeoff.ts`,
+  `surfaces/TimeOff.tsx`, `state/timeoff.ts`): `ptoYear()` runs a person's
+  year in day order (pay days from `payDays()` in `shared/dates.ts` add the
+  rate on that day, PTO days take 8 h, ledger entries add or set the balance)
+  and gives the row and the ledger lines; `ptoCheck()` the booking check.
+  The server feeds both from `inputFor()` (settings in `team_settings`
+  `pto.<team id>`, `pto_rates`, `pto_people`, `pto_ledger`, and the person's
+  PTO days from `daysOf()`), and `closeYears()` records each finished year's
+  payout and carryover once (a unique index guards it). The page's CSV is
+  built from the same reply.
 - **Holiday bank** (#149, #208, decisions 73 and 77; `server/bank.ts`,
   `surfaces/HolidayBank.tsx`): `bank(con, person, year)` is the federal
   holidays that year (`federal()` in `holidays.ts`: observed, less admin

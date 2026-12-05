@@ -118,6 +118,13 @@ const STEPS: SeedStep[] = [
     con.query("UPDATE teams SET grp=?, pm_grp=? WHERE name=? AND grp IS NULL AND NOT EXISTS (SELECT 1 FROM teams WHERE grp IN (?, ?) OR pm_grp IN (?, ?))")
       .run(DEMO_GROUP, DEMO_PM_GROUP, DEMO_TEAM, DEMO_GROUP, DEMO_PM_GROUP, DEMO_GROUP, DEMO_PM_GROUP);
   } },
+  // PTO (#210): starting balances from HR on Jan 1 this year, and Sam starting on Mar 1, so Time off has numbers.
+  { key: "pto", run: con => {
+    const ts = now(), y = today(CFG.timezone).slice(0, 4);
+    for (const [login, hours] of [["ada@demo.example", 24], ["mo@demo.example", 40], ["pat@demo.example", 8], ["sam@demo.example", 0]] as const)
+      con.query("INSERT INTO pto_ledger(person_id, day, kind, hours, note, by, ts) SELECT id, ?, 'start', ?, '', NULL, ? FROM people WHERE login=? ON CONFLICT DO NOTHING").run(`${y}-01-01`, hours, ts, login);
+    con.query("INSERT INTO pto_people(person_id, joined) SELECT id, ? FROM people WHERE login='sam@demo.example' ON CONFLICT DO NOTHING").run(`${y}-03-01`);
+  } },
 ];
 
 /** Run the seed steps this database hasn't had yet, in one transaction. Returns the keys it ran. */

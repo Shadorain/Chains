@@ -1,0 +1,59 @@
+// The Calendar's Time off tab (#210): each person's PTO hours and Holiday bank for a year, from /api/timeoff, which
+// computes every number (shared/pto.ts) so the tab, the booking check and the CSV agree. Loaded while the tab shows;
+// any calendar change (live updates included) loads it again.
+import type { LedgerLine, PtoRow } from '../../../shared/pto';
+import { api } from './api';
+import { cell } from './cell';
+import { calendar, calPick } from './ooo';
+import { toast } from './store';
+import { moduleOn, people } from './team';
+
+export interface TimeOffRow extends PtoRow {
+  person_id: number; name: string; joined: string | null; can_edit: boolean;
+  holiday: { size: number; used: number; left: number; federal: { date: string; name: string; worked: { by: number; at: number } | null }[]; floating: number; federal_used: number; other_used: number };
+}
+export interface TimeOff {
+  year: number; today: string; team_id: number | null; can_edit: boolean;
+  settings: { rate: number; rates: { from: string; rate: number }[]; carry: number; start: string; day_hours: number };
+  paydays: { done: number; total: number; next: string | null };
+  rows: TimeOffRow[];
+  totals: Record<'start' | 'accrued' | 'taken' | 'balance' | 'booked' | 'projected' | 'payout' | 'carries', number> | null;
+  banner: { days_left: number; people: number; payout: number } | null;
+}
+export type { LedgerLine };
+
+export const timeOff = cell<TimeOff | null>(null);
+/** The year shown; null: this year. */
+export const toYear = cell<number | null>(null);
+
+let asked = 0;
+export async function loadTimeOff(): Promise<void> {
+  const pick = calPick.get();
+  if (pick.view !== 'timeoff' || !moduleOn(people.get(), 'calendar')) return;
+  const n = ++asked, y = toYear.get(), t = pick.team === undefined || pick.team === null ? '' : '&team=' + pick.team;
+  const r = await api<TimeOff>('GET', `/api/timeoff?${y === null ? '' : 'year=' + y}${t}`);
+  if (n === asked) timeOff.set(r);
+}
+const reload = () => { loadTimeOff().catch((e: Error) => toast('Couldn\'t load time off: ' + e.message)) };
+calPick.subscribe(reload);
+calendar.subscribe(reload);
+toYear.subscribe(reload);
+people.subscribe(() => { toYear.set(null) });
+
+/** + Adjustment (hours added, negative to take) or Set balance from HR (as of a day). */
+export async function addLedger(person: number, kind: 'adjust' | 'set', day: string, hours: number, note: string) {
+  await api('POST', '/api/timeoff/ledger', { person_id: person, kind, day, hours, note });
+  await loadTimeOff();
+}
+/** PTO settings for the team: default rate (from the next pay day), carryover limit, the day starting balances apply. */
+export async function saveSettings(team: number | null, s: { rate?: number; carry?: number; start?: string }) {
+  await api('PUT', '/api/timeoff/settings', { team, ...s });
+}
+/** A person's own rate (null: the team's), start date and starting balance for `year`. */
+export async function savePerson(person: number, year: number, s: { rate?: number | null; joined?: string | null; start_balance?: number }) {
+  await api('PUT', `/api/timeoff/people/${person}`, { year, ...s });
+}
+/** The booking check in Add time off: the balance on the first PTO day and what's left after. */
+export interface PtoCheck { on: string; hours: number; before: number; after: number; short: number }
+export const checkPto = (person: number, days: string[], id: number | null) =>
+  api<{ check: PtoCheck | null; name: string }>('POST', '/api/timeoff/check', { person_id: person, days, id: id ?? 0 });
