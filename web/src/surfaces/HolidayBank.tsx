@@ -4,7 +4,7 @@
 // their bank, or, once worked, *Took this day off after all*. The person, their PM or an admin may; the server checks.
 import * as PO from '@radix-ui/react-popover';
 import { useState } from 'react';
-import { type Bank, type CalPerson, markWorked } from '../state/ooo';
+import { type Bank, type CalPerson, calendar, markWorked } from '../state/ooo';
 import { Ico } from '../ui/Icon';
 import { inFlow, usePopClass } from '../ui/menus';
 import { dayRange } from './Ooo';
@@ -31,6 +31,11 @@ export function FedCell({ p, day, name, worked, bank, cls }: { p: CalPerson; day
     setBusy(true); setErr('');
     try { await markWorked(p.id, day, on); setOpen(false) } catch (e) { setErr((e as Error).message) } finally { setBusy(false) }
   };
+  // The banking rule (#222): off hides *Worked this day*; "after" holds it until the day has passed.
+  const cal = calendar.use(), mode = cal?.bank.banking ?? 'any', early = !worked && mode === 'after' && day >= (cal?.today ?? '');
+  const offer = p.can_edit && (worked || mode !== 'off');
+  const why = worked || !p.can_edit ? '' : mode === 'off' ? "Federal holidays can't be banked here, so this day stays booked as Holiday."
+    : early ? `It can be marked worked once ${name} has passed, if ${first} had no time off that day.` : '';
   const c = (worked ? (cls ?? '').replace(/\bhol\b/, '').trim() : cls) || undefined;
   const lbl = `${name}, ${p.name}: ${worked ? 'worked, a working day' : 'booked as Holiday'}`;
   return <td className={'fed ' + (c ?? '')} data-date={day} data-tip={name} data-fed={worked ? 'worked' : 'booked'}>
@@ -43,10 +48,11 @@ export function FedCell({ p, day, name, worked, bank, cls }: { p: CalPerson; day
           : <p className="hb-t">{`Booked as Holiday automatically (federal).${bank ? ` Uses 1 of ${first}'s ${bank.size} Holiday days.` : ''}`}</p>}
         {err ? <p className="ferr" role="alert">{err}</p> : null}
         <div className="btns">
-          {p.can_edit ? <button className="btn pri sm" id="hb-act" disabled={busy} onClick={() => void run(!worked)}>{worked ? 'Took this day off after all' : 'Worked this day'}</button> : null}
+          {offer ? <button className="btn pri sm" id="hb-act" disabled={busy || early} onClick={() => void run(!worked)}>{worked ? 'Took this day off after all' : 'Worked this day'}</button> : null}
           <PO.Close asChild><button className="btn sm">Close</button></PO.Close>
         </div>
-        {!worked && p.can_edit ? <p className="hint hb-t">{`Worked it? The day goes back into ${first}'s bank to book as Holiday on any other day (${dayRange(day, day)} becomes a working day).`}</p> : null}
+        {why ? <p className="hint hb-t" id="hb-why">{why}</p>
+          : !worked && p.can_edit ? <p className="hint hb-t">{`Worked it? The day goes back into ${first}'s bank to book as Holiday on any other day (${dayRange(day, day)} becomes a working day).`}</p> : null}
       </PO.Content></PO.Portal>
     </PO.Root>
   </td>;

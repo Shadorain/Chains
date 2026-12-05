@@ -13,7 +13,7 @@ import { CFG } from "./config";
 import { federal, personHolidays, workedDays } from "./holidays";
 import { BY_NAME, display, personById, stale } from "./people";
 import { availableIn } from "./sprints";
-import { bank, defaultAllowance, overBank } from "./bank";
+import { bank, banking, defaultAllowance, overBank } from "./bank";
 import { badDays, cleanDays, entryDays, shiftDays, workingDays, type DaySpec, type DayType } from "../shared/timeoff";
 import { head, now, strip, type Dict } from "./compat";
 import { dateArg, err, type Reply } from "./routes";
@@ -109,7 +109,7 @@ function bankView(con: Database, me: Person, ps: Person[], year: number, day: st
   const thisYear = +day.slice(0, 4);
   const left = day.slice(5) >= "11-01" ? mine.map(x => bank(con, x, thisYear)).filter(x => x.left > 0) : [];
   return {
-    year, default: defaultAllowance(con), can_set_default: me.role === "admin",
+    year, default: defaultAllowance(con), banking: banking(con), can_set_default: me.role === "admin",
     people: mine.map(x => ({ ...bank(con, x, year), can_set: can(me, "team", { team_id: x.team_id }) && (x.role !== "admin" || me.role === "admin") })),
     reminder: left.length ? { year: thisYear, by: `${thisYear}-12-31`, people: left.map(x => ({ person_id: x.person_id, name: x.name, left: x.left })) } : null,
   };
@@ -218,6 +218,12 @@ function worked(con: Database, me: Person, b: Dict, on: boolean): Reply {
   if (typeof day !== "string") return day;
   const h = federal(con, +day.slice(0, 4)).find(x => x.date === day);
   if (!h) return err(400, "That day isn't a federal holiday");
+  // The banking rule (#222) limits marking a day worked; taking one back is always allowed.
+  const mode = banking(con);
+  if (on && mode === "off") return err(400, `Federal holidays can't be banked on this server, so ${h.name} can't be marked worked.`);
+  if (on && mode === "after" && day >= today(CFG.timezone)) return err(400, `${h.name} can be marked worked once it has passed: only a full day worked goes back in the bank.`);
+  if (on && mode === "after" && con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(person.id, day, day))
+    return err(400, `${display(person)} had time off on ${h.name}, so it wasn't a full day worked and can't go back in the bank.`);
   // Inside an entry the day takes the entry's types; marking it either way would quietly change them.
   if (con.query('SELECT 1 FROM ooo WHERE person_id=? AND start<=? AND "end">=?').get(person.id, day, day)) return err(400, `${display(person)} has time off covering ${h.name}. Change the time off first.`);
   const was = !!con.query("SELECT 1 FROM holiday_worked WHERE person_id=? AND day=?").get(person.id, day);

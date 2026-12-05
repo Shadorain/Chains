@@ -343,6 +343,13 @@ try {
     fc().querySelector('button').click(); await settle();
     ok($('#hb-act')?.textContent === 'Took this day off after all', 'its pop-up offers to take it off after all'); $('#hb-act').click(); await settle();
     ok(fc()?.dataset.fed === 'booked' && flText(A.row(ids[MO])) === '1 left', 'and that books it again');
+    // Holiday banking off (#222): the pop-up says why and offers nothing; the server refuses too.
+    await api('ada@demo.example', 'PUT', 'floating/banking', {mode: 'off'}); await A.refresh();
+    fc().querySelector('button').click(); await settle();
+    ok(!$('#hb-act') && $('#hb-why')?.textContent.startsWith("Federal holidays can't be banked here"), 'with banking off, the pop-up explains and has no Worked this day');
+    ok((await api(MO, 'POST', 'ooo/worked', {day: fd})).error?.startsWith("Federal holidays can't be banked on this server"), 'and the server refuses marking it worked');
+    A.w.dispatchEvent(new A.w.KeyboardEvent('keydown', {key: 'Escape', bubbles: true, cancelable: true})); await settle();
+    await api('ada@demo.example', 'PUT', 'floating/banking', {mode: 'any'}); await A.refresh();
     // An empty bank: the form says so before saving.
     await api(PAT, 'PUT', 'floating/people/' + ids[MO], {allowance: 0}); await A.refresh();
     $('#ooo-add').click(); await settle(); A.commit($('#ooo-start'), days[days.indexOf(mon) + 15]); A.commit($('#ooo-end'), days[days.indexOf(mon) + 15]); await settle();
