@@ -1,7 +1,7 @@
 // PTO as an hours balance (#210, decision 79): one copy of the rules for the server's Time off tab, its booking check
 // and the CSV, so every number agrees. A person's balance in a year runs over the year's events in day order:
 // - pay days (the 15th and the last day of each month) add their rate in hours, from the day they joined;
-// - PTO days (#207) take 8 h each;
+// - PTO days (#207) take 8 h each, a half day (#202) 4 h;
 // - ledger entries: an adjustment adds its hours; a payout (year end) takes them; a starting balance, a balance set
 //   from HR or a carryover sets the balance outright, after anything else that day.
 // The balance starts the year at 0 until one of those sets it. At year end anything over the carryover limit is paid
@@ -17,8 +17,11 @@ export type LedgerKind = "start" | "set" | "carry" | "adjust" | "payout";
 export interface LedgerEntry { id: number; day: string; kind: LedgerKind; hours: number; note: string }
 /** A rate in hours per pay day from a day on; null: back to the default. */
 export interface RateFrom { from: string; rate: number | null }
-/** One PTO entry's PTO days. */
-export interface PtoTaken { id: number; start: string; end: string; note: string; days: string[] }
+/** One PTO entry's PTO days; `half`: those that are half days (#202). */
+export interface PtoTaken { id: number; start: string; end: string; note: string; days: string[]; half?: readonly string[] }
+
+/** The hours a PTO day takes: 8, or 4 for a half day. */
+const dayHours = (d: string, half: readonly string[] | undefined) => (half?.includes(d) ? PTO_DAY_HOURS / 2 : PTO_DAY_HOURS);
 
 export interface PtoInput {
   year: number;
@@ -71,7 +74,7 @@ const ABS: ReadonlySet<string> = new Set(["start", "set", "carry"]);
 function events(inp: PtoInput, skip = 0): Ev[] {
   const y = String(inp.year), ev: Ev[] = [];
   for (const p of payDays(inp.year)) if (!inp.joined || p >= inp.joined) ev.push({ day: p, ord: 1, kind: "accrual", hours: rateOn(inp, p).rate });
-  for (const t of inp.pto) if (t.id !== skip) for (const d of t.days) if (d.startsWith(y)) ev.push({ day: d, ord: 1, kind: "pto", hours: -PTO_DAY_HOURS, ref: t });
+  for (const t of inp.pto) if (t.id !== skip) for (const d of t.days) if (d.startsWith(y)) ev.push({ day: d, ord: 1, kind: "pto", hours: -dayHours(d, t.half), ref: t });
   for (const l of inp.ledger) if (l.day.startsWith(y)) ev.push({ day: l.day, ord: ABS.has(l.kind) ? 2 + (l.kind === "carry" ? 0 : 1) : 1, kind: l.kind, hours: l.kind === "payout" ? -l.hours : l.hours, ref: l });
   return ev.sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : a.ord - b.ord));
 }
@@ -131,19 +134,22 @@ export function ptoYear(inp: PtoInput): PtoRow {
 
   return {
     start, rate, custom, accrued, adjusted: sum(e => e.kind === "adjust" && e.day <= at),
-    taken: r2(-takenEv.reduce((n, e) => n + e.hours, 0)), taken_days: takenEv.length,
-    balance, booked: r2(-bookedEv.reduce((n, e) => n + e.hours, 0)), booked_days: bookedEv.length,
+    taken: r2(-takenEv.reduce((n, e) => n + e.hours, 0)), taken_days: ptoDays(takenEv),
+    balance, booked: r2(-bookedEv.reduce((n, e) => n + e.hours, 0)), booked_days: ptoDays(bookedEv),
     projected, payout, carries, neg_carry: startEntry?.kind === "carry" && startEntry.hours < 0,
     paydays_done: done.length, paydays_left: left.length, lines,
   };
 }
+
+/** PTO days among PTO events, a half day as 0.5. */
+const ptoDays = (ev: readonly Ev[]) => -ev.reduce((n, e) => n + e.hours, 0) / PTO_DAY_HOURS;
 
 /** PTO days grouped by entry: "PTO · 5 days" with the note, from the first day to the last in this part of the year. */
 function ptoLines(ev: Ev[], booked = false): LedgerLine[] {
   const by = new Map<number, Ev[]>();
   for (const e of ev) { const t = e.ref as PtoTaken; by.set(t.id, [...(by.get(t.id) ?? []), e]) }
   return [...by.values()].map(es => {
-    const t = es[0]!.ref as PtoTaken, n = es.length, first = es[0]!.day, last = es.at(-1)!.day;
+    const t = es[0]!.ref as PtoTaken, n = ptoDays(es), first = es[0]!.day, last = es.at(-1)!.day;
     return { day: first, to: last === first ? undefined : last, kind: booked ? "booked" as const : "pto" as const, label: `PTO · ${n} ${n === 1 ? "day" : "days"}${booked ? " (booked)" : ""}`, hours: -n * PTO_DAY_HOURS, days: n, note: t.note || undefined };
   });
 }
@@ -154,11 +160,12 @@ function ledgerLine(l: LedgerEntry): LedgerLine {
 }
 
 /** What booking PTO on `days` does (#210): the balance on its first day without it (accrual by then, other PTO
- * booked before it), its hours and what is left after. `skip`: the entry being changed. */
-export function ptoCheck(inp: PtoInput, days: readonly string[], skip = 0): { on: string; hours: number; before: number; after: number; short: number } | null {
+ * booked before it), its hours and what is left after. `half`: those days that are half days (#202). `skip`: the
+ * entry being changed. */
+export function ptoCheck(inp: PtoInput, days: readonly string[], skip = 0, half: readonly string[] = []): { on: string; hours: number; before: number; after: number; short: number } | null {
   const mine = [...days].sort();
   if (!mine.length) return null;
-  const on = mine[0]!, hours = mine.length * PTO_DAY_HOURS, before = balanceAt({ ...inp, year: +on.slice(0, 4) }, isoDay(dayNum(on)! - 1), skip);
+  const on = mine[0]!, hours = mine.reduce((n, d) => n + dayHours(d, half), 0), before = balanceAt({ ...inp, year: +on.slice(0, 4) }, isoDay(dayNum(on)! - 1), skip);
   // Accrual on the day itself counts: a pay day you take off still pays.
   const accrue = payDays(+on.slice(0, 4)).includes(on) && (!inp.joined || on >= inp.joined) ? rateOn(inp, on).rate : 0;
   const b = r2(before + accrue), after = r2(b - hours);

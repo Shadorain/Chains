@@ -1,8 +1,10 @@
 // Settings > Modules & Integrations, the modules half (#181): one row per module with its switch. Admins switch them;
-// everyone else sees them read only. Modules are about people, so without a sign-in there is nothing to switch.
+// everyone else sees them read only. Modules are about people, so without a sign-in there is nothing to switch. The
+// Calendar's card also holds its option, half-day PTO (#202).
 import { useState } from 'react';
 import { useStore } from '../state/hooks';
-import { people, setModule, type Module } from '../state/team';
+import { people, setHalfDays, setModule, type Module } from '../state/team';
+import { CheckRow } from '../ui/controls';
 import { Checkbox } from '../ui/fields';
 
 function Row({ m, admin, onSay }: { m: Module; admin: boolean; onSay: (s: string) => void }) {
@@ -11,6 +13,9 @@ function Row({ m, admin, onSay }: { m: Module; admin: boolean; onSay: (s: string
     <div className="icard-hd"><h4>{m.name}</h4><span className="grow"></span>
       <Checkbox role="switch" className="tgl" data-mon="" aria-label={'Use the ' + m.name} checked={m.on} disabled={!admin || m.locked} onChange={flip} /></div>
     <p className="hint">{m.description}{m.locked ? <> <b>Turned off on this server.</b></> : null}</p>
+    {m.options ? <div className="ifw"><CheckRow cls="ckf" id="mod-half" checked={m.options.half_day_pto} disabled={!admin || !m.on}
+      onChange={on => { onSay(''); setHalfDays(on).catch((e: Error) => onSay(`Couldn't change half-day PTO: ${e.message}`)) }}
+      inner={<span>Allow half-day PTO<span className="hint">A PTO day can be a morning or an afternoon: 4 h of PTO and half a day (0.5 SP) off capacity. Holidays stay whole days.</span></span>} /></div> : null}
   </div>;
 }
 

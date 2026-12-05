@@ -53,7 +53,8 @@ const joinedOf = (con: Database, pid: number) => (con.query("SELECT joined FROM 
 export function inputFor(con: Database, p: Person, year: number, day = today(CFG.timezone)): PtoInput {
   const s = settingsOf(con, p.team_id), y0 = `${year}-01-01`, y1 = `${year}-12-31`;
   const rows = con.query('SELECT * FROM ooo WHERE person_id=? AND start<=? AND "end">=? ORDER BY start').all(p.id, y1, y0) as OooRow[];
-  const pto = rows.map(r => ({ id: r.id, start: r.start, end: r.end, note: r.note, days: daysOf(con, r).filter(d => d.type === "pto").map(d => d.day) })).filter(x => x.days.length);
+  const pto = rows.map(r => { const ds = daysOf(con, r).filter(d => d.type === "pto"); return { id: r.id, start: r.start, end: r.end, note: r.note, days: ds.map(d => d.day), half: ds.filter(d => d.half).map(d => d.day) } })
+    .filter(x => x.days.length);
   const ledger = con.query("SELECT id, day, kind, hours, note FROM pto_ledger WHERE person_id=? AND day BETWEEN ? AND ? ORDER BY day, id").all(p.id, y0, y1) as LedgerEntry[];
   // A year still to come starts from this year's projected carryover, until its own is recorded or entered.
   if (year > +day.slice(0, 4) && year - 1 >= +s.start.slice(0, 4) && !ledger.some(l => l.day === y0 && (l.kind === "carry" || l.kind === "start")))
@@ -158,17 +159,18 @@ export function routeTimeoff(method: string, p: string[], q: Map<string, string>
   return err(404, "Unknown endpoint");
 }
 
-/** POST /api/timeoff/check {person_id, days, id}: what booking PTO on those days does to the balance (#210): the
- * balance on the first day, the hours, what's left after and by how much it's short. A warning only; anyone who may
- * book for the person may ask. */
+/** POST /api/timeoff/check {person_id, days, half, id}: what booking PTO on those days (`half`: the ones that are half
+ * days, #202) does to the balance (#210): the balance on the first day, the hours, what's left after and by how much
+ * it's short. A warning only; anyone who may book for the person may ask. */
 function check(con: Database, me: Person, b: Dict): Reply {
   const person = personById(con, Number(b.person_id ?? me.id));
   if (!person || !can(me, "self", { team_id: person.team_id, person_id: person.id })) return err(404, "Person not found");
-  const days = Array.isArray(b.days) ? b.days.filter((d): d is string => typeof d === "string" && dayNum(d) !== null) : [];
+  const dates = (v: unknown) => (Array.isArray(v) ? v.filter((d): d is string => typeof d === "string" && dayNum(d) !== null) : []);
+  const days = dates(b.days);
   if (!days.length) return [{ check: null }, 200];
   const on = [...days].sort()[0]!;
   closeYears(con, person);
-  const c = ptoCheck(inputFor(con, person, +on.slice(0, 4)), days, typeof b.id === "number" ? b.id : 0);
+  const c = ptoCheck(inputFor(con, person, +on.slice(0, 4)), days, typeof b.id === "number" ? b.id : 0, dates(b.half));
   return [{ check: c, name: display(person) }, 200];
 }
 

@@ -13,8 +13,9 @@ export interface Person { id: number; login: string; name: string; team_id: numb
 export interface Team { id: number; name: string; size: number; rev: number; group: string | null; pm_group: string | null; source: 'chains' | 'group'; follows: boolean; can: ('rename' | 'delete' | 'map')[] }
 /** Who People & teams lists (#212); groups: the server reads sign-in groups, so teams can follow them. */
 export interface ListSettings { inactive_days: number; mapped_only: boolean; groups: boolean }
-/** A module (#181) and whether it is in use; locked: the server turned it off, so Settings can't turn it on. */
-export interface Module { id: string; name: string; description: string; on: boolean; locked: boolean }
+/** A module (#181) and whether it is in use; locked: the server turned it off, so Settings can't turn it on; options:
+ * the Calendar's settings (#202). */
+export interface Module { id: string; name: string; description: string; on: boolean; locked: boolean; options?: { half_day_pto: boolean } }
 export interface People { me: Person; team: Team | null; canCreateTeam: boolean; teams: Team[]; modules: Module[]; settings: ListSettings }
 /** One page of GET /api/people?limit= (#212). counts are before the search. */
 export interface PeoplePage { people: Person[]; total: number; offset: number; limit: number; counts: { team: number; none: number; all: number } }
@@ -72,6 +73,11 @@ export function peoplePage(filter: PeopleFilter, q: string, offset: number, limi
 /** An admin turns a module on or off; everyone's page follows on its next poll. */
 export async function setModule(id: string, on: boolean): Promise<void> {
   await api('PATCH', '/api/modules/' + id, { on });
+  await loadPeople();
+}
+/** An admin allows half-day PTO or stops it (#202). */
+export async function setHalfDays(on: boolean): Promise<void> {
+  await api('PATCH', '/api/modules/calendar', { half_day_pto: on });
   await loadPeople();
 }
 export const teamHistory = (team: number | null) => api<Change[]>('GET', '/api/team/history?limit=30' + (team === null ? '' : '&team=' + team));
