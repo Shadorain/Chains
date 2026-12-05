@@ -268,6 +268,13 @@ those semantics.
   month changes, and `overridesOf()` feeds the same `holidays()` and
   `holidayDates()` calls the server makes, so the grid and the form's
   working-day count agree with the server.
+- **Calendar feed** (#205, decision 85; `server/feed.ts`, `surfaces/Subscribe.tsx`):
+  `feed_tokens` holds the SHA-256 of one random token per person (`hashOldTokens()` hashes any stored plain). `http.ts` answers
+  `GET /feed/<token>.ics` before the sign-in check; `feedFor()` finds the
+  owner and `ics()` writes their team's entries (runs of same-type whole days
+  as all-day events, each part-day OOO as a timed event converted from the
+  server's zone to UTC by `wallToUtc()`) and the team's holidays, folded at 75
+  octets. `/api/feed` is part of the Calendar module.
 - **Time off** (#210, decision 79; `shared/pto.ts`, `server/timeoff.ts`,
   `surfaces/TimeOff.tsx`, `state/timeoff.ts`): `ptoYear()` runs a person's
   year in day order (pay days from `payDays()` in `shared/dates.ts` add the
