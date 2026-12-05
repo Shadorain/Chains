@@ -84,7 +84,7 @@ function JiraLine({ j, team }: { j: JiraSync; team: number }) {
       <p className="cap-jira-t" id="cap-jira-t" role="status">{j.ts === null ? 'Not synced from Jira yet' : <><Ico n="check" />{`Synced from Jira · ${ago(j.ts)}`}</>}</p>
       {j.can_sync ? <button className="btn sm" id="cap-jira-sync" disabled={busy || !j.enabled} onClick={() => run(() => syncJira(team))}><Ico n="reset" />Sync now</button> : null}
     </div>
-    {failed ? <p className="ferr" id="cap-jira-err" role="alert"><Ico n="alert" />{j.error}</p> : !j.enabled ? <p className="hint">Jira is turned off in Settings &gt; Modules &amp; Integrations.</p> : null}
+    {failed ? <p className="ferr" id="cap-jira-err" role="alert"><Ico n="alert" />{j.error}</p> : !j.enabled ? <p className="hint">Jira is turned off in Settings &gt; Integrations.</p> : null}
     {j.pending.length ? <details className="cap-jira-list" id="cap-jira-pending">
       <summary className="cap-jira-h"><Ico n="chev-right" c="cv" />{`${pl(j.pending.length, 'value differs', 'values differ')} from Jira. Hand-typed values stay until you use Jira's.`}</summary>
       <ul>{j.pending.map(p => <li key={`${p.sprint_id}:${p.field}:${p.person_id ?? ''}`}><span>{pendingText(p)}</span>
