@@ -573,7 +573,7 @@ Weeks as rows, Sunday first, in `.om-cal`; each `.om-week` is a 7-column grid wh
 the months either side, `.wk`, `.hol` hatched with the name, `.tdy` with a filled day number) fill every row, and
 whose bars (`.om-bar`, `--who` from `whoColor`) sit in lanes of `--om-bar` on top: `.cl`/`.cr` square the ends that
 continue on another week, `.fl` stripes a floating holiday. A day with more than three lanes gets `.om-more`. The
-people panel `.om-side` sits right, and under 900px becomes a row of chips under the grid; under 600px bars show the
+people panel `.om-side` sits right, and under 900px becomes a row of chips above the grid, hidden until the toolbar's filter button (`#cal-filt`) opens it; under 600px bars show the
 first name only.
 
 ### Calendar toolbar `.cal-bar` (`calendar.css`, #249)
@@ -582,9 +582,10 @@ Every Calendar tab has one toolbar: previous, the period, next and Today, the vi
 main action (`.btn.pri`: Add time off, Add sprint) and the More menu (`#cal-more`, a `Menu` behind a quiet icon
 button). Everything used less often lives in More: Edit sprints, Holidays, Subscribe and Show weekends; PTO settings
 and Download CSV; Edit sprint and Repeat sprints with the cadence as a second line (`.mi-sub`). Explanations are
-tooltips (the capacity key, the Time off column headers) or dialog text; what has to stay on the page (the November
+in an `InfoPop` (an info button whose `Pop` opens on click or tap: the capacity key, the Time off columns) or dialog
+text; the type legend is one short line; what has to stay on the page (the November
 Holiday reminder, December's payout, a capacity change, empty states) is a `.cal-note`: one muted line with an icon,
-no box. Summaries (`.plan-sum`, `.to-cards`) are plain figures with a small label, not cards. Under 600px the main
+no box (December's payout keeps an accent left edge, `.cal-note.accent`). A member's Time off has only Download CSV, so it is a direct icon button, not a menu of one. Summaries (`.plan-sum`, `.to-cards`) are plain figures with a small label, not cards. Under 600px the main
 action drops its label to an icon, the pickers and the period's details wrap to their own rows.
 
 ### Calendar grid `.ooo-g` (`calendar.css`)

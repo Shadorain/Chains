@@ -133,7 +133,7 @@ try {
   // the Holiday bank (#208): my pips and what's left under my name, and from 1 November the reminder
   const flText = r => r.querySelector('.hb-n')?.textContent;
   ok(flText(A.row(ids[MO])) === '2 left' && A.row(ids[MO]).querySelectorAll('.hb-p.fed').length >= 11 && !flText(A.row(ids[SAM])), 'my row shows my Holiday bank: federal days booked and 2 left; a member sees no one else\'s: ' + flText(A.row(ids[MO])));
-  ok(today.slice(5) >= '11-01' ? $('#fl-remind')?.textContent === `2 Holiday days left, use by Dec 31. They don't carry over to ${+today.slice(0, 4) + 1}.` : !$('#fl-remind'),
+  ok(today.slice(5) >= '11-01' ? $('#fl-remind')?.textContent === '2 Holiday days left, use by Dec 31.' : !$('#fl-remind'),
     'from 1 November a reminder says how many are left to use by Dec 31: ' + $('#fl-remind')?.textContent);
   ok($$('#ooo-grid thead th.wk').length >= 8 && $('#ooo-grid thead th.tdy')?.dataset.date === today, 'weekends are shaded and today is marked');
   ok(A.block(ids[SAM], 'Training'), 'the sample OOO shows: Sam is out today');
@@ -498,7 +498,7 @@ try {
   B.$('#cal-next').click(); await settle(); B.$('#cal-next').click(); await settle();
   ok(B.block(ids[MO], 'Vacation') && B.$$('#ooo-grid tr.can').length === 4, 'the PM sees Mo\'s OOO and can change anyone\'s in the team');
   ok(B.$$('#ooo-grid .hb').length === 4 && B.blockOn(ids[MO], fday)?.querySelector('.tt-seg.holiday'), 'the PM sees everyone\'s Holiday bank, and Mo\'s Holiday day');
-  ok(today.slice(5) >= '11-01' ? B.$('#fl-remind')?.textContent.endsWith(`Still to use by Dec 31: Ada Admin (2), Mo Member (2)${samLeft ? `, Sam Member (${samLeft})` : ''}.`) : !B.$('#fl-remind'),
+  ok(today.slice(5) >= '11-01' ? B.$('#fl-remind')?.textContent.endsWith(`Still to use: Ada Admin (2), Mo Member (2)${samLeft ? `, Sam Member (${samLeft})` : ''}.`) : !B.$('#fl-remind'),
     'from 1 November the PM sees who on the team still has days: ' + B.$('#fl-remind')?.textContent);
   B.$('#ooo-add').click(); await settle(); B.$('#ooo-who').click(); await settle();
   ok(B.$('.sel-m')?.classList.contains('indlg'), 'the Who list in Add time off opens over the dialog too');
@@ -546,7 +546,7 @@ try {
     B.$('#cal-tab-team').click(); await settle()}
   // a member sees only their own row, and booking PTO shows the balance on that day
   {$('#cal-tab-timeoff').click(); await settle();
-    ok($$('#to-table tbody tr').length === 1 && !await A.inMore('to-settings') && !$('#to-adjust') && $('#to-ledger'), 'a member sees only their own row and ledger, read-only');
+    ok($$('#to-table tbody tr').length === 1 && !$('#cal-more-btn') && $('#to-csv') && !$('#to-adjust') && $('#to-ledger'), 'a member sees only their own row and ledger, read-only');
     $('#cal-tab-team').click(); await settle();
     $('#ooo-add').click(); await settle();
     const d = days[days.indexOf(mon) + 15]; A.commit($('#ooo-start'), d); A.commit($('#ooo-end'), d); await settle(); await settle();
@@ -707,7 +707,7 @@ try {
   ok(D.$('#cad-dlg') && D.$('#cad-pattern').value === 'Sprint {n}' && D.$('#cad-n').value === String(nSprints + 1) && /^Next: Sprint \d+ \(/.test(D.$('#cad-next').textContent), 'Repeat sprints follows the last sprint: ' + D.$('#cad-next').textContent);
   D.$('#cad-save').click(); await settle();
   const rep = await api(PAT, 'GET', 'sprints');
-  ok(!D.$('#cad-dlg') && rep.sprints.filter(s => s.repeats).map(s => s.name).join() === [1, 2, 3].map(k => `Sprint ${nSprints + k}`).join() && await D.inMore('cap-cadence'), 'saving a cadence makes the next three sprints, said in More');
+  ok(!D.$('#cad-dlg') && rep.sprints.filter(s => s.repeats).map(s => s.name).join() === [1, 2, 3].map(k => `Sprint ${nSprints + k}`).join() && D.$('#cap-cadence'), 'saving a cadence makes the next three sprints, said under the toolbar');
   await api(PAT, 'DELETE', 'sprints/cadence', {rev: rep.cadence.rev});
   for (const s of rep.sprints.filter(x => x.repeats)) await api(PAT, 'DELETE', 'sprints/' + s.id, {});
   // suggested planned SP (#204): Suggest shows a Use button per changed plan with how it was worked out; Dismiss changes nothing

@@ -45,11 +45,11 @@ export function Capacity() {
       {list.can_edit ? <button className="btn pri" id="cap-add" aria-label="Add sprint" onClick={() => setForm({ sprint: null })}><Ico n="plus" /><span className="bl">Add sprint</span></button> : null}
       {list.can_edit && (s || team !== null) ? <CalMore tip="More: edit this sprint, repeat sprints">
         {s ? <Item id="cap-edit" data-m="edit" onSelect={() => setForm({ sprint: s })}><Ico n="pencil" />Edit sprint…</Item> : null}
-        {team !== null ? <Item id="cap-repeat" data-m="repeat" onSelect={() => setRepeat(true)}><Ico n="calendar" /><span className="mi-2">{list.cadence ? 'Cadence…' : 'Repeat sprints…'}
-          {list.cadence ? <span className="mi-sub" id="cap-cadence">{cadenceLabel(list.cadence)}</span> : null}</span></Item> : null}
+        {team !== null ? <Item id="cap-repeat" data-m="repeat" onSelect={() => setRepeat(true)}><Ico n="calendar" />{list.cadence ? 'Cadence…' : 'Repeat sprints…'}</Item> : null}
       </CalMore> : null}
     </div>
     {jira && team !== null ? <JiraLine j={jira} team={team} /> : null}
+    {list.cadence ? <p className="cal-note" id="cap-cadence"><Ico n="calendar" /><span>{cadenceLabel(list.cadence)}</span></p> : null}
     <WhosOut o={cal.out_soon} today={cal.today} />
     {team === null ? <p className="hint" id="cap-noteam">You are not on a team yet, so there are no sprints to show. Ask your PM to add you to a team.</p>
       : !list.sprints.length ? <p className="hint" id="cap-empty">{list.can_edit ? 'Add your team\'s first sprint to plan its story points.' : 'Your PM hasn\'t added any sprints yet.'}</p>

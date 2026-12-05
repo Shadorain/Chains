@@ -15,7 +15,7 @@ import { HolidaysDialog } from './Holidays';
 import { SubscribeDialog } from './Subscribe';
 import { checkPto, type PtoCheck } from '../state/timeoff';
 import { IconButton, Segmented } from '../ui/controls';
-import { Check, Item, Menu, Sep } from '../ui/menus';
+import { Check, Item, Menu, Pop, Sep } from '../ui/menus';
 import { DateField } from '../ui/DateField';
 import { DialogShell } from '../ui/Dialog';
 import { Select } from '../ui/fields';
@@ -60,6 +60,8 @@ export function Ooo() {
   // The week's first day picked, else today in this month (a phone starts there), else the 1st.
   const start = pick.view === 'week' && pick.month ? pick.week || (data?.today.startsWith(pick.month) ? data.today : pick.month + '-01') : '', wk = useWeekDays(ps?.me.id ?? 0, start);
   const [form, setForm] = useState<Form | null>(null), [holOpen, setHolOpen] = useState(false), [subOpen, setSubOpen] = useState(false), [piOpen, setPiOpen] = useState(false);
+  // On a phone the people and filter panel is folded away behind a toolbar button (#249).
+  const [filt, setFilt] = useState(false);
   const [drag, setDrag] = useState<{ person: number; a: string; b: string } | null>(null);
   // A drag ends wherever the button is let go, so the form opens from a window listener.
   useEffect(() => {
@@ -82,7 +84,8 @@ export function Ooo() {
   const adder = (mine.find(p => p.id === me.id) ?? mine[0])?.id ?? null;
   const isWeek = pick.view === 'week', isYear = pick.view === 'year', step = (n: number) => isoDay(dayNum(wk.days[0] ?? start)! + n);
   const todayWk = wk.step === 7 ? sundayOf(data.today) : data.today;
-  return <section className="ooo" aria-label="Out of office">
+  const side = pick.view === 'week' || pick.view === 'month' || pick.view === 'year';
+  return <section className={'ooo' + (filt ? ' filt-open' : '')} aria-label="Out of office">
     <div className="cal-bar" role="toolbar" aria-label={plan ? (plan.zoom === 'pi' ? 'PI' : 'Sprint') : isWeek ? 'Week' : isYear ? 'Year' : 'Month'}>
       {plan && list ? <PlanNav list={list} plan={plan} today={data.today} /> : <>
       <IconButton icon="chev-left" className="quiet" id="cal-prev" label={isWeek ? 'Previous week' : isYear ? 'Previous year' : 'Previous month'} onClick={() => showCal(isWeek ? { week: step(-wk.step) } : { month: addMonth(pick.month, isYear ? -12 : -1) })} />
@@ -96,6 +99,7 @@ export function Ooo() {
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
       <span className="grow"></span>
       <button className="btn pri" id="ooo-add" aria-label="Add time off" disabled={!mine.length} onClick={add}><Ico n="plus" /><span className="bl">Add time off</span></button>
+      {side ? <IconButton icon="filter" className="quiet cal-filt" id="cal-filt" label={filt ? 'Hide people and filters' : 'People and filters'} aria-expanded={filt} onClick={() => setFilt(!filt)} /> : null}
       <CalMore tip="More: holidays, subscribe, display">
         {isTeam && list?.can_edit && list.team_id !== null ? <><Item id="plan-edit" data-m="plan-edit" onSelect={() => setPiOpen(true)}><Ico n="pencil" />Edit sprints…</Item><Sep /></> : null}
         <Item id="hol-btn" data-m="hol" onSelect={() => setHolOpen(true)}><Ico n="flag" />Holidays…</Item>
@@ -112,7 +116,7 @@ export function Ooo() {
       : pick.view === 'month' ? <OooMonth data={data} month={pick.month} meId={me.id} adder={adder} drag={drag} setDrag={setDrag} open={setForm} />
       : plan && list ? (ready ? <PlanView data={data} list={list} plan={plan} weekends={pp.weekends} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} /> : <p className="muted">Loading the plan…</p>)
       : <Grid data={data} month={pick.month} drag={drag} setDrag={setDrag} open={setForm} meId={me.id} />}</div>
-    {isYear ? null : <TypeLegend extra={pick.view === 'team' ? <span><span className="hb-pips" aria-hidden="true"><i className="hb-p fed"></i><i className="hb-p other"></i><i className="hb-p left"></i></span>Holiday bank: federal booked, Holiday on other days, left</span> : null} />}
+    {isYear ? null : <TypeLegend extra={pick.view === 'team' ? <span><span className="hb-pips" aria-hidden="true"><i className="hb-p fed"></i><i className="hb-p other"></i><i className="hb-p left"></i></span>Holiday bank</span> : null} />}
     {form ? <OooForm key={form.entry?.id ?? 'new'} form={form} people={mine} data={data} onClose={() => setForm(null)} /> : null}
     {subOpen ? <SubscribeDialog onClose={() => setSubOpen(false)} /> : null}
     {holOpen ? <HolidaysDialog year={+pick.month.slice(0, 4)} onClose={() => setHolOpen(false)} /> : null}
@@ -123,6 +127,11 @@ export function Ooo() {
 /** The Calendar tabs' one overflow menu: the rarely used actions, their dialogs and display options. */
 export function CalMore({ tip, children }: { tip: string; children: ReactNode }) {
   return <Menu id="cal-more" label="More" trigger={<Tip tip={tip}><button className="btn quiet icon" id="cal-more-btn" aria-label="More"><Ico n="more" /></button></Tip>}>{children}</Menu>;
+}
+
+/** An info button whose explanation opens on click or tap: tooltips don't open on touch. */
+export function InfoPop({ id, label, children }: { id: string; label: string; children: ReactNode }) {
+  return <Pop id={id} label={label} className="menu cal-info" trigger={<button className="btn quiet icon sm cal-ib" id={id + '-btn'} aria-label={label}><Ico n="info" /></button>}>{children}</Pop>;
 }
 
 /** After an OOO change that moved someone's capacity (#106): "This reduces your Sprint 14 capacity from 10 to 7 SP". */
@@ -149,9 +158,9 @@ function Remind({ data, meId }: { data: CalData; meId: number }) {
   const own = r.people.find(p => p.person_id === meId), others = r.people.filter(p => p.person_id !== meId), by = byDay(r.by);
   return <div className="cal-note" role="status" id="fl-remind">
     <Ico n="sun" /><p>
-      {own ? <>{`${holDays(own.left)} left, use by ${by}. They don't carry over to ${r.year + 1}.`}</> : null}
+      {own ? `${holDays(own.left)} left, use by ${by}.` : null}
       {own && others.length ? ' ' : null}
-      {others.length ? `Still to use by ${by}: ${others.map(p => `${p.name} (${p.left})`).join(', ')}.` : null}
+      {others.length ? `Still to use: ${others.map(p => `${p.name} (${p.left})`).join(', ')}.` : null}
     </p>
   </div>;
 }

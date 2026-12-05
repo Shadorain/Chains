@@ -17,7 +17,7 @@ import { Ico } from '../ui/Icon';
 import { MON, pl } from '../model/core';
 import { Item } from '../ui/menus';
 import { Tip } from '../ui/Tip';
-import { CalMore } from './Ooo';
+import { CalMore, InfoPop } from './Ooo';
 
 const h1 = (n: number) => (Math.round(n * 10) / 10).toFixed(1);
 const d1 = (n: number, hpd: number) => `${(Math.round(n / hpd * 10) / 10).toFixed(1)} d`;
@@ -50,19 +50,23 @@ export function TimeOff() {
       {teams.length > 1 ? <Select id="to-team" className="cal-team" aria-label="Team" value={String(data.team_id ?? '')} onChange={v => showCal({ team: v ? +v : null })}
         options={[...(me.team_id === null ? [{ v: '', l: 'Just me' }] : []), ...teams.map(t => ({ v: String(t.id), l: t.name }))]} /> : null}
       <span className="grow"></span>
-      <CalMore tip="More: PTO settings, download">
-        {data.can_edit ? <Item id="to-settings" data-m="settings" tip="Rates, starting balances, carryover" onSelect={() => setDlg({ k: 'settings' })}><Ico n="settings" />PTO settings…</Item> : null}
+      {/* A member has only the download, so it's a direct button rather than a menu of one. */}
+      {data.can_edit ? <CalMore tip="More: PTO settings, download">
+        <Item id="to-settings" data-m="settings" tip="Rates, starting balances, carryover" onSelect={() => setDlg({ k: 'settings' })}><Ico n="settings" />PTO settings…</Item>
         <Item id="to-csv" data-m="csv" aria-label="Download CSV" tip="The table and every ledger" onSelect={() => download(data)}><Ico n="download" />Download CSV</Item>
-      </CalMore>
+      </CalMore> : <IconButton icon="download" className="quiet" id="to-csv" label="Download CSV" tip="Download the table and ledger as CSV" onClick={() => download(data)} />}
     </div>
-    {data.banner ? <div className="cal-note" role="status" id="to-banner"><Ico n="info" />
+    {data.banner ? <div className="cal-note accent" role="status" id="to-banner"><Ico n="info" />
       <span>{`Year end in ${pl(data.banner.days_left, 'day')}: `}<b>{pl(data.banner.people, 'person', 'people')}</b>{` ${data.banner.people === 1 ? 'is' : 'are'} projected over ${data.settings.carry} h and will have `}<b>{`${h1(data.banner.payout)} h`}</b>{' paid out on Dec 31. Booking PTO before then lowers the payout.'}</span>
     </div> : null}
     <Summary data={data} />
     <div className="to-scroll">
       <table className="to-t" id="to-table" aria-label={`Time off ${data.year}`}>
         <thead>
-          <tr className="to-grp"><th rowSpan={2} scope="col" className="to-who">Person</th><th colSpan={9} scope="colgroup">PTO (hours)</th><th colSpan={2} scope="colgroup" className="to-hb">Holiday bank (days)</th></tr>
+          <tr className="to-grp"><th rowSpan={2} scope="col" className="to-who">Person</th><th colSpan={9} scope="colgroup">PTO (hours)<InfoPop id="to-key" label="What the columns mean">
+            <dl className="cal-info-t">{([['Rate', 'Hours added each pay day: the 15th and the last day of the month.'], ['Accrued', 'Pay days so far this year × the person\'s rate.'], ['Taken', `PTO days up to today × ${hpd} h.`], ['Balance', 'Orange: below zero, a warning only.'], ['Booked', 'PTO on the calendar after today.'],
+              ['Projected Dec 31', `Balance now + pay days still to come − booked.${data.year < thisYear ? ' A past year reads at Dec 31.' : ''}`], ['Paid out', `Anything over ${data.settings.carry} h on Dec 31.`], [`Carries to ${data.year + 1}`, 'The rest of the Dec 31 balance.']] as const).map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>
+          </InfoPop></th><th colSpan={2} scope="colgroup" className="to-hb">Holiday bank (days)</th></tr>
           <tr>
             {[['Start', 'Jan 1', ''], ['Rate', 'per pay day', 'Hours added each pay day: the 15th and the last day of the month'], ['Accrued', 'to date', 'Pay days so far this year × the person\'s rate'], ['Taken', '', `PTO days up to today × ${hpd} h`],
               ['Balance', 'now', 'Orange: below zero, a warning only'], ['Booked', '(future)', 'PTO on the calendar after today'], ['Projected', 'Dec 31', `Balance now + pay days still to come − booked${data.year < thisYear ? '. A past year reads at Dec 31' : ''}`],
@@ -114,17 +118,17 @@ function Summary({ data }: { data: Data }) {
   const paid = rs.filter(r => r.payout > 0), short = rs.filter(r => r.balance < 0 || r.projected < 0).length, out = data.rows.filter(r => r.holiday.left <= 0).length;
   const used = sum(r => r.holiday.used, data.rows), size = sum(r => r.holiday.size, data.rows);
   return <div className="to-cards" id="to-cards">
-    <div className="to-card" data-card="balance"><Ico n="clock" /><div>
+    <div className="to-card" data-card="balance"><div>
       <span className="to-ck">{one ? 'PTO balance' : 'Team PTO balance'}</span>
       <b>{rs.length ? `${h1(sum(r => r.balance))} h` : '—'}</b>
       <span className="to-cs">{rs.length ? `${h1(sum(r => r.projected))} h projected Dec 31` : 'Not tracked this year'}{short ? <span className="to-short">{`${short} short`}</span> : null}</span>
     </div></div>
-    <div className={'to-card' + (paid.length ? ' pay' : '')} data-card="payout"><Ico n="download" /><div>
+    <div className={'to-card' + (paid.length ? ' pay' : '')} data-card="payout"><div>
       <span className="to-ck">Year-end payout</span>
       <b>{paid.length ? `${h1(sum(r => r.payout))} h` : 'None'}</b>
       <span className="to-cs">{paid.length ? `${pl(paid.length, 'person', 'people')} over ${data.settings.carry} h · Dec 31` : `Nobody over ${data.settings.carry} h`}</span>
     </div></div>
-    <div className="to-card" data-card="holiday"><Ico n="calendar" /><div>
+    <div className="to-card" data-card="holiday"><div>
       <span className="to-ck">Holiday bank</span>
       <b>{`${used} / ${size}`}</b>
       <span className="to-cs">{`days used${out ? ` · ${pl(out, 'person', 'people')} with none left` : ''}`}</span>
